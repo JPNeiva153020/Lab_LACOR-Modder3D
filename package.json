@@ -1,0 +1,21 @@
+{
+  "name": "lab-lacor-modder3d",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Lab LACOR Modder3D — Plataforma proprietária de eletrônica 3D, simulação de firmware, modelagem CAD dual e física de robótica.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "echo \"Protótipo v0.1 em preparação — consulte docs/05-estrategia-qa-e-escopo-prototipo-v01.md\"",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
