@@ -36,6 +36,13 @@ export interface HoveredPinInfo {
   screenY: number;
 }
 
+export interface HoveredPartInfo {
+  partId: string;
+  shortName: string;
+  summary: string;
+  tip: string;
+}
+
 export interface CameraCommand {
   seq: number;
   kind: 'fit' | 'focus_part' | 'preset';
@@ -77,6 +84,7 @@ interface LabState {
   wiringWaypoints: [number, number][];
   wireColor: string;
   hoveredPin: HoveredPinInfo | null;
+  hoveredPart: HoveredPartInfo | null;
   cursorMm: [number, number];
   rightTab: RightTab;
   leftOpen: boolean;
@@ -106,6 +114,7 @@ interface LabState {
   selectPart: (partId: string | null) => void;
   selectWire: (wireId: string | null) => void;
   setHoveredPin: (info: HoveredPinInfo | null) => void;
+  setHoveredPart: (info: HoveredPartInfo | null) => void;
   setCursorMm: (pos: [number, number]) => void;
   setRightTab: (tab: RightTab) => void;
   toggleLeft: () => void;
@@ -195,6 +204,7 @@ export const useLabStore = create<LabState>((set, get) => {
     wiringWaypoints: [],
     wireColor: '#38bdf8',
     hoveredPin: null,
+    hoveredPart: null,
     cursorMm: [0, 0],
     rightTab: 'erc',
     leftOpen: true,
@@ -252,6 +262,7 @@ export const useLabStore = create<LabState>((set, get) => {
       })),
     selectWire: (selectedWireId) => set({ selectedWireId, selectedPartId: null }),
     setHoveredPin: (hoveredPin) => set({ hoveredPin }),
+    setHoveredPart: (hoveredPart) => set({ hoveredPart }),
     setCursorMm: (cursorMm) => set({ cursorMm }),
     setRightTab: (rightTab) => set({ rightTab }),
     toggleLeft: () => set((s) => ({ leftOpen: !s.leftOpen })),

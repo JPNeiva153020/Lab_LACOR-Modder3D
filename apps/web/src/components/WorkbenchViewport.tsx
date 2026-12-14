@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { PinRef, PinSpec } from '@lacor/schema';
-import { CATALOG_BY_ID } from '@lacor/catalog';
+import { CATALOG_BY_ID, formatResistance } from '@lacor/catalog';
 import { makePinKey, runErc } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh, updateGridTheme } from '../scene/gridShader.js';
@@ -35,6 +35,7 @@ declare global {
       setTheme2d: (theme: 'dark' | 'light') => void;
       setToolMode: (mode: 'select' | 'wire' | 'delete_wire') => void;
       hoverPin: (partId: string, pinId: string) => void;
+      hoverPart: (partId: string) => void;
       clearHover: () => void;
       startWire: (partId: string, pinId: string) => void;
       previewWireTo: (partId: string, pinId: string) => void;
@@ -66,6 +67,37 @@ declare global {
   }
 }
 
+const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> = {
+  'board.arduino.uno': {
+    summary: 'Lógica 5V · ATmega328P (16 MHz) · 25 g',
+    tip: 'Pinos I²C (A4/A5) operam em 5V; use conversor lógico com sensores 3,3V.',
+  },
+  'board.heltec.lora32_v3': {
+    summary: 'Lógica 3,3V · ESP32-S3 + LoRa · 15 g',
+    tip: 'Prefira GPIO4/GPIO5 para I²C externo (GPIO17/18 são do OLED interno).',
+  },
+  'base.breadboard.400': {
+    summary: '400 pts · Passo 2,54 mm · 42 g',
+    tip: 'Fileiras A–E e F–J conduzem por coluna; trilhos +/- conduzem na horizontal.',
+  },
+  'indicator.led.5mm': {
+    summary: 'Vf ~2,0V · Imax 20 mA',
+    tip: 'Exige resistor em série; lado plano = Catodo (−), perna maior = Anodo (+).',
+  },
+  'passive.resistor.tht': {
+    summary: '1/4W · 4 faixas de cor',
+    tip: 'Limita corrente no circuito; encaixe direto nos furos da protoboard acopla na coluna.',
+  },
+  'sensor.sht31': {
+    summary: 'I²C (0x44) · 2,15–5,5V · 2 g',
+    tip: 'Limite absoluto em SDA/SCL: VDD + 0,3V (alimente em 3,3V na Heltec V3).',
+  },
+  'actuator.servo.mg995': {
+    summary: '10 kgf·cm · Stall 1,2 A · 55 g',
+    tip: 'Alimente VCC (5–6V) em fonte externa e compartilhe o GND com o microcontrolador.',
+  },
+};
+
 export function WorkbenchViewport() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const project = useLabStore((s) => s.project);
@@ -75,6 +107,7 @@ export function WorkbenchViewport() {
   const selectedPartId = useLabStore((s) => s.selectedPartId);
   const selectedWireId = useLabStore((s) => s.selectedWireId);
   const hoveredPin = useLabStore((s) => s.hoveredPin);
+  const hoveredPart = useLabStore((s) => s.hoveredPart);
   const wiringStart = useLabStore((s) => s.wiringStart);
   const wiringWaypoints = useLabStore((s) => s.wiringWaypoints);
   const cameraCommand = useLabStore((s) => s.cameraCommand);
@@ -649,6 +682,9 @@ export function WorkbenchViewport() {
 
       if (resolvedPin) {
         activatePinHover(resolvedPin.partId, resolvedPin.pinId, ev.clientX, ev.clientY);
+        if (useLabStore.getState().hoveredPart !== null) {
+          useLabStore.getState().setHoveredPart(null);
+        }
         renderer.domElement.style.cursor = 'crosshair';
         return;
       }
@@ -657,6 +693,35 @@ export function WorkbenchViewport() {
       renderContinuityHighlight(null, null, undefined);
       if (useLabStore.getState().hoveredPin !== null) {
         useLabStore.getState().setHoveredPin(null);
+      }
+
+      // Concise non-obstructive didactic info when hovering a component body
+      const bodyHit = hits.find((h) => h.object.userData?.kind === 'part_body');
+      const hitPartId = bodyHit?.object.userData?.partId as string | undefined;
+      const currState = useLabStore.getState();
+      if (hitPartId && currState.toolMode !== 'wire') {
+        if (currState.hoveredPart?.partId !== hitPartId) {
+          const part = currState.project.circuit.parts.find((p) => p.instanceId === hitPartId);
+          const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
+          if (part && manifest) {
+            const baseTip = DIDACTIC_COMPONENT_TIPS[manifest.id] ?? {
+              summary: `${manifest.physical.massGrams} g`,
+              tip: manifest.description,
+            };
+            const summary =
+              manifest.id === 'passive.resistor.tht'
+                ? `${formatResistance(Number(part.attrs.resistanceOhms ?? 220))} · ${baseTip.summary}`
+                : baseTip.summary;
+            currState.setHoveredPart({
+              partId: hitPartId,
+              shortName: part.label,
+              summary,
+              tip: baseTip.tip,
+            });
+          }
+        }
+      } else if (currState.hoveredPart !== null) {
+        currState.setHoveredPart(null);
       }
 
       const state = useLabStore.getState();
@@ -835,11 +900,32 @@ export function WorkbenchViewport() {
         }
         activatePinHover(partId, pinId, sx, sy);
       },
+      hoverPart: (partId) => {
+        const s = useLabStore.getState();
+        const part = s.project.circuit.parts.find((p) => p.instanceId === partId);
+        const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
+        if (!part || !manifest) return;
+        const baseTip = DIDACTIC_COMPONENT_TIPS[manifest.id] ?? {
+          summary: `${manifest.physical.massGrams} g`,
+          tip: manifest.description,
+        };
+        const summary =
+          manifest.id === 'passive.resistor.tht'
+            ? `${formatResistance(Number(part.attrs.resistanceOhms ?? 220))} · ${baseTip.summary}`
+            : baseTip.summary;
+        s.setHoveredPart({
+          partId,
+          shortName: part.label,
+          summary,
+          tip: baseTip.tip,
+        });
+      },
       clearHover: () => {
         hoverMarker.visible = false;
         renderContinuityHighlight(null, null, undefined);
         ghostWireGroup.clear();
         useLabStore.getState().setHoveredPin(null);
+        useLabStore.getState().setHoveredPart(null);
       },
       startWire: (partId, pinId) => {
         const s = useLabStore.getState();
@@ -1138,47 +1224,78 @@ export function WorkbenchViewport() {
         )}
       </div>
 
-      {/* Live electrical hover tooltip */}
+      {/* Ultra-compact non-obstructive floating pin pill */}
       {hoveredPin && (
         <div
-          className={`pointer-events-none fixed z-50 bg-[#16191f]/95 border px-2.5 py-1.5 rounded shadow-xl text-[11px] max-w-[290px] ${
+          className={`pointer-events-none fixed z-50 bg-[#141820]/90 backdrop-blur-sm border px-2 py-1 rounded shadow-lg text-[10px] max-w-[260px] ${
             hoveredPin.ercPreview?.severity === 'CRITICAL'
               ? 'border-[#ef4444]'
               : hoveredPin.ercPreview?.severity === 'WARNING'
                 ? 'border-[#f59e0b]'
-                : 'border-[#38bdf8]/70'
+                : 'border-[#38bdf8]/60'
           }`}
           style={{
-            left: Math.min(window.innerWidth - 300, hoveredPin.screenX + 14),
-            top: Math.min(window.innerHeight - 115, hoveredPin.screenY + 14),
+            left: Math.min(window.innerWidth - 270, hoveredPin.screenX + 16),
+            top: Math.min(window.innerHeight - 80, hoveredPin.screenY + 14),
           }}
         >
-          <div className="font-mono-tech font-semibold text-[#e6edf3]">
-            {hoveredPin.partLabel} · <span className="text-[#38bdf8]">{hoveredPin.pinName}</span>
-          </div>
-          {hoveredPin.breadboardGroupLabel && (
-            <div className="font-mono-tech text-[#86efac] text-[10px] mt-0.5">
-              Continuidade: {hoveredPin.breadboardGroupLabel}
-            </div>
-          )}
-          <div className="font-mono-tech text-[#8b949e] mt-0.5 flex items-center gap-2">
-            <span>{hoveredPin.voltageLabel}</span>
-            <span>·</span>
-            <span>{hoveredPin.netId ?? 'Livre'}</span>
+          <div className="font-mono-tech flex items-center gap-1.5 whitespace-nowrap">
+            <span className="font-semibold text-[#38bdf8]">{hoveredPin.pinName}</span>
+            <span className="text-[#64748b]">·</span>
+            <span className="text-[#cbd5e1]">{hoveredPin.voltageLabel}</span>
+            {hoveredPin.breadboardGroupLabel && (
+              <>
+                <span className="text-[#64748b]">·</span>
+                <span className="text-[#86efac]">{hoveredPin.breadboardGroupLabel}</span>
+              </>
+            )}
+            {hoveredPin.netId && (
+              <>
+                <span className="text-[#64748b]">·</span>
+                <span className="text-[#94a3b8]">{hoveredPin.netId}</span>
+              </>
+            )}
           </div>
           {hoveredPin.ercPreview && (
             <div
-              className={`mt-1.5 px-1.5 py-1 rounded text-[10px] font-semibold leading-snug ${
+              className={`mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold leading-snug ${
                 hoveredPin.ercPreview.severity === 'CRITICAL'
                   ? 'bg-[#ef4444]/20 text-[#fca5a5] border border-[#ef4444]/50'
                   : 'bg-[#f59e0b]/20 text-[#fcd34d] border border-[#f59e0b]/50'
               }`}
             >
-              ⚠ ERC Pré-Clique ({hoveredPin.ercPreview.severity}): {hoveredPin.ercPreview.title}
+              ⚠ ERC ({hoveredPin.ercPreview.severity}): {hoveredPin.ercPreview.title}
             </div>
           )}
-          {hoveredPin.reservedReason && (
-            <div className="text-[#f59e0b] mt-1 leading-snug">{hoveredPin.reservedReason}</div>
+        </div>
+      )}
+
+      {/* Non-obstructive docked didactic strip at bottom-left (never covers the assembly!) */}
+      {(hoveredPart || hoveredPin?.reservedReason) && (
+        <div
+          data-testid="didactic-hover-bar"
+          className="pointer-events-none absolute bottom-2.5 left-3 right-3 max-w-[780px] bg-[#16191f]/90 backdrop-blur-sm border border-[#262c36] px-2.5 py-1 rounded text-[11px] flex items-center gap-2 truncate"
+        >
+          {hoveredPin?.reservedReason ? (
+            <>
+              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#f59e0b]/20 text-[#fcd34d] shrink-0">
+                AVISO PINO
+              </span>
+              <span className="text-[#e6edf3] truncate">{hoveredPin.reservedReason}</span>
+            </>
+          ) : (
+            hoveredPart && (
+              <>
+                <span className="font-mono-tech font-semibold text-[#38bdf8] shrink-0">
+                  {hoveredPart.shortName}
+                </span>
+                <span className="font-mono-tech text-[10px] text-[#86efac] shrink-0">
+                  {hoveredPart.summary}
+                </span>
+                <span className="text-[#475569] shrink-0">—</span>
+                <span className="text-[#cbd5e1] truncate">{hoveredPart.tip}</span>
+              </>
+            )
           )}
         </div>
       )}

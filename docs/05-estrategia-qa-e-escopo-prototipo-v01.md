@@ -40,3 +40,15 @@ Roda **100% nativo com Node.js 22+ (`npm run dev`) — zero dependência de Dock
    - **Acoplamento de componente eletrônico** (ex.: recorte + furos reais do Servo MG995 ou Arduino Uno), leitura ao vivo de **Volume, Massa Real (g) e Centro de Massa** + **Exportar STL** funcional.
 5. **QA Real Antes da Entrega:**
    - Suite Vitest passando + verificação visual no navegador via Playwright (screenshots 2D, 3D e close-up) com zero erros de console.
+
+---
+
+## 3. Status de Entrega — Protótipo Funcional v0.1 (Concluído em 14/12/2026)
+
+| Camada QA | Evidência Verificada no Repositório | Status |
+| --- | --- | --- |
+| **1. Unitários de Núcleo** | `@lacor/catalog` (4), `@lacor/circuit-core` (8), `@lacor/cad-kernel` (7) | PASS |
+| **2. Integração de Motores** | `avr8js` real (`fw-blink-serial`, `fw-servo-sweep`) + 50 reconstruções `manifold-3d` WASM zero-leak | PASS |
+| **3. QA Visual & Interação Real** | Playwright headless em 1440×900 (3D PBR, 2D escuro/claro, protoboard $O(1)$, CAD Dual + STL), `0` console/page errors | PASS |
+| **4. Regressão (Golden Projects)** | `tests/golden-projects.test.ts` cobrindo Blink Seguro, LED burn, MNR 2026, MG995/Uno/Sumô CAD + STL | PASS |
+| **5. Segurança & Licenças** | `npm run check:licenses` (`30` deps runtime: `MIT`, `ISC`, `Apache-2.0`, zero GPL/AGPL) + 14 vetores de escape Code-CAD bloqueados | PASS |

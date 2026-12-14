@@ -197,47 +197,132 @@ export function buildWireMesh(opts: BuildWireOptions): THREE.Group | null {
     return group;
   }
 
-  // 3D physical arched jumper wire with realistic Dupont terminal boots
+  // 3D physical jumper wire: bench-hugging corridor harness (zero aerial spiderweb!)
   const distXZ = Math.hypot(pB.x - pA.x, pB.z - pA.z);
-  const archHeight = Math.min(34, 12 + distXZ * 0.16 + (wireIndex % 4) * 2.0);
-  const baseTop = Math.max(pA.y, pB.y);
+  const bootH = 7.2;
+  const fromIsServo = fromManifest.id === 'actuator.servo.mg995';
+  const toIsServo = toManifest.id === 'actuator.servo.mg995';
 
-  const bootH = 7.6;
-  const pAExit = new THREE.Vector3(pA.x, pA.y + bootH, pA.z);
-  const pBExit = new THREE.Vector3(pB.x, pB.y + bootH, pB.z);
+  // Compute realistic Dupont exit points (horizontal -X on MG995 ribbon cable, vertical +Y on headers)
+  const makeBootAndExit = (
+    pt: THREE.Vector3,
+    isHorizontalServo: boolean,
+  ): { exit: THREE.Vector3; shoulder: THREE.Vector3 } => {
+    if (isHorizontalServo) {
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(bootH, 2.2, 2.2), DUPONT_HOUSING_MAT);
+      boot.position.set(pt.x - bootH / 2, pt.y, pt.z);
+      boot.castShadow = true;
+      boot.userData = { kind: 'wire', wireId: wire.id };
+      group.add(boot);
 
-  const ctrl1 = new THREE.Vector3(
-    THREE.MathUtils.lerp(pA.x, pB.x, 0.2),
-    baseTop + archHeight,
-    THREE.MathUtils.lerp(pA.z, pB.z, 0.2),
-  );
-  const ctrl2 = new THREE.Vector3(
-    THREE.MathUtils.lerp(pA.x, pB.x, 0.8),
-    baseTop + archHeight,
-    THREE.MathUtils.lerp(pA.z, pB.z, 0.8),
-  );
+      const clip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.28, 0.9), DUPONT_CLIP_MAT);
+      clip.position.set(pt.x - bootH * 0.45, pt.y, pt.z);
+      group.add(clip);
 
-  const curve = new THREE.CatmullRomCurve3([pAExit, ctrl1, ctrl2, pBExit]);
-  const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.68, 12, false);
-  const tubeMesh = new THREE.Mesh(tubeGeo, wireMat);
-  tubeMesh.castShadow = true;
-  tubeMesh.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
-  group.add(tubeMesh);
+      return {
+        exit: new THREE.Vector3(pt.x - bootH, pt.y, pt.z),
+        shoulder: new THREE.Vector3(pt.x - bootH - 3.2, pt.y, pt.z),
+      };
+    }
 
-  // Realistic Dupont black housing + exposed metallic latch window
-  const bootGeo = new THREE.BoxGeometry(2.25, bootH, 2.25);
-  const clipGeo = new THREE.BoxGeometry(0.9, 2.2, 2.32);
-  for (const pt of [pA, pB]) {
-    const boot = new THREE.Mesh(bootGeo, DUPONT_HOUSING_MAT);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(2.2, bootH, 2.2), DUPONT_HOUSING_MAT);
     boot.position.set(pt.x, pt.y + bootH / 2, pt.z);
     boot.castShadow = true;
     boot.userData = { kind: 'wire', wireId: wire.id };
     group.add(boot);
 
-    const clip = new THREE.Mesh(clipGeo, DUPONT_CLIP_MAT);
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 2.28), DUPONT_CLIP_MAT);
     clip.position.set(pt.x, pt.y + bootH * 0.45, pt.z);
     group.add(clip);
+
+    return {
+      exit: new THREE.Vector3(pt.x, pt.y + bootH, pt.z),
+      shoulder: new THREE.Vector3(pt.x, pt.y + bootH + 3.0, pt.z),
+    };
+  };
+
+  const endA = makeBootAndExit(pA, fromIsServo);
+  const endB = makeBootAndExit(pB, toIsServo);
+
+  let curvePts: THREE.Vector3[];
+
+  if (wire.waypoints && wire.waypoints.length > 0 && distXZ >= 22) {
+    // Neat hand-dressed laboratory harness following the unobstructed 2D/3D corridors
+    const harnessY = 3.2 + (wireIndex % 5) * 1.45;
+    const rawWaypoints: THREE.Vector3[] = [
+      new THREE.Vector3(endA.shoulder.x, harnessY, endA.shoulder.z),
+      ...wire.waypoints.map(([wx, wz]) => new THREE.Vector3(wx, harnessY, wz)),
+      new THREE.Vector3(endB.shoulder.x, harnessY, endB.shoulder.z),
+    ];
+
+    // Insert subtle corner-rounding bevel points (2.6 mm before/after bends) for crisp harness turns
+    const smoothedCorridor: THREE.Vector3[] = [];
+    for (let i = 0; i < rawWaypoints.length; i++) {
+      const curr = rawWaypoints[i];
+      if (i === 0 || i === rawWaypoints.length - 1) {
+        if (smoothedCorridor.length === 0 || smoothedCorridor[smoothedCorridor.length - 1].distanceTo(curr) > 0.8) {
+          smoothedCorridor.push(curr);
+        }
+        continue;
+      }
+      const prev = rawWaypoints[i - 1];
+      const next = rawWaypoints[i + 1];
+      const dPrev = curr.distanceTo(prev);
+      const dNext = curr.distanceTo(next);
+      if (dPrev > 5.5) {
+        const pre = curr.clone().lerp(prev, Math.min(0.35, 2.6 / dPrev));
+        if (smoothedCorridor[smoothedCorridor.length - 1].distanceTo(pre) > 0.8) {
+          smoothedCorridor.push(pre);
+        }
+      }
+      if (dNext > 5.5) {
+        const post = curr.clone().lerp(next, Math.min(0.35, 2.6 / dNext));
+        smoothedCorridor.push(post);
+      } else {
+        smoothedCorridor.push(curr);
+      }
+    }
+
+    curvePts = [endA.exit, endA.shoulder, ...smoothedCorridor, endB.shoulder, endB.exit];
+  } else {
+    // Compact low-profile U-arch for short breadboard bridges or freehand wires
+    const baseTop = Math.max(pA.y, pB.y);
+    const archHeight =
+      distXZ < 22
+        ? bootH + 5.2
+        : Math.min(20, bootH + 5.5 + distXZ * 0.09 + (wireIndex % 4) * 1.6);
+
+    const ctrl1 = new THREE.Vector3(
+      THREE.MathUtils.lerp(endA.exit.x, endB.exit.x, 0.22),
+      baseTop + archHeight,
+      THREE.MathUtils.lerp(endA.exit.z, endB.exit.z, 0.22),
+    );
+    const ctrl2 = new THREE.Vector3(
+      THREE.MathUtils.lerp(endA.exit.x, endB.exit.x, 0.78),
+      baseTop + archHeight,
+      THREE.MathUtils.lerp(endA.exit.z, endB.exit.z, 0.78),
+    );
+    curvePts = [endA.exit, ctrl1, ctrl2, endB.exit];
   }
+
+  // Deduplicate adjacent nearly-identical control points so CatmullRom never produces NaN tangents
+  const cleanPts: THREE.Vector3[] = [];
+  for (const pt of curvePts) {
+    if (cleanPts.length === 0 || cleanPts[cleanPts.length - 1].distanceTo(pt) > 0.4) {
+      cleanPts.push(pt);
+    }
+  }
+  if (cleanPts.length < 2) {
+    cleanPts.push(endB.exit.clone().add(new THREE.Vector3(0, 1, 0)));
+  }
+
+  const curve = new THREE.CatmullRomCurve3(cleanPts, false, 'centripetal', 0.25);
+  const tubularSegments = Math.min(72, Math.max(28, cleanPts.length * 8));
+  const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, 0.65, 12, false);
+  const tubeMesh = new THREE.Mesh(tubeGeo, wireMat);
+  tubeMesh.castShadow = true;
+  tubeMesh.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
+  group.add(tubeMesh);
 
   return group;
 }
