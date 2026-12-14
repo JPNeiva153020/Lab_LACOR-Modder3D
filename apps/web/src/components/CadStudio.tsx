@@ -1,0 +1,650 @@
+import { useEffect, useRef, useState } from 'react';
+import { EditorView, basicSetup } from 'codemirror';
+import { javascript } from '@codemirror/lang-javascript';
+import { oneDark } from '@codemirror/theme-one-dark';
+import {
+  Box,
+  Code2,
+  Cpu,
+  Download,
+  Eye,
+  EyeOff,
+  Layers,
+  Plus,
+  Scissors,
+  SlidersHorizontal,
+  Trash2,
+  Triangle,
+} from 'lucide-react';
+import { CAD_MATERIALS, CAD_MATERIAL_BY_ID, LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
+import { useCadStore } from '../store/useCadStore.js';
+import { CadViewport } from './CadViewport.js';
+
+export function CadStudio() {
+  const presetId = useCadStore((s) => s.presetId);
+  const cadMode = useCadStore((s) => s.cadMode);
+  const visualDoc = useCadStore((s) => s.visualDoc);
+  const codeSource = useCadStore((s) => s.codeSource);
+  const evalResult = useCadStore((s) => s.evalResult);
+  const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
+
+  const loadCadPreset = useCadStore((s) => s.loadCadPreset);
+  const setCadMode = useCadStore((s) => s.setCadMode);
+  const convertVisualToCode = useCadStore((s) => s.convertVisualToCode);
+  const selectFeature = useCadStore((s) => s.selectFeature);
+  const addFeature = useCadStore((s) => s.addFeature);
+  const updateFeature = useCadStore((s) => s.updateFeature);
+  const removeFeature = useCadStore((s) => s.removeFeature);
+  const updateSlice = useCadStore((s) => s.updateSlice);
+  const setMaterial = useCadStore((s) => s.setMaterial);
+  const setWallMm = useCadStore((s) => s.setWallMm);
+  const setInfillPct = useCadStore((s) => s.setInfillPct);
+  const setCodeSource = useCadStore((s) => s.setCodeSource);
+  const setParamOverride = useCadStore((s) => s.setParamOverride);
+  const triggerEvaluate = useCadStore((s) => s.triggerEvaluate);
+  const exportStlFile = useCadStore((s) => s.exportStlFile);
+
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const editorHostRef = useRef<HTMLDivElement | null>(null);
+  const editorViewRef = useRef<EditorView | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Mount CodeMirror 6 JS editor when in Code-CAD mode
+  useEffect(() => {
+    if (cadMode !== 'code' || !editorHostRef.current) return;
+
+    const view = new EditorView({
+      doc: useCadStore.getState().codeSource,
+      extensions: [
+        basicSetup,
+        javascript(),
+        oneDark,
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            const nextCode = update.state.doc.toString();
+            setCodeSource(nextCode);
+            if (debounceRef.current) clearTimeout(debounceRef.current);
+            debounceRef.current = setTimeout(() => {
+              void triggerEvaluate();
+            }, 240);
+          }
+        }),
+        EditorView.theme({
+          '&': { height: '100%', fontSize: '11px' },
+          '.cm-scroller': { overflow: 'auto' },
+        }),
+      ],
+      parent: editorHostRef.current,
+    });
+    editorViewRef.current = view;
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      view.destroy();
+      editorViewRef.current = null;
+    };
+  }, [cadMode, setCodeSource, triggerEvaluate]);
+
+  // Sync external preset/code changes into CodeMirror
+  useEffect(() => {
+    const view = editorViewRef.current;
+    if (!view) return;
+    const current = view.state.doc.toString();
+    if (current !== codeSource) {
+      view.dispatch({
+        changes: { from: 0, to: current.length, insert: codeSource },
+      });
+    }
+  }, [codeSource]);
+
+  const selectedFeat = visualDoc.features.find((f) => f.id === selectedFeatureId) ?? null;
+  const activeMaterial = CAD_MATERIAL_BY_ID[visualDoc.materialId] ?? CAD_MATERIAL_BY_ID.pla;
+
+  const handleExportStl = () => {
+    const res = exportStlFile();
+    if (res.ok) {
+      setExportMsg(`Exportado ${res.fileName} (${(res.bytes / 1024).toFixed(1)} KB)`);
+      setTimeout(() => setExportMsg(null), 3500);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] text-[#e6edf3]">
+      {/* Left Panel: Dual Mode (Visual CSG Tree OR Code-CAD JS + Sliders) */}
+      <aside className="w-[300px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col min-h-0">
+        {/* Preset Selector + Mode Toggle */}
+        <div className="p-2.5 border-b border-[#262c36] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold tracking-wide text-[#8b949e] uppercase">
+              Estúdio CAD 3D Dual
+            </span>
+            <span className="font-mono-tech text-[10px] text-[#38bdf8]">Apache-2.0</span>
+          </div>
+
+          <select
+            aria-label="Selecionar peça CAD LACOR"
+            data-testid="select-cad-preset"
+            value={presetId}
+            onChange={(e) => loadCadPreset(e.target.value)}
+            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8]"
+          >
+            {LACOR_CAD_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 bg-[#111317] border border-[#262c36] rounded p-0.5">
+            <button
+              type="button"
+              data-testid="btn-cad-visual"
+              onClick={() => setCadMode('visual')}
+              className={`flex-1 h-6 rounded text-[11px] flex items-center justify-center gap-1 ${
+                cadMode === 'visual'
+                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                  : 'text-[#8b949e] hover:text-white'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Visual (CSG)</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-cad-code"
+              onClick={() => setCadMode('code')}
+              className={`flex-1 h-6 rounded text-[11px] flex items-center justify-center gap-1 ${
+                cadMode === 'code'
+                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                  : 'text-[#8b949e] hover:text-white'
+              }`}
+            >
+              <Code2 className="w-3.5 h-3.5" />
+              <span>Code-CAD (JS)</span>
+            </button>
+          </div>
+        </div>
+
+        {cadMode === 'visual' ? (
+          <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+            {/* Add Primitive / Electronic Cutout Toolbar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+                  Adicionar Operação
+                </span>
+                <button
+                  type="button"
+                  onClick={convertVisualToCode}
+                  className="text-[10px] text-[#38bdf8] hover:underline"
+                >
+                  Visual → Código
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => addFeature('box')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                >
+                  <Box className="w-3 h-3 text-[#38bdf8]" /> Caixa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addFeature('cylinder')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                >
+                  <Plus className="w-3 h-3 text-[#f59e0b]" /> Furo/Cil.
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addFeature('ramp')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                >
+                  <Triangle className="w-3 h-3 text-[#22c55e]" /> Rampa
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => addFeature('mount_cutout', 'actuator.servo.mg995')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                >
+                  <Cpu className="w-3 h-3 text-[#38bdf8]" /> Encaixe MG995
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addFeature('mount_cutout', 'board.arduino.uno')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                >
+                  <Cpu className="w-3 h-3 text-[#22c55e]" /> Furos Uno R3
+                </button>
+              </div>
+            </div>
+
+            {/* CSG Feature Tree */}
+            <div className="space-y-1">
+              <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+                Árvore Paramétrica ({visualDoc.features.length})
+              </div>
+              {visualDoc.features.map((feat) => {
+                const isSel = feat.id === selectedFeatureId;
+                return (
+                  <div
+                    key={feat.id}
+                    onClick={() => selectFeature(feat.id)}
+                    className={`px-2 py-1.5 rounded border cursor-pointer flex items-center justify-between gap-1 text-[11px] ${
+                      isSel
+                        ? 'bg-[#1f2937] border-[#38bdf8]'
+                        : 'bg-[#111317] border-[#262c36] hover:border-[#374151]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`font-mono-tech text-[9px] px-1 py-0.5 rounded uppercase ${
+                          feat.op === 'subtract'
+                            ? 'bg-[#ef4444]/20 text-[#fca5a5]'
+                            : feat.op === 'intersect'
+                              ? 'bg-[#a855f7]/20 text-[#d8b4fe]'
+                              : 'bg-[#22c55e]/20 text-[#86efac]'
+                        }`}
+                      >
+                        {feat.op === 'subtract' ? 'CUT' : feat.op === 'intersect' ? 'INT' : 'ADD'}
+                      </span>
+                      <span className={`truncate ${feat.enabled ? '' : 'line-through opacity-50'}`}>
+                        {feat.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateFeature(feat.id, { enabled: !feat.enabled });
+                        }}
+                        className="p-0.5 text-[#8b949e] hover:text-white"
+                      >
+                        {feat.enabled ? (
+                          <Eye className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeFeature(feat.id);
+                        }}
+                        className="p-0.5 text-[#8b949e] hover:text-[#f87171]"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Selected Feature Dimension / Position Editor */}
+            {selectedFeat && (
+              <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[#cbd5e1] truncate">{selectedFeat.name}</span>
+                  <select
+                    value={selectedFeat.op}
+                    onChange={(e) =>
+                      updateFeature(selectedFeat.id, {
+                        op: e.target.value as 'add' | 'subtract' | 'intersect',
+                      })
+                    }
+                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 text-[10px]"
+                  >
+                    <option value="add">Unir (ADD)</option>
+                    <option value="subtract">Cortar (CUT)</option>
+                    <option value="intersect">Interseção</option>
+                  </select>
+                </div>
+
+                {/* Position X / Y / Z */}
+                <div className="grid grid-cols-3 gap-1">
+                  {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
+                    <label key={axis} className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Pos {axis}</span>
+                      <input
+                        type="number"
+                        step={1}
+                        value={selectedFeat.positionMm[idx]}
+                        onChange={(e) => {
+                          const nextPos: [number, number, number] = [...selectedFeat.positionMm];
+                          nextPos[idx] = Number(e.target.value) || 0;
+                          updateFeature(selectedFeat.id, { positionMm: nextPos });
+                        }}
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {/* Dimensions */}
+                {(selectedFeat.kind === 'box' || selectedFeat.kind === 'ramp') && (
+                  <div className="grid grid-cols-3 gap-1">
+                    {(['width', 'height', 'depth'] as const).map((dim) => (
+                      <label key={dim} className="flex flex-col gap-0.5">
+                        <span className="text-[9px] text-[#8b949e] font-mono-tech">
+                          {dim === 'width' ? 'Larg' : dim === 'height' ? 'Alt' : 'Prof'}
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={selectedFeat.params[dim] ?? 10}
+                          onChange={(e) =>
+                            updateFeature(selectedFeat.id, {
+                              params: { [dim]: Math.max(1, Number(e.target.value) || 1) },
+                            })
+                          }
+                          className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {selectedFeat.kind === 'cylinder' && (
+                  <div className="grid grid-cols-2 gap-1">
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Raio (mm)</span>
+                      <input
+                        type="number"
+                        min={0.5}
+                        step={0.5}
+                        value={selectedFeat.params.radius ?? 4}
+                        onChange={(e) =>
+                          updateFeature(selectedFeat.id, {
+                            params: { radius: Math.max(0.5, Number(e.target.value) || 0.5) },
+                          })
+                        }
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Altura (mm)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={selectedFeat.params.height ?? 12}
+                        onChange={(e) =>
+                          updateFeature(selectedFeat.id, {
+                            params: { height: Math.max(1, Number(e.target.value) || 1) },
+                          })
+                        }
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Real splitByPlane Slice Section */}
+            <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold flex items-center gap-1.5 text-[#cbd5e1]">
+                  <Scissors className="w-3.5 h-3.5 text-[#f59e0b]" /> Fatiar Peça (splitByPlane)
+                </span>
+                <input
+                  type="checkbox"
+                  data-testid="toggle-cad-slice"
+                  checked={visualDoc.slice.enabled}
+                  onChange={(e) => updateSlice({ enabled: e.target.checked })}
+                  className="accent-[#38bdf8]"
+                />
+              </div>
+              {visualDoc.slice.enabled && (
+                <div className="space-y-1.5 text-[10px] font-mono-tech">
+                  <div className="flex items-center gap-1">
+                    {(['x', 'y', 'z'] as const).map((ax) => (
+                      <button
+                        key={ax}
+                        type="button"
+                        onClick={() => updateSlice({ axis: ax })}
+                        className={`flex-1 h-6 rounded border uppercase ${
+                          visualDoc.slice.axis === ax
+                            ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#7dd3fc]'
+                            : 'bg-[#16191f] border-[#262c36] text-[#8b949e]'
+                        }`}
+                      >
+                        Plano {ax}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="block">
+                    <div className="flex justify-between text-[#8b949e]">
+                      <span>Deslocamento</span>
+                      <span className="text-[#e6edf3]">{visualDoc.slice.offsetMm} mm</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-30}
+                      max={30}
+                      step={1}
+                      value={visualDoc.slice.offsetMm}
+                      onChange={(e) => updateSlice({ offsetMm: Number(e.target.value) })}
+                      className="w-full accent-[#38bdf8]"
+                    />
+                  </label>
+                  <label className="block">
+                    <div className="flex justify-between text-[#8b949e]">
+                      <span>Explodir Metades</span>
+                      <span className="text-[#e6edf3]">{visualDoc.slice.explodeMm} mm</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={30}
+                      step={1}
+                      value={visualDoc.slice.explodeMm}
+                      onChange={(e) => updateSlice({ explodeMm: Number(e.target.value) })}
+                      className="w-full accent-[#f59e0b]"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* Code-CAD Mode: Automatic param() Sliders + CodeMirror 6 JS Editor */
+          <div className="flex-1 flex flex-col min-h-0">
+            {evalResult && evalResult.params.length > 0 && (
+              <div className="p-2.5 border-b border-[#262c36] space-y-2 bg-[#13161c] max-h-[210px] overflow-y-auto">
+                <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold flex items-center gap-1">
+                  <SlidersHorizontal className="w-3 h-3 text-[#38bdf8]" /> Parâmetros (`param()`)
+                </div>
+                {evalResult.params.map((p) => (
+                  <label key={p.name} className="block text-[10px] font-mono-tech">
+                    <div className="flex justify-between text-[#cbd5e1] mb-0.5">
+                      <span>{p.label}</span>
+                      <span className="text-[#38bdf8] font-semibold">
+                        {p.value} {p.unit ?? 'mm'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={p.min}
+                      max={p.max}
+                      step={p.step}
+                      value={p.value}
+                      onChange={(e) => setParamOverride(p.name, Number(e.target.value))}
+                      className="w-full accent-[#38bdf8]"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div ref={editorHostRef} className="flex-1 min-h-0 overflow-hidden" />
+
+            {evalResult && !evalResult.ok && evalResult.error && (
+              <div className="p-2 bg-[#ef4444]/15 border-t border-[#ef4444]/60 text-[10px] font-mono-tech text-[#fca5a5]">
+                {evalResult.error}
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+
+      {/* Center: 3D CAD PBR Viewport */}
+      <CadViewport />
+
+      {/* Right Panel: Materials, Infill, Physics Telemetry (Volume, Mass, CoM) & STL Export */}
+      <aside className="w-[272px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 flex flex-col gap-3 overflow-y-auto">
+        <div className="space-y-1.5">
+          <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+            Material & Densidade
+          </div>
+          <div className="grid grid-cols-1 gap-1">
+            {CAD_MATERIALS.map((mat) => {
+              const active = mat.id === visualDoc.materialId;
+              return (
+                <button
+                  key={mat.id}
+                  type="button"
+                  onClick={() => setMaterial(mat.id)}
+                  className={`px-2 py-1.5 rounded border text-left flex items-center justify-between text-[11px] ${
+                    active
+                      ? 'bg-[#1f2937] border-[#38bdf8] text-white'
+                      : 'bg-[#111317] border-[#262c36] text-[#9ca3af] hover:border-[#374151]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/30"
+                      style={{ backgroundColor: mat.colorHex }}
+                    />
+                    <span>{mat.name}</span>
+                  </span>
+                  <span className="font-mono-tech text-[10px] text-[#8b949e]">
+                    {mat.densityGCm3.toFixed(2)} g/cm³
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 3D Printing Shell & Infill controls */}
+        {activeMaterial.printable && (
+          <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-2 text-[11px] font-mono-tech">
+            <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-sans font-semibold">
+              Impressão 3D (Casca + Infill)
+            </div>
+            <label className="block">
+              <div className="flex justify-between text-[#8b949e]">
+                <span>Preenchimento (Infill)</span>
+                <span className="text-[#38bdf8] font-semibold">{visualDoc.infillPct}%</span>
+              </div>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={visualDoc.infillPct}
+                onChange={(e) => setInfillPct(Number(e.target.value))}
+                className="w-full accent-[#38bdf8]"
+              />
+            </label>
+            <label className="block">
+              <div className="flex justify-between text-[#8b949e]">
+                <span>Parede / Perímetro</span>
+                <span className="text-[#e6edf3]">{visualDoc.wallMm.toFixed(1)} mm</span>
+              </div>
+              <input
+                type="range"
+                min={0.8}
+                max={4.0}
+                step={0.4}
+                value={visualDoc.wallMm}
+                onChange={(e) => setWallMm(Number(e.target.value))}
+                className="w-full accent-[#38bdf8]"
+              />
+            </label>
+          </div>
+        )}
+
+        {/* Live Physics Telemetry */}
+        <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-2">
+          <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+            Propriedades Físicas (Tempo Real)
+          </div>
+          <div className="space-y-1.5 text-[11px] font-mono-tech">
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Volume</span>
+              <span className="text-[#e6edf3]">
+                {evalResult ? (evalResult.totalVolumeMm3 / 1000).toFixed(2) : '0.00'} cm³
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Área Sup.</span>
+              <span className="text-[#e6edf3]">
+                {evalResult ? (evalResult.totalSurfaceAreaMm2 / 100).toFixed(1) : '0.0'} cm²
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Dimensões</span>
+              <span className="text-[#e6edf3]">
+                {evalResult
+                  ? `${evalResult.bboxSizeMm[0].toFixed(0)}×${evalResult.bboxSizeMm[1].toFixed(0)}×${evalResult.bboxSizeMm[2].toFixed(0)} mm`
+                  : '—'}
+              </span>
+            </div>
+            <div className="pt-1.5 border-t border-[#262c36] flex justify-between">
+              <span className="text-[#8b949e]">Massa Peça CAD</span>
+              <span className="text-[#38bdf8] font-semibold">
+                {evalResult ? evalResult.cadMassGrams.toFixed(2) : '0.00'} g
+              </span>
+            </div>
+            {evalResult && evalResult.electronicsMassGrams > 0 && (
+              <div className="flex justify-between">
+                <span className="text-[#8b949e]">Eletrônica Acoplada</span>
+                <span className="text-[#86efac]">+{evalResult.electronicsMassGrams.toFixed(1)} g</span>
+              </div>
+            )}
+            <div className="flex justify-between text-[12px]">
+              <span className="text-[#cbd5e1] font-sans font-semibold">Massa Total</span>
+              <span className="text-white font-bold">
+                {evalResult ? evalResult.totalMassGrams.toFixed(2) : '0.00'} g
+              </span>
+            </div>
+            <div className="pt-1.5 border-t border-[#262c36]">
+              <div className="text-[#8b949e] text-[10px]">Centro de Massa (CoM)</div>
+              <div className="text-[#fde047] mt-0.5">
+                X:{evalResult?.centerOfMassMm[0].toFixed(1) ?? '0.0'} · Y:
+                {evalResult?.centerOfMassMm[1].toFixed(1) ?? '0.0'} · Z:
+                {evalResult?.centerOfMassMm[2].toFixed(1) ?? '0.0'} mm
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Binary STL Export */}
+        <div className="mt-auto space-y-1.5">
+          <button
+            type="button"
+            data-testid="btn-export-stl"
+            disabled={!evalResult?.ok || evalResult.parts.length === 0}
+            onClick={handleExportStl}
+            className="w-full h-9 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] disabled:opacity-40 text-[#0b1117] font-semibold text-[12px] flex items-center justify-center gap-2 transition-colors"
+          >
+            <Download className="w-4 h-4" />
+            <span>Exportar STL (.stl)</span>
+          </button>
+          {exportMsg && (
+            <div className="text-[10px] font-mono-tech text-[#86efac] text-center">{exportMsg}</div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

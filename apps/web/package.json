@@ -11,9 +11,11 @@
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/state": "^6.5.2",
     "@codemirror/theme-one-dark": "^6.1.3",
     "@codemirror/view": "^6.36.5",
+    "@lacor/cad-kernel": "*",
     "@lacor/catalog": "*",
     "@lacor/circuit-core": "*",
     "@lacor/schema": "*",

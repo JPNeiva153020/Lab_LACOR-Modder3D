@@ -1,0 +1,430 @@
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { CAD_MATERIAL_BY_ID } from '@lacor/cad-kernel';
+import { CATALOG_BY_ID } from '@lacor/catalog';
+import { useCadStore } from '../store/useCadStore.js';
+import { createPrecisionGridMesh } from '../scene/gridShader.js';
+import { buildComponentMesh } from '../scene/componentBuilders.js';
+
+declare global {
+  interface Window {
+    __LACOR_CAD_DEBUG__?: {
+      getState: () => {
+        presetId: string;
+        cadMode: string;
+        materialId: string;
+        evaluating: boolean;
+        ok: boolean;
+        watertight: boolean;
+        partCount: number;
+        totalVolumeMm3: number;
+        cadMassGrams: number;
+        totalMassGrams: number;
+        paramCount: number;
+        error?: string;
+      };
+      loadPreset: (presetId: string) => void;
+      setCadMode: (mode: 'visual' | 'code') => void;
+      setSliceEnabled: (enabled: boolean, axis?: 'x' | 'y' | 'z', explodeMm?: number) => void;
+      setParam: (name: string, value: number) => void;
+      setMaterial: (id: 'pla' | 'petg' | 'abs' | 'acrylic' | 'mdf' | 'aluminum' | 'steel') => void;
+      setCameraPreset: (kind: 'iso' | 'front' | 'top' | 'fit') => void;
+      orbitStep: (angleRad: number) => void;
+      exportStlCheck: () => { ok: boolean; bytes: number; fileName: string };
+    };
+  }
+}
+
+function buildComMarker(com: [number, number, number]): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(com[0], com[1], com[2]);
+
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 20, 20),
+    new THREE.MeshBasicMaterial({ color: '#facc15', depthTest: false }),
+  );
+  sphere.renderOrder = 999;
+  g.add(sphere);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(2.5, 3.3, 24),
+    new THREE.MeshBasicMaterial({
+      color: '#0f172a',
+      side: THREE.DoubleSide,
+      depthTest: false,
+    }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.renderOrder = 998;
+  g.add(ring);
+
+  const axisSpecs: Array<{ dir: [number, number, number]; color: string }> = [
+    { dir: [1, 0, 0], color: '#ef4444' },
+    { dir: [0, 1, 0], color: '#22c55e' },
+    { dir: [0, 0, 1], color: '#38bdf8' },
+  ];
+  for (const a of axisSpecs) {
+    const pts = [
+      new THREE.Vector3(-a.dir[0] * 7, -a.dir[1] * 7, -a.dir[2] * 7),
+      new THREE.Vector3(a.dir[0] * 7, a.dir[1] * 7, a.dir[2] * 7),
+    ];
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: a.color, depthTest: false }),
+    );
+    line.renderOrder = 999;
+    g.add(line);
+  }
+  return g;
+}
+
+export function CadViewport() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const evalResult = useCadStore((s) => s.evalResult);
+  const evaluating = useCadStore((s) => s.evaluating);
+  const visualDoc = useCadStore((s) => s.visualDoc);
+  const showWireframe = useCadStore((s) => s.showWireframe);
+  const showCom = useCadStore((s) => s.showCom);
+  const showElectronicsGhost = useCadStore((s) => s.showElectronicsGhost);
+  const cameraCommand = useCadStore((s) => s.cameraCommand);
+
+  const cadGroupRef = useRef<THREE.Group | null>(null);
+  const overlayGroupRef = useRef<THREE.Group | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+
+  // Trigger initial evaluation on mount if not yet evaluated
+  useEffect(() => {
+    if (!useCadStore.getState().evalResult) {
+      void useCadStore.getState().triggerEvaluate();
+    }
+  }, []);
+
+  // Initialize Three.js Studio scene once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 650;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#141820');
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.7;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.5, 2000);
+    camera.position.set(96, 80, 114);
+    cameraRef.current = camera;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 10, 0);
+    controls.minDistance = 24;
+    controls.maxDistance = 420;
+    controls.update();
+    controlsRef.current = controls;
+
+    // Studio CAD lighting
+    scene.add(new THREE.HemisphereLight('#e2edff', '#1e2633', 0.85));
+    scene.add(new THREE.AmbientLight('#ffffff', 0.28));
+
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
+    keyLight.position.set(95, 165, 110);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.camera.left = -120;
+    keyLight.shadow.camera.right = 120;
+    keyLight.shadow.camera.top = 120;
+    keyLight.shadow.camera.bottom = -120;
+    keyLight.shadow.camera.near = 10;
+    keyLight.shadow.camera.far = 420;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#93c5fd', 0.6);
+    rimLight.position.set(-120, 90, -110);
+    scene.add(rimLight);
+
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(800, 800),
+      new THREE.ShadowMaterial({ opacity: 0.42 }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.02;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+
+    scene.add(createPrecisionGridMesh());
+
+    const cadGroup = new THREE.Group();
+    cadGroup.name = 'cad-solids-root';
+    scene.add(cadGroup);
+    cadGroupRef.current = cadGroup;
+
+    const overlayGroup = new THREE.Group();
+    overlayGroup.name = 'cad-overlay-root';
+    scene.add(overlayGroup);
+    overlayGroupRef.current = overlayGroup;
+
+    const resizeObserver = new ResizeObserver(() => {
+      const w = container.clientWidth || 1;
+      const h = container.clientHeight || 1;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    resizeObserver.observe(container);
+
+    window.__LACOR_CAD_DEBUG__ = {
+      getState: () => {
+        const s = useCadStore.getState();
+        return {
+          presetId: s.presetId,
+          cadMode: s.cadMode,
+          materialId: s.visualDoc.materialId,
+          evaluating: s.evaluating,
+          ok: s.evalResult?.ok ?? false,
+          watertight: s.evalResult?.watertight ?? false,
+          partCount: s.evalResult?.parts.length ?? 0,
+          totalVolumeMm3: s.evalResult?.totalVolumeMm3 ?? 0,
+          cadMassGrams: s.evalResult?.cadMassGrams ?? 0,
+          totalMassGrams: s.evalResult?.totalMassGrams ?? 0,
+          paramCount: s.evalResult?.params.length ?? 0,
+          error: s.evalResult?.error,
+        };
+      },
+      loadPreset: (presetId) => useCadStore.getState().loadCadPreset(presetId),
+      setCadMode: (mode) => useCadStore.getState().setCadMode(mode),
+      setSliceEnabled: (enabled, axis = 'x', explodeMm = 12) =>
+        useCadStore.getState().updateSlice({ enabled, axis, explodeMm }),
+      setParam: (name, value) => useCadStore.getState().setParamOverride(name, value),
+      setMaterial: (id) => useCadStore.getState().setMaterial(id),
+      setCameraPreset: (kind) => useCadStore.getState().requestCamera(kind),
+      orbitStep: (angleRad) => {
+        const offset = camera.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+      },
+      exportStlCheck: () => useCadStore.getState().exportStlFile(),
+    };
+
+    let rafId = 0;
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      controls.dispose();
+      envTex.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentElement === container) {
+        container.removeChild(renderer.domElement);
+      }
+      delete window.__LACOR_CAD_DEBUG__;
+    };
+  }, []);
+
+  // Camera commands
+  useEffect(() => {
+    if (!cameraCommand) return;
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+
+    ctrl.target.set(0, 10, 0);
+    if (cameraCommand.kind === 'iso' || cameraCommand.kind === 'fit') {
+      cam.position.set(96, 80, 114);
+    } else if (cameraCommand.kind === 'front') {
+      cam.position.set(0, 26, 120);
+    } else if (cameraCommand.kind === 'top') {
+      cam.position.set(0, 140, 0.1);
+    }
+    ctrl.update();
+  }, [cameraCommand]);
+
+  // Rebuild CAD solid meshes + CoM marker + Electronic component preview overlay
+  useEffect(() => {
+    const cadRoot = cadGroupRef.current;
+    const overlayRoot = overlayGroupRef.current;
+    if (!cadRoot || !overlayRoot) return;
+
+    // Dispose old geometries & materials cleanly
+    cadRoot.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
+        obj.geometry.dispose();
+      }
+    });
+    cadRoot.clear();
+    overlayRoot.clear();
+
+    if (!evalResult || !evalResult.ok) return;
+
+    const matSpec = CAD_MATERIAL_BY_ID[visualDoc.materialId] ?? CAD_MATERIAL_BY_ID.pla;
+
+    evalResult.parts.forEach((part, idx) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
+      geo.setIndex(new THREE.BufferAttribute(part.indices, 1));
+
+      // Subtly distinguish sliced halves so internal cut planes stand out
+      const baseColor = new THREE.Color(matSpec.colorHex);
+      if (idx === 1) {
+        baseColor.offsetHSL(0.06, -0.05, 0.08);
+      }
+
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: baseColor,
+        metalness: matSpec.metalness,
+        roughness: matSpec.roughness,
+        clearcoat: matSpec.id === 'acrylic' ? 0.9 : 0.15,
+        clearcoatRoughness: 0.25,
+        transparent: matSpec.opacity < 0.99,
+        opacity: matSpec.opacity,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      cadRoot.add(mesh);
+
+      if (showWireframe) {
+        const edgesGeo = new THREE.EdgesGeometry(geo, 18);
+        const edgesMat = new THREE.LineBasicMaterial({
+          color: '#0f172a',
+          transparent: true,
+          opacity: 0.48,
+        });
+        const lines = new THREE.LineSegments(edgesGeo, edgesMat);
+        cadRoot.add(lines);
+      }
+    });
+
+    // Real 3D electronic component fit-check overlay
+    if (showElectronicsGhost && visualDoc.previewComponentId) {
+      const manifest = CATALOG_BY_ID[visualDoc.previewComponentId];
+      if (manifest) {
+        const off = visualDoc.previewOffsetMm ?? [0, 0, 0];
+        const ghostComp = buildComponentMesh({
+          part: {
+            instanceId: 'cad_preview_comp',
+            componentId: manifest.id,
+            label: manifest.shortName,
+            positionMm: [off[0], off[2]],
+            rotationDeg: 0,
+            attrs: { ...manifest.defaultAttrs },
+          },
+          manifest,
+          selected: false,
+          alert: 'none',
+          viewMode: '3d',
+          baseYOffsetMm: off[1],
+        });
+        overlayRoot.add(ghostComp);
+      }
+    }
+
+    // Center of Mass (CoM) 3D target crosshair
+    if (showCom && evalResult.parts.length > 0) {
+      overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
+    }
+  }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost]);
+
+  const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
+
+  return (
+    <div className="relative flex-1 h-full overflow-hidden bg-[#111317]">
+      <div ref={containerRef} className="w-full h-full" />
+
+      {/* Top-left CAD kernel HUD */}
+      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
+        <span className="text-[#38bdf8] font-semibold">CAD 3D · MANIFOLD-3D WASM</span>
+        <span>|</span>
+        {evaluating ? (
+          <span className="text-[#f59e0b]">Calculando CSG...</span>
+        ) : evalResult?.ok ? (
+          <>
+            <span className="text-[#86efac]">
+              {evalResult.watertight ? 'Watertight OK' : 'Malha Aberta'}
+            </span>
+            <span>|</span>
+            <span>{totalTris.toLocaleString('pt-BR')} tris</span>
+            <span>|</span>
+            <span>{evalResult.evalMs.toFixed(1)} ms</span>
+          </>
+        ) : (
+          <span className="text-[#f87171]">Erro CSG</span>
+        )}
+      </div>
+
+      {/* Top-right compact viewport toggles */}
+      <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+        <button
+          type="button"
+          onClick={() => useCadStore.getState().toggleWireframe()}
+          className={`px-2 py-0.5 rounded ${
+            showWireframe ? 'bg-[#38bdf8]/20 text-[#7dd3fc]' : 'text-[#8b949e] hover:text-white'
+          }`}
+        >
+          Arestas
+        </button>
+        <button
+          type="button"
+          onClick={() => useCadStore.getState().toggleCom()}
+          className={`px-2 py-0.5 rounded ${
+            showCom ? 'bg-[#facc15]/20 text-[#fde047]' : 'text-[#8b949e] hover:text-white'
+          }`}
+        >
+          CoM
+        </button>
+        {visualDoc.previewComponentId && (
+          <button
+            type="button"
+            onClick={() => useCadStore.getState().toggleElectronicsGhost()}
+            className={`px-2 py-0.5 rounded ${
+              showElectronicsGhost
+                ? 'bg-[#22c55e]/20 text-[#86efac]'
+                : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            Eletrônica
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => useCadStore.getState().requestCamera('iso')}
+          className="px-2 py-0.5 rounded text-[#8b949e] hover:text-white"
+        >
+          Iso
+        </button>
+      </div>
+    </div>
+  );
+}

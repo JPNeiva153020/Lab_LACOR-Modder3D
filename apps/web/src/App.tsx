@@ -5,16 +5,22 @@ import { WorkbenchViewport } from './components/WorkbenchViewport.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
+import { CadStudio } from './components/CadStudio.js';
 import { useLabStore } from './store/useLabStore.js';
 
 export function App() {
+  const workspaceTab = useLabStore((s) => s.workspaceTab);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (target?.closest('.cm-editor')) return;
+
+      const state = useLabStore.getState();
+      if (state.workspaceTab !== 'electronics') return;
 
       const key = e.key.toLowerCase();
-      const state = useLabStore.getState();
       if (key === 'v') {
         state.toggleViewMode();
       } else if (key === 's') {
@@ -34,13 +40,21 @@ export function App() {
   return (
     <div className="w-screen h-screen flex flex-col bg-[#111317] text-[#e6edf3] overflow-hidden">
       <TopBar />
-      <main className="flex-1 flex min-h-0 overflow-hidden">
-        <CatalogSidebar />
-        <WorkbenchViewport />
-        <RightInspector />
-      </main>
-      <FirmwareDrawer />
-      <StatusBar />
+      {workspaceTab === 'electronics' ? (
+        <>
+          <main className="flex-1 flex min-h-0 overflow-hidden">
+            <CatalogSidebar />
+            <WorkbenchViewport />
+            <RightInspector />
+          </main>
+          <FirmwareDrawer />
+          <StatusBar />
+        </>
+      ) : (
+        <main className="flex-1 flex min-h-0 overflow-hidden">
+          <CadStudio />
+        </main>
+      )}
     </div>
   );
 }

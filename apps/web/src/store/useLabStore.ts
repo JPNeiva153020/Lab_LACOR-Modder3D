@@ -11,6 +11,7 @@ import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { simController } from '../sim/simController.js';
 
+export type WorkspaceTab = 'electronics' | 'cad';
 export type ViewMode = '3d' | '2d';
 export type Theme2d = 'dark' | 'light';
 export type ToolMode = 'select' | 'wire' | 'delete_wire';
@@ -64,6 +65,7 @@ export interface CompileStatus {
 }
 
 interface LabState {
+  workspaceTab: WorkspaceTab;
   project: ProjectDocument;
   ercReport: ErcReport;
   viewMode: ViewMode;
@@ -93,6 +95,7 @@ interface LabState {
   compileStatus: CompileStatus;
   drawerOpen: boolean;
 
+  setWorkspaceTab: (tab: WorkspaceTab) => void;
   loadPreset: (presetId: string) => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
@@ -180,6 +183,7 @@ export const useLabStore = create<LabState>((set, get) => {
   });
 
   return {
+    workspaceTab: 'electronics',
     project: initialProject,
     ercReport: initialErc,
     viewMode: '3d',
@@ -212,6 +216,8 @@ export const useLabStore = create<LabState>((set, get) => {
       sourceLabel: 'Pronto para compilar (ATmega328P)',
     },
     drawerOpen: false,
+
+    setWorkspaceTab: (workspaceTab) => set({ workspaceTab }),
 
     loadPreset: (presetId) => {
       simController.stop();

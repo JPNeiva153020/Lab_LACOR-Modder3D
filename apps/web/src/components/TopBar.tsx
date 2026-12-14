@@ -23,6 +23,8 @@ import { useLabStore } from '../store/useLabStore.js';
 const WIRE_PALETTE = ['#ef4444', '#1f2937', '#22c55e', '#eab308', '#38bdf8', '#a855f7'];
 
 export function TopBar() {
+  const workspaceTab = useLabStore((s) => s.workspaceTab);
+  const setWorkspaceTab = useLabStore((s) => s.setWorkspaceTab);
   const project = useLabStore((s) => s.project);
   const ercReport = useLabStore((s) => s.ercReport);
   const viewMode = useLabStore((s) => s.viewMode);
@@ -51,20 +53,22 @@ export function TopBar() {
 
   return (
     <header className="h-10 shrink-0 bg-[#16191f] border-b border-[#262c36] px-2.5 flex items-center justify-between gap-2 select-none">
-      {/* Left: brand + panel toggle + preset selector */}
+      {/* Left: brand + workspace switcher + preset selector */}
       <div className="flex items-center gap-2 min-w-0">
-        <button
-          type="button"
-          onClick={toggleLeft}
-          title="Alternar Catálogo"
-          className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
-        >
-          <PanelLeft className="w-4 h-4" />
-        </button>
+        {workspaceTab === 'electronics' && (
+          <button
+            type="button"
+            onClick={toggleLeft}
+            title="Alternar Catálogo"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+        )}
 
-        <div className="flex items-center gap-1.5 pr-2 border-r border-[#262c36]">
+        <div className="flex items-center gap-1.5 pr-2 border-r border-[#262c36] shrink-0">
           <Cpu className="w-4 h-4 text-[#38bdf8]" />
-          <span className="text-[12px] font-semibold tracking-tight text-[#e6edf3]">
+          <span className="text-[12px] font-semibold tracking-tight text-[#e6edf3] whitespace-nowrap">
             Lab LACOR <span className="text-[#8b949e] font-normal">Modder3D</span>
           </span>
           <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#1d222b] border border-[#2d3543] text-[#8b949e]">
@@ -72,21 +76,53 @@ export function TopBar() {
           </span>
         </div>
 
-        <select
-          aria-label="Selecionar cenário LACOR"
-          value={project.id}
-          onChange={(e) => loadPreset(e.target.value)}
-          className="h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8] max-w-[290px] truncate"
-        >
-          {LACOR_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+        {/* Workspace Mode Switcher: Electronics <-> Dual 3D CAD */}
+        <div className="flex items-center bg-[#111317] border border-[#262c36] rounded p-0.5 shrink-0">
+          <button
+            type="button"
+            data-testid="tab-electronics"
+            onClick={() => setWorkspaceTab('electronics')}
+            className={`px-2 h-6 rounded text-[11px] font-medium whitespace-nowrap ${
+              workspaceTab === 'electronics'
+                ? 'bg-[#232936] text-[#e6edf3]'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            Eletrônica
+          </button>
+          <button
+            type="button"
+            data-testid="tab-cad"
+            onClick={() => setWorkspaceTab('cad')}
+            className={`px-2 h-6 rounded text-[11px] font-medium whitespace-nowrap flex items-center gap-1 ${
+              workspaceTab === 'cad'
+                ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Box className="w-3 h-3" />
+            <span>CAD 3D</span>
+          </button>
+        </div>
+
+        {workspaceTab === 'electronics' && (
+          <select
+            aria-label="Selecionar cenário LACOR"
+            value={project.id}
+            onChange={(e) => loadPreset(e.target.value)}
+            className="h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8] max-w-[260px] truncate"
+          >
+            {LACOR_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      {/* Center: tool modes + wire color + 2D/3D toggle */}
+      {/* Center: tool modes + wire color + 2D/3D toggle (Electronics only) */}
+      {workspaceTab === 'electronics' ? (
       <div className="flex items-center gap-1.5">
         <div className="flex items-center bg-[#111317] border border-[#262c36] rounded p-0.5">
           <button
@@ -270,8 +306,16 @@ export function TopBar() {
           </button>
         </div>
       </div>
+      ) : (
+        <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">
+          <span className="text-[#38bdf8]">MODELADOR 3D DUAL</span>
+          <span>·</span>
+          <span>Manifold-3D WASM (Apache-2.0) · Visual CSG + Code-CAD JS · Exportação STL</span>
+        </div>
+      )}
 
       {/* Right: Mass + ERC status pill + inspector toggle */}
+      {workspaceTab === 'electronics' ? (
       <div className="flex items-center gap-2 shrink-0">
         <div className="hidden lg:flex items-center gap-1.5 font-mono-tech text-[11px] text-[#8b949e] px-2 py-0.5 rounded bg-[#111317] border border-[#262c36] whitespace-nowrap shrink-0">
           <span>MASSA</span>
@@ -311,6 +355,13 @@ export function TopBar() {
           <PanelRight className="w-4 h-4" />
         </button>
       </div>
+      ) : (
+        <div className="flex items-center gap-2 shrink-0 font-mono-tech text-[11px] text-[#86efac]">
+          <span className="px-2 py-0.5 rounded bg-[#22c55e]/15 border border-[#22c55e]/40">
+            Web Worker Isolado
+          </span>
+        </div>
+      )}
     </header>
   );
 }
