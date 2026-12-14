@@ -1,0 +1,44 @@
+import { useEffect } from 'react';
+import { TopBar } from './components/TopBar.js';
+import { CatalogSidebar } from './components/CatalogSidebar.js';
+import { WorkbenchViewport } from './components/WorkbenchViewport.js';
+import { RightInspector } from './components/RightInspector.js';
+import { StatusBar } from './components/StatusBar.js';
+import { useLabStore } from './store/useLabStore.js';
+
+export function App() {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+
+      const key = e.key.toLowerCase();
+      const state = useLabStore.getState();
+      if (key === 'v') {
+        state.toggleViewMode();
+      } else if (key === 's') {
+        state.setToolMode('select');
+      } else if (key === 'w') {
+        state.setToolMode('wire');
+      } else if (key === 'f') {
+        state.requestFitAll();
+      } else if (key === 'escape') {
+        state.cancelWiring();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <div className="w-screen h-screen flex flex-col bg-[#111317] text-[#e6edf3] overflow-hidden">
+      <TopBar />
+      <main className="flex-1 flex min-h-0 overflow-hidden">
+        <CatalogSidebar />
+        <WorkbenchViewport />
+        <RightInspector />
+      </main>
+      <StatusBar />
+    </div>
+  );
+}

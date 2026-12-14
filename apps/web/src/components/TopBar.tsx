@@ -1,0 +1,217 @@
+import {
+  AlertTriangle,
+  Box,
+  Cable,
+  CheckCircle2,
+  Cpu,
+  Maximize2,
+  MousePointer2,
+  PanelLeft,
+  PanelRight,
+  Scissors,
+  ShieldAlert,
+  Square,
+} from 'lucide-react';
+import { CATALOG_BY_ID, LACOR_PRESETS, calculateTotalMassGrams } from '@lacor/catalog';
+import { useLabStore } from '../store/useLabStore.js';
+
+const WIRE_PALETTE = ['#ef4444', '#1f2937', '#22c55e', '#eab308', '#38bdf8', '#a855f7'];
+
+export function TopBar() {
+  const project = useLabStore((s) => s.project);
+  const ercReport = useLabStore((s) => s.ercReport);
+  const viewMode = useLabStore((s) => s.viewMode);
+  const toolMode = useLabStore((s) => s.toolMode);
+  const wireColor = useLabStore((s) => s.wireColor);
+  const loadPreset = useLabStore((s) => s.loadPreset);
+  const setViewMode = useLabStore((s) => s.setViewMode);
+  const setToolMode = useLabStore((s) => s.setToolMode);
+  const setWireColor = useLabStore((s) => s.setWireColor);
+  const setRightTab = useLabStore((s) => s.setRightTab);
+  const toggleLeft = useLabStore((s) => s.toggleLeft);
+  const toggleRight = useLabStore((s) => s.toggleRight);
+  const requestFitAll = useLabStore((s) => s.requestFitAll);
+
+  const totalMass = calculateTotalMassGrams(project.circuit.parts, CATALOG_BY_ID);
+  const { critical, warning } = ercReport.summary;
+
+  return (
+    <header className="h-10 shrink-0 bg-[#16191f] border-b border-[#262c36] px-2.5 flex items-center justify-between gap-2 select-none">
+      {/* Left: brand + panel toggle + preset selector */}
+      <div className="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          onClick={toggleLeft}
+          title="Alternar Catálogo"
+          className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+        >
+          <PanelLeft className="w-4 h-4" />
+        </button>
+
+        <div className="flex items-center gap-1.5 pr-2 border-r border-[#262c36]">
+          <Cpu className="w-4 h-4 text-[#38bdf8]" />
+          <span className="text-[12px] font-semibold tracking-tight text-[#e6edf3]">
+            Lab LACOR <span className="text-[#8b949e] font-normal">Modder3D</span>
+          </span>
+          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#1d222b] border border-[#2d3543] text-[#8b949e]">
+            v0.1
+          </span>
+        </div>
+
+        <select
+          aria-label="Selecionar cenário LACOR"
+          value={project.id}
+          onChange={(e) => loadPreset(e.target.value)}
+          className="h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8] max-w-[290px] truncate"
+        >
+          {LACOR_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Center: tool modes + wire color + 2D/3D toggle */}
+      <div className="flex items-center gap-1.5">
+        <div className="flex items-center bg-[#111317] border border-[#262c36] rounded p-0.5">
+          <button
+            type="button"
+            onClick={() => setToolMode('select')}
+            title="Selecionar (S)"
+            className={`px-2 h-6 rounded text-[11px] flex items-center gap-1 ${
+              toolMode === 'select'
+                ? 'bg-[#232936] text-[#e6edf3]'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <MousePointer2 className="w-3.5 h-3.5" />
+            <span>Selecionar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setToolMode('wire')}
+            title="Conectar Fio (W)"
+            className={`px-2 h-6 rounded text-[11px] flex items-center gap-1 ${
+              toolMode === 'wire'
+                ? 'bg-[#38bdf8]/20 text-[#38bdf8]'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Cable className="w-3.5 h-3.5" />
+            <span>Fiar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setToolMode('delete_wire')}
+            title="Cortar Fio"
+            className={`px-2 h-6 rounded text-[11px] flex items-center gap-1 ${
+              toolMode === 'delete_wire'
+                ? 'bg-[#ef4444]/20 text-[#f87171]'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Scissors className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {toolMode === 'wire' && (
+          <div className="flex items-center gap-1 bg-[#111317] border border-[#262c36] rounded px-1.5 h-7">
+            {WIRE_PALETTE.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => setWireColor(hex)}
+                aria-label={`Cor do fio ${hex}`}
+                className={`w-3.5 h-3.5 rounded-full border ${
+                  wireColor === hex ? 'border-white scale-110' : 'border-[#475569]'
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Dual 2D <-> 3D Toggle */}
+        <div className="flex items-center bg-[#111317] border border-[#262c36] rounded p-0.5 ml-1">
+          <button
+            type="button"
+            data-testid="btn-mode-2d"
+            onClick={() => setViewMode('2d')}
+            className={`px-2.5 h-6 rounded text-[11px] font-mono-tech flex items-center gap-1 ${
+              viewMode === '2d'
+                ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Square className="w-3 h-3" />
+            <span>2D</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-mode-3d"
+            onClick={() => setViewMode('3d')}
+            className={`px-2.5 h-6 rounded text-[11px] font-mono-tech flex items-center gap-1 ${
+              viewMode === '3d'
+                ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Box className="w-3 h-3" />
+            <span>3D</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={requestFitAll}
+          title="Enquadrar Bancada (F)"
+          className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Right: Mass + ERC status pill + inspector toggle */}
+      <div className="flex items-center gap-2">
+        <div className="hidden lg:flex items-center gap-1.5 font-mono-tech text-[11px] text-[#8b949e] px-2 py-0.5 rounded bg-[#111317] border border-[#262c36]">
+          <span>MASSA</span>
+          <span className="text-[#e6edf3] font-semibold">{totalMass.toFixed(1)} g</span>
+        </div>
+
+        <button
+          type="button"
+          data-testid="btn-erc-status"
+          onClick={() => setRightTab('erc')}
+          className={`h-7 px-2.5 rounded border text-[11px] font-mono-tech flex items-center gap-1.5 ${
+            critical > 0
+              ? 'bg-[#ef4444]/15 border-[#ef4444]/60 text-[#fca5a5]'
+              : warning > 0
+                ? 'bg-[#f59e0b]/15 border-[#f59e0b]/60 text-[#fcd34d]'
+                : 'bg-[#22c55e]/15 border-[#22c55e]/50 text-[#86efac]'
+          }`}
+        >
+          {critical > 0 ? (
+            <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444]" />
+          ) : warning > 0 ? (
+            <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b]" />
+          ) : (
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+          )}
+          <span>
+            ERC: {critical > 0 ? `${critical} CRÍT` : warning > 0 ? `${warning} AVISO` : 'OK'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleRight}
+          title="Alternar Inspetor / ERC"
+          className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+        >
+          <PanelRight className="w-4 h-4" />
+        </button>
+      </div>
+    </header>
+  );
+}

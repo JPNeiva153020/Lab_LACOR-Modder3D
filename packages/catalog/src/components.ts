@@ -1,0 +1,402 @@
+import { ComponentManifestSchema, type ComponentManifest, type PinSpec } from '@lacor/schema';
+
+const PITCH = 2.54;
+
+function buildBreadboard400Pins(): PinSpec[] {
+  const pins: PinSpec[] = [];
+  const topY = 8.6;
+
+  // 30 columns centered along X (-36.83 to +36.83)
+  const colStartX = -((30 - 1) * PITCH) / 2;
+  const topRows = ['e', 'd', 'c', 'b', 'a']; // closest to center channel -> outward
+  const botRows = ['f', 'g', 'h', 'i', 'j'];
+
+  for (let col = 1; col <= 30; col++) {
+    const x = Number((colStartX + (col - 1) * PITCH).toFixed(2));
+    topRows.forEach((row, idx) => {
+      const z = Number((-3.81 - idx * PITCH).toFixed(2));
+      pins.push({
+        id: `${row}${col}`,
+        name: `${row.toUpperCase()}${col}`,
+        type: 'passive',
+        posMm: [x, topY, z],
+        breadboardGroup: `col_${col}_top`,
+      });
+    });
+    botRows.forEach((row, idx) => {
+      const z = Number((3.81 + idx * PITCH).toFixed(2));
+      pins.push({
+        id: `${row}${col}`,
+        name: `${row.toUpperCase()}${col}`,
+        type: 'passive',
+        posMm: [x, topY, z],
+        breadboardGroup: `col_${col}_bot`,
+      });
+    });
+  }
+
+  // Power rails (25 holes grouped in 5 clusters of 5, simplified continuous rail)
+  const railStartX = -((25 - 1) * PITCH) / 2;
+  for (let i = 1; i <= 25; i++) {
+    const x = Number((railStartX + (i - 1) * PITCH).toFixed(2));
+    pins.push(
+      {
+        id: `tp_${i}`,
+        name: `Rail + (Sup ${i})`,
+        type: 'passive',
+        posMm: [x, topY, -22.86],
+        breadboardGroup: 'rail_top_pos',
+      },
+      {
+        id: `tn_${i}`,
+        name: `Rail - (Sup ${i})`,
+        type: 'passive',
+        posMm: [x, topY, -20.32],
+        breadboardGroup: 'rail_top_neg',
+      },
+      {
+        id: `bp_${i}`,
+        name: `Rail + (Inf ${i})`,
+        type: 'passive',
+        posMm: [x, topY, 20.32],
+        breadboardGroup: 'rail_bot_pos',
+      },
+      {
+        id: `bn_${i}`,
+        name: `Rail - (Inf ${i})`,
+        type: 'passive',
+        posMm: [x, topY, 22.86],
+        breadboardGroup: 'rail_bot_neg',
+      },
+    );
+  }
+
+  return pins;
+}
+
+function buildArduinoUnoPins(): PinSpec[] {
+  const topY = 10.2;
+  const topZ = -24.16;
+  const botZ = 24.16;
+  const pins: PinSpec[] = [];
+
+  // Top header: GND, D13..D8, gap, D7..D2
+  const topOrder: Array<{ id: string; name: string; type: PinSpec['type']; x: number }> = [
+    { id: 'GND_3', name: 'GND', type: 'ground', x: -12.7 },
+    { id: 'D13', name: 'D13 (LED)', type: 'digital', x: -10.16 },
+    { id: 'D12', name: 'D12', type: 'digital', x: -7.62 },
+    { id: 'D11', name: 'D11 (PWM)', type: 'pwm', x: -5.08 },
+    { id: 'D10', name: 'D10 (PWM)', type: 'pwm', x: -2.54 },
+    { id: 'D9', name: 'D9 (PWM)', type: 'pwm', x: 0.0 },
+    { id: 'D8', name: 'D8', type: 'digital', x: 2.54 },
+    { id: 'D7', name: 'D7', type: 'digital', x: 6.35 },
+    { id: 'D6', name: 'D6 (PWM)', type: 'pwm', x: 8.89 },
+    { id: 'D5', name: 'D5 (PWM)', type: 'pwm', x: 11.43 },
+    { id: 'D4', name: 'D4', type: 'digital', x: 13.97 },
+    { id: 'D3', name: 'D3 (PWM)', type: 'pwm', x: 16.51 },
+    { id: 'D2', name: 'D2', type: 'digital', x: 19.05 },
+  ];
+
+  for (const p of topOrder) {
+    pins.push({
+      id: p.id,
+      name: p.name,
+      type: p.type,
+      nominalVoltageV: p.type === 'ground' ? 0 : undefined,
+      logicVoltageV: p.type === 'ground' ? undefined : 5.0,
+      logicMaxV: p.type === 'ground' ? undefined : 5.5,
+      maxCurrentMa: p.type === 'ground' ? undefined : 40,
+      posMm: [p.x, topY, topZ],
+    });
+  }
+
+  // Bottom Power header: IOREF, 3V3, 5V, GND_1, GND_2, VIN
+  const powerOrder: Array<Omit<PinSpec, 'posMm'> & { x: number }> = [
+    {
+      id: 'IOREF',
+      name: 'IOREF (5V Ref)',
+      type: 'special',
+      nominalVoltageV: 5.0,
+      logicVoltageV: 5.0,
+      reservedReason: 'IOREF é referência lógica (5V no Uno R3), não saída de alimentação 3,3V.',
+      x: -10.16,
+    },
+    { id: '3V3', name: '3.3V', type: 'power', nominalVoltageV: 3.3, maxCurrentMa: 50, x: -5.08 },
+    { id: '5V', name: '5V', type: 'power', nominalVoltageV: 5.0, maxCurrentMa: 500, x: -2.54 },
+    { id: 'GND_1', name: 'GND', type: 'ground', nominalVoltageV: 0, x: 0.0 },
+    { id: 'GND_2', name: 'GND', type: 'ground', nominalVoltageV: 0, x: 2.54 },
+    { id: 'VIN', name: 'VIN (7-12V)', type: 'power', nominalVoltageV: 9.0, x: 5.08 },
+  ];
+
+  for (const p of powerOrder) {
+    const { x, ...rest } = p;
+    pins.push({ ...rest, posMm: [x, topY, botZ] });
+  }
+
+  // Bottom Analog / I2C header: A0..A5
+  const analogIds = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+  analogIds.forEach((id, idx) => {
+    const x = Number((10.16 + idx * PITCH).toFixed(2));
+    const type: PinSpec['type'] = id === 'A4' ? 'i2c_sda' : id === 'A5' ? 'i2c_scl' : 'analog';
+    const name = id === 'A4' ? 'A4 (SDA · 5V)' : id === 'A5' ? 'A5 (SCL · 5V)' : id;
+    pins.push({
+      id,
+      name,
+      type,
+      logicVoltageV: 5.0,
+      logicMaxV: 5.5,
+      maxCurrentMa: 40,
+      posMm: [x, topY, botZ],
+    });
+  });
+
+  return pins;
+}
+
+function buildHeltecV3Pins(): PinSpec[] {
+  const topY = 3.4;
+  const topZ = -10.16;
+  const botZ = 10.16;
+
+  const topRow: Array<Omit<PinSpec, 'posMm'>> = [
+    { id: 'GND_1', name: 'GND', type: 'ground', nominalVoltageV: 0 },
+    { id: '3V3', name: '3V3', type: 'power', nominalVoltageV: 3.3, maxCurrentMa: 300 },
+    { id: 'GPIO4', name: 'GPIO4 (SDA rec.)', type: 'i2c_sda', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO5', name: 'GPIO5 (SCL rec.)', type: 'i2c_scl', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    {
+      id: 'GPIO17',
+      name: 'GPIO17 (OLED SDA)',
+      type: 'i2c_sda',
+      logicVoltageV: 3.3,
+      logicMaxV: 3.6,
+      reservedReason: 'GPIO17 é reservado ao barramento I²C do OLED interno da Heltec V3.',
+    },
+    {
+      id: 'GPIO18',
+      name: 'GPIO18 (OLED SCL)',
+      type: 'i2c_scl',
+      logicVoltageV: 3.3,
+      logicMaxV: 3.6,
+      reservedReason: 'GPIO18 é reservado ao barramento I²C do OLED interno da Heltec V3.',
+    },
+    { id: 'GPIO35', name: 'GPIO35 (LED)', type: 'digital', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    {
+      id: 'GPIO41',
+      name: 'GPIO41 (JTAG)',
+      type: 'digital',
+      logicVoltageV: 3.3,
+      logicMaxV: 3.6,
+      reservedReason: 'GPIO41 tem função JTAG na Heltec V3; prefira GPIO4/GPIO5 para I²C externo.',
+    },
+    {
+      id: 'GPIO42',
+      name: 'GPIO42 (JTAG)',
+      type: 'digital',
+      logicVoltageV: 3.3,
+      logicMaxV: 3.6,
+      reservedReason: 'GPIO42 tem função JTAG na Heltec V3; prefira GPIO4/GPIO5 para I²C externo.',
+    },
+  ];
+
+  const botRow: Array<Omit<PinSpec, 'posMm'>> = [
+    { id: '5V', name: '5V (VBUS)', type: 'power', nominalVoltageV: 5.0, maxCurrentMa: 500 },
+    { id: 'GND_2', name: 'GND', type: 'ground', nominalVoltageV: 0 },
+    { id: 'GPIO1', name: 'GPIO1 (ADC)', type: 'analog', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO2', name: 'GPIO2 (ADC)', type: 'analog', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO3', name: 'GPIO3 (ADC)', type: 'analog', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO6', name: 'GPIO6', type: 'digital', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO7', name: 'GPIO7', type: 'digital', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO19', name: 'GPIO19 (PWM)', type: 'pwm', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+    { id: 'GPIO20', name: 'GPIO20 (PWM)', type: 'pwm', logicVoltageV: 3.3, logicMaxV: 3.6, maxCurrentMa: 20 },
+  ];
+
+  const startX = -((topRow.length - 1) * PITCH) / 2;
+  const pins: PinSpec[] = [];
+
+  topRow.forEach((p, idx) => {
+    pins.push({ ...p, posMm: [Number((startX + idx * PITCH).toFixed(2)), topY, topZ] });
+  });
+  botRow.forEach((p, idx) => {
+    pins.push({ ...p, posMm: [Number((startX + idx * PITCH).toFixed(2)), topY, botZ] });
+  });
+
+  return pins;
+}
+
+const rawCatalog: ComponentManifest[] = [
+  {
+    id: 'board.arduino.uno',
+    version: '1.0.0',
+    name: 'Arduino Uno R3',
+    shortName: 'Uno R3',
+    description: 'Placa ATmega328P com lógica 5V, 14 pinos digitais, 6 entradas analógicas e barramento I²C em A4/A5.',
+    category: 'mcu',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 68.6, depth: 53.4, height: 14.5 },
+      massGrams: 25.0,
+      centerOfMassMm: [0, 5.0, 0],
+      mountHoles: [
+        { id: 'm1', posMm: [-20.3, 0, -24.1], diameterMm: 3.2 },
+        { id: 'm2', posMm: [31.7, 0, -19.0], diameterMm: 3.2 },
+        { id: 'm3', posMm: [31.7, 0, 8.9], diameterMm: 3.2 },
+        { id: 'm4', posMm: [-19.0, 0, 24.1], diameterMm: 3.2 },
+      ],
+      cadCutoutProfile: { type: 'rect', widthMm: 69.2, depthMm: 54.0, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 7.0, vccMaxV: 12.0, logicLevelV: 5.0, maxCurrentMa: 500 },
+    pins: buildArduinoUnoPins(),
+    defaultAttrs: { powered: true },
+  },
+  {
+    id: 'board.heltec.lora32_v3',
+    version: '1.0.0',
+    name: 'Heltec WiFi LoRa 32 V3',
+    shortName: 'Heltec V3',
+    description: 'ESP32-S3 + rádio LoRa SX1262 + display OLED 0.96" I²C (GPIO17/18). Lógica estrita 3,3V.',
+    category: 'mcu',
+    tier: 'pro',
+    physical: {
+      dimensionsMm: { width: 50.2, depth: 25.5, height: 10.2 },
+      massGrams: 15.0,
+      centerOfMassMm: [0, 4.5, 0],
+      mountHoles: [],
+      cadCutoutProfile: { type: 'rect', widthMm: 50.8, depthMm: 26.1, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 3.3, vccMaxV: 5.0, logicLevelV: 3.3, maxCurrentMa: 300 },
+    pins: buildHeltecV3Pins(),
+    defaultAttrs: { powered: true, oledText: 'LACOR MNR v3' },
+  },
+  {
+    id: 'base.breadboard.400',
+    version: '1.0.0',
+    name: 'Protoboard 400 Pontos',
+    shortName: 'Protoboard',
+    description: 'Matriz de prototipagem 30 colunas (A–E e F–J) com trilhos duplos de alimentação (+/-) em passo 2,54 mm.',
+    category: 'base',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 82.0, depth: 55.0, height: 8.5 },
+      massGrams: 42.0,
+      centerOfMassMm: [0, 4.2, 0],
+      mountHoles: [],
+    },
+    electrical: {},
+    pins: buildBreadboard400Pins(),
+    defaultAttrs: {},
+  },
+  {
+    id: 'indicator.led.5mm',
+    version: '1.0.0',
+    name: 'LED Difuso 5 mm',
+    shortName: 'LED 5mm',
+    description: 'Diodo emissor de luz 5 mm (Vf ~2,0V, Imax 20 mA). Exige resistor limitador em série.',
+    category: 'indicator',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 5.8, depth: 5.8, height: 15.0 },
+      massGrams: 0.5,
+      centerOfMassMm: [0, 7.5, 0],
+      mountHoles: [],
+    },
+    electrical: { forwardVoltageV: 2.0, maxCurrentMa: 20 },
+    pins: [
+      { id: 'ANODE', name: 'Anodo (+)', type: 'passive', posMm: [-1.27, 2.0, 0] },
+      { id: 'CATHODE', name: 'Catodo (-)', type: 'passive', posMm: [1.27, 2.0, 0] },
+    ],
+    defaultAttrs: { color: 'red' },
+  },
+  {
+    id: 'passive.resistor.tht',
+    version: '1.0.0',
+    name: 'Resistor THT 1/4W',
+    shortName: 'Resistor',
+    description: 'Resistor axial com código de 4 faixas dinâmicas conforme resistência configurada.',
+    category: 'passive',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 10.16, depth: 2.6, height: 4.0 },
+      massGrams: 0.3,
+      centerOfMassMm: [0, 2.5, 0],
+      mountHoles: [],
+    },
+    electrical: {},
+    pins: [
+      { id: 'A', name: 'Terminal A', type: 'passive', posMm: [-5.08, 2.0, 0] },
+      { id: 'B', name: 'Terminal B', type: 'passive', posMm: [5.08, 2.0, 0] },
+    ],
+    defaultAttrs: { resistanceOhms: 220 },
+  },
+  {
+    id: 'sensor.sht31',
+    version: '1.0.0',
+    name: 'Sensirion SHT31 (I²C)',
+    shortName: 'SHT31',
+    description: 'Sensor digital de temperatura e umidade I²C (0x44/0x45). Limite absoluto em SDA/SCL: VDD + 0,3V.',
+    category: 'sensor',
+    tier: 'pro',
+    physical: {
+      dimensionsMm: { width: 18.0, depth: 13.0, height: 4.5 },
+      massGrams: 2.0,
+      centerOfMassMm: [0, 2.0, 0],
+      mountHoles: [
+        { id: 'h1', posMm: [-6.5, 0, -4.0], diameterMm: 2.5 },
+        { id: 'h2', posMm: [6.5, 0, -4.0], diameterMm: 2.5 },
+      ],
+      cadCutoutProfile: { type: 'rect', widthMm: 18.6, depthMm: 13.6, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 2.15, vccMaxV: 5.5, logicLevelV: 3.3 },
+    pins: [
+      { id: 'VIN', name: 'VIN (2.15–5.5V)', type: 'power', posMm: [-3.81, 3.0, 4.5] },
+      { id: 'GND', name: 'GND', type: 'ground', posMm: [-1.27, 3.0, 4.5] },
+      { id: 'SCL', name: 'SCL (I²C)', type: 'i2c_scl', posMm: [1.27, 3.0, 4.5] },
+      { id: 'SDA', name: 'SDA (I²C)', type: 'i2c_sda', posMm: [3.81, 3.0, 4.5] },
+    ],
+    defaultAttrs: { tempC: 4.2, humidityPct: 58 },
+  },
+  {
+    id: 'actuator.servo.mg995',
+    version: '1.0.0',
+    name: 'Servo Motor MG995',
+    shortName: 'Servo MG995',
+    description: 'Servo de alto torque (10 kgf·cm @ 6V) usado no Braço LACOR. Corrente de stall até 1,2 A.',
+    category: 'actuator',
+    tier: 'pro',
+    physical: {
+      dimensionsMm: { width: 40.7, depth: 19.7, height: 42.9 },
+      massGrams: 55.0,
+      centerOfMassMm: [0, 18.0, 0],
+      mountHoles: [
+        { id: 'fl_1', posMm: [-24.5, 27.5, -5.0], diameterMm: 4.2 },
+        { id: 'fl_2', posMm: [-24.5, 27.5, 5.0], diameterMm: 4.2 },
+        { id: 'fr_1', posMm: [24.5, 27.5, -5.0], diameterMm: 4.2 },
+        { id: 'fr_2', posMm: [24.5, 27.5, 5.0], diameterMm: 4.2 },
+      ],
+      cadCutoutProfile: { type: 'rect', widthMm: 41.2, depthMm: 20.2, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 4.8, vccMaxV: 7.2, stallCurrentMa: 1200, logicLevelV: 5.0 },
+    pins: [
+      { id: 'GND', name: 'GND (Marrom)', type: 'ground', posMm: [-22.0, 6.0, -2.54] },
+      { id: 'VCC', name: 'VCC (Vermelho · 5–6V)', type: 'power', posMm: [-22.0, 6.0, 0] },
+      { id: 'SIG', name: 'PWM (Laranja)', type: 'pwm', logicMaxV: 5.5, posMm: [-22.0, 6.0, 2.54] },
+    ],
+    defaultAttrs: { angleDeg: 90 },
+    mechanicalActuator: {
+      kind: 'rotary_servo',
+      minAngleDeg: 0,
+      maxAngleDeg: 180,
+      stallTorqueKgCmAt6V: 10.0,
+      speedSecPer60DegAt6V: 0.16,
+      shaftOriginMm: [10.0, 42.9, 0],
+      shaftAxis: [0, 1, 0],
+    },
+  },
+];
+
+export const CATALOG_COMPONENTS: ComponentManifest[] = rawCatalog.map((item) =>
+  ComponentManifestSchema.parse(item),
+);
+
+export const CATALOG_BY_ID: Record<string, ComponentManifest> = Object.fromEntries(
+  CATALOG_COMPONENTS.map((c) => [c.id, c]),
+);
