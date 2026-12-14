@@ -111,6 +111,19 @@ const rawPresets: ProjectDocument[] = [
           to: { partId: 'sht_1', pinId: 'SCL' },
           color: '#eab308',
         },
+        // Servo MG995 PWM signal on D9 + common GND (external VCC -> 0 ERC warnings)
+        {
+          id: 'w8',
+          from: { partId: 'uno_1', pinId: 'D9' },
+          to: { partId: 'servo_1', pinId: 'SIG' },
+          color: '#38bdf8',
+        },
+        {
+          id: 'w9',
+          from: { partId: 'uno_1', pinId: 'GND_2' },
+          to: { partId: 'servo_1', pinId: 'GND' },
+          color: '#334155',
+        },
       ],
     },
   },

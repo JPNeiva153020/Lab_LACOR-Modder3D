@@ -4,6 +4,7 @@ import { CatalogSidebar } from './components/CatalogSidebar.js';
 import { WorkbenchViewport } from './components/WorkbenchViewport.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
+import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { useLabStore } from './store/useLabStore.js';
 
 export function App() {
@@ -38,6 +39,7 @@ export function App() {
         <WorkbenchViewport />
         <RightInspector />
       </main>
+      <FirmwareDrawer />
       <StatusBar />
     </div>
   );

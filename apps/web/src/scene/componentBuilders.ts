@@ -202,10 +202,11 @@ function buildArduinoUno(group: THREE.Group, part: CircuitPartInstance): void {
     new THREE.MeshStandardMaterial({
       color: '#f59e0b',
       emissive: '#f59e0b',
-      emissiveIntensity: 1.1,
+      emissiveIntensity: 0.4,
     }),
   );
   lLed.position.set(-10.0, pcbH + 0.5, -13.5);
+  lLed.userData = { dynamicRole: 'uno_led_l', partId: part.instanceId };
   group.add(lLed);
 }
 
@@ -324,7 +325,13 @@ function buildLed5mm(
 
   const cyl = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 5.2, 20), domeMat);
   cyl.position.y = 9.2;
-  cyl.userData = { kind: 'part_body', partId: part.instanceId };
+  cyl.userData = {
+    kind: 'part_body',
+    partId: part.instanceId,
+    dynamicRole: 'led_body',
+    baseBrightness: brightness,
+    burning,
+  };
   group.add(cyl);
 
   const dome = new THREE.Mesh(
@@ -469,6 +476,7 @@ function buildServoMg995(group: THREE.Group, part: CircuitPartInstance): void {
   const hornPivot = new THREE.Group();
   hornPivot.position.set(10.0, 43.2, 0);
   hornPivot.rotation.y = THREE.MathUtils.degToRad(angleDeg - 90);
+  hornPivot.userData = { dynamicRole: 'servo_horn', partId: part.instanceId };
 
   const hornMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.35 });
   const hornHub = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 2.2, 16), hornMat);

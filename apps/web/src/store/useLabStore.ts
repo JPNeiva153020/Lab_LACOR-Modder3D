@@ -8,6 +8,8 @@ import type {
 } from '@lacor/schema';
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
+import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { simController } from '../sim/simController.js';
 
 export type ViewMode = '3d' | '2d';
 export type ToolMode = 'select' | 'wire' | 'delete_wire';
@@ -33,6 +35,20 @@ export interface CameraCommand {
   preset?: 'iso' | 'top' | 'closeup';
 }
 
+export interface SerialLogEntry {
+  id: number;
+  tsMs: number;
+  line: string;
+}
+
+export interface CompileStatus {
+  ok: boolean;
+  byteLength: number;
+  instructionCount: number;
+  sourceLabel: string;
+  error?: string;
+}
+
 interface LabState {
   project: ProjectDocument;
   ercReport: ErcReport;
@@ -48,6 +64,18 @@ interface LabState {
   leftOpen: boolean;
   rightOpen: boolean;
   cameraCommand: CameraCommand | null;
+
+  // Simulation & Firmware state (avr8js real ATmega328P)
+  simRunning: boolean;
+  simTimeMs: number;
+  simCycles: number;
+  simPinStates: Record<string, boolean>;
+  simServoAngleDeg: number | null;
+  serialLogs: SerialLogEntry[];
+  firmwareId: string;
+  firmwareCode: string;
+  compileStatus: CompileStatus;
+  drawerOpen: boolean;
 
   loadPreset: (presetId: string) => void;
   setViewMode: (mode: ViewMode) => void;
@@ -74,6 +102,17 @@ interface LabState {
   requestFitAll: () => void;
   requestFocusPart: (partId: string) => void;
   requestCameraPreset: (preset: 'iso' | 'top' | 'closeup') => void;
+
+  // Simulation actions
+  toggleDrawer: () => void;
+  setDrawerOpen: (open: boolean) => void;
+  selectFirmwarePreset: (firmwareId: string) => void;
+  setFirmwareCode: (code: string) => void;
+  startSimulation: () => void;
+  stopSimulation: () => void;
+  resetSimulation: () => void;
+  loadExternalHex: (fileName: string, hexText: string) => void;
+  clearSerial: () => void;
 }
 
 function cloneProject(doc: ProjectDocument): ProjectDocument {
@@ -86,185 +125,330 @@ const initialErc = runErc(
   initialProject.circuit.wires,
   CATALOG_BY_ID,
 );
+const initialFw = FIRMWARE_PRESETS[0];
 
 let cmdSeq = 1;
+let serialSeq = 1;
 
-export const useLabStore = create<LabState>((set, get) => ({
-  project: initialProject,
-  ercReport: initialErc,
-  viewMode: '3d',
-  toolMode: 'select',
-  selectedPartId: initialProject.circuit.parts[0]?.instanceId ?? null,
-  selectedWireId: null,
-  wiringStart: null,
-  wireColor: '#38bdf8',
-  hoveredPin: null,
-  cursorMm: [0, 0],
-  rightTab: 'erc',
-  leftOpen: true,
-  rightOpen: true,
-  cameraCommand: null,
-
-  loadPreset: (presetId) => {
-    const found = LACOR_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
-    const next = cloneProject(found);
-    const ercReport = runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID);
-    set({
-      project: next,
-      ercReport,
-      selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
-      selectedWireId: null,
-      wiringStart: null,
-      rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
-      cameraCommand: { seq: cmdSeq++, kind: 'fit' },
+export const useLabStore = create<LabState>((set, get) => {
+  simController.setUiHandler((snap, newLines) => {
+    set((s) => {
+      const appended =
+        newLines.length > 0
+          ? [
+              ...s.serialLogs,
+              ...newLines.map((l) => ({ id: serialSeq++, tsMs: l.tsMs, line: l.line })),
+            ].slice(-120)
+          : s.serialLogs;
+      return {
+        simTimeMs: snap.simTimeMs,
+        simCycles: snap.cycles,
+        simPinStates: snap.pins,
+        simServoAngleDeg: snap.servoAngleD9,
+        serialLogs: appended,
+      };
     });
-  },
+  });
 
-  setViewMode: (viewMode) => set({ viewMode }),
-  toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === '3d' ? '2d' : '3d' })),
-  setToolMode: (toolMode) => set({ toolMode, wiringStart: null }),
-  setWireColor: (wireColor) => set({ wireColor }),
-  selectPart: (selectedPartId) =>
-    set((s) => ({
-      selectedPartId,
-      selectedWireId: null,
-      rightTab: selectedPartId ? 'inspector' : s.rightTab,
-    })),
-  selectWire: (selectedWireId) => set({ selectedWireId, selectedPartId: null }),
-  setHoveredPin: (hoveredPin) => set({ hoveredPin }),
-  setCursorMm: (cursorMm) => set({ cursorMm }),
-  setRightTab: (rightTab) => set({ rightTab }),
-  toggleLeft: () => set((s) => ({ leftOpen: !s.leftOpen })),
-  toggleRight: () => set((s) => ({ rightOpen: !s.rightOpen })),
+  return {
+    project: initialProject,
+    ercReport: initialErc,
+    viewMode: '3d',
+    toolMode: 'select',
+    selectedPartId: initialProject.circuit.parts[0]?.instanceId ?? null,
+    selectedWireId: null,
+    wiringStart: null,
+    wireColor: '#38bdf8',
+    hoveredPin: null,
+    cursorMm: [0, 0],
+    rightTab: 'erc',
+    leftOpen: true,
+    rightOpen: true,
+    cameraCommand: null,
 
-  addPart: (componentId) => {
-    const manifest = CATALOG_BY_ID[componentId];
-    if (!manifest) return;
-    const { project } = get();
-    const count = project.circuit.parts.filter((p) => p.componentId === componentId).length + 1;
-    const instanceId = `${componentId.split('.').pop()}_${Date.now().toString(36).slice(-4)}`;
-    const offset = ((project.circuit.parts.length % 5) - 2) * 18;
-    const newPart: CircuitPartInstance = {
-      instanceId,
-      componentId,
-      label: `${manifest.shortName} #${count}`,
-      positionMm: [offset, 55],
-      rotationDeg: 0,
-      attrs: { ...manifest.defaultAttrs },
-    };
-    const parts = [...project.circuit.parts, newPart];
-    const next: ProjectDocument = {
-      ...project,
-      circuit: { ...project.circuit, parts },
-    };
-    set({
-      project: next,
-      ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
-      selectedPartId: instanceId,
-      rightTab: 'inspector',
-    });
-  },
+    simRunning: false,
+    simTimeMs: 0,
+    simCycles: 0,
+    simPinStates: { D13: false, D9: false },
+    simServoAngleDeg: null,
+    serialLogs: [],
+    firmwareId: initialFw.id,
+    firmwareCode: initialFw.code,
+    compileStatus: {
+      ok: true,
+      byteLength: 0,
+      instructionCount: 0,
+      sourceLabel: 'Pronto para compilar (ATmega328P)',
+    },
+    drawerOpen: false,
 
-  movePart: (partId, pos) => {
-    const { project } = get();
-    const snapped: [number, number] = [
-      Number((Math.round(pos[0] / 2.54) * 2.54).toFixed(2)),
-      Number((Math.round(pos[1] / 2.54) * 2.54).toFixed(2)),
-    ];
-    const parts = project.circuit.parts.map((p) =>
-      p.instanceId === partId ? { ...p, positionMm: snapped } : p,
-    );
-    const next: ProjectDocument = {
-      ...project,
-      circuit: { ...project.circuit, parts },
-    };
-    set({ project: next });
-  },
+    loadPreset: (presetId) => {
+      simController.stop();
+      const found = LACOR_PRESETS.find((p) => p.id === presetId);
+      if (!found) return;
+      const next = cloneProject(found);
+      const ercReport = runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID);
+      set({
+        project: next,
+        ercReport,
+        simRunning: false,
+        selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
+        selectedWireId: null,
+        wiringStart: null,
+        rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
+        cameraCommand: { seq: cmdSeq++, kind: 'fit' },
+      });
+    },
 
-  rotatePart: (partId, deltaDeg = 90) => {
-    const { project } = get();
-    const parts = project.circuit.parts.map((p) => {
-      if (p.instanceId !== partId) return p;
-      const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
-      return { ...p, rotationDeg: nextRot as RotationDeg };
-    });
-    set({ project: { ...project, circuit: { ...project.circuit, parts } } });
-  },
+    setViewMode: (viewMode) => set({ viewMode }),
+    toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === '3d' ? '2d' : '3d' })),
+    setToolMode: (toolMode) => set({ toolMode, wiringStart: null }),
+    setWireColor: (wireColor) => set({ wireColor }),
+    selectPart: (selectedPartId) =>
+      set((s) => ({
+        selectedPartId,
+        selectedWireId: null,
+        rightTab: selectedPartId ? 'inspector' : s.rightTab,
+      })),
+    selectWire: (selectedWireId) => set({ selectedWireId, selectedPartId: null }),
+    setHoveredPin: (hoveredPin) => set({ hoveredPin }),
+    setCursorMm: (cursorMm) => set({ cursorMm }),
+    setRightTab: (rightTab) => set({ rightTab }),
+    toggleLeft: () => set((s) => ({ leftOpen: !s.leftOpen })),
+    toggleRight: () => set((s) => ({ rightOpen: !s.rightOpen })),
 
-  updatePartAttr: (partId, key, value) => {
-    const { project } = get();
-    const parts = project.circuit.parts.map((p) =>
-      p.instanceId === partId ? { ...p, attrs: { ...p.attrs, [key]: value } } : p,
-    );
-    const next: ProjectDocument = {
-      ...project,
-      circuit: { ...project.circuit, parts },
-    };
-    set({
-      project: next,
-      ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
-    });
-  },
+    addPart: (componentId) => {
+      const manifest = CATALOG_BY_ID[componentId];
+      if (!manifest) return;
+      const { project } = get();
+      const count = project.circuit.parts.filter((p) => p.componentId === componentId).length + 1;
+      const instanceId = `${componentId.split('.').pop()}_${Date.now().toString(36).slice(-4)}`;
+      const offset = ((project.circuit.parts.length % 5) - 2) * 18;
+      const newPart: CircuitPartInstance = {
+        instanceId,
+        componentId,
+        label: `${manifest.shortName} #${count}`,
+        positionMm: [offset, 55],
+        rotationDeg: 0,
+        attrs: { ...manifest.defaultAttrs },
+      };
+      const parts = [...project.circuit.parts, newPart];
+      const next: ProjectDocument = {
+        ...project,
+        circuit: { ...project.circuit, parts },
+      };
+      set({
+        project: next,
+        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+        selectedPartId: instanceId,
+        rightTab: 'inspector',
+      });
+    },
 
-  removePart: (partId) => {
-    const { project } = get();
-    const parts = project.circuit.parts.filter((p) => p.instanceId !== partId);
-    const wires = project.circuit.wires.filter(
-      (w) => w.from.partId !== partId && w.to.partId !== partId,
-    );
-    const next: ProjectDocument = { ...project, circuit: { parts, wires } };
-    set({
-      project: next,
-      ercReport: runErc(parts, wires, CATALOG_BY_ID),
-      selectedPartId: null,
-    });
-  },
+    movePart: (partId, pos) => {
+      const { project } = get();
+      const snapped: [number, number] = [
+        Number((Math.round(pos[0] / 2.54) * 2.54).toFixed(2)),
+        Number((Math.round(pos[1] / 2.54) * 2.54).toFixed(2)),
+      ];
+      const parts = project.circuit.parts.map((p) =>
+        p.instanceId === partId ? { ...p, positionMm: snapped } : p,
+      );
+      set({ project: { ...project, circuit: { ...project.circuit, parts } } });
+    },
 
-  startOrFinishWire: (ref) => {
-    const { wiringStart, project, wireColor } = get();
-    if (!wiringStart) {
-      set({ wiringStart: ref });
-      return;
-    }
-    if (wiringStart.partId === ref.partId && wiringStart.pinId === ref.pinId) {
-      set({ wiringStart: null });
-      return;
-    }
-    const newWire: Wire = {
-      id: `w_${Date.now().toString(36).slice(-5)}`,
-      from: wiringStart,
-      to: ref,
-      color: wireColor,
-    };
-    const wires = [...project.circuit.wires, newWire];
-    const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-    set({
-      project: next,
-      ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
-      wiringStart: null,
-    });
-  },
+    rotatePart: (partId, deltaDeg = 90) => {
+      const { project } = get();
+      const parts = project.circuit.parts.map((p) => {
+        if (p.instanceId !== partId) return p;
+        const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
+        return { ...p, rotationDeg: nextRot as RotationDeg };
+      });
+      set({ project: { ...project, circuit: { ...project.circuit, parts } } });
+    },
 
-  cancelWiring: () => set({ wiringStart: null }),
+    updatePartAttr: (partId, key, value) => {
+      const { project } = get();
+      const parts = project.circuit.parts.map((p) =>
+        p.instanceId === partId ? { ...p, attrs: { ...p.attrs, [key]: value } } : p,
+      );
+      const next: ProjectDocument = {
+        ...project,
+        circuit: { ...project.circuit, parts },
+      };
+      set({
+        project: next,
+        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+      });
+    },
 
-  removeWire: (wireId) => {
-    const { project } = get();
-    const wires = project.circuit.wires.filter((w) => w.id !== wireId);
-    const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-    set({
-      project: next,
-      ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
-      selectedWireId: null,
-    });
-  },
+    removePart: (partId) => {
+      const { project } = get();
+      const parts = project.circuit.parts.filter((p) => p.instanceId !== partId);
+      const wires = project.circuit.wires.filter(
+        (w) => w.from.partId !== partId && w.to.partId !== partId,
+      );
+      const next: ProjectDocument = { ...project, circuit: { parts, wires } };
+      set({
+        project: next,
+        ercReport: runErc(parts, wires, CATALOG_BY_ID),
+        selectedPartId: null,
+      });
+    },
 
-  requestFitAll: () => set({ cameraCommand: { seq: cmdSeq++, kind: 'fit' } }),
-  requestFocusPart: (partId) =>
-    set({
-      selectedPartId: partId,
-      cameraCommand: { seq: cmdSeq++, kind: 'focus_part', partId },
-    }),
-  requestCameraPreset: (preset) =>
-    set({ cameraCommand: { seq: cmdSeq++, kind: 'preset', preset } }),
-}));
+    startOrFinishWire: (ref) => {
+      const { wiringStart, project, wireColor } = get();
+      if (!wiringStart) {
+        set({ wiringStart: ref });
+        return;
+      }
+      if (wiringStart.partId === ref.partId && wiringStart.pinId === ref.pinId) {
+        set({ wiringStart: null });
+        return;
+      }
+      const newWire: Wire = {
+        id: `w_${Date.now().toString(36).slice(-5)}`,
+        from: wiringStart,
+        to: ref,
+        color: wireColor,
+      };
+      const wires = [...project.circuit.wires, newWire];
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      set({
+        project: next,
+        ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
+        wiringStart: null,
+      });
+    },
+
+    cancelWiring: () => set({ wiringStart: null }),
+
+    removeWire: (wireId) => {
+      const { project } = get();
+      const wires = project.circuit.wires.filter((w) => w.id !== wireId);
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      set({
+        project: next,
+        ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
+        selectedWireId: null,
+      });
+    },
+
+    requestFitAll: () => set({ cameraCommand: { seq: cmdSeq++, kind: 'fit' } }),
+    requestFocusPart: (partId) =>
+      set({
+        selectedPartId: partId,
+        cameraCommand: { seq: cmdSeq++, kind: 'focus_part', partId },
+      }),
+    requestCameraPreset: (preset) =>
+      set({ cameraCommand: { seq: cmdSeq++, kind: 'preset', preset } }),
+
+    toggleDrawer: () => set((s) => ({ drawerOpen: !s.drawerOpen })),
+    setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
+
+    selectFirmwarePreset: (firmwareId) => {
+      const found = FIRMWARE_PRESETS.find((f) => f.id === firmwareId);
+      if (!found) return;
+      simController.stop();
+      set({
+        firmwareId: found.id,
+        firmwareCode: found.code,
+        simRunning: false,
+        simTimeMs: 0,
+        simCycles: 0,
+        simServoAngleDeg: null,
+        serialLogs: [],
+        compileStatus: {
+          ok: true,
+          byteLength: 0,
+          instructionCount: 0,
+          sourceLabel: found.name,
+        },
+      });
+    },
+
+    setFirmwareCode: (firmwareCode) => set({ firmwareCode }),
+
+    startSimulation: () => {
+      const { firmwareCode, simRunning } = get();
+      if (simRunning) return;
+      const res = simController.compileAndLoadSource(firmwareCode);
+      if (!res.ok) {
+        set({
+          simRunning: false,
+          compileStatus: {
+            ok: false,
+            byteLength: 0,
+            instructionCount: 0,
+            sourceLabel: 'Erro de compilação',
+            error: res.error,
+          },
+          drawerOpen: true,
+        });
+        return;
+      }
+      set({
+        simRunning: true,
+        simTimeMs: 0,
+        simCycles: 0,
+        serialLogs: [],
+        compileStatus: {
+          ok: true,
+          byteLength: res.byteLength,
+          instructionCount: res.instructionCount,
+          sourceLabel: `ATmega328P · ${res.byteLength} B · ${res.instructionCount} instr`,
+        },
+      });
+      simController.start();
+    },
+
+    stopSimulation: () => {
+      simController.stop();
+      set({ simRunning: false });
+    },
+
+    resetSimulation: () => {
+      const snap = simController.reset();
+      set({
+        simRunning: false,
+        simTimeMs: snap.simTimeMs,
+        simCycles: snap.cycles,
+        simPinStates: snap.pins,
+        simServoAngleDeg: null,
+        serialLogs: [],
+      });
+    },
+
+    loadExternalHex: (fileName, hexText) => {
+      simController.stop();
+      const res = simController.loadExternalHex(hexText);
+      if (!res.ok) {
+        set({
+          compileStatus: {
+            ok: false,
+            byteLength: 0,
+            instructionCount: 0,
+            sourceLabel: fileName,
+            error: res.error,
+          },
+        });
+        return;
+      }
+      set({
+        simRunning: true,
+        simTimeMs: 0,
+        simCycles: 0,
+        serialLogs: [],
+        compileStatus: {
+          ok: true,
+          byteLength: res.byteLength,
+          instructionCount: Math.floor(res.byteLength / 2),
+          sourceLabel: `HEX externo (${fileName}) · ${res.byteLength} B`,
+        },
+      });
+      simController.start();
+    },
+
+    clearSerial: () => set({ serialLogs: [] }),
+  };
+});

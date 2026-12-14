@@ -3,11 +3,14 @@ import {
   Box,
   Cable,
   CheckCircle2,
+  Code2,
   Cpu,
   Maximize2,
   MousePointer2,
   PanelLeft,
   PanelRight,
+  Play,
+  RotateCcw,
   Scissors,
   ShieldAlert,
   Square,
@@ -31,6 +34,13 @@ export function TopBar() {
   const toggleLeft = useLabStore((s) => s.toggleLeft);
   const toggleRight = useLabStore((s) => s.toggleRight);
   const requestFitAll = useLabStore((s) => s.requestFitAll);
+  const simRunning = useLabStore((s) => s.simRunning);
+  const simTimeMs = useLabStore((s) => s.simTimeMs);
+  const drawerOpen = useLabStore((s) => s.drawerOpen);
+  const startSimulation = useLabStore((s) => s.startSimulation);
+  const stopSimulation = useLabStore((s) => s.stopSimulation);
+  const resetSimulation = useLabStore((s) => s.resetSimulation);
+  const toggleDrawer = useLabStore((s) => s.toggleDrawer);
 
   const totalMass = calculateTotalMassGrams(project.circuit.parts, CATALOG_BY_ID);
   const { critical, warning } = ercReport.summary;
@@ -170,6 +180,61 @@ export function TopBar() {
         >
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
+
+        {/* Real AVR Simulation Controls */}
+        <div className="flex items-center gap-1 ml-1 pl-2 border-l border-[#262c36]">
+          <button
+            type="button"
+            data-testid="btn-sim-toggle"
+            onClick={simRunning ? stopSimulation : startSimulation}
+            className={`h-7 px-2.5 rounded text-[11px] font-medium flex items-center gap-1.5 border ${
+              simRunning
+                ? 'bg-[#ef4444]/20 border-[#ef4444]/60 text-[#fca5a5] hover:bg-[#ef4444]/30'
+                : 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac] hover:bg-[#22c55e]/30'
+            }`}
+          >
+            {simRunning ? (
+              <>
+                <Square className="w-3 h-3 fill-current" />
+                <span>Parar</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Simular</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={resetSimulation}
+            title="Resetar MCU"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+
+          {simRunning && (
+            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#111317] border border-[#22c55e]/40 text-[#86efac]">
+              16MHz · {(simTimeMs / 1000).toFixed(1)}s
+            </span>
+          )}
+
+          <button
+            type="button"
+            data-testid="btn-code-drawer"
+            onClick={toggleDrawer}
+            className={`h-7 px-2 rounded border text-[11px] flex items-center gap-1 ${
+              drawerOpen
+                ? 'bg-[#38bdf8]/20 border-[#38bdf8]/60 text-[#7dd3fc]'
+                : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>Código</span>
+          </button>
+        </div>
       </div>
 
       {/* Right: Mass + ERC status pill + inspector toggle */}

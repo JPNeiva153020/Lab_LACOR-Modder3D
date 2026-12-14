@@ -7,6 +7,7 @@ import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
 import { buildComponentMesh, getPartBaseYOffset } from '../scene/componentBuilders.js';
 import { buildWireMesh } from '../scene/wireBuilder.js';
+import { simLiveState } from '../sim/simController.js';
 
 declare global {
   interface Window {
@@ -21,6 +22,18 @@ declare global {
       };
       setCameraPreset: (preset: 'iso' | 'top' | 'closeup') => void;
       focusPart: (partId: string) => void;
+      startSim: () => void;
+      stopSim: () => void;
+      selectFirmware: (id: string) => void;
+      setDrawerOpen: (open: boolean) => void;
+      getSimTelemetry: () => {
+        running: boolean;
+        cycles: number;
+        simTimeMs: number;
+        serialLineCount: number;
+        servoAngleDeg: number | null;
+        d13High: boolean;
+      };
     };
   }
 }
@@ -303,12 +316,53 @@ export function WorkbenchViewport() {
       },
       setCameraPreset: (preset) => useLabStore.getState().requestCameraPreset(preset),
       focusPart: (partId) => useLabStore.getState().requestFocusPart(partId),
+      startSim: () => useLabStore.getState().startSimulation(),
+      stopSim: () => useLabStore.getState().stopSimulation(),
+      selectFirmware: (id) => useLabStore.getState().selectFirmwarePreset(id),
+      setDrawerOpen: (open) => useLabStore.getState().setDrawerOpen(open),
+      getSimTelemetry: () => {
+        const s = useLabStore.getState();
+        return {
+          running: simLiveState.running,
+          cycles: simLiveState.cycles,
+          simTimeMs: simLiveState.simTimeMs,
+          serialLineCount: s.serialLogs.length,
+          servoAngleDeg: simLiveState.servoAngleD9,
+          d13High: Boolean(simLiveState.pins.D13),
+        };
+      },
     };
 
     let rafId = 0;
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       controls.update();
+
+      // 60 FPS in-place dynamic updates from avr8js without rebuilding meshes
+      if (partsGroupRef.current && simLiveState.running) {
+        const d13High = Boolean(simLiveState.pins.D13);
+        const targetAngle = simLiveState.servoAngleD9;
+        partsGroupRef.current.traverse((obj) => {
+          const role = obj.userData?.dynamicRole as string | undefined;
+          if (!role) return;
+
+          if (role === 'uno_led_l' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = d13High ? 2.8 : 0.05;
+          } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            const burning = Boolean(obj.userData.burning);
+            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            if (!burning) {
+              mat.emissiveIntensity = d13High ? 0.35 + baseB * 2.2 : 0.04;
+            }
+          } else if (role === 'servo_horn' && targetAngle !== null) {
+            const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
+            obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
+          }
+        });
+      }
+
       const cam = activeCameraRef.current;
       if (cam) {
         renderer.render(scene, cam);
