@@ -2,11 +2,19 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { PinRef, PinSpec } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
-import { makePinKey } from '@lacor/circuit-core';
+import { makePinKey, runErc } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
-import { createPrecisionGridMesh } from '../scene/gridShader.js';
-import { buildComponentMesh, getPartBaseYOffset } from '../scene/componentBuilders.js';
+import { createPrecisionGridMesh, updateGridTheme } from '../scene/gridShader.js';
+import {
+  buildComponentMesh,
+  findBreadboardHoleAtWorldXZ,
+  formatBreadboardGroupLabel,
+  getPartBaseYOffset,
+  getPinWorldPosition,
+  snapPartToBreadboardIfOver,
+} from '../scene/componentBuilders.js';
 import { buildWireMesh } from '../scene/wireBuilder.js';
 import { simLiveState } from '../sim/simController.js';
 
@@ -15,12 +23,21 @@ declare global {
     __LACOR_DEBUG__?: {
       getState: () => {
         viewMode: string;
+        theme2d: string;
+        toolMode: string;
         partCount: number;
         wireCount: number;
         ercCritical: number;
         ercWarning: number;
         presetId: string;
       };
+      setViewMode: (mode: '2d' | '3d') => void;
+      setTheme2d: (theme: 'dark' | 'light') => void;
+      setToolMode: (mode: 'select' | 'wire' | 'delete_wire') => void;
+      hoverPin: (partId: string, pinId: string) => void;
+      clearHover: () => void;
+      startWire: (partId: string, pinId: string) => void;
+      previewWireTo: (partId: string, pinId: string) => void;
       setCameraPreset: (
         preset:
           | 'iso'
@@ -54,15 +71,21 @@ export function WorkbenchViewport() {
   const project = useLabStore((s) => s.project);
   const ercReport = useLabStore((s) => s.ercReport);
   const viewMode = useLabStore((s) => s.viewMode);
+  const theme2d = useLabStore((s) => s.theme2d);
   const selectedPartId = useLabStore((s) => s.selectedPartId);
   const selectedWireId = useLabStore((s) => s.selectedWireId);
   const hoveredPin = useLabStore((s) => s.hoveredPin);
   const wiringStart = useLabStore((s) => s.wiringStart);
+  const wiringWaypoints = useLabStore((s) => s.wiringWaypoints);
   const cameraCommand = useLabStore((s) => s.cameraCommand);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const partsGroupRef = useRef<THREE.Group | null>(null);
   const wiresGroupRef = useRef<THREE.Group | null>(null);
+  const highlightGroupRef = useRef<THREE.Group | null>(null);
+  const ghostWireGroupRef = useRef<THREE.Group | null>(null);
+  const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
+  const gridMeshRef = useRef<THREE.Mesh | null>(null);
   const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
   const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -73,6 +96,13 @@ export function WorkbenchViewport() {
 
   const activeCameraRef = useRef<THREE.Camera | null>(null);
   const orthoFrustumRef = useRef<number>(235);
+  const dragStateRef = useRef<{
+    partId: string;
+    offsetX: number;
+    offsetZ: number;
+    lastX: number;
+    lastZ: number;
+  } | null>(null);
 
   // Initialize Three.js scene once
   useEffect(() => {
@@ -174,9 +204,12 @@ export function WorkbenchViewport() {
     shadowPlane.position.y = -0.02;
     shadowPlane.receiveShadow = true;
     scene.add(shadowPlane);
+    shadowPlaneRef.current = shadowPlane;
 
     // Infinite millimeter shader grid
-    scene.add(createPrecisionGridMesh());
+    const gridMesh = createPrecisionGridMesh();
+    scene.add(gridMesh);
+    gridMeshRef.current = gridMesh;
 
     const partsGroup = new THREE.Group();
     partsGroup.name = 'parts-root';
@@ -188,6 +221,16 @@ export function WorkbenchViewport() {
     scene.add(wiresGroup);
     wiresGroupRef.current = wiresGroup;
 
+    const highlightGroup = new THREE.Group();
+    highlightGroup.name = 'continuity-highlight-root';
+    scene.add(highlightGroup);
+    highlightGroupRef.current = highlightGroup;
+
+    const ghostWireGroup = new THREE.Group();
+    ghostWireGroup.name = 'ghost-wire-root';
+    scene.add(ghostWireGroup);
+    ghostWireGroupRef.current = ghostWireGroup;
+
     // Hover pin highlight sphere
     const hoverMarker = new THREE.Mesh(
       new THREE.SphereGeometry(1.45, 16, 16),
@@ -196,6 +239,333 @@ export function WorkbenchViewport() {
     hoverMarker.visible = false;
     scene.add(hoverMarker);
     hoverMarkerRef.current = hoverMarker;
+
+    // Helper: highlight wires belonging to active netId in-place without geometry rebuild
+    let activeHighlightNetId: string | null = null;
+    const applyWireNetHighlight = (netId: string | null) => {
+      if (activeHighlightNetId === netId) return;
+      activeHighlightNetId = netId;
+      const wiresRoot = wiresGroupRef.current;
+      if (!wiresRoot) return;
+      for (const child of wiresRoot.children) {
+        const wNetId = child.userData?.netId as string | null;
+        const isMatch = Boolean(netId && wNetId === netId);
+        const hasAlert = Boolean(child.userData?.hasAlert);
+        const baseColor = String(child.userData?.baseColor ?? '#38bdf8');
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.userData?.wireRole === 'core') {
+            if (obj.material instanceof THREE.MeshBasicMaterial) {
+              obj.material.color.set(isMatch ? '#38bdf8' : baseColor);
+            } else {
+              const mat = obj.material as THREE.MeshStandardMaterial;
+              if (isMatch) {
+                mat.emissive.set('#38bdf8');
+                mat.emissiveIntensity = 0.85;
+              } else if (hasAlert) {
+                mat.emissive.set(baseColor);
+                mat.emissiveIntensity = 0.45;
+              } else {
+                mat.emissive.set('#000000');
+                mat.emissiveIntensity = 0;
+              }
+            }
+          }
+        });
+      }
+    };
+
+    // Helper: render breadboard rail/column & net continuity rings
+    let lastHighlightKey = '';
+    const renderContinuityHighlight = (
+      partId: string | null,
+      pinSpec: PinSpec | null,
+      netId: string | undefined,
+    ) => {
+      const key = `${partId ?? ''}:${pinSpec?.id ?? ''}:${netId ?? ''}`;
+      if (key === lastHighlightKey) return;
+      lastHighlightKey = key;
+
+      const root = highlightGroupRef.current;
+      if (!root) return;
+      root.clear();
+
+      applyWireNetHighlight(netId ?? null);
+      if (!partId || !pinSpec) return;
+
+      const state = useLabStore.getState();
+      const allParts = state.project.circuit.parts;
+      const is2d = state.viewMode === '2d';
+      const ringGeo = new THREE.RingGeometry(0.55, 1.18, 16);
+      ringGeo.rotateX(-Math.PI / 2);
+
+      // 1) Highlight all holes in the same breadboardGroup (column A-E / F-J or power rail)
+      if (pinSpec.breadboardGroup) {
+        const bbPart = allParts.find((p) => p.instanceId === partId);
+        const bbManifest = bbPart ? CATALOG_BY_ID[bbPart.componentId] : undefined;
+        if (bbPart && bbManifest) {
+          const groupPins = bbManifest.pins.filter(
+            (p) => p.breadboardGroup === pinSpec.breadboardGroup,
+          );
+          const isPosRail = pinSpec.breadboardGroup.endsWith('_pos');
+          const isNegRail = pinSpec.breadboardGroup.endsWith('_neg');
+          const railColor = isPosRail ? '#ef4444' : isNegRail ? '#3b82f6' : '#22c55e';
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: railColor,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.92,
+          });
+          const positions: THREE.Vector3[] = [];
+          for (const gp of groupPins) {
+            const wp = getPinWorldPosition(bbPart, bbManifest, gp.id, 0);
+            if (!wp) continue;
+            const y = is2d ? 49.4 : wp.y + 0.35;
+            positions.push(new THREE.Vector3(wp.x, y, wp.z));
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            ring.position.set(wp.x, y, wp.z);
+            root.add(ring);
+          }
+          // Translucent continuity bar linking the first and last hole of the column/rail
+          if (positions.length >= 2) {
+            const first = positions[0];
+            const last = positions[positions.length - 1];
+            const len = first.distanceTo(last);
+            const bar = new THREE.Mesh(
+              new THREE.PlaneGeometry(len + 1.2, 1.45),
+              new THREE.MeshBasicMaterial({
+                color: railColor,
+                transparent: true,
+                opacity: 0.28,
+                side: THREE.DoubleSide,
+                depthWrite: false,
+              }),
+            );
+            bar.rotation.x = -Math.PI / 2;
+            const dx = last.x - first.x;
+            const dz = last.z - first.z;
+            bar.rotation.z = -Math.atan2(dz, dx);
+            bar.position.set(
+              (first.x + last.x) / 2,
+              first.y - 0.05,
+              (first.z + last.z) / 2,
+            );
+            root.add(bar);
+          }
+        }
+      }
+
+      // 2) Highlight every non-breadboard pin on the same electrical NET across the workbench
+      if (netId) {
+        const net = state.ercReport.netlist.netById[netId];
+        if (net) {
+          const netRingMat = new THREE.MeshBasicMaterial({
+            color: '#38bdf8',
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.95,
+          });
+          for (const entry of net.pins) {
+            if (entry.partId === partId && entry.spec.breadboardGroup === pinSpec.breadboardGroup) {
+              continue;
+            }
+            const baseY = getPartBaseYOffset(entry.part, allParts);
+            const wp = getPinWorldPosition(entry.part, entry.manifest, entry.pinId, baseY);
+            if (!wp) continue;
+            const y = is2d ? 49.6 : wp.y + 0.45;
+            const ring = new THREE.Mesh(ringGeo, netRingMat);
+            ring.position.set(wp.x, y, wp.z);
+            root.add(ring);
+          }
+        }
+      }
+    };
+
+    // Helper: render elastic ghost wire from wiringStart -> waypoints -> targetPos
+    const renderGhostWire = (
+      targetPos: THREE.Vector3 | null,
+      severity: 'CRITICAL' | 'WARNING' | null = null,
+    ) => {
+      const root = ghostWireGroupRef.current;
+      if (!root) return;
+      root.clear();
+
+      const state = useLabStore.getState();
+      if (!state.wiringStart || !targetPos) return;
+
+      const startPart = state.project.circuit.parts.find(
+        (p) => p.instanceId === state.wiringStart!.partId,
+      );
+      const startManifest = startPart ? CATALOG_BY_ID[startPart.componentId] : undefined;
+      if (!startPart || !startManifest) return;
+
+      const startWorld = getPinWorldPosition(
+        startPart,
+        startManifest,
+        state.wiringStart.pinId,
+        getPartBaseYOffset(startPart, state.project.circuit.parts),
+      );
+      if (!startWorld) return;
+
+      const is2d = state.viewMode === '2d';
+      const y = is2d ? 50.2 : Math.max(startWorld.y, targetPos.y) + 8;
+      const pts: THREE.Vector3[] = [
+        new THREE.Vector3(startWorld.x, is2d ? y : startWorld.y + 4, startWorld.z),
+        ...state.wiringWaypoints.map(([wx, wz]) => new THREE.Vector3(wx, y, wz)),
+        new THREE.Vector3(targetPos.x, is2d ? y : targetPos.y + 4, targetPos.z),
+      ];
+
+      const ghostColor =
+        severity === 'CRITICAL'
+          ? '#ef4444'
+          : severity === 'WARNING'
+            ? '#f59e0b'
+            : state.wireColor;
+
+      const mat = new THREE.MeshBasicMaterial({
+        color: ghostColor,
+        transparent: true,
+        opacity: severity ? 0.95 : 0.78,
+      });
+
+      const upVec = new THREE.Vector3(0, 1, 0);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dist = a.distanceTo(b);
+        if (dist < 0.1) continue;
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(severity ? 0.85 : 0.65, severity ? 0.85 : 0.65, dist, 8),
+          mat,
+        );
+        seg.position.copy(a).add(b).multiplyScalar(0.5);
+        seg.quaternion.setFromUnitVectors(upVec, b.clone().sub(a).normalize());
+        root.add(seg);
+      }
+
+      // Render clickable waypoint dots
+      const wpGeo = new THREE.CylinderGeometry(1.1, 1.1, 0.8, 12);
+      const wpMat = new THREE.MeshBasicMaterial({ color: '#f8fafc' });
+      for (let i = 1; i < pts.length - 1; i++) {
+        const dot = new THREE.Mesh(wpGeo, wpMat);
+        dot.position.copy(pts[i]);
+        root.add(dot);
+      }
+    };
+
+    // Helper: pre-click ERC preview when wiring to a candidate target pin
+    const evaluatePreClickErc = (
+      from: PinRef,
+      to: PinRef,
+    ): { severity: 'CRITICAL' | 'WARNING'; title: string } | null => {
+      if (from.partId === to.partId && from.pinId === to.pinId) return null;
+      const state = useLabStore.getState();
+      const tentative = {
+        id: '__preview__',
+        from,
+        to,
+        color: state.wireColor,
+      };
+      const previewReport = runErc(
+        state.project.circuit.parts,
+        [...state.project.circuit.wires, tentative],
+        CATALOG_BY_ID,
+      );
+      const existingIds = new Set(state.ercReport.issues.map((i) => i.id));
+      const newCritical = previewReport.issues.find(
+        (i) =>
+          i.severity === 'CRITICAL' &&
+          (!existingIds.has(i.id) || i.affectedWireIds.includes('__preview__')),
+      );
+      if (newCritical) {
+        return { severity: 'CRITICAL', title: newCritical.title };
+      }
+      const newWarn = previewReport.issues.find(
+        (i) =>
+          i.severity === 'WARNING' &&
+          (!existingIds.has(i.id) || i.affectedWireIds.includes('__preview__')),
+      );
+      if (newWarn) {
+        return { severity: 'WARNING', title: newWarn.title };
+      }
+      return null;
+    };
+
+    // Shared pin-hover activator (used both by real mouse move and __LACOR_DEBUG__)
+    const activatePinHover = (
+      partId: string,
+      pinId: string,
+      screenX: number,
+      screenY: number,
+    ) => {
+      const state = useLabStore.getState();
+      const part = state.project.circuit.parts.find((p) => p.instanceId === partId);
+      const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
+      const pinSpec = manifest?.pins.find((p) => p.id === pinId);
+      if (!part || !manifest || !pinSpec) return;
+
+      const worldPos = getPinWorldPosition(
+        part,
+        manifest,
+        pinId,
+        getPartBaseYOffset(part, state.project.circuit.parts),
+      );
+      if (!worldPos) return;
+
+      const netId = state.ercReport.netlist.pinToNetId[makePinKey(partId, pinId)];
+      const net = netId ? state.ercReport.netlist.netById[netId] : undefined;
+
+      let ercPreview: { severity: 'CRITICAL' | 'WARNING'; title: string } | null = null;
+      if (state.toolMode === 'wire' && state.wiringStart) {
+        ercPreview = evaluatePreClickErc(state.wiringStart, { partId, pinId });
+        renderGhostWire(worldPos, ercPreview?.severity ?? null);
+      }
+
+      const markerY = state.viewMode === '2d' ? 50.4 : worldPos.y + 0.3;
+      hoverMarker.position.set(worldPos.x, markerY, worldPos.z);
+      (hoverMarker.material as THREE.MeshBasicMaterial).color.set(
+        ercPreview?.severity === 'CRITICAL'
+          ? '#ef4444'
+          : ercPreview?.severity === 'WARNING'
+            ? '#f59e0b'
+            : '#38bdf8',
+      );
+      hoverMarker.visible = true;
+
+      renderContinuityHighlight(partId, pinSpec, netId);
+
+      let voltageLabel = 'Passivo';
+      if (pinSpec.nominalVoltageV !== undefined) {
+        voltageLabel = `${pinSpec.nominalVoltageV}V`;
+      } else if (pinSpec.logicVoltageV !== undefined) {
+        voltageLabel = `Lógica ${pinSpec.logicVoltageV}V`;
+      } else if (net) {
+        if (net.hasPower && net.maxSupplyVoltageV > 0) {
+          voltageLabel = `Rail ${net.maxSupplyVoltageV}V`;
+        } else if (net.hasMcuDigitalSource && net.maxLogicVoltageV > 0) {
+          voltageLabel = `Sinal ${net.maxLogicVoltageV}V`;
+        } else if (net.hasGround) {
+          voltageLabel = 'GND (0V)';
+        }
+      }
+
+      state.setHoveredPin({
+        partId,
+        partLabel: part.label,
+        pinId,
+        pinName: pinSpec.name,
+        pinType: pinSpec.type,
+        voltageLabel,
+        netId,
+        breadboardGroup: pinSpec.breadboardGroup,
+        breadboardGroupLabel: pinSpec.breadboardGroup
+          ? formatBreadboardGroupLabel(pinSpec.breadboardGroup)
+          : undefined,
+        reservedReason: pinSpec.reservedReason,
+        ercPreview,
+        screenX,
+        screenY,
+      });
+    };
 
     // Raycasting & pointer interaction
     const raycaster = new THREE.Raycaster();
@@ -209,67 +579,99 @@ export function WorkbenchViewport() {
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
     };
 
+    const resolveHoveredPinFromHits = (
+      hits: THREE.Intersection[],
+    ): { partId: string; pinId: string } | null => {
+      const pinHit = hits.find((h) => h.object.userData?.kind === 'pin');
+      if (pinHit) {
+        return pinHit.object.userData as { partId: string; pinId: string };
+      }
+      // O(1) breadboard hole hit-testing when cursor is over breadboard body/sockets
+      const bodyHit = hits.find((h) => h.object.userData?.kind === 'part_body');
+      if (bodyHit?.object.userData?.partId) {
+        const partId = bodyHit.object.userData.partId as string;
+        const state = useLabStore.getState();
+        const part = state.project.circuit.parts.find((p) => p.instanceId === partId);
+        const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
+        if (part && manifest?.id === 'base.breadboard.400') {
+          const hole = findBreadboardHoleAtWorldXZ(part, manifest, bodyHit.point.x, bodyHit.point.z);
+          if (hole) {
+            return { partId, pinId: hole.id };
+          }
+        }
+      }
+      return null;
+    };
+
     const onPointerMove = (ev: PointerEvent) => {
       const cam = activeCameraRef.current;
       if (!cam) return;
       updatePointer(ev);
       raycaster.setFromCamera(pointer, cam);
 
-      if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+      const hasGroundHit = raycaster.ray.intersectPlane(groundPlane, hitPoint) !== null;
+      if (hasGroundHit) {
         useLabStore.getState().setCursorMm([
           Number(hitPoint.x.toFixed(1)),
           Number(hitPoint.z.toFixed(1)),
         ]);
       }
 
-      // Check pin hover
+      // Direct mouse drag-and-drop of selected component in Select mode
+      const drag = dragStateRef.current;
+      if (drag && hasGroundHit) {
+        const state = useLabStore.getState();
+        const part = state.project.circuit.parts.find((p) => p.instanceId === drag.partId);
+        if (part) {
+          const rawPos: [number, number] = [
+            hitPoint.x + drag.offsetX,
+            hitPoint.z + drag.offsetZ,
+          ];
+          const { pos, snappedToBreadboard } = snapPartToBreadboardIfOver(
+            part,
+            rawPos,
+            state.project.circuit.parts,
+          );
+          if (pos[0] !== drag.lastX || pos[1] !== drag.lastZ) {
+            drag.lastX = pos[0];
+            drag.lastZ = pos[1];
+            state.movePart(drag.partId, pos, snappedToBreadboard);
+          }
+        }
+        renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+
+      // Check pin or breadboard hole hover
       const targets = partsGroupRef.current?.children ?? [];
       const hits = raycaster.intersectObjects(targets, true);
-      const pinHit = hits.find((h) => h.object.userData?.kind === 'pin');
+      const resolvedPin = resolveHoveredPinFromHits(hits);
 
-      if (pinHit) {
-        const { partId, pinId } = pinHit.object.userData as { partId: string; pinId: string };
-        const state = useLabStore.getState();
-        const part = state.project.circuit.parts.find((p) => p.instanceId === partId);
-        const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
-        const pinSpec = manifest?.pins.find((p) => p.id === pinId);
-        if (part && pinSpec) {
-          const worldPos = new THREE.Vector3();
-          pinHit.object.getWorldPosition(worldPos);
-          hoverMarker.position.copy(worldPos);
-          hoverMarker.visible = true;
-
-          const netId = state.ercReport.netlist.pinToNetId[makePinKey(partId, pinId)];
-          const voltageLabel =
-            pinSpec.nominalVoltageV !== undefined
-              ? `${pinSpec.nominalVoltageV}V`
-              : pinSpec.logicVoltageV !== undefined
-                ? `Lógica ${pinSpec.logicVoltageV}V`
-                : 'Passivo';
-
-          state.setHoveredPin({
-            partId,
-            partLabel: part.label,
-            pinId,
-            pinName: pinSpec.name,
-            pinType: pinSpec.type,
-            voltageLabel,
-            netId,
-            reservedReason: pinSpec.reservedReason,
-            screenX: ev.clientX,
-            screenY: ev.clientY,
-          });
-          renderer.domElement.style.cursor = 'crosshair';
-          return;
-        }
+      if (resolvedPin) {
+        activatePinHover(resolvedPin.partId, resolvedPin.pinId, ev.clientX, ev.clientY);
+        renderer.domElement.style.cursor = 'crosshair';
+        return;
       }
 
       hoverMarker.visible = false;
+      renderContinuityHighlight(null, null, undefined);
       if (useLabStore.getState().hoveredPin !== null) {
         useLabStore.getState().setHoveredPin(null);
       }
-      renderer.domElement.style.cursor =
-        useLabStore.getState().toolMode === 'wire' ? 'crosshair' : 'default';
+
+      const state = useLabStore.getState();
+      if (state.toolMode === 'wire' && state.wiringStart && hasGroundHit) {
+        const snappedTarget = new THREE.Vector3(
+          Math.round(hitPoint.x / 2.54) * 2.54,
+          0,
+          Math.round(hitPoint.z / 2.54) * 2.54,
+        );
+        renderGhostWire(snappedTarget, null);
+      } else {
+        ghostWireGroup.clear();
+      }
+
+      renderer.domElement.style.cursor = state.toolMode === 'wire' ? 'crosshair' : 'default';
     };
 
     const onPointerDown = (ev: PointerEvent) => {
@@ -292,11 +694,27 @@ export function WorkbenchViewport() {
       }
 
       const partHits = raycaster.intersectObjects(partsGroupRef.current?.children ?? [], true);
-      const pinHit = partHits.find((h) => h.object.userData?.kind === 'pin');
+      const resolvedPin = resolveHoveredPinFromHits(partHits);
 
-      if (pinHit && state.toolMode === 'wire') {
-        const { partId, pinId } = pinHit.object.userData as { partId: string; pinId: string };
-        state.startOrFinishWire({ partId, pinId });
+      if (state.toolMode === 'wire') {
+        if (resolvedPin) {
+          state.startOrFinishWire(resolvedPin);
+          ghostWireGroup.clear();
+          return;
+        }
+        // Clicking empty canvas while wiring appends a 2.54 mm-snapped waypoint
+        if (state.wiringStart && raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+          state.addWiringWaypoint([hitPoint.x, hitPoint.z]);
+          renderGhostWire(
+            new THREE.Vector3(
+              Math.round(hitPoint.x / 2.54) * 2.54,
+              0,
+              Math.round(hitPoint.z / 2.54) * 2.54,
+            ),
+            null,
+          );
+          return;
+        }
         return;
       }
 
@@ -304,7 +722,24 @@ export function WorkbenchViewport() {
         (h) => h.object.userData?.kind === 'part_body' || h.object.userData?.kind === 'pin',
       );
       if (bodyHit?.object.userData?.partId) {
-        state.selectPart(bodyHit.object.userData.partId as string);
+        const partId = bodyHit.object.userData.partId as string;
+        state.selectPart(partId);
+
+        // Start direct drag-and-drop in Select mode
+        if (state.toolMode === 'select' && raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+          const part = state.project.circuit.parts.find((p) => p.instanceId === partId);
+          if (part) {
+            dragStateRef.current = {
+              partId,
+              offsetX: part.positionMm[0] - hitPoint.x,
+              offsetZ: part.positionMm[1] - hitPoint.z,
+              lastX: part.positionMm[0],
+              lastZ: part.positionMm[1],
+            };
+            controls.enabled = false;
+            renderer.domElement.style.cursor = 'grabbing';
+          }
+        }
         return;
       }
 
@@ -318,8 +753,27 @@ export function WorkbenchViewport() {
       state.selectPart(null);
     };
 
+    const onPointerUp = () => {
+      if (dragStateRef.current) {
+        dragStateRef.current = null;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = 'default';
+      }
+    };
+
+    const onContextMenu = (ev: MouseEvent) => {
+      const state = useLabStore.getState();
+      if (state.toolMode === 'wire' && state.wiringStart) {
+        ev.preventDefault();
+        state.popWiringWaypoint();
+        ghostWireGroup.clear();
+      }
+    };
+
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('pointerup', onPointerUp);
 
     // Resize observer
     const resizeObserver = new ResizeObserver(() => {
@@ -346,12 +800,54 @@ export function WorkbenchViewport() {
         const s = useLabStore.getState();
         return {
           viewMode: s.viewMode,
+          theme2d: s.theme2d,
+          toolMode: s.toolMode,
           partCount: s.project.circuit.parts.length,
           wireCount: s.project.circuit.wires.length,
           ercCritical: s.ercReport.summary.critical,
           ercWarning: s.ercReport.summary.warning,
           presetId: s.project.id,
         };
+      },
+      setViewMode: (mode) => useLabStore.getState().setViewMode(mode),
+      setTheme2d: (theme) => useLabStore.getState().setTheme2d(theme),
+      setToolMode: (mode) => useLabStore.getState().setToolMode(mode),
+      hoverPin: (partId, pinId) => {
+        const cam = activeCameraRef.current;
+        const rect = renderer.domElement.getBoundingClientRect();
+        const s = useLabStore.getState();
+        const part = s.project.circuit.parts.find((p) => p.instanceId === partId);
+        const manifest = part ? CATALOG_BY_ID[part.componentId] : undefined;
+        let sx = rect.left + rect.width * 0.52;
+        let sy = rect.top + rect.height * 0.48;
+        if (cam && part && manifest) {
+          const wp = getPinWorldPosition(
+            part,
+            manifest,
+            pinId,
+            getPartBaseYOffset(part, s.project.circuit.parts),
+          );
+          if (wp) {
+            const proj = wp.clone().project(cam);
+            sx = rect.left + ((proj.x + 1) / 2) * rect.width;
+            sy = rect.top + ((-proj.y + 1) / 2) * rect.height;
+          }
+        }
+        activatePinHover(partId, pinId, sx, sy);
+      },
+      clearHover: () => {
+        hoverMarker.visible = false;
+        renderContinuityHighlight(null, null, undefined);
+        ghostWireGroup.clear();
+        useLabStore.getState().setHoveredPin(null);
+      },
+      startWire: (partId, pinId) => {
+        const s = useLabStore.getState();
+        s.setToolMode('wire');
+        s.startOrFinishWire({ partId, pinId });
+      },
+      previewWireTo: (partId, pinId) => {
+        window.__LACOR_DEBUG__?.hoverPin(partId, pinId);
       },
       setCameraPreset: (preset) => useLabStore.getState().requestCameraPreset(preset),
       orbitStep: (angleRad) => {
@@ -427,6 +923,8 @@ export function WorkbenchViewport() {
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       envTex.dispose();
       renderer.dispose();
@@ -437,13 +935,23 @@ export function WorkbenchViewport() {
     };
   }, []);
 
-  // Switch between 3D Perspective and 2D Orthographic top-down smoothly
+  // Clear ghost wire whenever wiring is cancelled
+  useEffect(() => {
+    if (!wiringStart) {
+      ghostWireGroupRef.current?.clear();
+    }
+  }, [wiringStart, wiringWaypoints]);
+
+  // Switch between 3D Perspective and 2D Orthographic top-down smoothly + 2D Light/Dark theme
   useEffect(() => {
     const controls = controlsRef.current;
     const persp = perspCamRef.current;
     const ortho = orthoCamRef.current;
     const keyLight = keyLightRef.current;
     const ambient = ambientLightRef.current;
+    const scene = sceneRef.current;
+    const shadowPlane = shadowPlaneRef.current;
+    const gridMesh = gridMeshRef.current;
     if (!controls || !persp || !ortho) return;
 
     const target = controls.target.clone();
@@ -459,8 +967,16 @@ export function WorkbenchViewport() {
       controls.target.set(target.x, 0, target.z);
       controls.update();
 
-      if (keyLight) keyLight.intensity = 0.7;
-      if (ambient) ambient.intensity = 0.95;
+      if (keyLight) {
+        keyLight.intensity = 0.65;
+        keyLight.castShadow = false;
+      }
+      if (ambient) ambient.intensity = 1.05;
+      if (shadowPlane) shadowPlane.visible = false;
+      if (scene) {
+        scene.background = new THREE.Color(theme2d === 'light' ? '#eef2f6' : '#141820');
+      }
+      if (gridMesh) updateGridTheme(gridMesh, theme2d);
     } else {
       persp.position.set(target.x + 12, 160, target.z + 165);
       activeCameraRef.current = persp;
@@ -470,10 +986,16 @@ export function WorkbenchViewport() {
       controls.target.set(target.x, 0, target.z);
       controls.update();
 
-      if (keyLight) keyLight.intensity = 1.25;
+      if (keyLight) {
+        keyLight.intensity = 1.25;
+        keyLight.castShadow = true;
+      }
       if (ambient) ambient.intensity = 0.35;
+      if (shadowPlane) shadowPlane.visible = true;
+      if (scene) scene.background = new THREE.Color('#141820');
+      if (gridMesh) updateGridTheme(gridMesh, 'dark');
     }
-  }, [viewMode]);
+  }, [viewMode, theme2d]);
 
   // Execute camera preset / focus commands
   useEffect(() => {
@@ -570,11 +1092,15 @@ export function WorkbenchViewport() {
     }
 
     project.circuit.wires.forEach((wire, idx) => {
+      const fromKey = makePinKey(wire.from.partId, wire.from.pinId);
+      const wireNetId = ercReport.netlist.pinToNetId[fromKey];
       const wireMesh = buildWireMesh({
         wire,
         partsById,
         catalog: CATALOG_BY_ID,
         viewMode,
+        theme2d,
+        netId: wireNetId,
         alert: ercReport.wireAlerts[wire.id],
         selected: wire.id === selectedWireId,
         wireIndex: idx,
@@ -583,7 +1109,7 @@ export function WorkbenchViewport() {
         wiresRoot.add(wireMesh);
       }
     });
-  }, [project, ercReport, selectedPartId, selectedWireId, viewMode]);
+  }, [project, ercReport, selectedPartId, selectedWireId, viewMode, theme2d]);
 
   return (
     <div className="relative flex-1 h-full overflow-hidden bg-[#111317]">
@@ -592,7 +1118,11 @@ export function WorkbenchViewport() {
       {/* Subtle top-left viewport HUD badge */}
       <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
         <span className="text-[#38bdf8] font-semibold">
-          {viewMode === '3d' ? '3D · PERSPECTIVA' : '2D · ORTOGRÁFICO'}
+          {viewMode === '3d'
+            ? '3D · PERSPECTIVA'
+            : theme2d === 'light'
+              ? '2D · PAPEL TÉCNICO'
+              : '2D · ORTOGRÁFICO'}
         </span>
         <span>|</span>
         <span>GRID 2.54 / 10 mm</span>
@@ -600,7 +1130,9 @@ export function WorkbenchViewport() {
           <>
             <span>|</span>
             <span className="text-[#f59e0b]">
-              FIANDO: {wiringStart.partId}:{wiringStart.pinId} → clique no destino (ESC cancela)
+              FIANDO: {wiringStart.partId}:{wiringStart.pinId}
+              {wiringWaypoints.length > 0 ? ` (${wiringWaypoints.length} dobras)` : ''} → clique no
+              destino ou espaço vazio p/ dobrar (ESC cancela)
             </span>
           </>
         )}
@@ -609,20 +1141,42 @@ export function WorkbenchViewport() {
       {/* Live electrical hover tooltip */}
       {hoveredPin && (
         <div
-          className="pointer-events-none fixed z-50 bg-[#16191f]/95 border border-[#38bdf8]/70 px-2.5 py-1.5 rounded shadow-xl text-[11px] max-w-[260px]"
+          className={`pointer-events-none fixed z-50 bg-[#16191f]/95 border px-2.5 py-1.5 rounded shadow-xl text-[11px] max-w-[290px] ${
+            hoveredPin.ercPreview?.severity === 'CRITICAL'
+              ? 'border-[#ef4444]'
+              : hoveredPin.ercPreview?.severity === 'WARNING'
+                ? 'border-[#f59e0b]'
+                : 'border-[#38bdf8]/70'
+          }`}
           style={{
-            left: Math.min(window.innerWidth - 270, hoveredPin.screenX + 14),
-            top: Math.min(window.innerHeight - 90, hoveredPin.screenY + 14),
+            left: Math.min(window.innerWidth - 300, hoveredPin.screenX + 14),
+            top: Math.min(window.innerHeight - 115, hoveredPin.screenY + 14),
           }}
         >
           <div className="font-mono-tech font-semibold text-[#e6edf3]">
             {hoveredPin.partLabel} · <span className="text-[#38bdf8]">{hoveredPin.pinName}</span>
           </div>
+          {hoveredPin.breadboardGroupLabel && (
+            <div className="font-mono-tech text-[#86efac] text-[10px] mt-0.5">
+              Continuidade: {hoveredPin.breadboardGroupLabel}
+            </div>
+          )}
           <div className="font-mono-tech text-[#8b949e] mt-0.5 flex items-center gap-2">
             <span>{hoveredPin.voltageLabel}</span>
             <span>·</span>
             <span>{hoveredPin.netId ?? 'Livre'}</span>
           </div>
+          {hoveredPin.ercPreview && (
+            <div
+              className={`mt-1.5 px-1.5 py-1 rounded text-[10px] font-semibold leading-snug ${
+                hoveredPin.ercPreview.severity === 'CRITICAL'
+                  ? 'bg-[#ef4444]/20 text-[#fca5a5] border border-[#ef4444]/50'
+                  : 'bg-[#f59e0b]/20 text-[#fcd34d] border border-[#f59e0b]/50'
+              }`}
+            >
+              ⚠ ERC Pré-Clique ({hoveredPin.ercPreview.severity}): {hoveredPin.ercPreview.title}
+            </div>
+          )}
           {hoveredPin.reservedReason && (
             <div className="text-[#f59e0b] mt-1 leading-snug">{hoveredPin.reservedReason}</div>
           )}

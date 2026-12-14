@@ -12,6 +12,7 @@ import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { simController } from '../sim/simController.js';
 
 export type ViewMode = '3d' | '2d';
+export type Theme2d = 'dark' | 'light';
 export type ToolMode = 'select' | 'wire' | 'delete_wire';
 export type RightTab = 'inspector' | 'erc';
 
@@ -23,7 +24,13 @@ export interface HoveredPinInfo {
   pinType: string;
   voltageLabel: string;
   netId?: string;
+  breadboardGroup?: string;
+  breadboardGroupLabel?: string;
   reservedReason?: string;
+  ercPreview?: {
+    severity: 'CRITICAL' | 'WARNING';
+    title: string;
+  } | null;
   screenX: number;
   screenY: number;
 }
@@ -60,10 +67,12 @@ interface LabState {
   project: ProjectDocument;
   ercReport: ErcReport;
   viewMode: ViewMode;
+  theme2d: Theme2d;
   toolMode: ToolMode;
   selectedPartId: string | null;
   selectedWireId: string | null;
   wiringStart: PinRef | null;
+  wiringWaypoints: [number, number][];
   wireColor: string;
   hoveredPin: HoveredPinInfo | null;
   cursorMm: [number, number];
@@ -87,6 +96,8 @@ interface LabState {
   loadPreset: (presetId: string) => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
+  setTheme2d: (theme: Theme2d) => void;
+  toggleTheme2d: () => void;
   setToolMode: (mode: ToolMode) => void;
   setWireColor: (color: string) => void;
   selectPart: (partId: string | null) => void;
@@ -98,11 +109,13 @@ interface LabState {
   toggleRight: () => void;
 
   addPart: (componentId: string) => void;
-  movePart: (partId: string, pos: [number, number]) => void;
+  movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
   rotatePart: (partId: string, deltaDeg?: number) => void;
   updatePartAttr: (partId: string, key: string, value: string | number | boolean) => void;
   removePart: (partId: string) => void;
   startOrFinishWire: (ref: PinRef) => void;
+  addWiringWaypoint: (pt: [number, number]) => void;
+  popWiringWaypoint: () => void;
   cancelWiring: () => void;
   removeWire: (wireId: string) => void;
 
@@ -170,10 +183,12 @@ export const useLabStore = create<LabState>((set, get) => {
     project: initialProject,
     ercReport: initialErc,
     viewMode: '3d',
+    theme2d: 'dark',
     toolMode: 'select',
     selectedPartId: initialProject.circuit.parts[0]?.instanceId ?? null,
     selectedWireId: null,
     wiringStart: null,
+    wiringWaypoints: [],
     wireColor: '#38bdf8',
     hoveredPin: null,
     cursorMm: [0, 0],
@@ -211,6 +226,7 @@ export const useLabStore = create<LabState>((set, get) => {
         selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
         selectedWireId: null,
         wiringStart: null,
+        wiringWaypoints: [],
         rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
         cameraCommand: { seq: cmdSeq++, kind: 'fit' },
       });
@@ -218,7 +234,9 @@ export const useLabStore = create<LabState>((set, get) => {
 
     setViewMode: (viewMode) => set({ viewMode }),
     toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === '3d' ? '2d' : '3d' })),
-    setToolMode: (toolMode) => set({ toolMode, wiringStart: null }),
+    setTheme2d: (theme2d) => set({ theme2d }),
+    toggleTheme2d: () => set((s) => ({ theme2d: s.theme2d === 'dark' ? 'light' : 'dark' })),
+    setToolMode: (toolMode) => set({ toolMode, wiringStart: null, wiringWaypoints: [] }),
     setWireColor: (wireColor) => set({ wireColor }),
     selectPart: (selectedPartId) =>
       set((s) => ({
@@ -261,16 +279,22 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    movePart: (partId, pos) => {
+    movePart: (partId, pos, exact = false) => {
       const { project } = get();
-      const snapped: [number, number] = [
-        Number((Math.round(pos[0] / 2.54) * 2.54).toFixed(2)),
-        Number((Math.round(pos[1] / 2.54) * 2.54).toFixed(2)),
-      ];
+      const nextPos: [number, number] = exact
+        ? [Number(pos[0].toFixed(2)), Number(pos[1].toFixed(2))]
+        : [
+            Number((Math.round(pos[0] / 2.54) * 2.54).toFixed(2)),
+            Number((Math.round(pos[1] / 2.54) * 2.54).toFixed(2)),
+          ];
       const parts = project.circuit.parts.map((p) =>
-        p.instanceId === partId ? { ...p, positionMm: snapped } : p,
+        p.instanceId === partId ? { ...p, positionMm: nextPos } : p,
       );
-      set({ project: { ...project, circuit: { ...project.circuit, parts } } });
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
+      set({
+        project: next,
+        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+      });
     },
 
     rotatePart: (partId, deltaDeg = 90) => {
@@ -280,7 +304,11 @@ export const useLabStore = create<LabState>((set, get) => {
         const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
         return { ...p, rotationDeg: nextRot as RotationDeg };
       });
-      set({ project: { ...project, circuit: { ...project.circuit, parts } } });
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
+      set({
+        project: next,
+        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+      });
     },
 
     updatePartAttr: (partId, key, value) => {
@@ -313,13 +341,13 @@ export const useLabStore = create<LabState>((set, get) => {
     },
 
     startOrFinishWire: (ref) => {
-      const { wiringStart, project, wireColor } = get();
+      const { wiringStart, wiringWaypoints, project, wireColor } = get();
       if (!wiringStart) {
-        set({ wiringStart: ref });
+        set({ wiringStart: ref, wiringWaypoints: [] });
         return;
       }
       if (wiringStart.partId === ref.partId && wiringStart.pinId === ref.pinId) {
-        set({ wiringStart: null });
+        set({ wiringStart: null, wiringWaypoints: [] });
         return;
       }
       const newWire: Wire = {
@@ -327,6 +355,7 @@ export const useLabStore = create<LabState>((set, get) => {
         from: wiringStart,
         to: ref,
         color: wireColor,
+        ...(wiringWaypoints.length > 0 ? { waypoints: [...wiringWaypoints] } : {}),
       };
       const wires = [...project.circuit.wires, newWire];
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
@@ -334,10 +363,28 @@ export const useLabStore = create<LabState>((set, get) => {
         project: next,
         ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
         wiringStart: null,
+        wiringWaypoints: [],
       });
     },
 
-    cancelWiring: () => set({ wiringStart: null }),
+    addWiringWaypoint: (pt) => {
+      const snapped: [number, number] = [
+        Number((Math.round(pt[0] / 2.54) * 2.54).toFixed(2)),
+        Number((Math.round(pt[1] / 2.54) * 2.54).toFixed(2)),
+      ];
+      set((s) => ({ wiringWaypoints: [...s.wiringWaypoints, snapped] }));
+    },
+
+    popWiringWaypoint: () => {
+      set((s) => {
+        if (s.wiringWaypoints.length === 0) {
+          return { wiringStart: null, wiringWaypoints: [] };
+        }
+        return { wiringWaypoints: s.wiringWaypoints.slice(0, -1) };
+      });
+    },
+
+    cancelWiring: () => set({ wiringStart: null, wiringWaypoints: [] }),
 
     removeWire: (wireId) => {
       const { project } = get();

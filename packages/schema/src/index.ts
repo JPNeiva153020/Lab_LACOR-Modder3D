@@ -126,6 +126,7 @@ export const WireSchema = z.object({
   from: PinRefSchema,
   to: PinRefSchema,
   color: z.string().min(1),
+  waypoints: z.array(Vec2Schema).optional(),
 });
 
 export const ErcSeveritySchema = z.enum(['CRITICAL', 'WARNING', 'INFO']);

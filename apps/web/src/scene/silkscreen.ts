@@ -381,3 +381,69 @@ export function getBreadboardTexture(): THREE.CanvasTexture {
     });
   });
 }
+
+/**
+ * Crisp cached pill badge texture for 2D technical overlays (Ohm value, LED +/-, pin tags).
+ */
+export function getBadgeTexture(
+  text: string,
+  bg = '#0f172a',
+  fg = '#f8fafc',
+  border = '#38bdf8',
+): THREE.CanvasTexture {
+  const key = `badge_${text}_${bg}_${fg}_${border}`;
+  return makeTexture(key, 256, 96, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const r = 18;
+    ctx.beginPath();
+    ctx.moveTo(r + 4, 4);
+    ctx.lineTo(w - r - 4, 4);
+    ctx.quadraticCurveTo(w - 4, 4, w - 4, r + 4);
+    ctx.lineTo(w - 4, h - r - 4);
+    ctx.quadraticCurveTo(w - 4, h - 4, w - r - 4, h - 4);
+    ctx.lineTo(r + 4, h - 4);
+    ctx.quadraticCurveTo(4, h - 4, 4, h - r - 4);
+    ctx.lineTo(4, r + 4);
+    ctx.quadraticCurveTo(4, 4, r + 4, 4);
+    ctx.closePath();
+
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+
+    ctx.fillStyle = fg;
+    ctx.font = 'bold 48px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 2);
+  });
+}
+
+/**
+ * Top-down technical engraving plate for Servo MG995 in 2D orthographic view.
+ */
+export function getMg995Top2dTexture(): THREE.CanvasTexture {
+  return makeTexture('mg995_top_2d_v1', 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#242b36';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(16, 16, w - 32, 18);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 84px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MG995', w / 2, 118);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText('10 kgf·cm · METAL', w / 2, 198);
+  });
+}

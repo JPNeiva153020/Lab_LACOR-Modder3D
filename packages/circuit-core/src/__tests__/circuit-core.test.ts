@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WireSchema, type CircuitPartInstance } from '@lacor/schema';
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import {
   UnionFind,
@@ -100,5 +101,87 @@ describe('@lacor/circuit-core', () => {
     const md = generatePrePowerChecklist(preset, report, CATALOG_BY_ID);
     expect(md).toContain('# Checklist Pré-Energização');
     expect(md).toContain('Curto-circuito direto');
+  });
+
+  it('auto-couples THT resistor and LED placed directly onto breadboard holes without extra pin wires', () => {
+    // Breadboard at [0,0]: col 10 x = -13.97, col 14 x = -3.81, col 15 x = -1.27; row e z = -3.81
+    // Resistor at [-13.97, -3.81] -> A at -19.05 (e8), B at -8.89 (e12)
+    // LED at [-7.62, -3.81] -> ANODE at -8.89 (e12, SAME col 12 as Resistor B!), CATHODE at -6.35 (e13)
+    const parts: CircuitPartInstance[] = [
+      {
+        instanceId: 'bb1',
+        componentId: 'base.breadboard.400',
+        label: 'BB1',
+        positionMm: [0, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'uno1',
+        componentId: 'board.arduino.uno',
+        label: 'U1',
+        positionMm: [-90, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'r1',
+        componentId: 'passive.resistor.tht',
+        label: 'R1',
+        positionMm: [-13.97, -3.81],
+        rotationDeg: 0,
+        attrs: { resistanceOhms: 220 },
+      },
+      {
+        instanceId: 'd1',
+        componentId: 'indicator.led.5mm',
+        label: 'D1',
+        positionMm: [-7.62, -3.81],
+        rotationDeg: 0,
+        attrs: { color: 'red' },
+      },
+    ];
+    // Wires only plug into breadboard row 'a' holes (a8 and a13); R1:B and D1:ANODE share col 12!
+    const wires = [
+      {
+        id: 'w_in',
+        from: { partId: 'uno1', pinId: 'D13' },
+        to: { partId: 'bb1', pinId: 'a8' },
+        color: '#f59e0b',
+      },
+      {
+        id: 'w_out',
+        from: { partId: 'bb1', pinId: 'a13' },
+        to: { partId: 'uno1', pinId: 'GND_3' },
+        color: '#1f2937',
+      },
+    ];
+    const report = runErc(parts, wires, CATALOG_BY_ID);
+    expect(report.summary.critical).toBe(0);
+    expect(report.summary.warning).toBe(0);
+    expect(report.ledStates['d1'].burning).toBe(false);
+    expect(report.ledStates['d1'].currentMa).toBeCloseTo(13.6, 1);
+  });
+
+  it('validates WireSchema with and without optional waypoints', () => {
+    const plain = WireSchema.parse({
+      id: 'w_plain',
+      from: { partId: 'uno_1', pinId: 'D13' },
+      to: { partId: 'bb_1', pinId: 'a8' },
+      color: '#38bdf8',
+    });
+    expect(plain.waypoints).toBeUndefined();
+
+    const routed = WireSchema.parse({
+      id: 'w_routed',
+      from: { partId: 'uno_1', pinId: 'D13' },
+      to: { partId: 'bb_1', pinId: 'a8' },
+      color: '#38bdf8',
+      waypoints: [
+        [-66.16, -14],
+        [22.95, -14],
+      ],
+    });
+    expect(routed.waypoints).toHaveLength(2);
   });
 });

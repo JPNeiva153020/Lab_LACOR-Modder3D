@@ -71,3 +71,19 @@ export function createPrecisionGridMesh(): THREE.Mesh {
   mesh.name = 'precision-grid';
   return mesh;
 }
+
+export function updateGridTheme(gridMesh: THREE.Mesh, mode: 'dark' | 'light'): void {
+  const mat = gridMesh.material as THREE.ShaderMaterial;
+  if (!mat?.uniforms) return;
+  if (mode === 'light') {
+    mat.uniforms.uMinorColor.value.set('#cfd8e3');
+    mat.uniforms.uMajorColor.value.set('#9fb0c5');
+    mat.uniforms.uAxisXColor.value.set('#dc2626');
+    mat.uniforms.uAxisZColor.value.set('#2563eb');
+  } else {
+    mat.uniforms.uMinorColor.value.set('#222834');
+    mat.uniforms.uMajorColor.value.set('#303848');
+    mat.uniforms.uAxisXColor.value.set('#7f3038');
+    mat.uniforms.uAxisZColor.value.set('#2d5480');
+  }
+}

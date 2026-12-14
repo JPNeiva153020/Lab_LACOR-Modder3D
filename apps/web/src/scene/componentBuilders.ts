@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import type { CircuitPartInstance, ComponentManifest } from '@lacor/schema';
-import { getResistorColorBands } from '@lacor/catalog';
+import type { CircuitPartInstance, ComponentManifest, PinSpec } from '@lacor/schema';
+import { formatResistance, getResistorColorBands } from '@lacor/catalog';
 import type { LedEvalState, PartAlertKind } from '@lacor/circuit-core';
 import {
   getArduinoUnoSilkscreen,
+  getBadgeTexture,
   getBreadboardTexture,
   getDipChipTexture,
   getEspShieldTexture,
   getHeltecOledTexture,
   getHeltecSilkscreen,
   getMg995LabelTexture,
+  getMg995Top2dTexture,
   getSht31Silkscreen,
 } from './silkscreen.js';
 
@@ -147,7 +149,18 @@ function addPinHitboxes(
   const cavityGeo = new THREE.BoxGeometry(1.15, 0.4, 1.15);
   const malePinGeo = new THREE.CylinderGeometry(0.38, 0.38, 3.6, 8);
   const solderConeGeo = new THREE.CylinderGeometry(0.45, 0.85, 0.65, 10);
-  const dot2dGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.5, 10);
+  const dot2dGeo = new THREE.CylinderGeometry(0.76, 0.76, 0.5, 12);
+  const dotRingGeo = new THREE.RingGeometry(0.76, 1.02, 14);
+  dotRingGeo.rotateX(-Math.PI / 2);
+
+  const get2dPinColor = (pin: PinSpec): string => {
+    if (pin.reservedReason) return '#f59e0b';
+    if (pin.type === 'power') return '#ef4444';
+    if (pin.type === 'ground') return '#64748b';
+    if (pin.type === 'i2c_sda' || pin.type === 'i2c_scl') return '#22c55e';
+    if (pin.type === 'pwm') return '#38bdf8';
+    return '#facc15';
+  };
 
   for (const pin of manifest.pins) {
     if (isUno) {
@@ -156,19 +169,6 @@ function addPinHitboxes(
       cavity.position.set(pin.posMm[0], pin.posMm[1], pin.posMm[2]);
       cavity.userData = { kind: 'pin', partId: part.instanceId, pinId: pin.id };
       group.add(cavity);
-
-      if (viewMode === '2d') {
-        const isPower = pin.type === 'power';
-        const isGnd = pin.type === 'ground';
-        const dot = new THREE.Mesh(
-          dot2dGeo,
-          new THREE.MeshBasicMaterial({
-            color: isPower ? '#ef4444' : isGnd ? '#64748b' : '#facc15',
-          }),
-        );
-        dot.position.set(pin.posMm[0], pin.posMm[1] + 0.25, pin.posMm[2]);
-        group.add(dot);
-      }
     } else if (manifest.id === 'board.heltec.lora32_v3' || manifest.id === 'sensor.sht31') {
       // Male gold header pin + silver solder fillet cone
       const mPin = new THREE.Mesh(malePinGeo, GOLD_MAT);
@@ -181,8 +181,37 @@ function addPinHitboxes(
       group.add(solder);
     }
 
+    if (
+      viewMode === '2d' &&
+      (isUno ||
+        manifest.id === 'board.heltec.lora32_v3' ||
+        manifest.id === 'sensor.sht31' ||
+        manifest.id === 'actuator.servo.mg995')
+    ) {
+      const padY =
+        manifest.id === 'actuator.servo.mg995' ? 46.2 : pin.posMm[1] + 2.4;
+      const dot = new THREE.Mesh(
+        dot2dGeo,
+        new THREE.MeshBasicMaterial({ color: get2dPinColor(pin) }),
+      );
+      dot.position.set(pin.posMm[0], padY, pin.posMm[2]);
+      dot.userData = { kind: 'pin', partId: part.instanceId, pinId: pin.id };
+      group.add(dot);
+
+      const ring = new THREE.Mesh(
+        dotRingGeo,
+        new THREE.MeshBasicMaterial({ color: '#e2e8f0', side: THREE.DoubleSide }),
+      );
+      ring.position.set(pin.posMm[0], padY + 0.28, pin.posMm[2]);
+      group.add(ring);
+    }
+
     const hit = new THREE.Mesh(hitGeo, hitMat);
-    hit.position.set(pin.posMm[0], pin.posMm[1] + 0.3, pin.posMm[2]);
+    const hitY =
+      viewMode === '2d' && manifest.id === 'actuator.servo.mg995'
+        ? 46.4
+        : pin.posMm[1] + (viewMode === '2d' ? 2.4 : 0.3);
+    hit.position.set(pin.posMm[0], hitY, pin.posMm[2]);
     hit.userData = { kind: 'pin', partId: part.instanceId, pinId: pin.id };
     group.add(hit);
   }
@@ -607,7 +636,8 @@ function buildBreadboard(group: THREE.Group, part: CircuitPartInstance): void {
 function buildLed5mm(
   group: THREE.Group,
   part: CircuitPartInstance,
-  ledState?: LedEvalState,
+  ledState: LedEvalState | undefined,
+  viewMode: '2d' | '3d',
 ): void {
   const colorKey = String(part.attrs.color ?? 'red');
   const crystalHex = LED_CRYSTAL_HEX[colorKey] ?? LED_CRYSTAL_HEX.red;
@@ -701,9 +731,47 @@ function buildLed5mm(
     ring.position.y = 14.8;
     group.add(ring);
   }
+
+  // 2D-only technical overlay: flat cathode bar + crisp '+' and '-' polarity badges
+  if (viewMode === '2d') {
+    const flatEdge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.4, 3.8),
+      new THREE.MeshBasicMaterial({ color: '#e2e8f0' }),
+    );
+    flatEdge.position.set(2.55, 15.2, 0);
+    group.add(flatEdge);
+
+    const plusBadge = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 2.2),
+      new THREE.MeshBasicMaterial({
+        map: getBadgeTexture('+', '#7f1d1d', '#fecaca', '#ef4444'),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    plusBadge.rotation.x = -Math.PI / 2;
+    plusBadge.position.set(-4.1, 15.8, -2.2);
+    group.add(plusBadge);
+
+    const minusBadge = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 2.2),
+      new THREE.MeshBasicMaterial({
+        map: getBadgeTexture('-', '#1e293b', '#f8fafc', '#94a3b8'),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    minusBadge.rotation.x = -Math.PI / 2;
+    minusBadge.position.set(4.1, 15.8, -2.2);
+    group.add(minusBadge);
+  }
 }
 
-function buildResistor(group: THREE.Group, part: CircuitPartInstance): void {
+function buildResistor(
+  group: THREE.Group,
+  part: CircuitPartInstance,
+  viewMode: '2d' | '3d',
+): void {
   const ohms = Number(part.attrs.resistanceOhms ?? 220);
   const bands = getResistorColorBands(ohms);
 
@@ -765,6 +833,22 @@ function buildResistor(group: THREE.Group, part: CircuitPartInstance): void {
     bandMesh.position.set(spec.x, 3.85, 0);
     group.add(bandMesh);
   });
+
+  // 2D-only technical Ohm value badge right beside the resistor body
+  if (viewMode === '2d') {
+    const labelText = formatResistance(ohms);
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(9.6, 3.6),
+      new THREE.MeshBasicMaterial({
+        map: getBadgeTexture(labelText, '#0f172a', '#fde68a', '#f59e0b'),
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    badge.rotation.x = -Math.PI / 2;
+    badge.position.set(0, 6.8, -3.7);
+    group.add(badge);
+  }
 }
 
 function buildSht31(group: THREE.Group, part: CircuitPartInstance): void {
@@ -857,7 +941,11 @@ function buildSht31(group: THREE.Group, part: CircuitPartInstance): void {
   group.add(hdr);
 }
 
-function buildServoMg995(group: THREE.Group, part: CircuitPartInstance): void {
+function buildServoMg995(
+  group: THREE.Group,
+  part: CircuitPartInstance,
+  viewMode: '2d' | '3d',
+): void {
   const angleDeg = Number(part.attrs.angleDeg ?? 90);
 
   // Lower case + mid case + top gearbox cap in technical graphite (clearly legible!)
@@ -1008,6 +1096,38 @@ function buildServoMg995(group: THREE.Group, part: CircuitPartInstance): void {
   hornPivot.add(hornScrew);
 
   group.add(hornPivot);
+
+  // 2D-only top technical plate + explicit GND / VCC / SIG pin tags
+  if (viewMode === '2d') {
+    const topPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(20.5, 11.2),
+      new THREE.MeshBasicMaterial({
+        map: getMg995Top2dTexture(),
+      }),
+    );
+    topPlate.rotation.x = -Math.PI / 2;
+    topPlate.position.set(-7.6, 40.3, 0);
+    group.add(topPlate);
+
+    const pinTags: Array<{ label: string; z: number; bg: string; fg: string; border: string }> = [
+      { label: 'GND', z: -2.54, bg: '#1e293b', fg: '#e2e8f0', border: '#64748b' },
+      { label: 'VCC', z: 0, bg: '#7f1d1d', fg: '#fecaca', border: '#ef4444' },
+      { label: 'SIG', z: 2.54, bg: '#0c4a6e', fg: '#bae6fd', border: '#38bdf8' },
+    ];
+    for (const tag of pinTags) {
+      const tagMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.2, 2.0),
+        new THREE.MeshBasicMaterial({
+          map: getBadgeTexture(tag.label, tag.bg, tag.fg, tag.border),
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      tagMesh.rotation.x = -Math.PI / 2;
+      tagMesh.position.set(-26.8, 50.6, tag.z);
+      group.add(tagMesh);
+    }
+  }
 }
 
 export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
@@ -1028,16 +1148,16 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       buildBreadboard(group, part);
       break;
     case 'indicator.led.5mm':
-      buildLed5mm(group, part, ledState);
+      buildLed5mm(group, part, ledState, viewMode);
       break;
     case 'passive.resistor.tht':
-      buildResistor(group, part);
+      buildResistor(group, part, viewMode);
       break;
     case 'sensor.sht31':
       buildSht31(group, part);
       break;
     case 'actuator.servo.mg995':
-      buildServoMg995(group, part);
+      buildServoMg995(group, part, viewMode);
       break;
     default: {
       const fallback = new THREE.Mesh(
@@ -1131,4 +1251,160 @@ export function getPinWorldPosition(
   local.y += baseYOffsetMm;
   local.z += part.positionMm[1];
   return local;
+}
+
+const breadboardPinMapCache = new WeakMap<ComponentManifest, Map<string, PinSpec>>();
+
+function getBreadboardPinMap(manifest: ComponentManifest): Map<string, PinSpec> {
+  let map = breadboardPinMapCache.get(manifest);
+  if (!map) {
+    map = new Map(manifest.pins.map((p) => [p.id, p]));
+    breadboardPinMapCache.set(manifest, map);
+  }
+  return map;
+}
+
+/**
+ * O(1) arithmetic hole hit-tester for base.breadboard.400.
+ * Transforms world (X, Z) into breadboard local space and resolves the exact socket within 1.15 mm.
+ */
+export function findBreadboardHoleAtWorldXZ(
+  part: CircuitPartInstance,
+  manifest: ComponentManifest,
+  worldX: number,
+  worldZ: number,
+): PinSpec | null {
+  if (manifest.id !== 'base.breadboard.400') return null;
+
+  const dx = worldX - part.positionMm[0];
+  const dz = worldZ - part.positionMm[1];
+  const invRad = THREE.MathUtils.degToRad(part.rotationDeg);
+  const cos = Math.cos(invRad);
+  const sin = Math.sin(invRad);
+  const lx = dx * cos + dz * sin;
+  const lz = -dx * sin + dz * cos;
+
+  const PITCH = 2.54;
+  const TOL = 1.15;
+  const pinMap = getBreadboardPinMap(manifest);
+
+  // Power rails (25 holes each, centered at X = -30.48..+30.48)
+  const railZMap: Array<[number, string]> = [
+    [-22.86, 'tp'],
+    [-20.32, 'tn'],
+    [20.32, 'bp'],
+    [22.86, 'bn'],
+  ];
+  for (const [rz, prefix] of railZMap) {
+    if (Math.abs(lz - rz) <= TOL) {
+      const idx = Math.round((lx + 30.48) / PITCH) + 1;
+      if (idx >= 1 && idx <= 25) {
+        const expectedX = -30.48 + (idx - 1) * PITCH;
+        if (Math.abs(lx - expectedX) <= TOL) {
+          return pinMap.get(`${prefix}_${idx}`) ?? null;
+        }
+      }
+      return null;
+    }
+  }
+
+  // Main matrix (30 columns, rows a-e top and f-j bottom)
+  const col = Math.round((lx + 36.83) / PITCH) + 1;
+  if (col < 1 || col > 30) return null;
+  const expectedX = -36.83 + (col - 1) * PITCH;
+  if (Math.abs(lx - expectedX) > TOL) return null;
+
+  if (lz < 0) {
+    const rowIdx = Math.round((-lz - 3.81) / PITCH);
+    if (rowIdx >= 0 && rowIdx <= 4) {
+      const expectedZ = -(3.81 + rowIdx * PITCH);
+      if (Math.abs(lz - expectedZ) <= TOL) {
+        const topRows = ['e', 'd', 'c', 'b', 'a'];
+        return pinMap.get(`${topRows[rowIdx]}${col}`) ?? null;
+      }
+    }
+  } else {
+    const rowIdx = Math.round((lz - 3.81) / PITCH);
+    if (rowIdx >= 0 && rowIdx <= 4) {
+      const expectedZ = 3.81 + rowIdx * PITCH;
+      if (Math.abs(lz - expectedZ) <= TOL) {
+        const botRows = ['f', 'g', 'h', 'i', 'j'];
+        return pinMap.get(`${botRows[rowIdx]}${col}`) ?? null;
+      }
+    }
+  }
+
+  return null;
+}
+
+export function formatBreadboardGroupLabel(group: string): string {
+  if (group === 'rail_top_pos') return 'Trilho + Superior';
+  if (group === 'rail_top_neg') return 'Trilho − Superior';
+  if (group === 'rail_bot_pos') return 'Trilho + Inferior';
+  if (group === 'rail_bot_neg') return 'Trilho − Inferior';
+  const match = /^col_(\d+)_(top|bot)$/.exec(group);
+  if (match) {
+    return `Coluna ${match[1]} (${match[2] === 'top' ? 'A–E' : 'F–J'})`;
+  }
+  return group;
+}
+
+/**
+ * Snaps THT parts (Resistor / LED) directly onto exact breadboard sockets when dragged over a breadboard.
+ */
+export function snapPartToBreadboardIfOver(
+  part: CircuitPartInstance,
+  rawPos: [number, number],
+  allParts: CircuitPartInstance[],
+): { pos: [number, number]; snappedToBreadboard: boolean } {
+  const isTht =
+    part.componentId === 'passive.resistor.tht' || part.componentId === 'indicator.led.5mm';
+  if (isTht) {
+    const PITCH = 2.54;
+    for (const other of allParts) {
+      if (other.componentId !== 'base.breadboard.400') continue;
+      if (other.rotationDeg !== 0 && other.rotationDeg !== 180) continue;
+      const [bx, bz] = other.positionMm;
+      const lx = rawPos[0] - bx;
+      const lz = rawPos[1] - bz;
+      if (Math.abs(lx) <= 40 && Math.abs(lz) <= 26) {
+        const isLed = part.componentId === 'indicator.led.5mm';
+        const horizontal = part.rotationDeg % 180 === 0;
+        let snappedLx: number;
+        if (isLed && horizontal) {
+          // LED pins are at -1.27 and +1.27, so center lands halfway between two columns
+          const colBase = Math.max(1, Math.min(29, Math.round((lx + 36.83) / PITCH - 0.5) + 1));
+          snappedLx = -36.83 + (colBase - 0.5) * PITCH;
+        } else {
+          const col = Math.max(1, Math.min(30, Math.round((lx + 36.83) / PITCH) + 1));
+          snappedLx = -36.83 + (col - 1) * PITCH;
+        }
+        // Snap Z to closest main row (a-e or f-j)
+        const candidateRows = [
+          -13.97, -11.43, -8.89, -6.35, -3.81, 3.81, 6.35, 8.89, 11.43, 13.97,
+        ];
+        let bestLz = candidateRows[0];
+        let bestDist = Infinity;
+        for (const r of candidateRows) {
+          const d = Math.abs(lz - r);
+          if (d < bestDist) {
+            bestDist = d;
+            bestLz = r;
+          }
+        }
+        return {
+          pos: [Number((bx + snappedLx).toFixed(2)), Number((bz + bestLz).toFixed(2))],
+          snappedToBreadboard: true,
+        };
+      }
+    }
+  }
+
+  return {
+    pos: [
+      Number((Math.round(rawPos[0] / 2.54) * 2.54).toFixed(2)),
+      Number((Math.round(rawPos[1] / 2.54) * 2.54).toFixed(2)),
+    ],
+    snappedToBreadboard: false,
+  };
 }

@@ -10,6 +10,15 @@ export function makePinKey(partId: string, pinId: string): string {
   return `${partId}:${pinId}`;
 }
 
+function getPinWorldXZ(part: CircuitPartInstance, spec: PinSpec): [number, number] {
+  const rad = (-part.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const wx = part.positionMm[0] + spec.posMm[0] * cos + spec.posMm[2] * sin;
+  const wz = part.positionMm[1] - spec.posMm[0] * sin + spec.posMm[2] * cos;
+  return [wx, wz];
+}
+
 export interface NetPinEntry {
   partId: string;
   pinId: string;
@@ -47,6 +56,7 @@ export function buildNetlist(
   const uf = new UnionFind();
   const pinEntryMap = new Map<string, NetPinEntry>();
   const bbGroupFirstKey = new Map<string, string>();
+  const breadboardHoles: Array<{ wx: number; wz: number; key: string }> = [];
 
   for (const part of parts) {
     const manifest = catalog[part.componentId];
@@ -71,6 +81,39 @@ export function buildNetlist(
           uf.union(existing, key);
         } else {
           bbGroupFirstKey.set(groupKey, key);
+        }
+        if (manifest.category === 'base') {
+          const [wx, wz] = getPinWorldXZ(part, spec);
+          breadboardHoles.push({ wx, wz, key });
+        }
+      }
+    }
+  }
+
+  // Automatic physical-to-electrical coupling: THT/plug-in component pins placed on breadboard holes
+  if (breadboardHoles.length > 0) {
+    const couplingCategories = new Set(['passive', 'indicator', 'sensor']);
+    for (const part of parts) {
+      const manifest = catalog[part.componentId];
+      if (!manifest || !couplingCategories.has(manifest.category)) continue;
+
+      for (const spec of manifest.pins) {
+        const [wx, wz] = getPinWorldXZ(part, spec);
+        let bestKey: string | null = null;
+        let bestDist = 1.25;
+        for (const hole of breadboardHoles) {
+          const dx = Math.abs(wx - hole.wx);
+          if (dx > bestDist) continue;
+          const dz = Math.abs(wz - hole.wz);
+          if (dz > bestDist) continue;
+          const d = Math.hypot(dx, dz);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestKey = hole.key;
+          }
+        }
+        if (bestKey) {
+          uf.union(makePinKey(part.instanceId, spec.id), bestKey);
         }
       }
     }

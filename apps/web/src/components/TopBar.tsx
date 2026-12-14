@@ -6,6 +6,7 @@ import {
   Code2,
   Cpu,
   Maximize2,
+  Moon,
   MousePointer2,
   PanelLeft,
   PanelRight,
@@ -14,6 +15,7 @@ import {
   Scissors,
   ShieldAlert,
   Square,
+  Sun,
 } from 'lucide-react';
 import { CATALOG_BY_ID, LACOR_PRESETS, calculateTotalMassGrams } from '@lacor/catalog';
 import { useLabStore } from '../store/useLabStore.js';
@@ -24,10 +26,12 @@ export function TopBar() {
   const project = useLabStore((s) => s.project);
   const ercReport = useLabStore((s) => s.ercReport);
   const viewMode = useLabStore((s) => s.viewMode);
+  const theme2d = useLabStore((s) => s.theme2d);
   const toolMode = useLabStore((s) => s.toolMode);
   const wireColor = useLabStore((s) => s.wireColor);
   const loadPreset = useLabStore((s) => s.loadPreset);
   const setViewMode = useLabStore((s) => s.setViewMode);
+  const toggleTheme2d = useLabStore((s) => s.toggleTheme2d);
   const setToolMode = useLabStore((s) => s.setToolMode);
   const setWireColor = useLabStore((s) => s.setWireColor);
   const setRightTab = useLabStore((s) => s.setRightTab);
@@ -172,6 +176,36 @@ export function TopBar() {
           </button>
         </div>
 
+        {viewMode === '2d' && (
+          <button
+            type="button"
+            data-testid="btn-theme-2d"
+            onClick={toggleTheme2d}
+            title={
+              theme2d === 'dark'
+                ? 'Alternar para Papel Técnico Claro (2D)'
+                : 'Alternar para Fundo Escuro Técnico (2D)'
+            }
+            className={`h-7 px-2 rounded border text-[11px] font-mono-tech flex items-center gap-1 ${
+              theme2d === 'light'
+                ? 'bg-[#e2e8f0] border-[#94a3b8] text-[#0f172a] font-semibold'
+                : 'bg-[#111317] border-[#262c36] text-[#cbd5e1] hover:text-white'
+            }`}
+          >
+            {theme2d === 'dark' ? (
+              <>
+                <Sun className="w-3.5 h-3.5 text-[#facc15]" />
+                <span>Claro</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3.5 h-3.5 text-[#334155]" />
+                <span>Escuro</span>
+              </>
+            )}
+          </button>
+        )}
+
         <button
           type="button"
           onClick={requestFitAll}
@@ -238,8 +272,8 @@ export function TopBar() {
       </div>
 
       {/* Right: Mass + ERC status pill + inspector toggle */}
-      <div className="flex items-center gap-2">
-        <div className="hidden lg:flex items-center gap-1.5 font-mono-tech text-[11px] text-[#8b949e] px-2 py-0.5 rounded bg-[#111317] border border-[#262c36]">
+      <div className="flex items-center gap-2 shrink-0">
+        <div className="hidden lg:flex items-center gap-1.5 font-mono-tech text-[11px] text-[#8b949e] px-2 py-0.5 rounded bg-[#111317] border border-[#262c36] whitespace-nowrap shrink-0">
           <span>MASSA</span>
           <span className="text-[#e6edf3] font-semibold">{totalMass.toFixed(1)} g</span>
         </div>
@@ -248,7 +282,7 @@ export function TopBar() {
           type="button"
           data-testid="btn-erc-status"
           onClick={() => setRightTab('erc')}
-          className={`h-7 px-2.5 rounded border text-[11px] font-mono-tech flex items-center gap-1.5 ${
+          className={`h-7 px-2.5 rounded border text-[11px] font-mono-tech flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
             critical > 0
               ? 'bg-[#ef4444]/15 border-[#ef4444]/60 text-[#fca5a5]'
               : warning > 0

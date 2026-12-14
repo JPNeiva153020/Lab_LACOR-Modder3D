@@ -7,6 +7,8 @@ export interface BuildWireOptions {
   partsById: Record<string, CircuitPartInstance>;
   catalog: Record<string, ComponentManifest>;
   viewMode: '2d' | '3d';
+  theme2d?: 'dark' | 'light';
+  netId?: string;
   alert?: 'warning' | 'critical';
   selected: boolean;
   wireIndex: number;
@@ -24,8 +26,23 @@ const DUPONT_CLIP_MAT = new THREE.MeshStandardMaterial({
   roughness: 0.25,
 });
 
+function getColorLuminance(hex: string): number {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+}
+
 export function buildWireMesh(opts: BuildWireOptions): THREE.Group | null {
-  const { wire, partsById, catalog, viewMode, alert, selected, wireIndex } = opts;
+  const {
+    wire,
+    partsById,
+    catalog,
+    viewMode,
+    theme2d = 'dark',
+    netId,
+    alert,
+    selected,
+    wireIndex,
+  } = opts;
   const fromPart = partsById[wire.from.partId];
   const toPart = partsById[wire.to.partId];
   if (!fromPart || !toPart) return null;
@@ -60,6 +77,14 @@ export function buildWireMesh(opts: BuildWireOptions): THREE.Group | null {
         ? '#f59e0b'
         : wire.color;
 
+  group.userData = {
+    kind: 'wire_group',
+    wireId: wire.id,
+    netId: netId ?? null,
+    baseColor: colorHex,
+    hasAlert: Boolean(alert),
+  };
+
   // Semi-gloss PVC insulation material
   const wireMat = new THREE.MeshPhysicalMaterial({
     color: colorHex,
@@ -72,37 +97,102 @@ export function buildWireMesh(opts: BuildWireOptions): THREE.Group | null {
   });
 
   if (viewMode === '2d') {
-    const laneY = 20 + (wireIndex % 8) * 0.45;
-    const midX = (pA.x + pB.x) / 2 + ((wireIndex % 5) - 2) * 3.8;
-    const pts = [
-      new THREE.Vector3(pA.x, laneY, pA.z),
-      new THREE.Vector3(midX, laneY, pA.z),
-      new THREE.Vector3(midX, laneY, pB.z),
-      new THREE.Vector3(pB.x, laneY, pB.z),
-    ];
+    // Elevate 2D schematic wires above tallest component (MG995 ~44 mm) to prevent clipping
+    const laneY = 48.0 + (wireIndex % 10) * 0.25;
+    let pts: THREE.Vector3[];
+
+    if (wire.waypoints && wire.waypoints.length > 0) {
+      pts = [
+        new THREE.Vector3(pA.x, laneY, pA.z),
+        ...wire.waypoints.map(([wx, wz]) => new THREE.Vector3(wx, laneY, wz)),
+        new THREE.Vector3(pB.x, laneY, pB.z),
+      ];
+    } else {
+      const midX = (pA.x + pB.x) / 2 + ((wireIndex % 5) - 2) * 3.8;
+      pts = [
+        new THREE.Vector3(pA.x, laneY, pA.z),
+        new THREE.Vector3(midX, laneY, pA.z),
+        new THREE.Vector3(midX, laneY, pB.z),
+        new THREE.Vector3(pB.x, laneY, pB.z),
+      ];
+    }
+
+    // High-contrast casing/outline so dark GND wires pop on dark bg and light wires pop on paper bg
+    const lum = getColorLuminance(colorHex);
+    const casingHex =
+      theme2d === 'light'
+        ? lum > 0.55
+          ? '#1e293b'
+          : '#ffffff'
+        : lum < 0.22
+          ? '#cbd5e1'
+          : '#0b1117';
+
+    const casingMat = new THREE.MeshBasicMaterial({ color: casingHex });
+    const coreMat = new THREE.MeshBasicMaterial({ color: colorHex });
 
     for (let i = 0; i < pts.length - 1; i++) {
       const segA = pts[i];
       const segB = pts[i + 1];
       const dist = segA.distanceTo(segB);
       if (dist < 0.05) continue;
-      const segGeo = new THREE.CylinderGeometry(0.62, 0.62, dist, 8);
-      const segMesh = new THREE.Mesh(segGeo, wireMat);
-      segMesh.position.copy(segA).add(segB).multiplyScalar(0.5);
-      segMesh.quaternion.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        segB.clone().sub(segA).normalize(),
+
+      const midX = (segA.x + segB.x) / 2;
+      const midZ = (segA.z + segB.z) / 2;
+      const yaw = Math.atan2(segB.x - segA.x, segB.z - segA.z);
+
+      // Outer contrast casing flat ribbon strictly BELOW the colored core
+      const casingMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.92, 0.12, dist),
+        casingMat,
       );
-      segMesh.userData = { kind: 'wire', wireId: wire.id };
+      casingMesh.position.set(midX, laneY - 0.16, midZ);
+      casingMesh.rotation.y = yaw;
+      casingMesh.userData = { kind: 'wire', wireId: wire.id, wireRole: 'casing' };
+      group.add(casingMesh);
+
+      // Vivid colored 2D conductor ribbon strictly ABOVE the casing
+      const segMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 0.16, dist),
+        coreMat,
+      );
+      segMesh.position.set(midX, laneY + 0.04, midZ);
+      segMesh.rotation.y = yaw;
+      segMesh.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
       group.add(segMesh);
     }
 
-    const dotGeo = new THREE.CylinderGeometry(1.05, 1.05, 0.7, 12);
+    // Smooth rounded corner joints at internal bend points (properly layered in Y)
+    const cornerCasingGeo = new THREE.CylinderGeometry(0.96, 0.96, 0.12, 14);
+    const cornerCoreGeo = new THREE.CylinderGeometry(0.61, 0.61, 0.16, 14);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const pt = pts[i];
+      const cc = new THREE.Mesh(cornerCasingGeo, casingMat);
+      cc.position.set(pt.x, laneY - 0.16, pt.z);
+      group.add(cc);
+
+      const cj = new THREE.Mesh(cornerCoreGeo, coreMat);
+      cj.position.set(pt.x, laneY + 0.04, pt.z);
+      cj.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
+      group.add(cj);
+    }
+
+    // Dual-ring crisp technical terminal pads at endpoints
+    const padOuterGeo = new THREE.CylinderGeometry(1.3, 1.3, 0.14, 16);
+    const padInnerGeo = new THREE.CylinderGeometry(0.84, 0.84, 0.18, 16);
+    const padOuterMat = new THREE.MeshBasicMaterial({
+      color: theme2d === 'light' ? '#0f172a' : '#f8fafc',
+    });
     for (const pt of [pts[0], pts[pts.length - 1]]) {
-      const dot = new THREE.Mesh(dotGeo, wireMat);
-      dot.position.copy(pt);
-      dot.userData = { kind: 'wire', wireId: wire.id };
-      group.add(dot);
+      const outer = new THREE.Mesh(padOuterGeo, padOuterMat);
+      outer.position.set(pt.x, laneY - 0.04, pt.z);
+      outer.userData = { kind: 'wire', wireId: wire.id };
+      group.add(outer);
+
+      const inner = new THREE.Mesh(padInnerGeo, coreMat);
+      inner.position.set(pt.x, laneY + 0.1, pt.z);
+      inner.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
+      group.add(inner);
     }
     return group;
   }
@@ -131,7 +221,7 @@ export function buildWireMesh(opts: BuildWireOptions): THREE.Group | null {
   const tubeGeo = new THREE.TubeGeometry(curve, 32, 0.68, 12, false);
   const tubeMesh = new THREE.Mesh(tubeGeo, wireMat);
   tubeMesh.castShadow = true;
-  tubeMesh.userData = { kind: 'wire', wireId: wire.id };
+  tubeMesh.userData = { kind: 'wire', wireId: wire.id, wireRole: 'core' };
   group.add(tubeMesh);
 
   // Realistic Dupont black housing + exposed metallic latch window

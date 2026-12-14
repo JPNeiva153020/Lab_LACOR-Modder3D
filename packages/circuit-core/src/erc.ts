@@ -143,7 +143,7 @@ export function runErc(
     }
   };
 
-  // 1. Short circuit VCC <-> GND
+  // 1. Short circuit VCC <-> GND and direct power rail voltage conflict (e.g. 5V <-> 3.3V)
   for (const net of netlist.nets) {
     if (net.hasPower && net.hasGround) {
       const partIds = [...new Set(net.pins.map((p) => p.partId))];
@@ -154,6 +154,19 @@ export function runErc(
         message: `O nó ${net.id} conecta diretamente uma fonte (${net.powerVoltages.join('V, ')}V) ao terra (GND).`,
         suggestion:
           'Desconecte a ponte direta entre alimentação e GND antes de energizar a placa via USB.',
+        affectedPartIds: partIds,
+        affectedWireIds: net.wireIds,
+        affectedPins: net.pins.map((p) => ({ partId: p.partId, pinId: p.pinId })),
+      });
+    } else if (net.hasPower && net.powerVoltages.length > 1) {
+      const partIds = [...new Set(net.pins.map((p) => p.partId))];
+      pushIssue({
+        code: 'ERC_POWER_RAIL_CONFLICT',
+        severity: 'CRITICAL',
+        title: `Conflito direto entre trilhos ${net.powerVoltages.join('V ↔ ')}V`,
+        message: `O nó ${net.id} une diretamente duas saídas de alimentação de tensões diferentes (${net.powerVoltages.join('V e ')}V), com risco de queima do regulador.`,
+        suggestion:
+          'Nunca interligue saídas 5V e 3,3V diretamente; mantenha trilhos separados e una apenas o GND comum.',
         affectedPartIds: partIds,
         affectedWireIds: net.wireIds,
         affectedPins: net.pins.map((p) => ({ partId: p.partId, pinId: p.pinId })),
