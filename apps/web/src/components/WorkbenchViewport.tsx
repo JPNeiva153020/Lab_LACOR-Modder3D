@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { makePinKey } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
@@ -20,7 +21,17 @@ declare global {
         ercWarning: number;
         presetId: string;
       };
-      setCameraPreset: (preset: 'iso' | 'top' | 'closeup') => void;
+      setCameraPreset: (
+        preset:
+          | 'iso'
+          | 'top'
+          | 'closeup'
+          | 'closeup_uno'
+          | 'closeup_heltec'
+          | 'closeup_breadboard'
+          | 'closeup_servo',
+      ) => void;
+      orbitStep: (angleRad: number) => void;
       focusPart: (partId: string) => void;
       startSim: () => void;
       stopSim: () => void;
@@ -73,7 +84,7 @@ export function WorkbenchViewport() {
     const aspect = width / height;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#111317');
+    scene.background = new THREE.Color('#141820');
     sceneRef.current = scene;
 
     const renderer = new THREE.WebGLRenderer({
@@ -84,9 +95,18 @@ export function WorkbenchViewport() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    // Studio IBL environment for realistic metallic reflections & dark plastic edge highlights
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.65;
+    pmrem.dispose();
 
     // 3D Perspective camera
     const persp = new THREE.PerspectiveCamera(40, aspect, 0.5, 2000);
@@ -119,22 +139,41 @@ export function WorkbenchViewport() {
     controls.update();
     controlsRef.current = controls;
 
-    // Studio technical lighting
-    const hemi = new THREE.HemisphereLight('#dbeafe', '#1e293b', 0.9);
+    // Studio technical lighting with real soft contact shadows
+    const hemi = new THREE.HemisphereLight('#e2edff', '#1e2633', 0.85);
     scene.add(hemi);
 
-    const ambient = new THREE.AmbientLight('#ffffff', 0.35);
+    const ambient = new THREE.AmbientLight('#ffffff', 0.28);
     scene.add(ambient);
     ambientLightRef.current = ambient;
 
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.25);
-    keyLight.position.set(120, 210, 110);
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
+    keyLight.position.set(110, 220, 120);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.camera.left = -220;
+    keyLight.shadow.camera.right = 220;
+    keyLight.shadow.camera.top = 220;
+    keyLight.shadow.camera.bottom = -220;
+    keyLight.shadow.camera.near = 20;
+    keyLight.shadow.camera.far = 600;
     scene.add(keyLight);
     keyLightRef.current = keyLight;
 
-    const rimLight = new THREE.DirectionalLight('#93c5fd', 0.45);
-    rimLight.position.set(-140, 120, -130);
+    const rimLight = new THREE.DirectionalLight('#93c5fd', 0.55);
+    rimLight.position.set(-150, 130, -140);
     scene.add(rimLight);
+
+    // Shadow-receiving workbench matte plane over infinite millimeter grid
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1000, 1000),
+      new THREE.ShadowMaterial({ opacity: 0.44 }),
+    );
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.02;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
 
     // Infinite millimeter shader grid
     scene.add(createPrecisionGridMesh());
@@ -315,6 +354,12 @@ export function WorkbenchViewport() {
         };
       },
       setCameraPreset: (preset) => useLabStore.getState().requestCameraPreset(preset),
+      orbitStep: (angleRad) => {
+        const offset = persp.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
+        persp.position.copy(controls.target).add(offset);
+        controls.update();
+      },
       focusPart: (partId) => useLabStore.getState().requestFocusPart(partId),
       startSim: () => useLabStore.getState().startSimulation(),
       stopSim: () => useLabStore.getState().stopSimulation(),
@@ -349,12 +394,19 @@ export function WorkbenchViewport() {
           if (role === 'uno_led_l' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshStandardMaterial;
             mat.emissiveIntensity = d13High ? 2.8 : 0.05;
-          } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
+          } else if (role === 'led_die' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshStandardMaterial;
             const burning = Boolean(obj.userData.burning);
             const baseB = Number(obj.userData.baseBrightness ?? 0.8);
             if (!burning) {
-              mat.emissiveIntensity = d13High ? 0.35 + baseB * 2.2 : 0.04;
+              mat.emissiveIntensity = d13High ? 0.8 + baseB * 3.8 : 0.04;
+            }
+          } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshPhysicalMaterial;
+            const burning = Boolean(obj.userData.burning);
+            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            if (!burning) {
+              mat.emissiveIntensity = d13High ? 0.14 + baseB * 0.65 : 0.02;
             }
           } else if (role === 'servo_horn' && targetAngle !== null) {
             const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
@@ -376,6 +428,7 @@ export function WorkbenchViewport() {
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       controls.dispose();
+      envTex.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
@@ -454,16 +507,37 @@ export function WorkbenchViewport() {
       }
       controls.update();
     } else if (cameraCommand.kind === 'preset') {
-      if (cameraCommand.preset === 'closeup') {
-        const focus = project.circuit.parts[0];
-        const px = focus ? focus.positionMm[0] + 15 : 0;
-        const pz = focus ? focus.positionMm[1] : 0;
-        controls.target.set(px, 6, pz);
-        persp.position.set(px + 18, 52, pz + 64);
+      if (cameraCommand.preset === 'closeup' || cameraCommand.preset === 'closeup_uno') {
+        const uno = project.circuit.parts.find((p) => p.componentId === 'board.arduino.uno');
+        const px = uno ? uno.positionMm[0] : 0;
+        const pz = uno ? uno.positionMm[1] : 0;
+        controls.target.set(px + 2, 5, pz);
+        persp.position.set(px + 20, 48, pz + 56);
+        controls.update();
+      } else if (cameraCommand.preset === 'closeup_heltec') {
+        const h = project.circuit.parts.find((p) => p.componentId === 'board.heltec.lora32_v3');
+        const px = h ? h.positionMm[0] + 22 : 0;
+        const pz = h ? h.positionMm[1] : -46;
+        controls.target.set(px, 5, pz);
+        persp.position.set(px + 14, 46, pz + 54);
+        controls.update();
+      } else if (cameraCommand.preset === 'closeup_breadboard') {
+        const r = project.circuit.parts.find((p) => p.componentId === 'passive.resistor.tht');
+        const px = r ? r.positionMm[0] + 10 : 35;
+        const pz = r ? r.positionMm[1] : 16;
+        controls.target.set(px, 12, pz);
+        persp.position.set(px + 6, 32, pz + 36);
+        controls.update();
+      } else if (cameraCommand.preset === 'closeup_servo') {
+        const s = project.circuit.parts.find((p) => p.componentId === 'actuator.servo.mg995');
+        const px = s ? s.positionMm[0] : 84;
+        const pz = s ? s.positionMm[1] : -46;
+        controls.target.set(px, 24, pz);
+        persp.position.set(px - 22, 54, pz + 62);
         controls.update();
       } else if (cameraCommand.preset === 'iso') {
-        controls.target.set(8, 0, -10);
-        persp.position.set(18, 165, 165);
+        controls.target.set(10, 0, -12);
+        persp.position.set(14, 210, 215);
         controls.update();
       }
     }

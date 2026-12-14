@@ -32,7 +32,14 @@ export interface CameraCommand {
   seq: number;
   kind: 'fit' | 'focus_part' | 'preset';
   partId?: string;
-  preset?: 'iso' | 'top' | 'closeup';
+  preset?:
+    | 'iso'
+    | 'top'
+    | 'closeup'
+    | 'closeup_uno'
+    | 'closeup_heltec'
+    | 'closeup_breadboard'
+    | 'closeup_servo';
 }
 
 export interface SerialLogEntry {
@@ -101,7 +108,16 @@ interface LabState {
 
   requestFitAll: () => void;
   requestFocusPart: (partId: string) => void;
-  requestCameraPreset: (preset: 'iso' | 'top' | 'closeup') => void;
+  requestCameraPreset: (
+    preset:
+      | 'iso'
+      | 'top'
+      | 'closeup'
+      | 'closeup_uno'
+      | 'closeup_heltec'
+      | 'closeup_breadboard'
+      | 'closeup_servo',
+  ) => void;
 
   // Simulation actions
   toggleDrawer: () => void;

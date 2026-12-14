@@ -31,6 +31,7 @@ class SimController {
   private serialBuffer = '';
   private pendingLines: Array<{ tsMs: number; line: string }> = [];
   private lastUiSync = 0;
+  private lastFrameTime = 0;
   private uiHandler: UiTickHandler | null = null;
 
   constructor() {
@@ -90,18 +91,24 @@ class SimController {
   start(): void {
     if (simLiveState.running) return;
     simLiveState.running = true;
-    this.lastUiSync = performance.now();
+    const t0 = performance.now();
+    this.lastUiSync = t0;
+    this.lastFrameTime = t0;
 
     const loop = (now: number) => {
       if (!simLiveState.running) return;
-      // ~266,667 cycles per 16.6ms frame => real-time 16 MHz ATmega328P!
-      const snap = this.runner.stepCycles(266_667);
+      // Delta-time real-time scaling (16 MHz = 16,000 cycles/ms), capped at 55ms/frame
+      // Ensures 1:1 real-time Blink & Servo Sweep even in low-FPS headless capture
+      const dtMs = Math.min(55, Math.max(8, now - this.lastFrameTime));
+      this.lastFrameTime = now;
+      const cycles = Math.round(dtMs * 16_000);
+      const snap = this.runner.stepCycles(cycles);
       simLiveState.cycles = snap.cycles;
       simLiveState.simTimeMs = snap.simTimeMs;
       simLiveState.pins = snap.pins;
       simLiveState.servoAngleD9 = snap.servoAngleD9;
 
-      if (now - this.lastUiSync >= 65 || this.pendingLines.length > 0) {
+      if (now - this.lastUiSync >= 50 || this.pendingLines.length > 0) {
         this.lastUiSync = now;
         const lines = this.pendingLines.splice(0, this.pendingLines.length);
         this.uiHandler?.(snap, lines);
