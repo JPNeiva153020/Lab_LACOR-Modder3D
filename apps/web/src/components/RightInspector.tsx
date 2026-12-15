@@ -15,6 +15,7 @@ import {
 } from '@lacor/catalog';
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
+import { simController } from '../sim/simController.js';
 
 export function RightInspector() {
   const rightOpen = useLabStore((s) => s.rightOpen);
@@ -271,6 +272,101 @@ export function RightInspector() {
                   <div className="text-[10px] font-mono-tech text-[#8b949e]">
                     Torque stall: 10,0 kgf·cm @ 6V · 1200 mA
                   </div>
+                </div>
+              )}
+
+              {selectedPart.componentId === 'sensor.hcsr04' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#8b949e]">Distância do Obstáculo</span>
+                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                      {Number(selectedPart.attrs.distanceCm ?? 28)} cm
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={2}
+                    max={400}
+                    step={1}
+                    value={Number(selectedPart.attrs.distanceCm ?? 28)}
+                    onChange={(e) =>
+                      updatePartAttr(selectedPart.instanceId, 'distanceCm', Number(e.target.value))
+                    }
+                    className="w-full accent-[#38bdf8]"
+                  />
+                  <div className="text-[10px] font-mono-tech text-[#8b949e]">
+                    Eco estimado: {Math.round(Number(selectedPart.attrs.distanceCm ?? 28) * 58)} µs (5V)
+                  </div>
+                </div>
+              )}
+
+              {selectedPart.componentId === 'input.potentiometer.10k' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#8b949e]">Posição do Knob</span>
+                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                      {Number(selectedPart.attrs.valuePct ?? 50)}% (
+                      {((Number(selectedPart.attrs.valuePct ?? 50) / 100) * 5).toFixed(2)} V)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={Number(selectedPart.attrs.valuePct ?? 50)}
+                    onChange={(e) =>
+                      updatePartAttr(selectedPart.instanceId, 'valuePct', Number(e.target.value))
+                    }
+                    className="w-full accent-[#38bdf8]"
+                  />
+                </div>
+              )}
+
+              {selectedPart.componentId === 'input.button.tactile' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="text-[11px] text-[#8b949e]">Atuação Manual (Simulador)</div>
+                  <button
+                    type="button"
+                    onMouseDown={() => {
+                      updatePartAttr(selectedPart.instanceId, 'pressed', true);
+                      simController.setExternalPinInput(2, true);
+                    }}
+                    onMouseUp={() => {
+                      updatePartAttr(selectedPart.instanceId, 'pressed', false);
+                      simController.setExternalPinInput(2, false);
+                    }}
+                    onMouseLeave={() => {
+                      if (selectedPart.attrs.pressed) {
+                        updatePartAttr(selectedPart.instanceId, 'pressed', false);
+                        simController.setExternalPinInput(2, false);
+                      }
+                    }}
+                    className={`w-full h-8 rounded font-mono-tech text-[11px] font-semibold border transition-colors ${
+                      selectedPart.attrs.pressed
+                        ? 'bg-[#38bdf8]/25 border-[#38bdf8] text-[#bae6fd]'
+                        : 'bg-[#111317] border-[#262c36] text-[#e6edf3] hover:border-[#38bdf8]'
+                    }`}
+                  >
+                    {selectedPart.attrs.pressed ? '● PRESSIONADO (D2 = HIGH)' : 'Segurar Botão (Pressionar)'}
+                  </button>
+                </div>
+              )}
+
+              {selectedPart.componentId === 'display.oled.ssd1306' && (
+                <div className="space-y-1.5 pt-2 border-t border-[#262c36]">
+                  <div className="text-[11px] text-[#8b949e]">Conteúdo OLED 128×64</div>
+                  {(['line1', 'line2', 'line3'] as const).map((key, idx) => (
+                    <input
+                      key={key}
+                      type="text"
+                      maxLength={18}
+                      value={String(selectedPart.attrs[key] ?? '')}
+                      onChange={(e) => updatePartAttr(selectedPart.instanceId, key, e.target.value)}
+                      placeholder={`Linha ${idx + 1}`}
+                      className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8]"
+                    />
+                  ))}
                 </div>
               )}
             </div>

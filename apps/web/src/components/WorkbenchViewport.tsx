@@ -17,6 +17,7 @@ import {
 } from '../scene/componentBuilders.js';
 import { buildWireMesh, getWireEditableHandles } from '../scene/wireBuilder.js';
 import { simLiveState } from '../sim/simController.js';
+import { audioEngine } from '../sim/audioEngine.js';
 
 const WIRE_QUICK_COLORS = ['#ef4444', '#1f2937', '#22c55e', '#eab308', '#38bdf8', '#a855f7'];
 const WP_HANDLE_GEO = new THREE.SphereGeometry(1.45, 14, 14);
@@ -120,8 +121,36 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
     tip: 'Encaixa sobre o canal central da protoboard (e/f); use INPUT_PULLUP no Arduino.',
   },
   'indicator.buzzer.piezo': {
-    summary: '5V Ativo · ~25 mA · 2,5 g',
-    tip: 'Respeite a polaridade (+ / −); pode ser acionado por pino digital ou PWM.',
+    summary: '5V Ativo · 2,4 kHz · 2 g',
+    tip: 'Pino (+) em D8 para tone()/noTone(); emita alertas sonoros no simulador.',
+  },
+  'display.oled.ssd1306': {
+    summary: 'I²C 0x3C · 128×64 · 4 g',
+    tip: 'Conecte SDA/SCL no barramento I²C; edite as linhas do display no Inspetor.',
+  },
+  'sensor.hcsr04': {
+    summary: '2–400 cm · 5V · 9 g',
+    tip: 'ECHO entrega 5V! Use divisor resistivo ou Conversor Lógico ao ligar em ESP32/Heltec.',
+  },
+  'input.potentiometer.10k': {
+    summary: 'Linear 10 kΩ · 5 g',
+    tip: 'Ligue VCC/GND nas extremidades e Wiper (SIG) em A0–A5; gire o knob pelo Inspetor.',
+  },
+  'driver.l298n': {
+    summary: 'Ponte H Dupla · 2A/canal · 26 g',
+    tip: 'Alimente +12V/6V na bateria externa e compartilhe GND com o Arduino; IN1/IN2 controlam sentido.',
+  },
+  'actuator.motor.tt': {
+    summary: 'DC 3–6V · 1:48 · 30 g',
+    tip: 'Nunca ligue direto em GPIO! Use as saídas OUT1/OUT2 da Ponte H L298N.',
+  },
+  'power.battery.4xaa': {
+    summary: '6,0V Externo · 2,5 A · 110 g',
+    tip: 'Fonte dedicada para L298N e MG995; sempre interligue o GND com o microcontrolador.',
+  },
+  'module.level_shifter.4ch': {
+    summary: 'Bidirecional 5V↔3,3V · 2 g',
+    tip: 'Ligue HV em 5V, LV em 3,3V e proteja sensores/ESP32 contra sinais 5V.',
   },
 };
 
@@ -979,7 +1008,15 @@ export function WorkbenchViewport() {
 
       if (partsGroupRef.current && simLiveState.running) {
         const d13High = Boolean(simLiveState.pins.D13);
+        const d5High = Boolean(simLiveState.pins.D5);
+        const d6High = Boolean(simLiveState.pins.D6);
+        const d8High = Boolean(simLiveState.pins.D8);
         const targetAngle = simLiveState.servoAngleD9;
+        const hasBuzzer = useLabStore
+          .getState()
+          .project.circuit.parts.some((p) => p.componentId === 'indicator.buzzer.piezo');
+        audioEngine.setBuzzerActive(hasBuzzer && d8High, 2400);
+
         partsGroupRef.current.traverse((obj) => {
           const role = obj.userData?.dynamicRole as string | undefined;
           if (!role) return;
@@ -1004,6 +1041,12 @@ export function WorkbenchViewport() {
           } else if (role === 'servo_horn' && targetAngle !== null) {
             const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
             obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
+          } else if (role === 'tt_wheel') {
+            if (d5High && !d6High) {
+              obj.rotation.z -= 0.16;
+            } else if (d6High && !d5High) {
+              obj.rotation.z += 0.16;
+            }
           }
         });
       }

@@ -20,6 +20,7 @@
     "@lacor/circuit-core": "*",
     "@lacor/schema": "*",
     "@lacor/sim-kernel": "*",
+    "blockly": "^13.5.1",
     "codemirror": "^6.0.1",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

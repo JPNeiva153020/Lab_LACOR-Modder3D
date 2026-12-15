@@ -1,11 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState } from '@codemirror/state';
 import { cpp } from '@codemirror/lang-cpp';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
+import { Blocks, Code2, Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { useLabStore } from '../store/useLabStore.js';
+import { BlocklyEditor } from './BlocklyEditor.js';
 
 const lacorEditorTheme = EditorView.theme({
   '&': {
@@ -38,14 +39,15 @@ export function FirmwareDrawer() {
   const loadExternalHex = useLabStore((s) => s.loadExternalHex);
   const clearSerial = useLabStore((s) => s.clearSerial);
 
+  const [editorMode, setEditorMode] = useState<'code' | 'blocks'>('code');
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
   const serialEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Mount CodeMirror 6 when drawer opens
+  // Mount CodeMirror 6 when drawer opens in code mode
   useEffect(() => {
-    if (!drawerOpen || !editorContainerRef.current) return;
+    if (!drawerOpen || editorMode !== 'code' || !editorContainerRef.current) return;
 
     const state = EditorState.create({
       doc: useLabStore.getState().firmwareCode,
@@ -72,7 +74,7 @@ export function FirmwareDrawer() {
       view.destroy();
       editorViewRef.current = null;
     };
-  }, [drawerOpen, setFirmwareCode]);
+  }, [drawerOpen, editorMode, setFirmwareCode]);
 
   // Sync preset changes into CodeMirror
   useEffect(() => {
@@ -102,12 +104,46 @@ export function FirmwareDrawer() {
   };
 
   return (
-    <section className="h-[235px] shrink-0 bg-[#16191f] border-t border-[#262c36] flex flex-col select-none">
+    <section
+      className={`${
+        editorMode === 'blocks' ? 'h-[310px]' : 'h-[235px]'
+      } shrink-0 bg-[#16191f] border-t border-[#262c36] flex flex-col select-none transition-[height] duration-150`}
+    >
       {/* Drawer Header */}
       <div className="h-8 px-2.5 border-b border-[#262c36] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <FileCode2 className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
           <span className="text-[11px] font-semibold text-[#e6edf3]">Firmware ATmega328P</span>
+
+          {/* Code C++ vs Blockly Toggle */}
+          <div className="flex items-center bg-[#111317] border border-[#2a313d] rounded p-0.5 text-[10px] font-mono-tech">
+            <button
+              type="button"
+              data-testid="btn-fw-code"
+              onClick={() => setEditorMode('code')}
+              className={`px-2 py-0.5 rounded flex items-center gap-1 transition-colors ${
+                editorMode === 'code'
+                  ? 'bg-[#262f3d] text-[#e6edf3]'
+                  : 'text-[#8b949e] hover:text-[#e6edf3]'
+              }`}
+            >
+              <Code2 className="w-3 h-3" />
+              <span>C++</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-fw-blocks"
+              onClick={() => setEditorMode('blocks')}
+              className={`px-2 py-0.5 rounded flex items-center gap-1 transition-colors ${
+                editorMode === 'blocks'
+                  ? 'bg-[#0284c7]/30 text-[#7dd3fc]'
+                  : 'text-[#8b949e] hover:text-[#e6edf3]'
+              }`}
+            >
+              <Blocks className="w-3 h-3" />
+              <span>Blocos</span>
+            </button>
+          </div>
 
           <select
             aria-label="Selecionar firmware demo"
@@ -167,9 +203,19 @@ export function FirmwareDrawer() {
       {/* Split body: CodeMirror 6 (60%) | Serial Monitor (40%) */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <div className="w-[60%] h-full border-r border-[#262c36] flex flex-col min-w-0">
-          <div ref={editorContainerRef} className="flex-1 min-h-0 overflow-hidden" />
+          {editorMode === 'code' ? (
+            <div ref={editorContainerRef} className="flex-1 min-h-0 overflow-hidden" />
+          ) : (
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <BlocklyEditor onCodeGenerated={(code) => setFirmwareCode(code)} />
+            </div>
+          )}
           <div className="h-5 px-2.5 bg-[#14171c] border-t border-[#262c36] flex items-center justify-between text-[10px] font-mono-tech text-[#6e7681]">
-            <span>avr8js (MIT) · Subset C++ nativo + Intel HEX externo</span>
+            <span>
+              {editorMode === 'blocks'
+                ? 'Google Blockly (Apache-2.0) → C++ ATmega328P ao vivo'
+                : 'avr8js (MIT) · Subset C++ nativo + Intel HEX externo'}
+            </span>
             <span>Ciclos CPU: {simCycles.toLocaleString('pt-BR')}</span>
           </div>
         </div>

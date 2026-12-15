@@ -3,6 +3,7 @@ import {
   compileArduinoSubsetToAvr,
   type AvrRuntimeSnapshot,
 } from '@lacor/sim-kernel';
+import { audioEngine } from './audioEngine.js';
 
 export interface SimLiveRef {
   running: boolean;
@@ -121,10 +122,16 @@ class SimController {
 
   stop(): void {
     simLiveState.running = false;
+    audioEngine.setBuzzerActive(false);
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
+  }
+
+  setExternalPinInput(arduinoPin: number, high: boolean): void {
+    this.runner.setExternalPinInput(arduinoPin, high);
+    simLiveState.pins[`D${arduinoPin}`] = high;
   }
 
   reset(): AvrRuntimeSnapshot {

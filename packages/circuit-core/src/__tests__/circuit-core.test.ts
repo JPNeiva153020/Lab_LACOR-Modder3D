@@ -184,4 +184,82 @@ describe('@lacor/circuit-core', () => {
     });
     expect(routed.waypoints).toHaveLength(2);
   });
+
+  it('validates preset-robot-drive with 0 critical and 0 warning issues', () => {
+    const preset = LACOR_PRESETS.find((p) => p.id === 'preset-robot-drive')!;
+    expect(preset).toBeDefined();
+    const report = runErc(preset.circuit.parts, preset.circuit.wires, CATALOG_BY_ID);
+    expect(report.summary.critical).toBe(0);
+    expect(report.summary.warning).toBe(0);
+  });
+
+  it('detects DC Motor TT wired directly to MCU GPIO (ERC_MOTOR_DIRECT_GPIO)', () => {
+    const parts: CircuitPartInstance[] = [
+      {
+        instanceId: 'uno_1',
+        componentId: 'board.arduino.uno',
+        label: 'Uno',
+        positionMm: [-60, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'motor_1',
+        componentId: 'actuator.motor.tt',
+        label: 'Motor TT',
+        positionMm: [40, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+    ];
+    const wires = [
+      {
+        id: 'w1',
+        from: { partId: 'uno_1', pinId: 'D5' },
+        to: { partId: 'motor_1', pinId: 'M_POS' },
+        color: '#ef4444',
+      },
+      {
+        id: 'w2',
+        from: { partId: 'uno_1', pinId: 'GND_1' },
+        to: { partId: 'motor_1', pinId: 'M_NEG' },
+        color: '#1f2937',
+      },
+    ];
+    const report = runErc(parts, wires, CATALOG_BY_ID);
+    expect(report.issues.some((i) => i.code === 'ERC_MOTOR_DIRECT_GPIO')).toBe(true);
+    expect(report.summary.critical).toBeGreaterThanOrEqual(1);
+  });
+
+  it('detects HC-SR04 ECHO (5V) wired directly to 3.3V Heltec GPIO4 (ERC_HCSR04_ECHO_3V3)', () => {
+    const parts: CircuitPartInstance[] = [
+      {
+        instanceId: 'heltec_1',
+        componentId: 'board.heltec.lora32_v3',
+        label: 'Heltec V3',
+        positionMm: [-50, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'us_1',
+        componentId: 'sensor.hcsr04',
+        label: 'HC-SR04',
+        positionMm: [30, 0],
+        rotationDeg: 0,
+        attrs: { distanceCm: 25 },
+      },
+    ];
+    const wires = [
+      {
+        id: 'w_echo',
+        from: { partId: 'us_1', pinId: 'ECHO' },
+        to: { partId: 'heltec_1', pinId: 'GPIO4' },
+        color: '#38bdf8',
+      },
+    ];
+    const report = runErc(parts, wires, CATALOG_BY_ID);
+    expect(report.issues.some((i) => i.code === 'ERC_HCSR04_ECHO_3V3')).toBe(true);
+    expect(report.summary.critical).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -88,4 +88,41 @@ void loop() {
 }
 `,
   },
+  {
+    id: 'fw-robot-patrol',
+    name: 'Robô LACOR — Motor TT (D5/D6) + Buzzer (D8) + Serial',
+    description: 'Aciona a Ponte H L298N em D5/D6 (avanço, parada e ré), dispara alerta sonoro no Buzzer D8 e envia telemetria Serial.',
+    code: `// Lab LACOR Modder3D — Robô Patrulha (L298N + Motor TT + Buzzer)
+void setup() {
+  Serial.begin(9600);
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
+  pinMode(8, OUTPUT);
+  pinMode(13, OUTPUT);
+  Serial.println("[ROBO] L298N + HC-SR04 + OLED prontos");
+}
+
+void loop() {
+  digitalWrite(5, HIGH);
+  digitalWrite(6, LOW);
+  digitalWrite(13, HIGH);
+  noTone(8);
+  Serial.println("[ROBO] AVANCAR (D5=HIGH, D6=LOW) | Roda CW");
+  delay(900);
+
+  digitalWrite(5, LOW);
+  digitalWrite(6, LOW);
+  tone(8, 2400);
+  Serial.println("[ROBO] OBSTACULO! Buzzer D8 ON");
+  delay(350);
+
+  noTone(8);
+  digitalWrite(5, LOW);
+  digitalWrite(6, HIGH);
+  digitalWrite(13, LOW);
+  Serial.println("[ROBO] RE (D5=LOW, D6=HIGH) | Roda CCW");
+  delay(700);
+}
+`,
+  },
 ];

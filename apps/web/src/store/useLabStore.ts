@@ -294,6 +294,10 @@ export const useLabStore = create<LabState>((set, get) => {
       const next = cloneProject(found);
       const ercReport = runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID);
       saveAutosaveSafe(next);
+      const autoFw =
+        presetId === 'preset-robot-drive'
+          ? FIRMWARE_PRESETS.find((f) => f.id === 'fw-robot-patrol')
+          : undefined;
       set({
         project: next,
         ercReport,
@@ -304,6 +308,7 @@ export const useLabStore = create<LabState>((set, get) => {
         selectedWireId: null,
         wiringStart: null,
         wiringWaypoints: [],
+        ...(autoFw ? { firmwareId: autoFw.id, firmwareCode: autoFw.code } : {}),
         rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
         cameraCommand: { seq: cmdSeq++, kind: 'fit' },
       });

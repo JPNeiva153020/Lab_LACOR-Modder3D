@@ -586,3 +586,127 @@ export function getBuzzerTopTexture(): THREE.CanvasTexture {
     ctx.fillText('PIEZO', cx, cy + 70);
   });
 }
+
+/**
+ * Live 128x64 I2C OLED SSD1306 display texture (top yellow 16px band + cyan main matrix).
+ */
+export function getOledSsd1306Texture(
+  line1: string,
+  line2: string,
+  line3: string,
+): THREE.CanvasTexture {
+  const key = `oled_ssd1306_${line1}_${line2}_${line3}`;
+  return makeTexture(key, 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#03060a';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle pixel scanlines
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
+    for (let y = 0; y < h; y += 6) {
+      ctx.fillRect(0, y, w, 2);
+    }
+
+    // Classic dual-color SSD1306 yellow header zone
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
+    ctx.fillRect(0, 0, w, 66);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText((line1 || 'LACOR ROBOT').slice(0, 18), 22, 46);
+
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(16, 72);
+    ctx.lineTo(w - 16, 72);
+    ctx.stroke();
+
+    // Cyan body zone
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 34px monospace';
+    ctx.fillText((line2 || 'DIST: 28 cm').slice(0, 18), 22, 140);
+
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText((line3 || 'MOTOR: READY').slice(0, 18), 22, 206);
+  });
+}
+
+/**
+ * Ultrasonic HC-SR04 front blue PCB silkscreen.
+ */
+export function getHcsr04Silkscreen(): THREE.CanvasTexture {
+  return makeTexture('hcsr04_pcb_v1', 512, 240, (ctx, w, h) => {
+    ctx.fillStyle = '#0c4a8a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(248,250,252,0.75)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 28px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('HC-SR04', w / 2, 44);
+    ctx.font = 'bold 24px monospace';
+    ctx.fillText('T', 96, 44);
+    ctx.fillText('R', w - 96, 44);
+
+    // Bottom pin labels: VCC TRIG ECHO GND
+    const labels = ['VCC', 'TRIG', 'ECHO', 'GND'];
+    const xs = [w * 0.415, w * 0.472, w * 0.528, w * 0.585];
+    ctx.font = 'bold 17px monospace';
+    labels.forEach((l, i) => {
+      ctx.fillText(l, xs[i], h - 24);
+    });
+  });
+}
+
+/**
+ * L298N Dual H-Bridge red PCB silkscreen.
+ */
+export function getL298nSilkscreen(): THREE.CanvasTexture {
+  return makeTexture('l298n_pcb_v1', 512, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(254,226,226,0.75)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('L298N', w / 2, 74);
+    ctx.font = 'bold 20px monospace';
+    ctx.fillStyle = '#fecaca';
+    ctx.fillText('DUAL H-BRIDGE · 2A', w / 2, 104);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('OUT1  OUT2', 92, 238);
+    ctx.fillText('OUT3  OUT4', w - 92, 238);
+    ctx.fillText('+12V  GND  +5V', 148, h - 78);
+    ctx.fillText('IN1 IN2 IN3 IN4', 364, h - 78);
+  });
+}
+
+/**
+ * 4-Channel Bidirectional Logic Level Shifter 5V <-> 3.3V silkscreen.
+ */
+export function getLevelShifterSilkscreen(): THREE.CanvasTexture {
+  return makeTexture('level_shifter_v1', 256, 214, (ctx, w, h) => {
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('HV  HV1 HV2 GND', w / 2, 34);
+    ctx.fillText('LV  LV1 LV2 GND', w / 2, h - 20);
+    ctx.fillStyle = '#bfdbfe';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('5V ↔ 3.3V', w / 2, h / 2 + 8);
+  });
+}

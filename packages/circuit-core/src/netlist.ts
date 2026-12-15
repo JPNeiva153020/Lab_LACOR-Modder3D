@@ -168,14 +168,21 @@ export function buildNetlist(
     for (const entry of entries) {
       pinToNetId[entry.key] = netId;
       const isMcu = entry.manifest.category === 'mcu';
+      const isExternalPowerSource = entry.part.componentId === 'power.battery.4xaa';
 
-      if (entry.spec.type === 'ground' && isMcu) {
+      if (entry.spec.type === 'ground' && (isMcu || isExternalPowerSource)) {
         hasGround = true;
       }
 
-      if (entry.spec.type === 'power' && entry.spec.nominalVoltageV !== undefined && isMcu) {
+      if (
+        entry.spec.type === 'power' &&
+        entry.spec.nominalVoltageV !== undefined &&
+        (isMcu || isExternalPowerSource)
+      ) {
         hasPower = true;
-        hasMcuPowerSource = true;
+        if (isMcu) {
+          hasMcuPowerSource = true;
+        }
         powerVoltagesSet.add(entry.spec.nominalVoltageV);
         if (entry.spec.nominalVoltageV > maxSupplyVoltageV) {
           maxSupplyVoltageV = entry.spec.nominalVoltageV;

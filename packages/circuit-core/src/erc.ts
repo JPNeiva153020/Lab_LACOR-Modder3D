@@ -321,6 +321,61 @@ export function runErc(
     }
   }
 
+  // 5b. DC Motor TT connected directly to MCU GPIO (without L298N H-Bridge)
+  for (const part of parts) {
+    if (part.componentId !== 'actuator.motor.tt') continue;
+    for (const pinId of ['M_POS', 'M_NEG']) {
+      const motorNet = getNetForPin(netlist, part.instanceId, pinId);
+      if (!motorNet) continue;
+      const hasL298n = motorNet.pins.some((p) => p.part.componentId === 'driver.l298n');
+      if (motorNet.hasMcuDigitalSource && !hasL298n) {
+        pushIssue({
+          code: 'ERC_MOTOR_DIRECT_GPIO',
+          severity: 'CRITICAL',
+          title: `Motor DC TT ligado diretamente ao pino GPIO da MCU (${part.label}:${pinId})`,
+          message: `${part.label} exige até 800 mA em stall e gera picos indutivos (back-EMF) que queimam pinos GPIO (limite 40 mA).`,
+          suggestion:
+            'Use uma Ponte H L298N (saídas OUT1/OUT2 ou OUT3/OUT4) com fonte externa 4×AA para acionar o Motor DC TT.',
+          affectedPartIds: [part.instanceId],
+          affectedWireIds: motorNet.wireIds,
+          affectedPins: [{ partId: part.instanceId, pinId }],
+        });
+      }
+    }
+  }
+
+  // 5c. Ultrasonic HC-SR04 ECHO (5V output) connected directly to 3.3V MCU GPIO
+  for (const part of parts) {
+    if (part.componentId !== 'sensor.hcsr04') continue;
+    const echoNet = getNetForPin(netlist, part.instanceId, 'ECHO');
+    if (!echoNet) continue;
+    for (const entry of echoNet.pins) {
+      if (
+        entry.manifest.category === 'mcu' &&
+        entry.spec.type !== 'power' &&
+        entry.spec.type !== 'ground' &&
+        ((entry.spec.logicMaxV !== undefined && entry.spec.logicMaxV <= 3.6) ||
+          (entry.manifest.electrical.logicLevelV !== undefined &&
+            entry.manifest.electrical.logicLevelV <= 3.3))
+      ) {
+        pushIssue({
+          code: 'ERC_HCSR04_ECHO_3V3',
+          severity: 'CRITICAL',
+          title: `Pino ECHO (5V) do HC-SR04 ligado diretamente a GPIO 3,3V (${entry.part.label}:${entry.spec.id})`,
+          message: `${part.label}:ECHO entrega pulso lógico de 5V, excedendo o limite de 3,3V de ${entry.part.label}:${entry.spec.id}.`,
+          suggestion:
+            'Use um divisor resistivo (1 kΩ + 2 kΩ) ou um Conversor Lógico 5V↔3,3V no pino ECHO antes de ligar ao ESP32/Heltec.',
+          affectedPartIds: [part.instanceId, entry.partId],
+          affectedWireIds: echoNet.wireIds,
+          affectedPins: [
+            { partId: part.instanceId, pinId: 'ECHO' },
+            { partId: entry.partId, pinId: entry.pinId },
+          ],
+        });
+      }
+    }
+  }
+
   // 6. LED without series resistor & real current estimation
   const resistors: ResistorEdge[] = [];
   for (const part of parts) {

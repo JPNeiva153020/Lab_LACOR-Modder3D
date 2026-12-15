@@ -378,6 +378,197 @@ const rawPresets: ProjectDocument[] = [
       ],
     },
   },
+  {
+    schemaVersion: '1.0',
+    id: 'preset-robot-drive',
+    name: 'Robô LACOR — L298N + Motor TT + HC-SR04 + OLED + 4×AA',
+    description:
+      'Bancada de robótica completa: Arduino Uno controlando Ponte H L298N + Motor DC TT alimentados por 4×AA (6V) com GND comum, sensor HC-SR04, Display OLED SSD1306 e Buzzer 5V.',
+    circuit: {
+      parts: [
+        {
+          instanceId: 'uno_1',
+          componentId: 'board.arduino.uno',
+          label: 'U1 · Arduino Uno',
+          positionMm: [-58, 22],
+          rotationDeg: 0,
+          attrs: { powered: true },
+        },
+        {
+          instanceId: 'bat_1',
+          componentId: 'power.battery.4xaa',
+          label: 'B1 · Bateria 6V (4×AA)',
+          positionMm: [-58, -48],
+          rotationDeg: 0,
+          attrs: { voltageV: 6.0 },
+        },
+        {
+          instanceId: 'l298_1',
+          componentId: 'driver.l298n',
+          label: 'DRV1 · Ponte H L298N',
+          positionMm: [24, -44],
+          rotationDeg: 0,
+          attrs: {},
+        },
+        {
+          instanceId: 'motor_1',
+          componentId: 'actuator.motor.tt',
+          label: 'M1 · Motor TT + Roda',
+          positionMm: [94, -44],
+          rotationDeg: 0,
+          attrs: { rpm: 140 },
+        },
+        {
+          instanceId: 'oled_1',
+          componentId: 'display.oled.ssd1306',
+          label: 'DISP1 · OLED 0.96"',
+          positionMm: [18, 26],
+          rotationDeg: 0,
+          attrs: { line1: 'LACOR ROBOT', line2: 'DIST: 28 cm', line3: 'MOTOR: READY' },
+        },
+        {
+          instanceId: 'ultra_1',
+          componentId: 'sensor.hcsr04',
+          label: 'US1 · HC-SR04',
+          positionMm: [72, 24],
+          rotationDeg: 0,
+          attrs: { distanceCm: 28 },
+        },
+        {
+          instanceId: 'buz_1',
+          componentId: 'indicator.buzzer.piezo',
+          label: 'BZ1 · Buzzer 5V',
+          positionMm: [108, 24],
+          rotationDeg: 0,
+          attrs: { frequencyHz: 2400 },
+        },
+      ],
+      wires: [
+        // 4xAA 6V -> L298N V12 & Common GND
+        {
+          id: 'wr_bat_pos',
+          from: { partId: 'bat_1', pinId: 'VCC_6V' },
+          to: { partId: 'l298_1', pinId: 'V12' },
+          color: '#ef4444',
+          waypoints: [
+            [-14, -53.08],
+            [-14, -18],
+            [13.84, -18],
+          ],
+        },
+        {
+          id: 'wr_bat_gnd',
+          from: { partId: 'bat_1', pinId: 'GND' },
+          to: { partId: 'l298_1', pinId: 'GND' },
+          color: '#1f2937',
+          waypoints: [
+            [-18, -42.92],
+            [-18, -14],
+            [18.92, -14],
+          ],
+        },
+        // Common GND Uno <-> L298N
+        {
+          id: 'wr_uno_gnd_drv',
+          from: { partId: 'uno_1', pinId: 'GND_3' },
+          to: { partId: 'l298_1', pinId: 'GND' },
+          color: '#334155',
+          waypoints: [
+            [-70.7, -14],
+            [18.92, -14],
+          ],
+        },
+        // Uno D5/D6 -> L298N IN1/IN2
+        {
+          id: 'wr_in1',
+          from: { partId: 'uno_1', pinId: 'D5' },
+          to: { partId: 'l298_1', pinId: 'IN1' },
+          color: '#38bdf8',
+          waypoints: [
+            [-46.57, -10],
+            [30.35, -10],
+          ],
+        },
+        {
+          id: 'wr_in2',
+          from: { partId: 'uno_1', pinId: 'D6' },
+          to: { partId: 'l298_1', pinId: 'IN2' },
+          color: '#a855f7',
+          waypoints: [
+            [-49.11, -6],
+            [32.89, -6],
+          ],
+        },
+        // L298N OUT3/OUT4 -> Motor TT
+        {
+          id: 'wr_m_pos',
+          from: { partId: 'l298_1', pinId: 'OUT3' },
+          to: { partId: 'motor_1', pinId: 'M_POS' },
+          color: '#f97316',
+          waypoints: [
+            [52, -49.08],
+            [52, -46.54],
+          ],
+        },
+        {
+          id: 'wr_m_neg',
+          from: { partId: 'l298_1', pinId: 'OUT4' },
+          to: { partId: 'motor_1', pinId: 'M_NEG' },
+          color: '#eab308',
+          waypoints: [
+            [54, -44],
+            [54, -41.46],
+          ],
+        },
+        // Uno A4/A5 -> OLED SDA/SCL + 5V/GND
+        {
+          id: 'wr_oled_sda',
+          from: { partId: 'uno_1', pinId: 'A4' },
+          to: { partId: 'oled_1', pinId: 'SDA' },
+          color: '#22c55e',
+          waypoints: [
+            [-37.68, 56],
+            [0, 56],
+            [0, 6],
+            [21.81, 6],
+          ],
+        },
+        {
+          id: 'wr_oled_scl',
+          from: { partId: 'uno_1', pinId: 'A5' },
+          to: { partId: 'oled_1', pinId: 'SCL' },
+          color: '#eab308',
+          waypoints: [
+            [-35.14, 53],
+            [-4, 53],
+            [-4, 9],
+            [19.27, 9],
+          ],
+        },
+        // Uno D8 -> Buzzer POS & GND
+        {
+          id: 'wr_buz_sig',
+          from: { partId: 'uno_1', pinId: 'D8' },
+          to: { partId: 'buz_1', pinId: 'POS' },
+          color: '#f59e0b',
+          waypoints: [
+            [-55.46, -2],
+            [104.19, -2],
+          ],
+        },
+        {
+          id: 'wr_buz_gnd',
+          from: { partId: 'buz_1', pinId: 'NEG' },
+          to: { partId: 'uno_1', pinId: 'GND_2' },
+          color: '#1f2937',
+          waypoints: [
+            [111.81, 59],
+            [-55.46, 59],
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export const LACOR_PRESETS: ProjectDocument[] = rawPresets.map((p) =>

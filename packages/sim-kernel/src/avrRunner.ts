@@ -113,6 +113,16 @@ export class AvrSimulationRunner {
     this.initPeripherals();
   }
 
+  setExternalPinInput(arduinoPin: number, high: boolean): void {
+    if (arduinoPin >= 2 && arduinoPin <= 7) {
+      this.portD.setPin(arduinoPin, high);
+      this.pins[`D${arduinoPin}`] = high;
+    } else if (arduinoPin >= 8 && arduinoPin <= 13) {
+      this.portB.setPin(arduinoPin - 8, high);
+      this.pins[`D${arduinoPin}`] = high;
+    }
+  }
+
   stepCycles(cyclesToRun: number): AvrRuntimeSnapshot {
     const target = this.cpu.cycles + cyclesToRun;
     while (this.cpu.cycles < target) {

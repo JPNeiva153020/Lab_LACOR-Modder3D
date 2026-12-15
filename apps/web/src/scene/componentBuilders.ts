@@ -10,12 +10,16 @@ import {
   getDipChipTexture,
   getEspShieldTexture,
   getFr4MicroBumpTexture,
+  getHcsr04Silkscreen,
   getHeltecOledTexture,
   getHeltecSilkscreen,
+  getL298nSilkscreen,
   getLed2dTechnicalTexture,
+  getLevelShifterSilkscreen,
   getMattePlasticGrainTexture,
   getMg995LabelTexture,
   getMg995Top2dTexture,
+  getOledSsd1306Texture,
   getSht31Silkscreen,
 } from './silkscreen.js';
 
@@ -173,7 +177,13 @@ function addPinHitboxes(
       cavity.position.set(pin.posMm[0], pin.posMm[1], pin.posMm[2]);
       cavity.userData = { kind: 'pin', partId: part.instanceId, pinId: pin.id };
       group.add(cavity);
-    } else if (manifest.id === 'board.heltec.lora32_v3' || manifest.id === 'sensor.sht31') {
+    } else if (
+      manifest.id === 'board.heltec.lora32_v3' ||
+      manifest.id === 'sensor.sht31' ||
+      manifest.id === 'display.oled.ssd1306' ||
+      manifest.id === 'sensor.hcsr04' ||
+      manifest.id === 'module.level_shifter.4ch'
+    ) {
       // Male gold header pin + silver solder fillet cone
       const mPin = new THREE.Mesh(malePinGeo, GOLD_MAT);
       mPin.position.set(pin.posMm[0], pin.posMm[1] + 0.6, pin.posMm[2]);
@@ -190,7 +200,14 @@ function addPinHitboxes(
       (isUno ||
         manifest.id === 'board.heltec.lora32_v3' ||
         manifest.id === 'sensor.sht31' ||
-        manifest.id === 'actuator.servo.mg995')
+        manifest.id === 'actuator.servo.mg995' ||
+        manifest.id === 'display.oled.ssd1306' ||
+        manifest.id === 'sensor.hcsr04' ||
+        manifest.id === 'input.potentiometer.10k' ||
+        manifest.id === 'driver.l298n' ||
+        manifest.id === 'actuator.motor.tt' ||
+        manifest.id === 'power.battery.4xaa' ||
+        manifest.id === 'module.level_shifter.4ch')
     ) {
       const padY =
         manifest.id === 'actuator.servo.mg995' ? 46.2 : pin.posMm[1] + 2.4;
@@ -1235,6 +1252,401 @@ function buildPiezoBuzzer(group: THREE.Group, part: CircuitPartInstance): void {
   group.add(disc);
 }
 
+function buildOledSsd1306(group: THREE.Group, part: CircuitPartInstance): void {
+  const line1 = String(part.attrs.line1 ?? 'LACOR ROBOT');
+  const line2 = String(part.attrs.line2 ?? 'DIST: 28 cm');
+  const line3 = String(part.attrs.line3 ?? 'MOTOR: READY');
+
+  const pcb = new THREE.Mesh(
+    new THREE.BoxGeometry(27.0, 1.6, 27.0),
+    new THREE.MeshStandardMaterial({
+      color: '#0f3566',
+      bumpMap: getFr4MicroBumpTexture(),
+      bumpScale: 0.04,
+      roughness: 0.36,
+      metalness: 0.08,
+    }),
+  );
+  pcb.position.y = 0.8;
+  pcb.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pcb);
+
+  // 4 corner gold mounting rings
+  const ringGeo = new THREE.CylinderGeometry(1.8, 1.8, 1.7, 16);
+  for (const [mx, mz] of [
+    [-11.0, -11.0],
+    [11.0, -11.0],
+    [-11.0, 11.0],
+    [11.0, 11.0],
+  ]) {
+    const ring = new THREE.Mesh(ringGeo, GOLD_MAT);
+    ring.position.set(mx, 0.85, mz);
+    group.add(ring);
+  }
+
+  // Black bezel + glossy OLED screen
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(25.2, 1.6, 17.5), DARK_IC_MAT);
+  bezel.position.set(0, 2.4, 2.2);
+  bezel.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(bezel);
+
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(23.2, 13.0),
+    new THREE.MeshStandardMaterial({
+      map: getOledSsd1306Texture(line1, line2, line3),
+      emissive: '#38bdf8',
+      emissiveMap: getOledSsd1306Texture(line1, line2, line3),
+      emissiveIntensity: 0.85,
+      roughness: 0.12,
+      metalness: 0.08,
+    }),
+  );
+  screen.rotation.x = -Math.PI / 2;
+  screen.position.set(0, 3.25, 2.2);
+  screen.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(screen);
+
+  // 4-pin top header plastic base
+  const headerBase = new THREE.Mesh(new THREE.BoxGeometry(10.4, 2.4, 2.54), HEADER_PLASTIC_MAT);
+  headerBase.position.set(0, 2.4, -11.2);
+  group.add(headerBase);
+}
+
+function buildHcsr04(group: THREE.Group, part: CircuitPartInstance): void {
+  const pcbSideMat = new THREE.MeshStandardMaterial({ color: '#0a3a6e', roughness: 0.4 });
+  const pcbTopMat = new THREE.MeshStandardMaterial({
+    map: getHcsr04Silkscreen(),
+    bumpMap: getFr4MicroBumpTexture(),
+    bumpScale: 0.04,
+    roughness: 0.34,
+  });
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(45.0, 1.6, 20.0), [
+    pcbSideMat,
+    pcbSideMat,
+    pcbTopMat,
+    pcbSideMat,
+    pcbSideMat,
+    pcbSideMat,
+  ]);
+  pcb.position.y = 0.8;
+  pcb.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pcb);
+
+  // Two brushed aluminum cylindrical ultrasonic transducers (T and R)
+  const canGeo = new THREE.CylinderGeometry(7.8, 7.8, 11.8, 28);
+  const meshFaceGeo = new THREE.CylinderGeometry(6.6, 6.6, 0.3, 24);
+  const meshFaceMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.82,
+    metalness: 0.35,
+  });
+  for (const tx of [-12.8, 12.8]) {
+    const can = new THREE.Mesh(canGeo, BRUSHED_ALUM_MAT);
+    can.position.set(tx, 7.5, -0.8);
+    can.userData = { kind: 'part_body', partId: part.instanceId };
+    group.add(can);
+
+    const face = new THREE.Mesh(meshFaceGeo, meshFaceMat);
+    face.position.set(tx, 13.45, -0.8);
+    group.add(face);
+  }
+
+  // Central quartz crystal oscillator
+  const xtal = new THREE.Mesh(new THREE.BoxGeometry(9.0, 2.6, 3.6), STEEL_MAT);
+  xtal.position.set(0, 2.9, -5.8);
+  group.add(xtal);
+
+  // 4-pin header block
+  const hdr = new THREE.Mesh(new THREE.BoxGeometry(10.6, 2.4, 2.54), HEADER_PLASTIC_MAT);
+  hdr.position.set(0, 2.2, 8.5);
+  group.add(hdr);
+}
+
+function buildPotentiometer(group: THREE.Group, part: CircuitPartInstance): void {
+  const pct = Math.max(0, Math.min(100, Number(part.attrs.valuePct ?? 50)));
+  const angleRad = THREE.MathUtils.degToRad((pct / 100) * 270 - 135);
+
+  // Blue potentiometer base housing
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(8.2, 8.2, 6.2, 24),
+    new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.44, metalness: 0.1 }),
+  );
+  base.position.y = 3.1;
+  base.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(base);
+
+  // Metallic bushing
+  const bushing = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 2.4, 18), BRUSHED_ALUM_MAT);
+  bushing.position.y = 7.4;
+  group.add(bushing);
+
+  // Rotating knurled knob with white pointer
+  const knobGroup = new THREE.Group();
+  knobGroup.position.y = 11.4;
+  knobGroup.rotation.y = -angleRad;
+  const knob = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.6, 6.0, 6.2, 24),
+    new THREE.MeshStandardMaterial({
+      color: '#1e242d',
+      bumpMap: getMattePlasticGrainTexture(),
+      bumpScale: 0.08,
+      roughness: 0.5,
+    }),
+  );
+  knob.userData = { kind: 'part_body', partId: part.instanceId };
+  knobGroup.add(knob);
+
+  const pointer = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.4, 4.6),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 }),
+  );
+  pointer.position.set(0, 3.25, -2.0);
+  knobGroup.add(pointer);
+  group.add(knobGroup);
+
+  // 3 metallic front pins
+  for (const px of [-2.54, 0, 2.54]) {
+    const pin = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 0.6), STEEL_MAT);
+    pin.position.set(px, 1.4, 8.2);
+    group.add(pin);
+  }
+}
+
+function buildL298n(group: THREE.Group, part: CircuitPartInstance): void {
+  const pcbSideMat = new THREE.MeshStandardMaterial({ color: '#7f1d1d', roughness: 0.4 });
+  const pcbTopMat = new THREE.MeshStandardMaterial({
+    map: getL298nSilkscreen(),
+    bumpMap: getFr4MicroBumpTexture(),
+    bumpScale: 0.04,
+    roughness: 0.34,
+  });
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(43.0, 1.6, 43.0), [
+    pcbSideMat,
+    pcbSideMat,
+    pcbTopMat,
+    pcbSideMat,
+    pcbSideMat,
+    pcbSideMat,
+  ]);
+  pcb.position.y = 0.8;
+  pcb.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pcb);
+
+  // Iconic black finned aluminum heatsink
+  const hsMat = new THREE.MeshStandardMaterial({
+    color: '#181c22',
+    metalness: 0.65,
+    roughness: 0.34,
+  });
+  const hsBack = new THREE.Mesh(new THREE.BoxGeometry(24.0, 23.0, 2.8), hsMat);
+  hsBack.position.set(0, 13.1, -6.5);
+  hsBack.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(hsBack);
+
+  for (let i = -2; i <= 2; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 23.0, 9.5), hsMat);
+    fin.position.set(i * 5.0, 13.1, -11.5);
+    group.add(fin);
+  }
+
+  // Multiwatt-15 L298N IC mounted against heatsink
+  const ic = new THREE.Mesh(new THREE.BoxGeometry(19.0, 12.0, 4.2), DARK_IC_MAT);
+  ic.position.set(0, 8.5, -3.0);
+  group.add(ic);
+
+  // 2 electrolytic capacitors
+  const capMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.35, metalness: 0.2 });
+  for (const cx of [-8.0, 8.0]) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 10.0, 18), capMat);
+    cap.position.set(cx, 6.6, 5.5);
+    group.add(cap);
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.3, 18), STEEL_MAT);
+    capTop.position.set(cx, 11.65, 5.5);
+    group.add(capTop);
+  }
+
+  // Blue screw terminal blocks (south 3-pin + west 2-pin + east 2-pin)
+  const termMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.42 });
+  const termSouth = new THREE.Mesh(new THREE.BoxGeometry(16.0, 7.6, 6.8), termMat);
+  termSouth.position.set(-5.08, 5.4, 18.0);
+  group.add(termSouth);
+
+  const termWest = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.6, 11.0), termMat);
+  termWest.position.set(-18.0, 5.4, -2.54);
+  group.add(termWest);
+
+  const termEast = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.6, 11.0), termMat);
+  termEast.position.set(18.0, 5.4, -2.54);
+  group.add(termEast);
+
+  // Control pin header (IN1..IN4)
+  const ctrlHdr = new THREE.Mesh(new THREE.BoxGeometry(11.0, 2.8, 2.54), HEADER_PLASTIC_MAT);
+  ctrlHdr.position.set(10.16, 3.0, 18.5);
+  group.add(ctrlHdr);
+  for (const ix of [6.35, 8.89, 11.43, 13.97]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 5.5, 8), GOLD_MAT);
+    p.position.set(ix, 5.0, 18.5);
+    group.add(p);
+  }
+}
+
+function buildMotorTt(group: THREE.Group, part: CircuitPartInstance): void {
+  const yellowMat = new THREE.MeshStandardMaterial({
+    color: '#eab308',
+    bumpMap: getMattePlasticGrainTexture(),
+    bumpScale: 0.05,
+    roughness: 0.38,
+    metalness: 0.04,
+  });
+
+  // Yellow TT gearbox body
+  const gearbox = new THREE.Mesh(new THREE.BoxGeometry(38.0, 21.0, 18.0), yellowMat);
+  gearbox.position.set(6.0, 15.5, -4.0);
+  gearbox.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(gearbox);
+
+  // Brushed aluminum DC motor can on left (-X)
+  const motorCan = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.2, 20.0, 24), BRUSHED_ALUM_MAT);
+  motorCan.rotation.z = Math.PI / 2;
+  motorCan.position.set(-22.0, 15.5, -4.0);
+  motorCan.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(motorCan);
+
+  // 2 copper solder tabs at M_POS / M_NEG
+  const copperMat = new THREE.MeshStandardMaterial({ color: '#d97706', metalness: 0.85, roughness: 0.25 });
+  for (const tz of [-2.54, 2.54]) {
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 1.0), copperMat);
+    tab.position.set(-32.0, 10.0, tz);
+    group.add(tab);
+  }
+
+  // White output shaft extending toward +Z
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.6, 2.6, 12.0, 16),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 }),
+  );
+  shaft.rotation.x = Math.PI / 2;
+  shaft.position.set(12.0, 16.0, 8.0);
+  group.add(shaft);
+
+  // Rotating Wheel Group (Ø32 mm workbench scale sitting flush on y=0, rubber tire + yellow 6-spoke hub)
+  const wheelPivot = new THREE.Group();
+  wheelPivot.position.set(12.0, 16.0, 13.0);
+  wheelPivot.userData = { dynamicRole: 'tt_wheel', partId: part.instanceId };
+
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: '#181b20',
+    bumpMap: getMattePlasticGrainTexture(),
+    bumpScale: 0.1,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(16.0, 16.0, 9.5, 32), tireMat);
+  tire.rotation.x = Math.PI / 2;
+  tire.userData = { kind: 'part_body', partId: part.instanceId };
+  wheelPivot.add(tire);
+
+  // Yellow wheel rim
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.6, 10.0, 24), yellowMat);
+  rim.rotation.x = Math.PI / 2;
+  wheelPivot.add(rim);
+
+  // 6 dark spoke cutouts / spokes so wheel spin is unmistakably visible at 60 FPS
+  for (let i = 0; i < 6; i++) {
+    const spoke = new THREE.Mesh(
+      new THREE.BoxGeometry(19.5, 2.1, 10.4),
+      i === 0
+        ? new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 })
+        : DARK_IC_MAT,
+    );
+    spoke.rotation.z = (i * Math.PI) / 3;
+    wheelPivot.add(spoke);
+  }
+  group.add(wheelPivot);
+}
+
+function buildBattery4xAA(group: THREE.Group, part: CircuitPartInstance): void {
+  const holderMat = new THREE.MeshStandardMaterial({
+    color: '#171a20',
+    bumpMap: getMattePlasticGrainTexture(),
+    bumpScale: 0.06,
+    roughness: 0.54,
+    metalness: 0.06,
+  });
+
+  // Outer battery tray
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(63.0, 14.5, 58.0), holderMat);
+  tray.position.y = 7.25;
+  tray.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(tray);
+
+  // 4 realistic AA cells (copper top + matte black body + silver positive terminal)
+  const copperMat = new THREE.MeshStandardMaterial({ color: '#b45309', metalness: 0.72, roughness: 0.28 });
+  const cellBodyMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.36, metalness: 0.25 });
+  for (let i = 0; i < 4; i++) {
+    const cz = -20.25 + i * 13.5;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 36.0, 20), cellBodyMat);
+    body.rotation.z = Math.PI / 2;
+    body.position.set(-5.0, 9.5, cz);
+    body.userData = { kind: 'part_body', partId: part.instanceId };
+    group.add(body);
+
+    const copperCap = new THREE.Mesh(new THREE.CylinderGeometry(6.25, 6.25, 13.0, 20), copperMat);
+    copperCap.rotation.z = Math.PI / 2;
+    copperCap.position.set(19.0, 9.5, cz);
+    group.add(copperCap);
+
+    const nib = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.2, 14), STEEL_MAT);
+    nib.rotation.z = Math.PI / 2;
+    nib.position.set(26.2, 9.5, cz);
+    group.add(nib);
+  }
+
+  // Red (+6V) & Black (GND) exit terminal blocks on +X
+  const redLead = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 3.0, 3.0),
+    new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 }),
+  );
+  redLead.position.set(32.5, 6.0, -5.08);
+  group.add(redLead);
+
+  const blkLead = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 3.0, 3.0),
+    new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.4 }),
+  );
+  blkLead.position.set(32.5, 6.0, 5.08);
+  group.add(blkLead);
+}
+
+function buildLevelShifter(group: THREE.Group, part: CircuitPartInstance): void {
+  const sideMat = new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.4 });
+  const topMat = new THREE.MeshStandardMaterial({
+    map: getLevelShifterSilkscreen(),
+    bumpMap: getFr4MicroBumpTexture(),
+    bumpScale: 0.04,
+    roughness: 0.34,
+  });
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(15.2, 1.6, 12.7), [
+    sideMat,
+    sideMat,
+    topMat,
+    sideMat,
+    sideMat,
+    sideMat,
+  ]);
+  pcb.position.y = 0.8;
+  pcb.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pcb);
+
+  // 4 tiny SOT-23 BSS138 MOSFETs in the middle
+  const fetGeo = new THREE.BoxGeometry(1.6, 0.9, 2.4);
+  for (let i = 0; i < 4; i++) {
+    const fet = new THREE.Mesh(fetGeo, DARK_IC_MAT);
+    fet.position.set(-4.5 + i * 3.0, 2.05, 0);
+    group.add(fet);
+  }
+}
+
 export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
   const { part, manifest, selected, alert, ledState, viewMode, baseYOffsetMm = 0 } = opts;
   const group = new THREE.Group();
@@ -1269,6 +1681,27 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       break;
     case 'indicator.buzzer.piezo':
       buildPiezoBuzzer(group, part);
+      break;
+    case 'display.oled.ssd1306':
+      buildOledSsd1306(group, part);
+      break;
+    case 'sensor.hcsr04':
+      buildHcsr04(group, part);
+      break;
+    case 'input.potentiometer.10k':
+      buildPotentiometer(group, part);
+      break;
+    case 'driver.l298n':
+      buildL298n(group, part);
+      break;
+    case 'actuator.motor.tt':
+      buildMotorTt(group, part);
+      break;
+    case 'power.battery.4xaa':
+      buildBattery4xAA(group, part);
+      break;
+    case 'module.level_shifter.4ch':
+      buildLevelShifter(group, part);
       break;
     default: {
       const fallback = new THREE.Mesh(

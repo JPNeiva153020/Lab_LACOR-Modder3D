@@ -174,6 +174,8 @@ class AvrMiniAssembler {
 type AstStatement =
   | { kind: 'pinMode'; pin: number }
   | { kind: 'digitalWrite'; pin: number; high: boolean }
+  | { kind: 'tone'; pin: number; freq: number }
+  | { kind: 'noTone'; pin: number }
   | { kind: 'delay'; ms: number }
   | { kind: 'serialBegin'; baud: number }
   | { kind: 'serialPrint'; text: string }
@@ -235,6 +237,24 @@ function parseStatements(body: string): AstStatement[] {
           pin,
           high: m[2] === 'HIGH' || m[2] === '1',
         });
+      }
+      continue;
+    }
+
+    m = /^tone\s*\(\s*([^,]+)\s*,\s*(\d+)(?:\s*,\s*\d+)?\s*\)$/.exec(s);
+    if (m) {
+      const pin = resolvePin(m[1]);
+      if (pin !== null) {
+        stmts.push({ kind: 'tone', pin, freq: Number(m[2]) });
+      }
+      continue;
+    }
+
+    m = /^noTone\s*\(\s*([^)]+)\s*\)$/.exec(s);
+    if (m) {
+      const pin = resolvePin(m[1]);
+      if (pin !== null) {
+        stmts.push({ kind: 'noTone', pin });
       }
       continue;
     }
@@ -330,6 +350,16 @@ export function compileArduinoSubsetToAvr(sourceCode: string): CompileResult {
         case 'digitalWrite':
           asm.emitDigitalWrite(stmt.pin, stmt.high);
           features.add(`GPIO D${stmt.pin}`);
+          break;
+        case 'tone':
+          asm.emitPinModeOutput(stmt.pin);
+          asm.emitDigitalWrite(stmt.pin, true);
+          features.add(`Buzzer D${stmt.pin}`);
+          break;
+        case 'noTone':
+          asm.emitPinModeOutput(stmt.pin);
+          asm.emitDigitalWrite(stmt.pin, false);
+          features.add(`Buzzer D${stmt.pin}`);
           break;
         case 'delay':
           asm.emitDelayMs(stmt.ms);
