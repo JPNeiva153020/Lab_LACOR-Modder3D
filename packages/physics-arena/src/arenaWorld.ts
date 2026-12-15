@@ -72,6 +72,8 @@ export class ArenaPhysicsEngine {
   private sumoBoxBody: RAPIER.RigidBody | null = null;
   private ftcOpponentBody: RAPIER.RigidBody | null = null;
   private ftcBalls: FtcBallEntry[] = [];
+  private brokenPartBody: RAPIER.RigidBody | null = null;
+  private partDetached = false;
   private ftcScore = 0;
   private launcherAngleDeg = 46;
   private lastFireCooldownSec = 0;
@@ -124,6 +126,8 @@ export class ArenaPhysicsEngine {
         prev.chassisMaterial !== this.config.chassisMaterial ||
         prev.chassisThicknessMm !== this.config.chassisThicknessMm ||
         prev.extraPayloadGrams !== this.config.extraPayloadGrams ||
+        prev.useCustomCadChassis !== this.config.useCustomCadChassis ||
+        prev.customCadMassGrams !== this.config.customCadMassGrams ||
         prev.motorId !== this.config.motorId ||
         prev.batteryId !== this.config.batteryId ||
         prev.floorMaterial !== this.config.floorMaterial);
@@ -151,6 +155,8 @@ export class ArenaPhysicsEngine {
       this.sumoBoxBody = null;
       this.ftcOpponentBody = null;
       this.ftcBalls = [];
+      this.brokenPartBody = null;
+      this.partDetached = false;
     }
   }
 
@@ -203,6 +209,8 @@ export class ArenaPhysicsEngine {
     this.sumoBoxBody = null;
     this.ftcOpponentBody = null;
     this.ftcBalls = [];
+    this.brokenPartBody = null;
+    this.partDetached = false;
     this.ftcScore = 0;
     this.launcherAngleDeg = 46;
     this.lastFireCooldownSec = 0;
@@ -663,9 +671,10 @@ export class ArenaPhysicsEngine {
     const totalCurrentA = Number((mL.currentA + mR.currentA).toFixed(2));
     const battNow = computeBatteryVoltage(battery, totalCurrentA);
 
-    // Apply longitudinal drive force & yaw steering torque (mL > mR turns clockwise/right = -Y torque)
-    const netFwdForceN = mL.driveForceN + mR.driveForceN;
-    const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45;
+    // Apply longitudinal drive force & yaw steering torque (degraded 35% if structural rupture detached nose!)
+    const damageFactor = this.partDetached ? 0.65 : 1.0;
+    const netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor;
+    const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45 * damageFactor;
 
     // Apply lateral tire grip (or Mecanum holonomic strafe force in ftc_modular with realistic 0.85 m/s cap)
     const maxLatForceN = floor.frictionMu * totalNormalN;
@@ -745,6 +754,41 @@ export class ArenaPhysicsEngine {
     }
     this.structuralStatus =
       this.stressPct >= 95 ? 'RUPTURA' : this.stressPct >= 55 ? 'ATENCAO' : 'OK';
+
+    // Real physical detachment: when RUPTURA first occurs, snap off front bumper/IR bar as a flying dynamic Rapier3D rigid body!
+    if (this.structuralStatus === 'RUPTURA' && !this.partDetached && this.world && this.robotBody) {
+      this.partDetached = true;
+      const rPos = this.robotBody.translation();
+      const rQ = this.robotBody.rotation();
+      const rFwd = rotateVecByQuat({ x: 0, y: 0, z: -1 }, rQ);
+      const rRight = rotateVecByQuat({ x: 1, y: 0, z: 0 }, rQ);
+      const rUp = rotateVecByQuat({ x: 0, y: 1, z: 0 }, rQ);
+
+      const fragDesc = RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(
+          rPos.x + rFwd.x * 0.082 + rUp.x * 0.016,
+          rPos.y + rFwd.y * 0.082 + rUp.y * 0.016,
+          rPos.z + rFwd.z * 0.082 + rUp.z * 0.016,
+        )
+        .setRotation(rQ)
+        .setLinvel(
+          rFwd.x * -0.4 + rRight.x * 0.45 + rUp.x * 1.25,
+          rFwd.y * -0.4 + rRight.y * 0.45 + rUp.y * 1.25,
+          rFwd.z * -0.4 + rRight.z * 0.45 + rUp.z * 1.25,
+        )
+        .setAngvel({ x: 8.5, y: 5.2, z: -6.8 })
+        .setLinearDamping(0.35)
+        .setAngularDamping(0.6);
+      const fragBody = this.world.createRigidBody(fragDesc);
+      this.world.createCollider(
+        RAPIER.ColliderDesc.cuboid(0.044, 0.009, 0.014)
+          .setMass(0.024)
+          .setFriction(0.55)
+          .setRestitution(0.42),
+        fragBody,
+      );
+      this.brokenPartBody = fragBody;
+    }
 
     this.lastTelemetry = this.sampleTelemetry(
       [mL.torqueKgCm, mR.torqueKgCm],
@@ -860,6 +904,51 @@ export class ArenaPhysicsEngine {
       ? [oppQuat.x, oppQuat.y, oppQuat.z, oppQuat.w]
       : null;
 
+    const brokenPos = this.brokenPartBody?.translation();
+    const brokenQ = this.brokenPartBody?.rotation();
+    const brokenPartPosMm: [number, number, number] | null = brokenPos
+      ? [
+          Number((brokenPos.x * 1000).toFixed(1)),
+          Number((brokenPos.y * 1000).toFixed(1)),
+          Number((brokenPos.z * 1000).toFixed(1)),
+        ]
+      : null;
+    const brokenPartQuat: [number, number, number, number] | null = brokenQ
+      ? [brokenQ.x, brokenQ.y, brokenQ.z, brokenQ.w]
+      : null;
+
+    // Live virtual HC-SR04 forward obstacle distance (cm) for Closed-Loop AVR HIL!
+    let frontObstacleDistCm = 140;
+    if (this.config.scenario === 'sumo_push' && this.sumoBoxBody) {
+      const bp = this.sumoBoxBody.translation();
+      const dx = bp.x - pos.x;
+      const dz = bp.z - pos.z;
+      const along = dx * fwd.x + dz * fwd.z;
+      const lat = Math.abs(dx * -fwd.z + dz * fwd.x);
+      if (along > 0 && lat < 0.14) {
+        frontObstacleDistCm = Math.max(2, Math.min(200, Math.round((along - 0.13) * 100)));
+      }
+    } else if (this.config.scenario === 'ftc_modular') {
+      let minM = 1.8;
+      if (this.ftcOpponentBody) {
+        const op = this.ftcOpponentBody.translation();
+        const dx = op.x - pos.x;
+        const dz = op.z - pos.z;
+        const along = dx * fwd.x + dz * fwd.z;
+        const lat = Math.abs(dx * -fwd.z + dz * fwd.x);
+        if (along > 0 && lat < 0.22) {
+          minM = Math.min(minM, Math.max(0.02, along - 0.22));
+        }
+      }
+      if (fwd.z < -0.2) {
+        const distToWall = Math.max(0.02, (pos.z - -FTC_ARENA_SIZE_M / 2) / -fwd.z - 0.14);
+        minM = Math.min(minM, distToWall);
+      }
+      frontObstacleDistCm = Math.max(2, Math.min(200, Math.round(minM * 100)));
+    } else {
+      frontObstacleDistCm = 85;
+    }
+
     return {
       simTimeSec: Number(this.simTimeSec.toFixed(2)),
       posMm: [
@@ -882,10 +971,12 @@ export class ArenaPhysicsEngine {
       totalMassGrams,
       stressPct: this.stressPct,
       structuralStatus: this.structuralStatus,
-      irSensors: irSample?.irSensors ?? [0, 0, 0, 0, 0, 0, 0, 0],
-      irBinary: irSample?.irBinary ?? [false, false, false, false, false, false, false, false],
-      lineError: irSample?.lineError ?? 0,
-      onLine: irSample?.onLine ?? false,
+      irSensors: this.partDetached ? [0, 0, 0, 0, 0, 0, 0, 0] : (irSample?.irSensors ?? [0, 0, 0, 0, 0, 0, 0, 0]),
+      irBinary: this.partDetached
+        ? [false, false, false, false, false, false, false, false]
+        : (irSample?.irBinary ?? [false, false, false, false, false, false, false, false]),
+      lineError: this.partDetached ? 0 : (irSample?.lineError ?? 0),
+      onLine: this.partDetached ? false : (irSample?.onLine ?? false),
       lapCount: this.lapCount,
       sumoBoxPosMm,
       sumoBoxQuat,
@@ -899,6 +990,10 @@ export class ArenaPhysicsEngine {
       ftcScore: this.ftcScore,
       ftcBallsRemaining: this.ftcBalls.filter((b) => !b.scored).length,
       launcherAngleDeg: this.launcherAngleDeg,
+      partDetached: this.partDetached,
+      brokenPartPosMm,
+      brokenPartQuat,
+      frontObstacleDistCm,
       statusMessage,
     };
   }
@@ -939,6 +1034,10 @@ export class ArenaPhysicsEngine {
       ftcScore: 0,
       ftcBallsRemaining: 0,
       launcherAngleDeg: 46,
+      partDetached: false,
+      brokenPartPosMm: null,
+      brokenPartQuat: null,
+      frontObstacleDistCm: 100,
       statusMessage: 'Inicializando Rapier3D...',
     };
   }

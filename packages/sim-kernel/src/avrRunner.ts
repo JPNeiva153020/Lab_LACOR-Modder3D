@@ -18,8 +18,10 @@ import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
 
+const DATA_GPIOR0 = 0x3e; // Live HC-SR04 Ultrasonic Distance (0..255 cm)
 const DATA_GPIOR1 = 0x4a;
 const DATA_GPIOR2 = 0x4b;
+const DATA_ADCH = 0x79; // Live Analog A0 (0..255)
 
 export interface AvrRuntimeSnapshot {
   cycles: number;
@@ -52,6 +54,8 @@ export class AvrSimulationRunner {
   };
 
   private servoAngleD9: number | null = null;
+  private distanceCm = 50;
+  private analogA0 = 128;
   private serialCallback: ((byte: number) => void) | null = null;
 
   constructor() {
@@ -89,6 +93,8 @@ export class AvrSimulationRunner {
       this.pins[key] = false;
     }
     this.servoAngleD9 = null;
+    this.cpu.data[DATA_GPIOR0] = this.distanceCm;
+    this.cpu.data[DATA_ADCH] = this.analogA0;
   }
 
   onSerialByte(cb: (byte: number) => void): void {
@@ -120,6 +126,17 @@ export class AvrSimulationRunner {
     } else if (arduinoPin >= 8 && arduinoPin <= 13) {
       this.portB.setPin(arduinoPin - 8, high);
       this.pins[`D${arduinoPin}`] = high;
+    }
+  }
+
+  setSensorInputs(inputs: { distanceCm?: number; analogA0?: number }): void {
+    if (inputs.distanceCm !== undefined) {
+      this.distanceCm = Math.max(0, Math.min(255, Math.round(inputs.distanceCm)));
+      this.cpu.data[DATA_GPIOR0] = this.distanceCm;
+    }
+    if (inputs.analogA0 !== undefined) {
+      this.analogA0 = Math.max(0, Math.min(255, Math.round(inputs.analogA0)));
+      this.cpu.data[DATA_ADCH] = this.analogA0;
     }
   }
 

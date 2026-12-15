@@ -6,6 +6,7 @@ import {
   Activity,
   AlertTriangle,
   BatteryCharging,
+  Box,
   Camera,
   Cpu,
   Crosshair,
@@ -42,8 +43,9 @@ import {
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
-import { simLiveState } from '../sim/simController.js';
+import { simController, simLiveState } from '../sim/simController.js';
 import { useLabStore } from '../store/useLabStore.js';
+import { useCadStore } from '../store/useCadStore.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -57,6 +59,7 @@ declare global {
       stepFrames: (count: number) => ArenaTelemetry | null;
       reset: () => void;
       fireBall: () => boolean;
+      enableCadChassis: () => Promise<void>;
       getTelemetry: () => ArenaTelemetry;
       getPerfStats: () => { geometries: number; textures: number; calls: number };
     };
@@ -78,6 +81,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const simRunning = useLabStore((s) => s.simRunning);
   const startSimulation = useLabStore((s) => s.startSimulation);
   const stopSimulation = useLabStore((s) => s.stopSimulation);
+  const cadEvalResult = useCadStore((s) => s.evalResult);
+  const cadDocName = useCadStore((s) => s.visualDoc.name);
+  const cadEvalRef = useRef(cadEvalResult);
+  cadEvalRef.current = cadEvalResult;
   const wakeRenderRef = useRef<() => void>(() => {});
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -129,6 +136,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         rVis.launcherBarrel.rotation.x = THREE.MathUtils.degToRad(t.launcherAngleDeg - 25);
       }
 
+      // Hide intact front assembly the instant physical RUPTURA snaps it off!
+      rVis.frontAssembly.visible = !t.partDetached;
+
       // Structural stress / thermal visual tint on chassis
       if (t.structuralStatus === 'RUPTURA') {
         rVis.chassisMat.emissive.set('#dc2626');
@@ -173,6 +183,24 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         t.ftcOpponentQuat[3],
       );
     }
+    if (sVis?.detachedPartMesh) {
+      if (t.partDetached && t.brokenPartPosMm && t.brokenPartQuat) {
+        sVis.detachedPartMesh.visible = true;
+        sVis.detachedPartMesh.position.set(
+          t.brokenPartPosMm[0],
+          t.brokenPartPosMm[1],
+          t.brokenPartPosMm[2],
+        );
+        sVis.detachedPartMesh.quaternion.set(
+          t.brokenPartQuat[0],
+          t.brokenPartQuat[1],
+          t.brokenPartQuat[2],
+          t.brokenPartQuat[3],
+        );
+      } else {
+        sVis.detachedPartMesh.visible = false;
+      }
+    }
   };
 
   const rebuildSceneMeshes = (cfg: RobotArenaConfig) => {
@@ -187,7 +215,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       scene.remove(stageVisRef.current.root);
     }
     const stageVis = buildArenaStageMesh(cfg);
-    const robotVis = buildArenaRobotMesh(cfg);
+    const robotVis = buildArenaRobotMesh(cfg, cadEvalRef.current);
     scene.add(stageVis.root);
     scene.add(robotVis.root);
     stageVisRef.current = stageVis;
@@ -276,6 +304,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     let cancelled = false;
     let rafId = 0;
     let dirtyFrames = 4;
+    let isInternalCamUpdate = false;
     let lastTime = performance.now();
     let lastUiPush = 0;
 
@@ -310,6 +339,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const strafe = (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0);
         const fireBall = keys.has(' ');
         snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, getFirmwareBridge());
+        if (configRef.current.controlMode === 'firmware' && simLiveState.running) {
+          simController.setSensorInputs({ distanceCm: snap.frontObstacleDistCm });
+        }
         syncVisualsFromTelemetry(snap, dtSec);
       }
 
@@ -337,10 +369,12 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), 0.1);
       }
 
+      isInternalCamUpdate = true;
       controls.update();
+      isInternalCamUpdate = false;
       renderer.render(scene, camera);
 
-      if (now - lastUiPush >= 70) {
+      if (runningRef.current && now - lastUiPush >= 70) {
         lastUiPush = now;
         setTelemetry(snap);
       }
@@ -359,7 +393,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       }
     };
     wakeRenderRef.current = () => wakeRender(4);
-    controls.addEventListener('change', () => wakeRender(2));
+    controls.addEventListener('change', () => {
+      if (!isInternalCamUpdate) wakeRender(2);
+    });
 
     engine.init().then(() => {
       if (cancelled) return;
@@ -407,10 +443,26 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         let t = eng.getTelemetry();
         for (let i = 0; i < count; i++) {
           t = eng.step(1 / 60, undefined, getFirmwareBridge());
+          if (configRef.current.controlMode === 'firmware' && simLiveState.running) {
+            simController.setSensorInputs({ distanceCm: t.frontObstacleDistCm });
+          }
         }
         syncVisualsFromTelemetry(t, 1 / 60);
+        if (cameraModeRef.current === 'follow') {
+          const [rx, ry, rz] = t.posMm;
+          controls.target.set(rx, ry + (configRef.current.scenario === 'ftc_modular' ? 80 : 18), rz);
+          const camOffset =
+            configRef.current.scenario === 'line_follower'
+              ? [60, 260, 250]
+              : configRef.current.scenario === 'torque_ramp'
+                ? [460, 280, 320]
+                : configRef.current.scenario === 'ftc_modular'
+                  ? [560, 480, 720]
+                  : [360, 320, 380];
+          camera.position.set(rx + camOffset[0], ry + camOffset[1], rz + camOffset[2]);
+        }
         setTelemetry(t);
-        wakeRender(3);
+        wakeRender(2);
         return t;
       },
       reset: () => {
@@ -425,6 +477,17 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const ok = engineRef.current?.fireFtcBall() ?? false;
         wakeRender(3);
         return ok;
+      },
+      enableCadChassis: async () => {
+        if (!useCadStore.getState().evalResult?.ok) {
+          await useCadStore.getState().triggerEvaluate();
+        }
+        const ev = useCadStore.getState().evalResult;
+        setConfig((prev) => ({
+          ...prev,
+          useCustomCadChassis: true,
+          customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
+        }));
       },
       getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
       getPerfStats: () => ({
@@ -472,6 +535,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     config.floorMaterial,
     config.rampAngleDeg,
     config.sumoBoxMassGrams,
+    config.useCustomCadChassis,
+    config.customCadMassGrams,
+    cadEvalResult,
   ]);
 
   // Live PID / throttle / controlMode updates without resetting world
@@ -548,6 +614,48 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
             Hardware & Estrutura do Robô
           </div>
+
+          {/* Toggle: Inject Real Manifold-3D CAD Chassis + Real Mass */}
+          {config.scenario !== 'ftc_modular' && (
+            <button
+              type="button"
+              data-testid="arena-use-cad-chassis"
+              onClick={async () => {
+                if (config.useCustomCadChassis) {
+                  setConfig((prev) => ({
+                    ...prev,
+                    useCustomCadChassis: false,
+                    customCadMassGrams: null,
+                  }));
+                  return;
+                }
+                if (!useCadStore.getState().evalResult?.ok) {
+                  await useCadStore.getState().triggerEvaluate();
+                }
+                const ev = useCadStore.getState().evalResult;
+                setConfig((prev) => ({
+                  ...prev,
+                  useCustomCadChassis: true,
+                  customCadMassGrams: ev?.ok ? ev.cadMassGrams : null,
+                }));
+              }}
+              className={`w-full px-2.5 py-1.5 rounded border text-left transition-colors flex items-center justify-between gap-2 ${
+                config.useCustomCadChassis
+                  ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#e0f2fe]'
+                  : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 font-medium truncate">
+                <Box className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                <span className="truncate">
+                  {config.useCustomCadChassis ? `CAD: ${cadDocName}` : 'Usar Chassi do CAD 3D'}
+                </span>
+              </span>
+              <span className="font-mono-tech text-[10px] text-[#38bdf8] shrink-0">
+                {cadEvalResult?.ok ? `${cadEvalResult.cadMassGrams.toFixed(0)}g` : 'CAD'}
+              </span>
+            </button>
+          )}
 
           <label className="block space-y-1">
             <span className="text-[#8b949e]">Par de Motores DC</span>
@@ -689,8 +797,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           {config.controlMode === 'firmware' && (
             <div className="bg-[#111317] border border-[#a855f7]/40 rounded p-2 space-y-1.5">
-              <div className="text-[10px] text-[#d8b4fe] font-mono-tech">
-                Ponte ATmega328P → Arena (D5/D6/D7/D8/D9)
+              <div className="flex items-center justify-between text-[10px] text-[#d8b4fe] font-mono-tech">
+                <span>Ponte AVR HIL</span>
+                <span className="text-[#38bdf8]">HC-SR04: {telemetry.frontObstacleDistCm} cm</span>
               </div>
               <button
                 type="button"

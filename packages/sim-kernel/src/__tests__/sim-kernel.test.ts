@@ -96,4 +96,61 @@ describe('@lacor/sim-kernel (avr8js real ATmega328P)', () => {
     runner.stepCycles(1_000_000);
     expect(out).toContain('LACOR 2027 OK');
   });
+
+  it('compiles and reacts live to if (readDistanceCm() < 30) else branches on avr8js', () => {
+    const preset = FIRMWARE_PRESETS.find((p) => p.id === 'fw-obstacle-avoidance')!;
+    const compiled = compileArduinoSubsetToAvr(preset.code);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+
+    const runner = new AvrSimulationRunner();
+    let out = '';
+    runner.onSerialByte((b) => {
+      out += String.fromCharCode(b);
+    });
+    runner.loadWords(compiled.flashWords);
+
+    // Obstacle close (15 cm < 30 cm) -> reverse (D6=HIGH, D5=LOW, D8=HIGH)
+    runner.setSensorInputs({ distanceCm: 15 });
+    let snap = runner.stepCycles(2_000_000);
+    expect(snap.pins.D6).toBe(true);
+    expect(snap.pins.D5).toBe(false);
+    expect(snap.pins.D8).toBe(true);
+    expect(out).toContain('OBSTACULO < 30cm');
+
+    // Clear path (80 cm >= 30 cm) -> forward (D5=HIGH, D6=LOW, D8=LOW)
+    runner.setSensorInputs({ distanceCm: 80 });
+    for (let i = 0; i < 8; i++) {
+      snap = runner.stepCycles(1_000_000);
+    }
+    expect(snap.pins.D5).toBe(true);
+    expect(snap.pins.D6).toBe(false);
+    expect(snap.pins.D8).toBe(false);
+    expect(out).toContain('Pista livre');
+  });
+
+  it('compiles and executes for (int i = 0; i < 3; i++) counted loops on avr8js', () => {
+    const code = `
+      void setup() {
+        Serial.begin(9600);
+        for (int i = 0; i < 3; i++) {
+          Serial.println("PING");
+        }
+      }
+      void loop() { delay(100); }
+    `;
+    const compiled = compileArduinoSubsetToAvr(code);
+    expect(compiled.ok).toBe(true);
+    if (!compiled.ok) return;
+
+    const runner = new AvrSimulationRunner();
+    let out = '';
+    runner.onSerialByte((b) => {
+      out += String.fromCharCode(b);
+    });
+    runner.loadWords(compiled.flashWords);
+    runner.stepCycles(1_000_000);
+    const count = (out.match(/PING/g) ?? []).length;
+    expect(count).toBe(3);
+  });
 });

@@ -289,9 +289,11 @@ export function RightInspector() {
                     max={400}
                     step={1}
                     value={Number(selectedPart.attrs.distanceCm ?? 28)}
-                    onChange={(e) =>
-                      updatePartAttr(selectedPart.instanceId, 'distanceCm', Number(e.target.value))
-                    }
+                    onChange={(e) => {
+                      const cm = Number(e.target.value);
+                      updatePartAttr(selectedPart.instanceId, 'distanceCm', cm);
+                      simController.setSensorInputs({ distanceCm: cm });
+                    }}
                     className="w-full accent-[#38bdf8]"
                   />
                   <div className="text-[10px] font-mono-tech text-[#8b949e]">
@@ -315,9 +317,11 @@ export function RightInspector() {
                     max={100}
                     step={1}
                     value={Number(selectedPart.attrs.valuePct ?? 50)}
-                    onChange={(e) =>
-                      updatePartAttr(selectedPart.instanceId, 'valuePct', Number(e.target.value))
-                    }
+                    onChange={(e) => {
+                      const pct = Number(e.target.value);
+                      updatePartAttr(selectedPart.instanceId, 'valuePct', pct);
+                      simController.setSensorInputs({ analogA0: Math.round((pct / 100) * 255) });
+                    }}
                     className="w-full accent-[#38bdf8]"
                   />
                 </div>

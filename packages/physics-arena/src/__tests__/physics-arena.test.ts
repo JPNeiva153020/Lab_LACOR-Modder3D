@@ -195,4 +195,47 @@ describe('@lacor/physics-arena (Rapier3D Apache-2.0)', () => {
     expect(zAfterFwd).toBeLessThan(z0 - 60);
     expect(zAfterRev).toBeGreaterThan(zAfterFwd + 40);
   });
+
+  it('physically detaches the front bumper as a dynamic Rapier3D rigid body on cardboard RUPTURA', async () => {
+    const engine = new ArenaPhysicsEngine({
+      scenario: 'sumo_push',
+      controlMode: 'auto',
+      motorId: 'n20_200rpm',
+      batteryId: 'lipo_3s',
+      chassisMaterial: 'cardboard',
+      chassisThicknessMm: 1.2,
+      sumoBoxMassGrams: 1500,
+      floorMaterial: 'high_grip_sandpaper',
+      baseThrottlePct: 100,
+    });
+    await engine.init();
+
+    let detached = false;
+    for (let i = 0; i < 80; i++) {
+      const t = engine.step(1 / 60);
+      if (t.partDetached) {
+        detached = true;
+      }
+    }
+    const finalTel = engine.getTelemetry();
+    engine.dispose();
+
+    expect(detached).toBe(true);
+    expect(finalTel.structuralStatus).toBe('RUPTURA');
+    expect(finalTel.brokenPartPosMm).not.toBeNull();
+  });
+
+  it('uses exact custom CAD mass in totalMassGrams when useCustomCadChassis is enabled', async () => {
+    const engine = new ArenaPhysicsEngine({
+      scenario: 'line_follower',
+      useCustomCadChassis: true,
+      customCadMassGrams: 123.5,
+      extraPayloadGrams: 0,
+    });
+    await engine.init();
+    const t = engine.getTelemetry();
+    engine.dispose();
+    // 123.5 (CAD) + 22 (2x N20) + 46 (LiPo 2S) + 38 (electronics) = 229.5 g
+    expect(t.totalMassGrams).toBeCloseTo(229.5, 1);
+  });
 });

@@ -125,4 +125,38 @@ void loop() {
 }
 `,
   },
+  {
+    id: 'fw-obstacle-avoidance',
+    name: 'Robô Autônomo Desvia-Obstáculo (HC-SR04 + if/else)',
+    description:
+      'Lê a distância em tempo real do sensor HC-SR04 (ou da Arena 3D em HIL): se < 30 cm recua, gira e aciona o buzzer; senão avança.',
+    code: `// Lab LACOR Modder3D — Firmware Reativo Closed-Loop HIL (HC-SR04)
+void setup() {
+  Serial.begin(9600);
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
+  pinMode(7, OUTPUT);
+  pinMode(8, OUTPUT);
+  Serial.println("[AUTO] Modo Desvia-Obstaculo HC-SR04 ativo");
+}
+
+void loop() {
+  if (readDistanceCm() < 30) {
+    tone(8, 2400);
+    digitalWrite(5, LOW);
+    digitalWrite(6, HIGH);
+    digitalWrite(7, HIGH);
+    Serial.println("[AUTO] OBSTACULO < 30cm! Recuando + Girando");
+    delay(300);
+  } else {
+    noTone(8);
+    digitalWrite(5, HIGH);
+    digitalWrite(6, LOW);
+    digitalWrite(7, LOW);
+    Serial.println("[AUTO] Pista livre -> Avancando");
+    delay(250);
+  }
+}
+`,
+  },
 ];

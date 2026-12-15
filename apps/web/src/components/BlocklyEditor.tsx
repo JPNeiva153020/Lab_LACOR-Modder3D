@@ -138,6 +138,56 @@ function registerLacorBlocks(): void {
       colour: '#dc2626',
       tooltip: 'Liga ou silencia o Buzzer Piezo ativo no pino selecionado',
     },
+    {
+      type: 'lacor_if_distance',
+      message0: 'Se distância HC-SR04 %1 %2 cm %3 %4 senão %5 %6',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'OP',
+          options: [
+            ['menor que (<)', '<'],
+            ['maior que (>)', '>'],
+          ],
+        },
+        {
+          type: 'field_number',
+          name: 'CM',
+          value: 30,
+          min: 2,
+          max: 250,
+          precision: 1,
+        },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'DO' },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'ELSE' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#9333ea',
+      tooltip: 'Decisão reativa usando a distância real do HC-SR04 (ou obstáculo na Arena 3D)',
+    },
+    {
+      type: 'lacor_repeat',
+      message0: 'Repetir %1 vezes %2 %3',
+      args0: [
+        {
+          type: 'field_number',
+          name: 'TIMES',
+          value: 3,
+          min: 1,
+          max: 20,
+          precision: 1,
+        },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'DO' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#ea580c',
+      tooltip: 'Repete os blocos internos um número fixo de vezes (loop for)',
+    },
   ]);
 }
 
@@ -190,6 +240,28 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
           }
           break;
         }
+        case 'lacor_if_distance': {
+          const op = cur.getFieldValue('OP') === '>' ? '>' : '<';
+          const cm = Math.max(2, Math.min(250, Math.round(Number(cur.getFieldValue('CM') ?? 30))));
+          const thenLines = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
+          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
+          lines.push(`  if (readDistanceCm() ${op} ${cm}) {`);
+          lines.push(...(thenLines.length > 0 ? thenLines : ['    delay(50);']));
+          if (elseLines.length > 0) {
+            lines.push('  } else {');
+            lines.push(...elseLines);
+          }
+          lines.push('  }');
+          break;
+        }
+        case 'lacor_repeat': {
+          const times = Math.max(1, Math.min(20, Math.round(Number(cur.getFieldValue('TIMES') ?? 3))));
+          const inner = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
+          lines.push(`  for (int i = 0; i < ${times}; i++) {`);
+          lines.push(...(inner.length > 0 ? inner : ['    delay(50);']));
+          lines.push('  }');
+          break;
+        }
       }
       cur = cur.getNextBlock();
     }
@@ -234,6 +306,8 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
 const LACOR_TOOLBOX = {
   kind: 'flyoutToolbox',
   contents: [
+    { kind: 'block', type: 'lacor_if_distance' },
+    { kind: 'block', type: 'lacor_repeat' },
     { kind: 'block', type: 'lacor_digital_write' },
     { kind: 'block', type: 'lacor_delay' },
     { kind: 'block', type: 'lacor_servo_write' },

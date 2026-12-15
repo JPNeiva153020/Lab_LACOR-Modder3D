@@ -16,7 +16,10 @@ export function computeRobotMassGrams(cfg: RobotArenaConfig): number {
   const motor = MOTOR_PRESETS[cfg.motorId];
   const battery = BATTERY_PRESETS[cfg.batteryId];
   const thicknessScale = Math.max(0.5, cfg.chassisThicknessMm / 2.0);
-  const chassisGrams = mat.baseVolumeCm3At2mm * thicknessScale * mat.densityGcm3;
+  const chassisGrams =
+    cfg.useCustomCadChassis && cfg.customCadMassGrams && cfg.customCadMassGrams > 0
+      ? cfg.customCadMassGrams
+      : mat.baseVolumeCm3At2mm * thicknessScale * mat.densityGcm3;
   const total =
     chassisGrams +
     motor.massGrams * 2 +

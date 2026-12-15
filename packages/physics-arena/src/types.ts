@@ -211,6 +211,8 @@ export interface RobotArenaConfig {
   pidKd: number;
   baseThrottlePct: number;
   ambientLightNoisePct: number;
+  useCustomCadChassis?: boolean;
+  customCadMassGrams?: number | null;
 }
 
 export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
@@ -229,6 +231,8 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   pidKd: 0.14,
   baseThrottlePct: 68,
   ambientLightNoisePct: 4,
+  useCustomCadChassis: false,
+  customCadMassGrams: null,
 };
 
 export interface ManualControlInput {
@@ -290,5 +294,9 @@ export interface ArenaTelemetry {
   ftcScore: number;
   ftcBallsRemaining: number;
   launcherAngleDeg: number;
+  partDetached: boolean;
+  brokenPartPosMm: [number, number, number] | null;
+  brokenPartQuat: [number, number, number, number] | null;
+  frontObstacleDistCm: number;
   statusMessage: string;
 }

@@ -134,6 +134,10 @@ class SimController {
     simLiveState.pins[`D${arduinoPin}`] = high;
   }
 
+  setSensorInputs(inputs: { distanceCm?: number; analogA0?: number }): void {
+    this.runner.setSensorInputs(inputs);
+  }
+
   reset(): AvrRuntimeSnapshot {
     this.stop();
     this.serialBuffer = '';

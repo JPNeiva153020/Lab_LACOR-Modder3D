@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { CadEvalResult } from '@lacor/cad-kernel';
 import {
   CHASSIS_MATERIALS,
   FLOOR_MATERIALS,
@@ -234,6 +235,7 @@ export interface ArenaRobotVisual {
   irLedMeshes: THREE.Mesh[];
   irGlowMeshes: THREE.Mesh[];
   chassisMat: THREE.MeshStandardMaterial;
+  frontAssembly: THREE.Group;
   launcherBarrel?: THREE.Group;
 }
 
@@ -383,14 +385,16 @@ function buildFtcRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
   const frontRight = makeMecanumWheel(112, -56, 1);
   root.add(leftWheel, rightWheel, frontLeft, frontRight);
 
-  // Front compliant orange roller intake
+  // Front compliant orange roller intake (grouped so physical rupture can detach it!)
+  const frontAssembly = new THREE.Group();
   const intake = new THREE.Mesh(
     new THREE.CylinderGeometry(14, 14, 150, 18),
     new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.5 }),
   );
   intake.rotation.z = Math.PI / 2;
   intake.position.set(0, 6, -112);
-  root.add(intake);
+  frontAssembly.add(intake);
+  root.add(frontAssembly);
 
   // Turret Launcher Assembly (tilts with launcherAngleDeg)
   const turretBase = new THREE.Mesh(
@@ -440,56 +444,105 @@ function buildFtcRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
     irLedMeshes: [],
     irGlowMeshes: [],
     chassisMat: uChannelMat,
+    frontAssembly,
     launcherBarrel,
   };
+}
+
+function buildCustomCadChassisGroup(
+  cadResult: CadEvalResult,
+  mat: THREE.MeshStandardMaterial,
+): THREE.Group {
+  const cadGroup = new THREE.Group();
+  const [sx, sy, sz] = cadResult.bboxSizeMm;
+  const maxDim = Math.max(10, sx, sy, sz);
+  // Fit custom CAD solid neatly onto the 128 mm competition wheelbase preserving aspect ratio
+  const scale = Math.min(1.15, 128 / maxDim);
+
+  const cx = cadResult.centerOfMassMm[0];
+  const cy = cadResult.centerOfMassMm[1];
+  const cz = cadResult.centerOfMassMm[2];
+
+  for (const part of cadResult.parts) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(part.positions.slice(), 3));
+    if (part.normals.length === part.positions.length) {
+      geo.setAttribute('normal', new THREE.BufferAttribute(part.normals.slice(), 3));
+    } else {
+      geo.computeVertexNormals();
+    }
+    geo.setIndex(new THREE.BufferAttribute(part.indices.slice(), 1));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(-cx * scale, -cy * scale, -cz * scale);
+    mesh.scale.setScalar(scale);
+    cadGroup.add(mesh);
+  }
+  return cadGroup;
 }
 
 /**
  * Builds the Video-3-inspired Competition Robot in millimeter scale (1 unit = 1 mm).
  * Center of rigid body is at y = 0; wheels touch bottom around y = -18 mm.
  */
-export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
+export function buildArenaRobotMesh(
+  cfg: RobotArenaConfig,
+  customCadResult?: CadEvalResult | null,
+): ArenaRobotVisual {
   if (cfg.scenario === 'ftc_modular') {
     return buildFtcRobotMesh(cfg);
   }
   const root = new THREE.Group();
   const matInfo = CHASSIS_MATERIALS[cfg.chassisMaterial];
   const thick = Math.max(1.2, Math.min(5.0, cfg.chassisThicknessMm));
-
-  // Tapered competition chassis silhouette (rear deck + narrow waist + front nose)
-  const shape = new THREE.Shape();
-  shape.moveTo(-48, 56);
-  shape.lineTo(48, 56);
-  shape.lineTo(52, 16);
-  shape.lineTo(30, -8);
-  shape.lineTo(28, -56);
-  shape.lineTo(44, -68);
-  shape.lineTo(44, -80);
-  shape.lineTo(-44, -80);
-  shape.lineTo(-44, -68);
-  shape.lineTo(-28, -56);
-  shape.lineTo(-30, -8);
-  shape.lineTo(-52, 16);
-  shape.closePath();
-
-  const chassisGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: thick,
-    bevelEnabled: true,
-    bevelThickness: 0.4,
-    bevelSize: 0.4,
-    bevelSegments: 2,
-  });
-  chassisGeo.rotateX(Math.PI / 2);
+  const useCad = Boolean(
+    cfg.useCustomCadChassis && customCadResult?.ok && customCadResult.parts.length > 0,
+  );
 
   const chassisMat = new THREE.MeshStandardMaterial({
-    color: cfg.chassisMaterial === 'carbon_fiber' ? '#ffffff' : matInfo.colorHex,
-    map: cfg.chassisMaterial === 'carbon_fiber' ? getCarbonFiberTexture() : null,
-    roughness: matInfo.roughness,
-    metalness: matInfo.metalness,
+    color: useCad
+      ? '#38bdf8'
+      : cfg.chassisMaterial === 'carbon_fiber'
+        ? '#ffffff'
+        : matInfo.colorHex,
+    map: !useCad && cfg.chassisMaterial === 'carbon_fiber' ? getCarbonFiberTexture() : null,
+    roughness: useCad ? 0.34 : matInfo.roughness,
+    metalness: useCad ? 0.28 : matInfo.metalness,
   });
-  const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
-  chassisMesh.position.y = -5 + thick;
-  root.add(chassisMesh);
+
+  if (useCad && customCadResult) {
+    const cadChassis = buildCustomCadChassisGroup(customCadResult, chassisMat);
+    cadChassis.position.set(0, 6, 4);
+    root.add(cadChassis);
+  } else {
+    // Tapered competition chassis silhouette (rear deck + narrow waist + front nose)
+    const shape = new THREE.Shape();
+    shape.moveTo(-48, 56);
+    shape.lineTo(48, 56);
+    shape.lineTo(52, 16);
+    shape.lineTo(30, -8);
+    shape.lineTo(28, -56);
+    shape.lineTo(44, -68);
+    shape.lineTo(44, -80);
+    shape.lineTo(-44, -80);
+    shape.lineTo(-44, -68);
+    shape.lineTo(-28, -56);
+    shape.lineTo(-30, -8);
+    shape.lineTo(-52, 16);
+    shape.closePath();
+
+    const chassisGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: thick,
+      bevelEnabled: true,
+      bevelThickness: 0.4,
+      bevelSize: 0.4,
+      bevelSegments: 2,
+    });
+    chassisGeo.rotateX(Math.PI / 2);
+
+    const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
+    chassisMesh.position.y = -5 + thick;
+    root.add(chassisMesh);
+  }
 
   const orangeMat = new THREE.MeshStandardMaterial({
     color: '#f97316',
@@ -631,16 +684,17 @@ export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
     );
   }
 
-  // Front 8-Channel IR Sensor Array Bar + Flat Ribbon Harness
+  // Front 8-Channel IR Sensor Array Bar (grouped in frontAssembly so physical rupture snaps it off!)
+  const frontAssembly = new THREE.Group();
   const irBar = new THREE.Mesh(new THREE.BoxGeometry(86, 2.4, 14), darkMat);
   irBar.position.set(0, -3.5 + thick, -76);
-  root.add(irBar);
+  frontAssembly.add(irBar);
 
   // Orange end-caps on IR bar
   for (const ex of [-44, 44]) {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 15), orangeMat);
     cap.position.set(ex, -2.5 + thick, -76);
-    root.add(cap);
+    frontAssembly.add(cap);
   }
 
   // Tidy 8-wire flat ribbon cable running from IR bar back up to MCU (exact Video 3 look!)
@@ -680,7 +734,7 @@ export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
     });
     const led = new THREE.Mesh(ledGeo, ledMat);
     led.position.set(lx, -1.6 + thick, -76);
-    root.add(led);
+    frontAssembly.add(led);
     irLedMeshes.push(led);
 
     const glowMat = new THREE.MeshBasicMaterial({
@@ -691,9 +745,10 @@ export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
     });
     const glow = new THREE.Mesh(glowGeo, glowMat);
     glow.position.set(lx, -0.6 + thick, -76);
-    root.add(glow);
+    frontAssembly.add(glow);
     irGlowMeshes.push(glow);
   }
+  root.add(frontAssembly);
 
   // Visual extra payload weight blocks stacked neatly on the rear deck when extraPayloadGrams > 0
   if (cfg.extraPayloadGrams > 0) {
@@ -720,7 +775,7 @@ export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
     }
   });
 
-  return { root, leftWheel, rightWheel, irLedMeshes, irGlowMeshes, chassisMat };
+  return { root, leftWheel, rightWheel, irLedMeshes, irGlowMeshes, chassisMat, frontAssembly };
 }
 
 export interface ArenaStageVisual {
@@ -728,6 +783,7 @@ export interface ArenaStageVisual {
   sumoCrateMesh: THREE.Mesh | null;
   ftcBallMeshes: THREE.Mesh[];
   ftcOpponentMesh: THREE.Group | null;
+  detachedPartMesh: THREE.Group;
 }
 
 /**
@@ -987,5 +1043,22 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     ftcOpponentMesh = opp;
   }
 
-  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh };
+  // Detached broken front bumper/IR piece (hidden until physical RUPTURA snaps it off!)
+  const detachedPartMesh = new THREE.Group();
+  detachedPartMesh.visible = false;
+  const brokenBar = new THREE.Mesh(
+    new THREE.BoxGeometry(86, 4.0, 16),
+    new THREE.MeshStandardMaterial({ color: '#181c22', emissive: '#dc2626', emissiveIntensity: 0.35 }),
+  );
+  brokenBar.castShadow = true;
+  detachedPartMesh.add(brokenBar);
+  const brokenCapMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.4 });
+  for (const ex of [-44, 44]) {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(4, 6.5, 17), brokenCapMat);
+    cap.position.set(ex, 0.5, 0);
+    detachedPartMesh.add(cap);
+  }
+  root.add(detachedPartMesh);
+
+  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh };
 }
