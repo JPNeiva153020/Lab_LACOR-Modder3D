@@ -15,8 +15,25 @@ import {
   getPinWorldPosition,
   snapPartToBreadboardIfOver,
 } from '../scene/componentBuilders.js';
-import { buildWireMesh } from '../scene/wireBuilder.js';
+import { buildWireMesh, getWireEditableHandles } from '../scene/wireBuilder.js';
 import { simLiveState } from '../sim/simController.js';
+
+const WIRE_QUICK_COLORS = ['#ef4444', '#1f2937', '#22c55e', '#eab308', '#38bdf8', '#a855f7'];
+const WP_HANDLE_GEO = new THREE.SphereGeometry(1.45, 14, 14);
+const WP_RING_GEO = new THREE.RingGeometry(1.55, 2.05, 18);
+WP_RING_GEO.rotateX(-Math.PI / 2);
+const MID_HANDLE_GEO = new THREE.SphereGeometry(1.05, 12, 12);
+
+const WP_HANDLE_MAT = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+const WP_RING_MAT = new THREE.MeshBasicMaterial({
+  color: '#f8fafc',
+  side: THREE.DoubleSide,
+});
+const MID_HANDLE_MAT = new THREE.MeshBasicMaterial({
+  color: '#22c55e',
+  transparent: true,
+  opacity: 0.78,
+});
 
 declare global {
   interface Window {
@@ -37,6 +54,8 @@ declare global {
       hoverPin: (partId: string, pinId: string) => void;
       hoverPart: (partId: string) => void;
       clearHover: () => void;
+      selectWire: (wireId: string | null) => void;
+      movePart: (partId: string, pos: [number, number]) => void;
       startWire: (partId: string, pinId: string) => void;
       previewWireTo: (partId: string, pinId: string) => void;
       setCameraPreset: (
@@ -96,6 +115,14 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
     summary: '10 kgf·cm · Stall 1,2 A · 55 g',
     tip: 'Alimente VCC (5–6V) em fonte externa e compartilhe o GND com o microcontrolador.',
   },
+  'input.button.tactile': {
+    summary: '4 pinos THT · 0,4 g',
+    tip: 'Encaixa sobre o canal central da protoboard (e/f); use INPUT_PULLUP no Arduino.',
+  },
+  'indicator.buzzer.piezo': {
+    summary: '5V Ativo · ~25 mA · 2,5 g',
+    tip: 'Respeite a polaridade (+ / −); pode ser acionado por pino digital ou PWM.',
+  },
 };
 
 export function WorkbenchViewport() {
@@ -111,10 +138,12 @@ export function WorkbenchViewport() {
   const wiringStart = useLabStore((s) => s.wiringStart);
   const wiringWaypoints = useLabStore((s) => s.wiringWaypoints);
   const cameraCommand = useLabStore((s) => s.cameraCommand);
+  const simRunning = useLabStore((s) => s.simRunning);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const partsGroupRef = useRef<THREE.Group | null>(null);
   const wiresGroupRef = useRef<THREE.Group | null>(null);
+  const wireHandlesGroupRef = useRef<THREE.Group | null>(null);
   const highlightGroupRef = useRef<THREE.Group | null>(null);
   const ghostWireGroupRef = useRef<THREE.Group | null>(null);
   const shadowPlaneRef = useRef<THREE.Mesh | null>(null);
@@ -126,6 +155,7 @@ export function WorkbenchViewport() {
   const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null);
   const hoverMarkerRef = useRef<THREE.Mesh | null>(null);
+  const markDirtyRef = useRef<(frames?: number) => void>(() => {});
 
   const activeCameraRef = useRef<THREE.Camera | null>(null);
   const orthoFrustumRef = useRef<number>(235);
@@ -133,6 +163,12 @@ export function WorkbenchViewport() {
     partId: string;
     offsetX: number;
     offsetZ: number;
+    lastX: number;
+    lastZ: number;
+  } | null>(null);
+  const wireDragRef = useRef<{
+    wireId: string;
+    wpIndex: number;
     lastX: number;
     lastZ: number;
   } | null>(null);
@@ -155,7 +191,7 @@ export function WorkbenchViewport() {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -213,7 +249,7 @@ export function WorkbenchViewport() {
     const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
     keyLight.position.set(110, 220, 120);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.camera.left = -220;
     keyLight.shadow.camera.right = 220;
@@ -253,6 +289,11 @@ export function WorkbenchViewport() {
     wiresGroup.name = 'wires-root';
     scene.add(wiresGroup);
     wiresGroupRef.current = wiresGroup;
+
+    const wireHandlesGroup = new THREE.Group();
+    wireHandlesGroup.name = 'wire-handles-root';
+    scene.add(wireHandlesGroup);
+    wireHandlesGroupRef.current = wireHandlesGroup;
 
     const highlightGroup = new THREE.Group();
     highlightGroup.name = 'continuity-highlight-root';
@@ -650,6 +691,21 @@ export function WorkbenchViewport() {
         ]);
       }
 
+      // Direct mouse drag of wire waypoint handle (2D & 3D)
+      const wDrag = wireDragRef.current;
+      if (wDrag && hasGroundHit) {
+        const sx = Number((Math.round(hitPoint.x / 2.54) * 2.54).toFixed(2));
+        const sz = Number((Math.round(hitPoint.z / 2.54) * 2.54).toFixed(2));
+        if (sx !== wDrag.lastX || sz !== wDrag.lastZ) {
+          wDrag.lastX = sx;
+          wDrag.lastZ = sz;
+          useLabStore.getState().moveWireWaypoint(wDrag.wireId, wDrag.wpIndex, [sx, sz]);
+        }
+        renderer.domElement.style.cursor = 'grabbing';
+        markDirtyRef.current(2);
+        return;
+      }
+
       // Direct mouse drag-and-drop of selected component in Select mode
       const drag = dragStateRef.current;
       if (drag && hasGroundHit) {
@@ -672,6 +728,14 @@ export function WorkbenchViewport() {
           }
         }
         renderer.domElement.style.cursor = 'grabbing';
+        markDirtyRef.current(2);
+        return;
+      }
+
+      // Check wire handle hover first so grabbing bend nodes feels effortless
+      const handleHits = raycaster.intersectObjects(wireHandlesGroupRef.current?.children ?? [], true);
+      if (handleHits.some((h) => h.object.userData?.kind === 'wire_wp' || h.object.userData?.kind === 'wire_mid')) {
+        renderer.domElement.style.cursor = 'grab';
         return;
       }
 
@@ -686,10 +750,14 @@ export function WorkbenchViewport() {
           useLabStore.getState().setHoveredPart(null);
         }
         renderer.domElement.style.cursor = 'crosshair';
+        markDirtyRef.current(2);
         return;
       }
 
-      hoverMarker.visible = false;
+      if (hoverMarker.visible) {
+        hoverMarker.visible = false;
+        markDirtyRef.current(2);
+      }
       renderContinuityHighlight(null, null, undefined);
       if (useLabStore.getState().hoveredPin !== null) {
         useLabStore.getState().setHoveredPin(null);
@@ -732,8 +800,10 @@ export function WorkbenchViewport() {
           Math.round(hitPoint.z / 2.54) * 2.54,
         );
         renderGhostWire(snappedTarget, null);
-      } else {
+        markDirtyRef.current(2);
+      } else if (ghostWireGroup.children.length > 0) {
         ghostWireGroup.clear();
+        markDirtyRef.current(2);
       }
 
       renderer.domElement.style.cursor = state.toolMode === 'wire' ? 'crosshair' : 'default';
@@ -747,6 +817,40 @@ export function WorkbenchViewport() {
       raycaster.setFromCamera(pointer, cam);
 
       const state = useLabStore.getState();
+
+      // 1) Check draggable wire bend-point / midpoint '+' handle first (works in 2D & 3D!)
+      if (state.toolMode === 'select' && state.selectedWireId) {
+        const hHits = raycaster.intersectObjects(wireHandlesGroupRef.current?.children ?? [], true);
+        const wpHit = hHits.find(
+          (h) => h.object.userData?.kind === 'wire_wp' || h.object.userData?.kind === 'wire_mid',
+        );
+        if (wpHit && raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+          const data = wpHit.object.userData as {
+            kind: 'wire_wp' | 'wire_mid';
+            wireId: string;
+            wpIndex?: number;
+            segmentIndex?: number;
+          };
+          state.pushHistorySnapshot();
+          let activeWpIndex = data.wpIndex ?? 0;
+          if (data.kind === 'wire_mid') {
+            activeWpIndex = state.insertWireWaypoint(data.wireId, data.segmentIndex ?? 0, [
+              hitPoint.x,
+              hitPoint.z,
+            ]);
+          }
+          wireDragRef.current = {
+            wireId: data.wireId,
+            wpIndex: activeWpIndex,
+            lastX: hitPoint.x,
+            lastZ: hitPoint.z,
+          };
+          controls.enabled = false;
+          renderer.domElement.style.cursor = 'grabbing';
+          markDirtyRef.current(2);
+          return;
+        }
+      }
 
       // Check wire click in delete_wire mode
       if (state.toolMode === 'delete_wire') {
@@ -765,6 +869,7 @@ export function WorkbenchViewport() {
         if (resolvedPin) {
           state.startOrFinishWire(resolvedPin);
           ghostWireGroup.clear();
+          markDirtyRef.current(2);
           return;
         }
         // Clicking empty canvas while wiring appends a 2.54 mm-snapped waypoint
@@ -778,6 +883,7 @@ export function WorkbenchViewport() {
             ),
             null,
           );
+          markDirtyRef.current(2);
           return;
         }
         return;
@@ -790,10 +896,11 @@ export function WorkbenchViewport() {
         const partId = bodyHit.object.userData.partId as string;
         state.selectPart(partId);
 
-        // Start direct drag-and-drop in Select mode
+        // Start direct drag-and-drop in Select mode (push 1 undo snapshot at drag start)
         if (state.toolMode === 'select' && raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
           const part = state.project.circuit.parts.find((p) => p.instanceId === partId);
           if (part) {
+            state.pushHistorySnapshot();
             dragStateRef.current = {
               partId,
               offsetX: part.positionMm[0] - hitPoint.x,
@@ -816,13 +923,16 @@ export function WorkbenchViewport() {
       }
 
       state.selectPart(null);
+      state.selectWire(null);
     };
 
     const onPointerUp = () => {
-      if (dragStateRef.current) {
+      if (dragStateRef.current || wireDragRef.current) {
         dragStateRef.current = null;
+        wireDragRef.current = null;
         controls.enabled = true;
         renderer.domElement.style.cursor = 'default';
+        markDirtyRef.current(2);
       }
     };
 
@@ -832,6 +942,24 @@ export function WorkbenchViewport() {
         ev.preventDefault();
         state.popWiringWaypoint();
         ghostWireGroup.clear();
+        markDirtyRef.current(2);
+        return;
+      }
+      // Right-click a wire waypoint handle to delete that bend point
+      const cam = activeCameraRef.current;
+      if (cam && state.selectedWireId) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, cam);
+        const hHits = raycaster.intersectObjects(wireHandlesGroupRef.current?.children ?? [], true);
+        const wpHit = hHits.find((h) => h.object.userData?.kind === 'wire_wp');
+        if (wpHit) {
+          ev.preventDefault();
+          const { wireId, wpIndex } = wpHit.object.userData as { wireId: string; wpIndex: number };
+          state.removeWireWaypoint(wireId, wpIndex);
+          markDirtyRef.current(2);
+        }
       }
     };
 
@@ -840,10 +968,72 @@ export function WorkbenchViewport() {
     renderer.domElement.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('pointerup', onPointerUp);
 
+    // On-demand render loop: 0% GPU when idle or hidden; 60 FPS only when animating/simulating!
+    let framesLeft = 4;
+    let rafId = 0;
+    const renderLoop = () => {
+      rafId = 0;
+      if (container.clientWidth === 0 || container.clientHeight === 0) return;
+
+      controls.update();
+
+      if (partsGroupRef.current && simLiveState.running) {
+        const d13High = Boolean(simLiveState.pins.D13);
+        const targetAngle = simLiveState.servoAngleD9;
+        partsGroupRef.current.traverse((obj) => {
+          const role = obj.userData?.dynamicRole as string | undefined;
+          if (!role) return;
+
+          if (role === 'uno_led_l' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = d13High ? 2.8 : 0.05;
+          } else if (role === 'led_die' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            const burning = Boolean(obj.userData.burning);
+            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            if (!burning) {
+              mat.emissiveIntensity = d13High ? 0.8 + baseB * 3.8 : 0.04;
+            }
+          } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshPhysicalMaterial;
+            const burning = Boolean(obj.userData.burning);
+            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            if (!burning) {
+              mat.emissiveIntensity = d13High ? 0.14 + baseB * 0.65 : 0.02;
+            }
+          } else if (role === 'servo_horn' && targetAngle !== null) {
+            const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
+            obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
+          }
+        });
+      }
+
+      const cam = activeCameraRef.current;
+      if (cam) {
+        renderer.render(scene, cam);
+      }
+
+      framesLeft--;
+      if (framesLeft > 0 || simLiveState.running) {
+        rafId = requestAnimationFrame(renderLoop);
+      }
+    };
+
+    const markDirty = (frames = 2) => {
+      framesLeft = Math.max(framesLeft, frames);
+      if (!rafId) {
+        rafId = requestAnimationFrame(renderLoop);
+      }
+    };
+    markDirtyRef.current = markDirty;
+
+    controls.addEventListener('change', () => markDirty(2));
+
     // Resize observer
     const resizeObserver = new ResizeObserver(() => {
-      const w = container.clientWidth || 1;
-      const h = container.clientHeight || 1;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w === 0 || h === 0) return;
       const asp = w / h;
       persp.aspect = asp;
       persp.updateProjectionMatrix();
@@ -856,6 +1046,7 @@ export function WorkbenchViewport() {
       ortho.updateProjectionMatrix();
 
       renderer.setSize(w, h);
+      markDirty(2);
     });
     resizeObserver.observe(container);
 
@@ -926,14 +1117,25 @@ export function WorkbenchViewport() {
         ghostWireGroup.clear();
         useLabStore.getState().setHoveredPin(null);
         useLabStore.getState().setHoveredPart(null);
+        markDirty(2);
+      },
+      selectWire: (wireId) => {
+        useLabStore.getState().selectWire(wireId);
+        markDirty(2);
+      },
+      movePart: (partId, pos) => {
+        useLabStore.getState().movePart(partId, pos, false);
+        markDirty(2);
       },
       startWire: (partId, pinId) => {
         const s = useLabStore.getState();
         s.setToolMode('wire');
         s.startOrFinishWire({ partId, pinId });
+        markDirty(2);
       },
       previewWireTo: (partId, pinId) => {
         window.__LACOR_DEBUG__?.hoverPin(partId, pinId);
+        markDirty(2);
       },
       setCameraPreset: (preset) => useLabStore.getState().requestCameraPreset(preset),
       orbitStep: (angleRad) => {
@@ -941,6 +1143,7 @@ export function WorkbenchViewport() {
         offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
         persp.position.copy(controls.target).add(offset);
         controls.update();
+        markDirty(2);
       },
       focusPart: (partId) => useLabStore.getState().requestFocusPart(partId),
       startSim: () => useLabStore.getState().startSimulation(),
@@ -960,52 +1163,10 @@ export function WorkbenchViewport() {
       },
     };
 
-    let rafId = 0;
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
-      controls.update();
-
-      // 60 FPS in-place dynamic updates from avr8js without rebuilding meshes
-      if (partsGroupRef.current && simLiveState.running) {
-        const d13High = Boolean(simLiveState.pins.D13);
-        const targetAngle = simLiveState.servoAngleD9;
-        partsGroupRef.current.traverse((obj) => {
-          const role = obj.userData?.dynamicRole as string | undefined;
-          if (!role) return;
-
-          if (role === 'uno_led_l' && obj instanceof THREE.Mesh) {
-            const mat = obj.material as THREE.MeshStandardMaterial;
-            mat.emissiveIntensity = d13High ? 2.8 : 0.05;
-          } else if (role === 'led_die' && obj instanceof THREE.Mesh) {
-            const mat = obj.material as THREE.MeshStandardMaterial;
-            const burning = Boolean(obj.userData.burning);
-            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
-            if (!burning) {
-              mat.emissiveIntensity = d13High ? 0.8 + baseB * 3.8 : 0.04;
-            }
-          } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
-            const mat = obj.material as THREE.MeshPhysicalMaterial;
-            const burning = Boolean(obj.userData.burning);
-            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
-            if (!burning) {
-              mat.emissiveIntensity = d13High ? 0.14 + baseB * 0.65 : 0.02;
-            }
-          } else if (role === 'servo_horn' && targetAngle !== null) {
-            const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
-            obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
-          }
-        });
-      }
-
-      const cam = activeCameraRef.current;
-      if (cam) {
-        renderer.render(scene, cam);
-      }
-    };
-    animate();
+    markDirty(4);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -1021,10 +1182,18 @@ export function WorkbenchViewport() {
     };
   }, []);
 
+  // Wake on-demand loop when AVR simulation starts
+  useEffect(() => {
+    if (simRunning) {
+      markDirtyRef.current(4);
+    }
+  }, [simRunning]);
+
   // Clear ghost wire whenever wiring is cancelled
   useEffect(() => {
     if (!wiringStart) {
       ghostWireGroupRef.current?.clear();
+      markDirtyRef.current(2);
     }
   }, [wiringStart, wiringWaypoints]);
 
@@ -1081,6 +1250,7 @@ export function WorkbenchViewport() {
       if (scene) scene.background = new THREE.Color('#141820');
       if (gridMesh) updateGridTheme(gridMesh, 'dark');
     }
+    markDirtyRef.current(2);
   }, [viewMode, theme2d]);
 
   // Execute camera preset / focus commands
@@ -1149,16 +1319,19 @@ export function WorkbenchViewport() {
         controls.update();
       }
     }
+    markDirtyRef.current(2);
   }, [cameraCommand, project.circuit.parts, viewMode]);
 
-  // Rebuild parts & wires meshes when project / ERC / viewMode changes
+  // Rebuild parts, wires, and interactive wire edit handles (with GPU disposal!)
   useEffect(() => {
     const partsRoot = partsGroupRef.current;
     const wiresRoot = wiresGroupRef.current;
+    const handlesRoot = wireHandlesGroupRef.current;
     if (!partsRoot || !wiresRoot) return;
 
     partsRoot.clear();
     wiresRoot.clear();
+    handlesRoot?.clear();
 
     const partsById: Record<string, (typeof project.circuit.parts)[number]> = {};
     for (const part of project.circuit.parts) {
@@ -1180,6 +1353,7 @@ export function WorkbenchViewport() {
     project.circuit.wires.forEach((wire, idx) => {
       const fromKey = makePinKey(wire.from.partId, wire.from.pinId);
       const wireNetId = ercReport.netlist.pinToNetId[fromKey];
+      const isSelected = wire.id === selectedWireId;
       const wireMesh = buildWireMesh({
         wire,
         partsById,
@@ -1188,14 +1362,47 @@ export function WorkbenchViewport() {
         theme2d,
         netId: wireNetId,
         alert: ercReport.wireAlerts[wire.id],
-        selected: wire.id === selectedWireId,
+        selected: isSelected,
         wireIndex: idx,
       });
       if (wireMesh) {
         wiresRoot.add(wireMesh);
       }
+
+      // Render Tinkercad-style draggable bend-point nodes + '+' midpoint pull handles for selected wire!
+      if (isSelected && handlesRoot) {
+        const handles = getWireEditableHandles(wire, partsById, CATALOG_BY_ID, viewMode, idx);
+        if (handles) {
+          for (const wp of handles.waypoints) {
+            const node = new THREE.Mesh(WP_HANDLE_GEO, WP_HANDLE_MAT);
+            node.position.copy(wp.pos);
+            node.userData = { kind: 'wire_wp', wireId: wire.id, wpIndex: wp.wpIndex };
+            handlesRoot.add(node);
+
+            const ring = new THREE.Mesh(WP_RING_GEO, WP_RING_MAT);
+            ring.position.set(wp.pos.x, wp.pos.y + 0.05, wp.pos.z);
+            handlesRoot.add(ring);
+          }
+          for (const mid of handles.midpoints) {
+            const midNode = new THREE.Mesh(MID_HANDLE_GEO, MID_HANDLE_MAT);
+            midNode.position.copy(mid.pos);
+            midNode.userData = {
+              kind: 'wire_mid',
+              wireId: wire.id,
+              segmentIndex: mid.segmentIndex,
+            };
+            handlesRoot.add(midNode);
+          }
+        }
+      }
     });
+
+    markDirtyRef.current(2);
   }, [project, ercReport, selectedPartId, selectedWireId, viewMode, theme2d]);
+
+  const selectedWire = selectedWireId
+    ? project.circuit.wires.find((w) => w.id === selectedWireId) ?? null
+    : null;
 
   return (
     <div className="relative flex-1 h-full overflow-hidden bg-[#111317]">
@@ -1223,6 +1430,50 @@ export function WorkbenchViewport() {
           </>
         )}
       </div>
+
+      {/* Floating Wire Quick-Edit Bar (shown when a jumper is selected in 2D or 3D) */}
+      {selectedWire && (
+        <div
+          data-testid="wire-quick-bar"
+          className="absolute top-3 right-3 flex items-center gap-2 bg-[#16191f]/95 border border-[#38bdf8]/70 px-2.5 py-1 rounded shadow-lg text-[10px] font-mono-tech"
+        >
+          <span className="text-[#7dd3fc] font-semibold">
+            FIO {selectedWire.from.pinId}→{selectedWire.to.pinId}
+          </span>
+          <span className="text-[#64748b] hidden xl:inline">
+            Arraste nós azuis ou pontos verdes (+) · Botão direito remove dobra
+          </span>
+          <div className="flex items-center gap-1 pl-1 border-l border-[#262c36]">
+            {WIRE_QUICK_COLORS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                onClick={() => useLabStore.getState().updateWireColor(selectedWire.id, hex)}
+                className={`w-3 h-3 rounded-full border ${
+                  selectedWire.color === hex ? 'border-white scale-110' : 'border-[#475569]'
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+          {selectedWire.waypoints && selectedWire.waypoints.length > 0 && (
+            <button
+              type="button"
+              onClick={() => useLabStore.getState().clearWireWaypoints(selectedWire.id)}
+              className="px-1.5 py-0.5 rounded bg-[#1f2937] hover:bg-[#334155] text-[#cbd5e1]"
+            >
+              Limpar Dobras
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => useLabStore.getState().removeWire(selectedWire.id)}
+            className="px-1.5 py-0.5 rounded bg-[#ef4444]/20 hover:bg-[#ef4444]/35 text-[#fca5a5]"
+          >
+            Excluir
+          </button>
+        </div>
+      )}
 
       {/* Ultra-compact non-obstructive floating pin pill */}
       {hoveredPin && (

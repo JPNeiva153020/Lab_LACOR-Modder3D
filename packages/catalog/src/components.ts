@@ -391,6 +391,52 @@ const rawCatalog: ComponentManifest[] = [
       shaftAxis: [0, 1, 0],
     },
   },
+  {
+    id: 'input.button.tactile',
+    version: '1.0.0',
+    name: 'Botão Tátil 6×6 mm',
+    shortName: 'Botão 6×6',
+    description:
+      'Chave momentânea THT de 4 terminais (ponte sobre o canal central da protoboard). Use INPUT_PULLUP ou resistor pull-down.',
+    category: 'sensor',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 6.2, depth: 7.8, height: 5.5 },
+      massGrams: 0.4,
+      centerOfMassMm: [0, 2.8, 0],
+      mountHoles: [],
+    },
+    electrical: { logicLevelV: 5.0, maxCurrentMa: 50 },
+    pins: [
+      { id: '1A', name: 'Terminal 1A', type: 'passive', posMm: [-2.54, 1.5, -3.81] },
+      { id: '2A', name: 'Terminal 2A', type: 'passive', posMm: [2.54, 1.5, -3.81] },
+      { id: '1B', name: 'Terminal 1B', type: 'passive', posMm: [-2.54, 1.5, 3.81] },
+      { id: '2B', name: 'Terminal 2B', type: 'passive', posMm: [2.54, 1.5, 3.81] },
+    ],
+    defaultAttrs: { pressed: false },
+  },
+  {
+    id: 'indicator.buzzer.piezo',
+    version: '1.0.0',
+    name: 'Buzzer Piezo 5V Ativo',
+    shortName: 'Buzzer 5V',
+    description:
+      'Sinalizador acústico piezoelétrico 5V (~25 mA). Respeite a polaridade (+ / −) ao conectar em pinos digitais.',
+    category: 'indicator',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 12.0, depth: 12.0, height: 9.5 },
+      massGrams: 2.5,
+      centerOfMassMm: [0, 4.8, 0],
+      mountHoles: [],
+    },
+    electrical: { vccMinV: 3.3, vccMaxV: 5.5, maxCurrentMa: 30 },
+    pins: [
+      { id: 'POS', name: 'Positivo (+)', type: 'passive', posMm: [-3.81, 1.5, 0] },
+      { id: 'NEG', name: 'Negativo (−)', type: 'ground', posMm: [3.81, 1.5, 0] },
+    ],
+    defaultAttrs: { frequencyHz: 2400 },
+  },
 ];
 
 export const CATALOG_COMPONENTS: ComponentManifest[] = rawCatalog.map((item) =>

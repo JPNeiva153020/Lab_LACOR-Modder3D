@@ -1,21 +1,27 @@
+import { useRef } from 'react';
 import {
   AlertTriangle,
   Box,
   Cable,
   CheckCircle2,
   Code2,
+  Copy,
   Cpu,
+  Download,
+  FolderOpen,
   Maximize2,
   Moon,
   MousePointer2,
   PanelLeft,
   PanelRight,
   Play,
+  Redo2,
   RotateCcw,
   Scissors,
   ShieldAlert,
   Square,
   Sun,
+  Undo2,
 } from 'lucide-react';
 import { CATALOG_BY_ID, LACOR_PRESETS, calculateTotalMassGrams } from '@lacor/catalog';
 import { useLabStore } from '../store/useLabStore.js';
@@ -27,6 +33,15 @@ export function TopBar() {
   const setWorkspaceTab = useLabStore((s) => s.setWorkspaceTab);
   const project = useLabStore((s) => s.project);
   const ercReport = useLabStore((s) => s.ercReport);
+  const historyPast = useLabStore((s) => s.historyPast);
+  const historyFuture = useLabStore((s) => s.historyFuture);
+  const selectedPartId = useLabStore((s) => s.selectedPartId);
+  const undo = useLabStore((s) => s.undo);
+  const redo = useLabStore((s) => s.redo);
+  const duplicateSelectedPart = useLabStore((s) => s.duplicateSelectedPart);
+  const exportProjectJson = useLabStore((s) => s.exportProjectJson);
+  const importProjectJson = useLabStore((s) => s.importProjectJson);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewMode = useLabStore((s) => s.viewMode);
   const theme2d = useLabStore((s) => s.theme2d);
   const toolMode = useLabStore((s) => s.toolMode);
@@ -50,6 +65,28 @@ export function TopBar() {
 
   const totalMass = calculateTotalMassGrams(project.circuit.parts, CATALOG_BY_ID);
   const { critical, warning } = ercReport.summary;
+
+  const handleSaveProject = () => {
+    const json = exportProjectJson();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.id || 'projeto-lacor'}.lacorproj.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleOpenProject = (ev: React.ChangeEvent<HTMLInputElement>) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    file.text().then((txt) => {
+      importProjectJson(txt);
+    });
+    ev.target.value = '';
+  };
 
   return (
     <header className="h-10 shrink-0 bg-[#16191f] border-b border-[#262c36] px-2.5 flex items-center justify-between gap-2 select-none">
@@ -250,6 +287,63 @@ export function TopBar() {
         >
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
+
+        {/* Undo / Redo / Duplicate / Save & Open .lacorproj.json */}
+        <div className="flex items-center gap-0.5 pl-1 border-l border-[#262c36]">
+          <button
+            type="button"
+            data-testid="btn-undo"
+            disabled={historyPast.length === 0}
+            onClick={undo}
+            title="Desfazer (Ctrl+Z)"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3] disabled:opacity-30"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="btn-redo"
+            disabled={historyFuture.length === 0}
+            onClick={redo}
+            title="Refazer (Ctrl+Y)"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3] disabled:opacity-30"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="btn-duplicate"
+            disabled={!selectedPartId}
+            onClick={duplicateSelectedPart}
+            title="Duplicar Peça (Ctrl+D)"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3] disabled:opacity-30"
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveProject}
+            title="Salvar .lacorproj.json"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            title="Abrir .lacorproj.json"
+            className="p-1.5 rounded hover:bg-[#232934] text-[#8b949e] hover:text-[#e6edf3]"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.lacorproj.json"
+            onChange={handleOpenProject}
+            className="hidden"
+          />
+        </div>
 
         {/* Real AVR Simulation Controls */}
         <div className="flex items-center gap-1 ml-1 pl-2 border-l border-[#262c36]">

@@ -94,6 +94,7 @@ export function CadViewport() {
   const overlayGroupRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const markDirtyRef = useRef<() => void>(() => {});
 
   // Trigger initial evaluation on mount if not yet evaluated
   useEffect(() => {
@@ -118,7 +119,7 @@ export function CadViewport() {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -152,7 +153,7 @@ export function CadViewport() {
     const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
     keyLight.position.set(95, 165, 110);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.camera.left = -120;
     keyLight.shadow.camera.right = 120;
@@ -187,12 +188,37 @@ export function CadViewport() {
     scene.add(overlayGroup);
     overlayGroupRef.current = overlayGroup;
 
+    // On-demand rendering loop: sleeps at 0% GPU when idle or tab is hidden!
+    let framesLeft = 2;
+    let rafId = 0;
+    const renderLoop = () => {
+      rafId = 0;
+      if (container.clientWidth === 0 || container.clientHeight === 0) return;
+      controls.update();
+      renderer.render(scene, camera);
+      framesLeft--;
+      if (framesLeft > 0) {
+        rafId = requestAnimationFrame(renderLoop);
+      }
+    };
+    const markDirty = (frames = 2) => {
+      framesLeft = Math.max(framesLeft, frames);
+      if (!rafId) {
+        rafId = requestAnimationFrame(renderLoop);
+      }
+    };
+    markDirtyRef.current = markDirty;
+
+    controls.addEventListener('change', () => markDirty(2));
+
     const resizeObserver = new ResizeObserver(() => {
-      const w = container.clientWidth || 1;
-      const h = container.clientHeight || 1;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w === 0 || h === 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      markDirty(2);
     });
     resizeObserver.observe(container);
 
@@ -226,20 +252,15 @@ export function CadViewport() {
         offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angleRad);
         camera.position.copy(controls.target).add(offset);
         controls.update();
+        markDirty(2);
       },
       exportStlCheck: () => useCadStore.getState().exportStlFile(),
     };
 
-    let rafId = 0;
-    const animate = () => {
-      rafId = requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    animate();
+    markDirty(4);
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       controls.dispose();
       envTex.dispose();
@@ -267,6 +288,7 @@ export function CadViewport() {
       cam.position.set(0, 140, 0.1);
     }
     ctrl.update();
+    markDirtyRef.current();
   }, [cameraCommand]);
 
   // Rebuild CAD solid meshes + CoM marker + Electronic component preview overlay
@@ -355,6 +377,7 @@ export function CadViewport() {
     if (showCom && evalResult.parts.length > 0) {
       overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
     }
+    markDirtyRef.current();
   }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;

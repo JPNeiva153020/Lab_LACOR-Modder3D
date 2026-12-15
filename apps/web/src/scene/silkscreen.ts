@@ -447,3 +447,142 @@ export function getMg995Top2dTexture(): THREE.CanvasTexture {
     ctx.fillText('10 kgf·cm · METAL', w / 2, 198);
   });
 }
+
+/**
+ * Subtle FR4 fiberglass micro-weave bump map for realistic PCB surface sheen.
+ */
+export function getFr4MicroBumpTexture(): THREE.CanvasTexture {
+  const tex = makeTexture('fr4_micro_bump_v1', 128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) {
+      for (let x = 0; x < w; x += 4) {
+        const alt = ((x + y) / 4) % 2 === 0;
+        ctx.fillStyle = alt ? '#969696' : '#6c6c6c';
+        ctx.fillRect(x, y, 2, 4);
+        ctx.fillStyle = alt ? '#6f6f6f' : '#929292';
+        ctx.fillRect(x + 2, y, 2, 2);
+      }
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(10, 8);
+  return tex;
+}
+
+/**
+ * Fine matte ABS plastic micro-grain bump map for breadboard and servo housings.
+ */
+export function getMattePlasticGrainTexture(): THREE.CanvasTexture {
+  const tex = makeTexture('matte_abs_grain_v1', 128, 128, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    let seed = 1337;
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const v = 112 + ((seed >>> 24) % 32);
+      img.data[i] = v;
+      img.data[i + 1] = v;
+      img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  return tex;
+}
+
+/**
+ * Crisp D-shaped 2D technical LED top graphic with flat cathode side (+X)
+ * and compact '+' / '-' polarity marks tucked INSIDE the LED body (zero overlap on neighboring holes!).
+ */
+export function getLed2dTechnicalTexture(colorHex: string, burning: boolean): THREE.CanvasTexture {
+  return makeTexture(`led_2d_tech_${colorHex}_${burning ? 'burn' : 'ok'}`, 256, 256, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = h / 2;
+    const r = 104;
+    const flatX = cx + 80; // Authentic flat cathode edge on +X
+
+    // Clip to authentic D-shaped LED rim
+    ctx.save();
+    ctx.beginPath();
+    const angle = Math.acos((flatX - cx) / r);
+    ctx.arc(cx, cy, r, angle, Math.PI * 2 - angle, false);
+    ctx.closePath();
+
+    // Rich radial gradient lens
+    const grad = ctx.createRadialGradient(cx - 18, cy - 18, 12, cx, cy, r);
+    grad.addColorStop(0, burning ? '#fff1f2' : '#ffffff');
+    grad.addColorStop(0.28, burning ? '#ff2222' : colorHex);
+    grad.addColorStop(1, burning ? '#7f1d1d' : '#1e293b');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Crisp dark outer rim + bright flat cathode indicator line
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = burning ? '#ef4444' : '#0f172a';
+    ctx.stroke();
+    ctx.restore();
+
+    // Flat cathode edge highlight
+    ctx.beginPath();
+    ctx.moveTo(flatX, cy - Math.sin(angle) * r + 4);
+    ctx.lineTo(flatX, cy + Math.sin(angle) * r - 4);
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.stroke();
+
+    // Subtle '+' on left (Anode) and '-' on right (Cathode) tucked neatly inside the lens
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 46px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', cx - 50, cy + 2);
+    ctx.fillText('−', cx + 42, cy + 2);
+  });
+}
+
+/**
+ * Top cap silkscreen for Piezo Buzzer 5V Active.
+ */
+export function getBuzzerTopTexture(): THREE.CanvasTexture {
+  return makeTexture('buzzer_5v_top_v1', 256, 256, (ctx, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.fillStyle = '#181c22';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle outer bevel ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Central acoustic port
+    ctx.beginPath();
+    ctx.arc(cx, cy, 26, 0, Math.PI * 2);
+    ctx.fillStyle = '#090b0f';
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // '+' polarity marker on left (-X)
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 42px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('+', cx - 64, cy + 2);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('LACOR 5V', cx, cy - 68);
+    ctx.font = 'bold 16px monospace';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('PIEZO', cx, cy + 70);
+  });
+}

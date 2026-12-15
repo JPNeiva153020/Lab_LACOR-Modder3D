@@ -24,7 +24,9 @@ export function StatusBar() {
       </div>
       <div className="flex items-center gap-3">
         <span>MASSA BANCADA: {mass.toFixed(1)} g</span>
-        <span className="text-[#6e7681]">ATALHOS: [V] 2D/3D · [S] Selecionar · [W] Fiar · [F] Enquadrar</span>
+        <span className="text-[#6e7681]">
+          ATALHOS: [Ctrl+Z] Desfazer · [Ctrl+D] Duplicar · [R] Girar · [Del] Remover · [V] 2D/3D · [W] Fiar
+        </span>
       </div>
     </footer>
   );

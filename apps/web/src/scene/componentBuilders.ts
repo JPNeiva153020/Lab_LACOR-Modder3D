@@ -6,10 +6,14 @@ import {
   getArduinoUnoSilkscreen,
   getBadgeTexture,
   getBreadboardTexture,
+  getBuzzerTopTexture,
   getDipChipTexture,
   getEspShieldTexture,
+  getFr4MicroBumpTexture,
   getHeltecOledTexture,
   getHeltecSilkscreen,
+  getLed2dTechnicalTexture,
+  getMattePlasticGrainTexture,
   getMg995LabelTexture,
   getMg995Top2dTexture,
   getSht31Silkscreen,
@@ -261,8 +265,10 @@ function buildArduinoUno(group: THREE.Group, part: CircuitPartInstance): void {
 
   const pcbTopMat = new THREE.MeshStandardMaterial({
     map: getArduinoUnoSilkscreen(),
-    roughness: 0.38,
-    metalness: 0.08,
+    bumpMap: getFr4MicroBumpTexture(),
+    bumpScale: 0.08,
+    roughness: 0.36,
+    metalness: 0.1,
   });
   const pcbEdgeMat = new THREE.MeshStandardMaterial({
     color: '#0a4854',
@@ -732,38 +738,36 @@ function buildLed5mm(
     group.add(ring);
   }
 
-  // 2D-only technical overlay: flat cathode bar + crisp '+' and '-' polarity badges
+  // 2D-only technical overlay: crisp D-shaped LED icon + exact pin contacts (ZERO overlap on adjacent holes!)
   if (viewMode === '2d') {
-    const flatEdge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.4, 3.8),
-      new THREE.MeshBasicMaterial({ color: '#e2e8f0' }),
-    );
-    flatEdge.position.set(2.55, 15.2, 0);
-    group.add(flatEdge);
+    // Hide translucent 3D dome & internal electrodes in 2D to prevent confusing overlap over 6 holes
+    domeMesh.visible = false;
+    innerDie.visible = false;
+    innerPost.visible = false;
+    innerAnvil.visible = false;
 
-    const plusBadge = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 2.2),
+    const led2d = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.7, 4.7),
       new THREE.MeshBasicMaterial({
-        map: getBadgeTexture('+', '#7f1d1d', '#fecaca', '#ef4444'),
+        map: getLed2dTechnicalTexture(crystalHex, burning),
         transparent: true,
         depthWrite: false,
       }),
     );
-    plusBadge.rotation.x = -Math.PI / 2;
-    plusBadge.position.set(-4.1, 15.8, -2.2);
-    group.add(plusBadge);
+    led2d.rotation.x = -Math.PI / 2;
+    led2d.position.set(0, 15.2, 0);
+    led2d.userData = { kind: 'part_body', partId: part.instanceId };
+    group.add(led2d);
 
-    const minusBadge = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 2.2),
-      new THREE.MeshBasicMaterial({
-        map: getBadgeTexture('-', '#1e293b', '#f8fafc', '#94a3b8'),
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    minusBadge.rotation.x = -Math.PI / 2;
-    minusBadge.position.set(4.1, 15.8, -2.2);
-    group.add(minusBadge);
+    // Exact metallic pin contact dots directly over the 2 plugged breadboard holes (-1.27 & +1.27)
+    const pinDotGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.4, 12);
+    const anodeDot = new THREE.Mesh(pinDotGeo, new THREE.MeshBasicMaterial({ color: '#fca5a5' }));
+    anodeDot.position.set(-1.27, 15.5, 0);
+    group.add(anodeDot);
+
+    const cathodeDot = new THREE.Mesh(pinDotGeo, new THREE.MeshBasicMaterial({ color: '#e2e8f0' }));
+    cathodeDot.position.set(1.27, 15.5, 0);
+    group.add(cathodeDot);
   }
 }
 
@@ -834,11 +838,11 @@ function buildResistor(
     group.add(bandMesh);
   });
 
-  // 2D-only technical Ohm value badge right beside the resistor body
+  // 2D-only compact Ohm value badge centered neatly OVER the resistor ceramic body (zero overlap on row d!)
   if (viewMode === '2d') {
     const labelText = formatResistance(ohms);
     const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.6, 3.6),
+      new THREE.PlaneGeometry(6.8, 2.3),
       new THREE.MeshBasicMaterial({
         map: getBadgeTexture(labelText, '#0f172a', '#fde68a', '#f59e0b'),
         transparent: true,
@@ -846,7 +850,7 @@ function buildResistor(
       }),
     );
     badge.rotation.x = -Math.PI / 2;
-    badge.position.set(0, 6.8, -3.7);
+    badge.position.set(0, 6.8, 0);
     group.add(badge);
   }
 }
@@ -882,8 +886,10 @@ function buildSht31(group: THREE.Group, part: CircuitPartInstance): void {
 
   const pcbTopMat = new THREE.MeshStandardMaterial({
     map: getSht31Silkscreen(),
-    roughness: 0.38,
-    metalness: 0.08,
+    bumpMap: getFr4MicroBumpTexture(),
+    bumpScale: 0.08,
+    roughness: 0.36,
+    metalness: 0.1,
   });
   const pcbSideMat = new THREE.MeshStandardMaterial({ color: '#451a5c', roughness: 0.55 });
   const pcb = new THREE.Mesh(pcbGeo, [pcbTopMat, pcbSideMat]);
@@ -1130,6 +1136,105 @@ function buildServoMg995(
   }
 }
 
+function buildTactileButton(group: THREE.Group, part: CircuitPartInstance): void {
+  const pressed = Boolean(part.attrs.pressed);
+
+  // 4 metallic bent gull-wing leads spanning the breadboard center channel
+  const legGeo = new THREE.BoxGeometry(0.55, 2.6, 0.55);
+  for (const [lx, lz] of [
+    [-2.54, -3.81],
+    [2.54, -3.81],
+    [-2.54, 3.81],
+    [2.54, 3.81],
+  ]) {
+    const leg = new THREE.Mesh(legGeo, STEEL_MAT);
+    leg.position.set(lx, 1.3, lz);
+    group.add(leg);
+  }
+
+  // Molded 6x6 mm matte black housing
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(6.0, 2.8, 6.0),
+    new THREE.MeshStandardMaterial({
+      color: '#1b1f26',
+      bumpMap: getMattePlasticGrainTexture(),
+      bumpScale: 0.05,
+      roughness: 0.5,
+    }),
+  );
+  body.position.y = 2.6;
+  body.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(body);
+
+  // Brushed stainless steel top retaining plate
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.35, 5.6), BRUSHED_ALUM_MAT);
+  plate.position.y = 4.1;
+  plate.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(plate);
+
+  // 4 black corner heat-stake rivets
+  const rivetGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.45, 10);
+  for (const [rx, rz] of [
+    [-2.1, -2.1],
+    [2.1, -2.1],
+    [-2.1, 2.1],
+    [2.1, 2.1],
+  ]) {
+    const r = new THREE.Mesh(rivetGeo, DARK_IC_MAT);
+    r.position.set(rx, 4.2, rz);
+    group.add(r);
+  }
+
+  // Tactile round actuator plunger
+  const cap = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.75, 1.85, pressed ? 0.9 : 1.7, 20),
+    new THREE.MeshStandardMaterial({
+      color: pressed ? '#38bdf8' : '#262d38',
+      roughness: 0.35,
+    }),
+  );
+  cap.position.y = pressed ? 4.6 : 5.0;
+  cap.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(cap);
+}
+
+function buildPiezoBuzzer(group: THREE.Group, part: CircuitPartInstance): void {
+  // 2 metallic pins at -3.81 (+) and +3.81 (-)
+  const pinGeo = new THREE.CylinderGeometry(0.38, 0.38, 3.2, 10);
+  for (const px of [-3.81, 3.81]) {
+    const pin = new THREE.Mesh(pinGeo, STEEL_MAT);
+    pin.position.set(px, 1.5, 0);
+    group.add(pin);
+  }
+
+  // Matte black cylindrical acoustic enclosure (Ø12 x 9.2 mm)
+  const sideMat = new THREE.MeshStandardMaterial({
+    color: '#181c22',
+    bumpMap: getMattePlasticGrainTexture(),
+    bumpScale: 0.06,
+    roughness: 0.52,
+    metalness: 0.06,
+  });
+  const topMat = new THREE.MeshStandardMaterial({
+    map: getBuzzerTopTexture(),
+    roughness: 0.42,
+    metalness: 0.08,
+  });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 6.0, 8.6, 32), [
+    sideMat,
+    topMat,
+    sideMat,
+  ]);
+  body.position.y = 5.4;
+  body.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(body);
+
+  // Subtle brass piezo disc visible inside central sound port
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.2, 16), GOLD_MAT);
+  disc.position.y = 9.75;
+  group.add(disc);
+}
+
 export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
   const { part, manifest, selected, alert, ledState, viewMode, baseYOffsetMm = 0 } = opts;
   const group = new THREE.Group();
@@ -1158,6 +1263,12 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       break;
     case 'actuator.servo.mg995':
       buildServoMg995(group, part, viewMode);
+      break;
+    case 'input.button.tactile':
+      buildTactileButton(group, part);
+      break;
+    case 'indicator.buzzer.piezo':
+      buildPiezoBuzzer(group, part);
       break;
     default: {
       const fallback = new THREE.Mesh(
@@ -1217,11 +1328,18 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
   return group;
 }
 
+const THT_BREADBOARD_PARTS = new Set([
+  'passive.resistor.tht',
+  'indicator.led.5mm',
+  'input.button.tactile',
+  'indicator.buzzer.piezo',
+]);
+
 export function getPartBaseYOffset(
   part: CircuitPartInstance,
   allParts: CircuitPartInstance[],
 ): number {
-  if (part.componentId !== 'passive.resistor.tht' && part.componentId !== 'indicator.led.5mm') {
+  if (!THT_BREADBOARD_PARTS.has(part.componentId)) {
     return 0;
   }
   const [px, pz] = part.positionMm;
@@ -1357,8 +1475,7 @@ export function snapPartToBreadboardIfOver(
   rawPos: [number, number],
   allParts: CircuitPartInstance[],
 ): { pos: [number, number]; snappedToBreadboard: boolean } {
-  const isTht =
-    part.componentId === 'passive.resistor.tht' || part.componentId === 'indicator.led.5mm';
+  const isTht = THT_BREADBOARD_PARTS.has(part.componentId);
   if (isTht) {
     const PITCH = 2.54;
     for (const other of allParts) {
@@ -1368,16 +1485,26 @@ export function snapPartToBreadboardIfOver(
       const lx = rawPos[0] - bx;
       const lz = rawPos[1] - bz;
       if (Math.abs(lx) <= 40 && Math.abs(lz) <= 26) {
-        const isLed = part.componentId === 'indicator.led.5mm';
+        const isHalfCol =
+          part.componentId === 'indicator.led.5mm' ||
+          part.componentId === 'indicator.buzzer.piezo';
+        const isButton = part.componentId === 'input.button.tactile';
         const horizontal = part.rotationDeg % 180 === 0;
         let snappedLx: number;
-        if (isLed && horizontal) {
-          // LED pins are at -1.27 and +1.27, so center lands halfway between two columns
+        if (isHalfCol && horizontal) {
+          // LED (-1.27/+1.27) & Buzzer (-3.81/+3.81) have odd half-pitch spacing
           const colBase = Math.max(1, Math.min(29, Math.round((lx + 36.83) / PITCH - 0.5) + 1));
           snappedLx = -36.83 + (colBase - 0.5) * PITCH;
         } else {
           const col = Math.max(1, Math.min(30, Math.round((lx + 36.83) / PITCH) + 1));
           snappedLx = -36.83 + (col - 1) * PITCH;
+        }
+        // Tactile button straddles the center channel (z = 0 -> pins at -3.81 & +3.81 = rows e & f!)
+        if (isButton && Math.abs(lz) < 5.0) {
+          return {
+            pos: [Number((bx + snappedLx).toFixed(2)), Number(bz.toFixed(2))],
+            snappedToBreadboard: true,
+          };
         }
         // Snap Z to closest main row (a-e or f-j)
         const candidateRows = [

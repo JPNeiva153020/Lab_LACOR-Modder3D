@@ -1,15 +1,57 @@
 import { create } from 'zustand';
-import type {
-  CircuitPartInstance,
-  PinRef,
-  ProjectDocument,
-  RotationDeg,
-  Wire,
+import {
+  ProjectDocumentSchema,
+  type CircuitPartInstance,
+  type PinRef,
+  type ProjectDocument,
+  type RotationDeg,
+  type Wire,
 } from '@lacor/schema';
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { simController } from '../sim/simController.js';
+
+const AUTOSAVE_KEY = 'lacor_modder3d_autosave_v1';
+const MAX_HISTORY = 50;
+const BREADBOARD_MOUNTABLE_CATS = new Set(['passive', 'indicator', 'sensor']);
+
+function isPartSeatedOnBreadboard(
+  part: CircuitPartInstance,
+  bb: CircuitPartInstance,
+): boolean {
+  if (part.instanceId === bb.instanceId) return false;
+  const manifest = CATALOG_BY_ID[part.componentId];
+  if (!manifest || !BREADBOARD_MOUNTABLE_CATS.has(manifest.category)) return false;
+  const dx = Math.abs(part.positionMm[0] - bb.positionMm[0]);
+  const dz = Math.abs(part.positionMm[1] - bb.positionMm[1]);
+  const swapped = bb.rotationDeg === 90 || bb.rotationDeg === 270;
+  const halfW = swapped ? 27.5 : 41.0;
+  const halfD = swapped ? 41.0 : 27.5;
+  return dx <= halfW && dz <= halfD;
+}
+
+function saveAutosaveSafe(doc: ProjectDocument): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(doc));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function loadAutosaveSafe(): ProjectDocument | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return null;
+    const parsed = ProjectDocumentSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 export type WorkspaceTab = 'electronics' | 'cad';
 export type ViewMode = '3d' | '2d';
@@ -75,6 +117,8 @@ interface LabState {
   workspaceTab: WorkspaceTab;
   project: ProjectDocument;
   ercReport: ErcReport;
+  historyPast: ProjectDocument[];
+  historyFuture: ProjectDocument[];
   viewMode: ViewMode;
   theme2d: Theme2d;
   toolMode: ToolMode;
@@ -121,6 +165,7 @@ interface LabState {
   toggleRight: () => void;
 
   addPart: (componentId: string) => void;
+  duplicateSelectedPart: () => void;
   movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
   rotatePart: (partId: string, deltaDeg?: number) => void;
   updatePartAttr: (partId: string, key: string, value: string | number | boolean) => void;
@@ -130,6 +175,17 @@ interface LabState {
   popWiringWaypoint: () => void;
   cancelWiring: () => void;
   removeWire: (wireId: string) => void;
+  insertWireWaypoint: (wireId: string, segmentIndex: number, pt: [number, number]) => number;
+  moveWireWaypoint: (wireId: string, wpIndex: number, pt: [number, number]) => void;
+  removeWireWaypoint: (wireId: string, wpIndex: number) => void;
+  updateWireColor: (wireId: string, color: string) => void;
+  clearWireWaypoints: (wireId: string) => void;
+
+  pushHistorySnapshot: () => void;
+  undo: () => void;
+  redo: () => void;
+  exportProjectJson: () => string;
+  importProjectJson: (jsonText: string) => { ok: boolean; error?: string };
 
   requestFitAll: () => void;
   requestFocusPart: (partId: string) => void;
@@ -160,7 +216,7 @@ function cloneProject(doc: ProjectDocument): ProjectDocument {
   return JSON.parse(JSON.stringify(doc)) as ProjectDocument;
 }
 
-const initialProject = cloneProject(LACOR_PRESETS[0]);
+const initialProject = loadAutosaveSafe() ?? cloneProject(LACOR_PRESETS[0]);
 const initialErc = runErc(
   initialProject.circuit.parts,
   initialProject.circuit.wires,
@@ -195,6 +251,8 @@ export const useLabStore = create<LabState>((set, get) => {
     workspaceTab: 'electronics',
     project: initialProject,
     ercReport: initialErc,
+    historyPast: [],
+    historyFuture: [],
     viewMode: '3d',
     theme2d: 'dark',
     toolMode: 'select',
@@ -235,9 +293,12 @@ export const useLabStore = create<LabState>((set, get) => {
       if (!found) return;
       const next = cloneProject(found);
       const ercReport = runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID);
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport,
+        historyPast: [],
+        historyFuture: [],
         simRunning: false,
         selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
         selectedWireId: null,
@@ -268,9 +329,79 @@ export const useLabStore = create<LabState>((set, get) => {
     toggleLeft: () => set((s) => ({ leftOpen: !s.leftOpen })),
     toggleRight: () => set((s) => ({ rightOpen: !s.rightOpen })),
 
+    pushHistorySnapshot: () => {
+      const { project, historyPast } = get();
+      const nextPast = [...historyPast, cloneProject(project)].slice(-MAX_HISTORY);
+      set({ historyPast: nextPast, historyFuture: [] });
+    },
+
+    undo: () => {
+      const { historyPast, historyFuture, project } = get();
+      if (historyPast.length === 0) return;
+      const previous = historyPast[historyPast.length - 1];
+      const nextPast = historyPast.slice(0, -1);
+      const nextFuture = [cloneProject(project), ...historyFuture].slice(0, MAX_HISTORY);
+      saveAutosaveSafe(previous);
+      set({
+        project: previous,
+        ercReport: runErc(previous.circuit.parts, previous.circuit.wires, CATALOG_BY_ID),
+        historyPast: nextPast,
+        historyFuture: nextFuture,
+        wiringStart: null,
+        wiringWaypoints: [],
+      });
+    },
+
+    redo: () => {
+      const { historyPast, historyFuture, project } = get();
+      if (historyFuture.length === 0) return;
+      const nextDoc = historyFuture[0];
+      const nextFuture = historyFuture.slice(1);
+      const nextPast = [...historyPast, cloneProject(project)].slice(-MAX_HISTORY);
+      saveAutosaveSafe(nextDoc);
+      set({
+        project: nextDoc,
+        ercReport: runErc(nextDoc.circuit.parts, nextDoc.circuit.wires, CATALOG_BY_ID),
+        historyPast: nextPast,
+        historyFuture: nextFuture,
+        wiringStart: null,
+        wiringWaypoints: [],
+      });
+    },
+
+    exportProjectJson: () => JSON.stringify(get().project, null, 2),
+
+    importProjectJson: (jsonText) => {
+      try {
+        const parsed = ProjectDocumentSchema.safeParse(JSON.parse(jsonText));
+        if (!parsed.success) {
+          return { ok: false, error: 'Arquivo .lacorproj.json inválido pelo schema Zod.' };
+        }
+        get().pushHistorySnapshot();
+        const next = cloneProject(parsed.data);
+        saveAutosaveSafe(next);
+        set({
+          project: next,
+          ercReport: runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID),
+          selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
+          selectedWireId: null,
+          wiringStart: null,
+          wiringWaypoints: [],
+          cameraCommand: { seq: cmdSeq++, kind: 'fit' },
+        });
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Erro ao interpretar JSON.',
+        };
+      }
+    },
+
     addPart: (componentId) => {
       const manifest = CATALOG_BY_ID[componentId];
       if (!manifest) return;
+      get().pushHistorySnapshot();
       const { project } = get();
       const count = project.circuit.parts.filter((p) => p.componentId === componentId).length + 1;
       const instanceId = `${componentId.split('.').pop()}_${Date.now().toString(36).slice(-4)}`;
@@ -288,40 +419,162 @@ export const useLabStore = create<LabState>((set, get) => {
         ...project,
         circuit: { ...project.circuit, parts },
       };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
         selectedPartId: instanceId,
+        selectedWireId: null,
+        rightTab: 'inspector',
+      });
+    },
+
+    duplicateSelectedPart: () => {
+      const { selectedPartId, project } = get();
+      if (!selectedPartId) return;
+      const source = project.circuit.parts.find((p) => p.instanceId === selectedPartId);
+      if (!source) return;
+      const manifest = CATALOG_BY_ID[source.componentId];
+      get().pushHistorySnapshot();
+      const count =
+        project.circuit.parts.filter((p) => p.componentId === source.componentId).length + 1;
+      const instanceId = `${source.componentId.split('.').pop()}_${Date.now().toString(36).slice(-4)}`;
+      const copy: CircuitPartInstance = {
+        ...source,
+        instanceId,
+        label: `${manifest?.shortName ?? source.label} #${count}`,
+        positionMm: [
+          Number((source.positionMm[0] + 10.16).toFixed(2)),
+          Number((source.positionMm[1] + 5.08).toFixed(2)),
+        ],
+        attrs: { ...source.attrs },
+      };
+      const parts = [...project.circuit.parts, copy];
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
+      saveAutosaveSafe(next);
+      set({
+        project: next,
+        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+        selectedPartId: instanceId,
+        selectedWireId: null,
         rightTab: 'inspector',
       });
     },
 
     movePart: (partId, pos, exact = false) => {
       const { project } = get();
+      const targetPart = project.circuit.parts.find((p) => p.instanceId === partId);
+      if (!targetPart) return;
+
       const nextPos: [number, number] = exact
         ? [Number(pos[0].toFixed(2)), Number(pos[1].toFixed(2))]
         : [
             Number((Math.round(pos[0] / 2.54) * 2.54).toFixed(2)),
             Number((Math.round(pos[1] / 2.54) * 2.54).toFixed(2)),
           ];
-      const parts = project.circuit.parts.map((p) =>
-        p.instanceId === partId ? { ...p, positionMm: nextPos } : p,
-      );
-      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
+
+      const dx = Number((nextPos[0] - targetPart.positionMm[0]).toFixed(2));
+      const dz = Number((nextPos[1] - targetPart.positionMm[1]).toFixed(2));
+      if (dx === 0 && dz === 0) return;
+
+      // Rigid breadboard attachment: move all seated THT components + internal breadboard jumper waypoints together!
+      const isBreadboard = targetPart.componentId === 'base.breadboard.400';
+      const attachedIds = new Set<string>();
+      if (isBreadboard) {
+        attachedIds.add(partId);
+        for (const p of project.circuit.parts) {
+          if (isPartSeatedOnBreadboard(p, targetPart)) {
+            attachedIds.add(p.instanceId);
+          }
+        }
+      }
+
+      const parts = project.circuit.parts.map((p) => {
+        if (p.instanceId === partId) {
+          return { ...p, positionMm: nextPos };
+        }
+        if (attachedIds.has(p.instanceId)) {
+          return {
+            ...p,
+            positionMm: [
+              Number((p.positionMm[0] + dx).toFixed(2)),
+              Number((p.positionMm[1] + dz).toFixed(2)),
+            ] as [number, number],
+          };
+        }
+        return p;
+      });
+
+      const wires = isBreadboard
+        ? project.circuit.wires.map((w) => {
+            if (
+              w.waypoints &&
+              w.waypoints.length > 0 &&
+              attachedIds.has(w.from.partId) &&
+              attachedIds.has(w.to.partId)
+            ) {
+              return {
+                ...w,
+                waypoints: w.waypoints.map(([wx, wz]) => [
+                  Number((wx + dx).toFixed(2)),
+                  Number((wz + dz).toFixed(2)),
+                ]) as [number, number][],
+              };
+            }
+            return w;
+          })
+        : project.circuit.wires;
+
+      const next: ProjectDocument = { ...project, circuit: { parts, wires } };
+      saveAutosaveSafe(next);
       set({
         project: next,
-        ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
+        ercReport: runErc(parts, wires, CATALOG_BY_ID),
       });
     },
 
     rotatePart: (partId, deltaDeg = 90) => {
+      get().pushHistorySnapshot();
       const { project } = get();
+      const targetPart = project.circuit.parts.find((p) => p.instanceId === partId);
+      if (!targetPart) return;
+
+      const isBreadboard = targetPart.componentId === 'base.breadboard.400';
+      const attachedIds = new Set<string>();
+      if (isBreadboard) {
+        for (const p of project.circuit.parts) {
+          if (isPartSeatedOnBreadboard(p, targetPart)) {
+            attachedIds.add(p.instanceId);
+          }
+        }
+      }
+
+      const rad = (-deltaDeg * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const [cx, cz] = targetPart.positionMm;
+
       const parts = project.circuit.parts.map((p) => {
-        if (p.instanceId !== partId) return p;
-        const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
-        return { ...p, rotationDeg: nextRot as RotationDeg };
+        if (p.instanceId === partId) {
+          const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
+          return { ...p, rotationDeg: nextRot as RotationDeg };
+        }
+        if (attachedIds.has(p.instanceId)) {
+          const rx = p.positionMm[0] - cx;
+          const rz = p.positionMm[1] - cz;
+          const nx = cx + rx * cos + rz * sin;
+          const nz = cz - rx * sin + rz * cos;
+          const nextRot = (((p.rotationDeg + deltaDeg) % 360) + 360) % 360;
+          return {
+            ...p,
+            positionMm: [Number(nx.toFixed(2)), Number(nz.toFixed(2))] as [number, number],
+            rotationDeg: nextRot as RotationDeg,
+          };
+        }
+        return p;
       });
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -329,6 +582,7 @@ export const useLabStore = create<LabState>((set, get) => {
     },
 
     updatePartAttr: (partId, key, value) => {
+      get().pushHistorySnapshot();
       const { project } = get();
       const parts = project.circuit.parts.map((p) =>
         p.instanceId === partId ? { ...p, attrs: { ...p.attrs, [key]: value } } : p,
@@ -337,6 +591,7 @@ export const useLabStore = create<LabState>((set, get) => {
         ...project,
         circuit: { ...project.circuit, parts },
       };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -344,12 +599,14 @@ export const useLabStore = create<LabState>((set, get) => {
     },
 
     removePart: (partId) => {
+      get().pushHistorySnapshot();
       const { project } = get();
       const parts = project.circuit.parts.filter((p) => p.instanceId !== partId);
       const wires = project.circuit.wires.filter(
         (w) => w.from.partId !== partId && w.to.partId !== partId,
       );
       const next: ProjectDocument = { ...project, circuit: { parts, wires } };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, wires, CATALOG_BY_ID),
@@ -367,6 +624,7 @@ export const useLabStore = create<LabState>((set, get) => {
         set({ wiringStart: null, wiringWaypoints: [] });
         return;
       }
+      get().pushHistorySnapshot();
       const newWire: Wire = {
         id: `w_${Date.now().toString(36).slice(-5)}`,
         from: wiringStart,
@@ -376,11 +634,14 @@ export const useLabStore = create<LabState>((set, get) => {
       };
       const wires = [...project.circuit.wires, newWire];
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
         wiringStart: null,
         wiringWaypoints: [],
+        selectedWireId: newWire.id,
+        selectedPartId: null,
       });
     },
 
@@ -404,14 +665,89 @@ export const useLabStore = create<LabState>((set, get) => {
     cancelWiring: () => set({ wiringStart: null, wiringWaypoints: [] }),
 
     removeWire: (wireId) => {
+      get().pushHistorySnapshot();
       const { project } = get();
       const wires = project.circuit.wires.filter((w) => w.id !== wireId);
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
         selectedWireId: null,
       });
+    },
+
+    insertWireWaypoint: (wireId, segmentIndex, pt) => {
+      const { project } = get();
+      const snapped: [number, number] = [
+        Number((Math.round(pt[0] / 2.54) * 2.54).toFixed(2)),
+        Number((Math.round(pt[1] / 2.54) * 2.54).toFixed(2)),
+      ];
+      let insertedIdx = segmentIndex;
+      const wires = project.circuit.wires.map((w) => {
+        if (w.id !== wireId) return w;
+        const list = [...(w.waypoints ?? [])];
+        const idx = Math.max(0, Math.min(list.length, segmentIndex));
+        list.splice(idx, 0, snapped);
+        insertedIdx = idx;
+        return { ...w, waypoints: list };
+      });
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
+      set({ project: next });
+      return insertedIdx;
+    },
+
+    moveWireWaypoint: (wireId, wpIndex, pt) => {
+      const { project } = get();
+      const snapped: [number, number] = [
+        Number((Math.round(pt[0] / 2.54) * 2.54).toFixed(2)),
+        Number((Math.round(pt[1] / 2.54) * 2.54).toFixed(2)),
+      ];
+      const wires = project.circuit.wires.map((w) => {
+        if (w.id !== wireId || !w.waypoints || !w.waypoints[wpIndex]) return w;
+        const curr = w.waypoints[wpIndex];
+        if (curr[0] === snapped[0] && curr[1] === snapped[1]) return w;
+        const nextWps = [...w.waypoints];
+        nextWps[wpIndex] = snapped;
+        return { ...w, waypoints: nextWps };
+      });
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
+      set({ project: next });
+    },
+
+    removeWireWaypoint: (wireId, wpIndex) => {
+      get().pushHistorySnapshot();
+      const { project } = get();
+      const wires = project.circuit.wires.map((w) => {
+        if (w.id !== wireId || !w.waypoints) return w;
+        const nextWps = w.waypoints.filter((_, i) => i !== wpIndex);
+        return { ...w, waypoints: nextWps.length > 0 ? nextWps : undefined };
+      });
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
+      set({ project: next });
+    },
+
+    updateWireColor: (wireId, color) => {
+      get().pushHistorySnapshot();
+      const { project } = get();
+      const wires = project.circuit.wires.map((w) => (w.id === wireId ? { ...w, color } : w));
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
+      set({ project: next });
+    },
+
+    clearWireWaypoints: (wireId) => {
+      get().pushHistorySnapshot();
+      const { project } = get();
+      const wires = project.circuit.wires.map((w) =>
+        w.id === wireId ? { ...w, waypoints: undefined } : w,
+      );
+      const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
+      saveAutosaveSafe(next);
+      set({ project: next });
     },
 
     requestFitAll: () => set({ cameraCommand: { seq: cmdSeq++, kind: 'fit' } }),
