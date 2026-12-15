@@ -1,0 +1,954 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  Activity,
+  AlertTriangle,
+  BatteryCharging,
+  Camera,
+  Flame,
+  Gauge,
+  Gamepad2,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Weight,
+  Zap,
+} from 'lucide-react';
+import {
+  ArenaPhysicsEngine,
+  BATTERY_PRESETS,
+  CHASSIS_MATERIALS,
+  DEFAULT_ARENA_CONFIG,
+  FLOOR_MATERIALS,
+  MOTOR_PRESETS,
+  type ArenaScenarioId,
+  type ArenaTelemetry,
+  type BatteryPresetId,
+  type ChassisMaterialId,
+  type FloorMaterialId,
+  type MotorPresetId,
+  type RobotArenaConfig,
+} from '@lacor/physics-arena';
+import {
+  buildArenaRobotMesh,
+  buildArenaStageMesh,
+  type ArenaRobotVisual,
+  type ArenaStageVisual,
+} from '../scene/robotArenaBuilder.js';
+
+type ArenaCameraMode = 'follow' | 'free' | 'top';
+
+declare global {
+  interface Window {
+    __LACOR_ARENA_DEBUG__?: {
+      setScenario: (scenario: ArenaScenarioId) => void;
+      setConfig: (partial: Partial<RobotArenaConfig>) => void;
+      setRunning: (running: boolean) => void;
+      setCameraMode: (mode: ArenaCameraMode) => void;
+      stepFrames: (count: number) => ArenaTelemetry | null;
+      reset: () => void;
+      getTelemetry: () => ArenaTelemetry;
+    };
+  }
+}
+
+interface ArenaStudioProps {
+  active: boolean;
+}
+
+export function ArenaStudio({ active }: ArenaStudioProps) {
+  const [config, setConfig] = useState<RobotArenaConfig>(DEFAULT_ARENA_CONFIG);
+  const [running, setRunning] = useState(true);
+  const [cameraMode, setCameraMode] = useState<ArenaCameraMode>('follow');
+  const [ready, setReady] = useState(false);
+  const [telemetry, setTelemetry] = useState<ArenaTelemetry>(() =>
+    new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry(),
+  );
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<ArenaPhysicsEngine | null>(null);
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const cameraModeRef = useRef<ArenaCameraMode>(cameraMode);
+  cameraModeRef.current = cameraMode;
+  const configRef = useRef<RobotArenaConfig>(config);
+  configRef.current = config;
+
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const robotVisRef = useRef<ArenaRobotVisual | null>(null);
+  const stageVisRef = useRef<ArenaStageVisual | null>(null);
+  const keysRef = useRef<Set<string>>(new Set());
+
+  const syncVisualsFromTelemetry = (t: ArenaTelemetry, dtSec: number) => {
+    const rVis = robotVisRef.current;
+    if (rVis) {
+      rVis.root.position.set(t.posMm[0], t.posMm[1], t.posMm[2]);
+      rVis.root.quaternion.set(t.quat[0], t.quat[1], t.quat[2], t.quat[3]);
+
+      // Spin wheels according to real Rapier wheel angular velocity
+      rVis.leftWheel.rotation.x -= t.wheelAngularVelRadS[0] * dtSec;
+      rVis.rightWheel.rotation.x -= t.wheelAngularVelRadS[1] * dtSec;
+
+      // Update 8 front IR sensor green LEDs + glow halos in real time!
+      for (let i = 0; i < 8; i++) {
+        const activeLed = Boolean(t.irBinary[i]);
+        const led = rVis.irLedMeshes[i];
+        const glow = rVis.irGlowMeshes[i];
+        if (led) {
+          const mat = led.material as THREE.MeshStandardMaterial;
+          mat.emissiveIntensity = activeLed ? 4.2 : 0.04;
+          mat.color.set(activeLed ? '#bbf7d0' : '#475569');
+        }
+        if (glow) {
+          const gMat = glow.material as THREE.MeshBasicMaterial;
+          gMat.opacity = activeLed ? 0.55 : 0.0;
+        }
+      }
+
+      // Structural stress / thermal visual tint on chassis
+      if (t.structuralStatus === 'RUPTURA') {
+        rVis.chassisMat.emissive.set('#dc2626');
+        rVis.chassisMat.emissiveIntensity = 0.65;
+      } else if (t.structuralStatus === 'ATENCAO' || t.thermalOverload) {
+        rVis.chassisMat.emissive.set('#f59e0b');
+        rVis.chassisMat.emissiveIntensity = 0.3;
+      } else {
+        rVis.chassisMat.emissive.set('#000000');
+        rVis.chassisMat.emissiveIntensity = 0;
+      }
+    }
+
+    const sVis = stageVisRef.current;
+    if (sVis?.sumoCrateMesh && t.sumoBoxPosMm && t.sumoBoxQuat) {
+      sVis.sumoCrateMesh.position.set(t.sumoBoxPosMm[0], t.sumoBoxPosMm[1], t.sumoBoxPosMm[2]);
+      sVis.sumoCrateMesh.quaternion.set(
+        t.sumoBoxQuat[0],
+        t.sumoBoxQuat[1],
+        t.sumoBoxQuat[2],
+        t.sumoBoxQuat[3],
+      );
+    }
+  };
+
+  const rebuildSceneMeshes = (cfg: RobotArenaConfig) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (robotVisRef.current) {
+      scene.remove(robotVisRef.current.root);
+    }
+    if (stageVisRef.current) {
+      scene.remove(stageVisRef.current.root);
+    }
+    const stageVis = buildArenaStageMesh(cfg);
+    const robotVis = buildArenaRobotMesh(cfg);
+    scene.add(stageVis.root);
+    scene.add(robotVis.root);
+    stageVisRef.current = stageVis;
+    robotVisRef.current = robotVis;
+
+    // Position camera nicely for the scenario
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (cam && ctrl) {
+      if (cfg.scenario === 'line_follower') {
+        cam.position.set(-620, 310, 440);
+        ctrl.target.set(-620, 20, 110);
+      } else if (cfg.scenario === 'torque_ramp') {
+        cam.position.set(560, 420, 420);
+        ctrl.target.set(0, 120, -180);
+      } else {
+        cam.position.set(420, 420, 520);
+        ctrl.target.set(0, 45, 40);
+      }
+      ctrl.update();
+    }
+  };
+
+  // Mount Three.js + Rapier3D engine once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#141820');
+    sceneRef.current = scene;
+
+    const camera = new THREE.PerspectiveCamera(
+      42,
+      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      5,
+      10000,
+    );
+    camera.position.set(-620, 310, 440);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    pmrem.dispose();
+
+    const hemi = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.85);
+    scene.add(hemi);
+
+    const key = new THREE.DirectionalLight('#ffffff', 1.45);
+    key.position.set(600, 1200, 700);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 100;
+    key.shadow.camera.far = 3200;
+    key.shadow.camera.left = -1200;
+    key.shadow.camera.right = 1200;
+    key.shadow.camera.top = 1200;
+    key.shadow.camera.bottom = -1200;
+    key.shadow.bias = -0.0005;
+    scene.add(key);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 120;
+    controls.maxDistance = 2600;
+    controlsRef.current = controls;
+
+    const engine = new ArenaPhysicsEngine(configRef.current);
+    engineRef.current = engine;
+
+    let cancelled = false;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let lastUiPush = 0;
+
+    const renderFrame = (now: number) => {
+      rafId = requestAnimationFrame(renderFrame);
+      if (!activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
+        lastTime = now;
+        return;
+      }
+
+      const dtSec = Math.min(0.05, Math.max(0.008, (now - lastTime) / 1000));
+      lastTime = now;
+
+      let snap = engine.getTelemetry();
+      if (runningRef.current) {
+        const keys = keysRef.current;
+        const forward =
+          (keys.has('w') || keys.has('arrowup') ? 1 : 0) -
+          (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+        const turn =
+          (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
+          (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+        snap = engine.step(dtSec, { forward, turn });
+        syncVisualsFromTelemetry(snap, dtSec);
+      }
+
+      // Camera modes
+      const camMode = cameraModeRef.current;
+      if (camMode === 'follow') {
+        const rx = snap.posMm[0];
+        const ry = snap.posMm[1];
+        const rz = snap.posMm[2];
+        const desiredTarget = new THREE.Vector3(rx, ry + 18, rz);
+        const desiredCam =
+          configRef.current.scenario === 'line_follower'
+            ? new THREE.Vector3(rx + 60, ry + 260, rz + 250)
+            : configRef.current.scenario === 'torque_ramp'
+              ? new THREE.Vector3(rx + 460, ry + 280, rz + 320)
+              : new THREE.Vector3(rx + 360, ry + 320, rz + 380);
+        controls.target.lerp(desiredTarget, 0.12);
+        camera.position.lerp(desiredCam, 0.08);
+      } else if (camMode === 'top') {
+        const rx = snap.posMm[0];
+        const rz = snap.posMm[2];
+        controls.target.lerp(new THREE.Vector3(rx, 0, rz), 0.14);
+        camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), 0.1);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (now - lastUiPush >= 70) {
+        lastUiPush = now;
+        setTelemetry(snap);
+      }
+    };
+
+    engine.init().then(() => {
+      if (cancelled) return;
+      rebuildSceneMeshes(configRef.current);
+      const t0 = engine.getTelemetry();
+      syncVisualsFromTelemetry(t0, 0);
+      setTelemetry(t0);
+      setReady(true);
+      rafId = requestAnimationFrame(renderFrame);
+    });
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (!activeRef.current) return;
+      keysRef.current.add(ev.key.toLowerCase());
+    };
+    const onKeyUp = (ev: KeyboardEvent) => {
+      keysRef.current.delete(ev.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+
+    const ro = new ResizeObserver(() => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+    });
+    ro.observe(container);
+
+    window.__LACOR_ARENA_DEBUG__ = {
+      setScenario: (scenario) => {
+        setConfig((prev) => ({ ...prev, scenario }));
+      },
+      setConfig: (partial) => {
+        setConfig((prev) => ({ ...prev, ...partial }));
+      },
+      setRunning: (r) => setRunning(r),
+      setCameraMode: (m) => setCameraMode(m),
+      stepFrames: (count) => {
+        const eng = engineRef.current;
+        if (!eng) return null;
+        let t = eng.getTelemetry();
+        for (let i = 0; i < count; i++) {
+          t = eng.step(1 / 60);
+        }
+        syncVisualsFromTelemetry(t, 1 / 60);
+        setTelemetry(t);
+        return t;
+      },
+      reset: () => {
+        const eng = engineRef.current;
+        if (!eng) return;
+        const t = eng.reset(configRef.current);
+        syncVisualsFromTelemetry(t, 0);
+        setTelemetry(t);
+      },
+      getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
+    };
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      delete window.__LACOR_ARENA_DEBUG__;
+      controls.dispose();
+      envTex.dispose();
+      renderer.dispose();
+      engine.dispose();
+      if (renderer.domElement.parentElement === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  // Sync config changes into physics engine + 3D meshes
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !ready) return;
+    engine.updateConfig(config, true);
+    rebuildSceneMeshes(config);
+    const t = engine.getTelemetry();
+    syncVisualsFromTelemetry(t, 0);
+    setTelemetry(t);
+  }, [
+    ready,
+    config.scenario,
+    config.motorId,
+    config.batteryId,
+    config.chassisMaterial,
+    config.chassisThicknessMm,
+    config.extraPayloadGrams,
+    config.floorMaterial,
+    config.rampAngleDeg,
+    config.sumoBoxMassGrams,
+  ]);
+
+  // Live PID / throttle / controlMode updates without resetting world
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !ready) return;
+    engine.updateConfig(config, false);
+  }, [
+    ready,
+    config.controlMode,
+    config.pidKp,
+    config.pidKi,
+    config.pidKd,
+    config.baseThrottlePct,
+    config.ambientLightNoisePct,
+  ]);
+
+  const handleReset = () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const t = engine.reset(config);
+    syncVisualsFromTelemetry(t, 0);
+    setTelemetry(t);
+  };
+
+  const updateCfg = <K extends keyof RobotArenaConfig>(key: K, value: RobotArenaConfig[K]) => {
+    setConfig((prev) => ({ ...prev, [key]: value }));
+  };
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] select-none">
+      {/* Left Configuration Sidebar */}
+      <aside className="w-[276px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col overflow-y-auto p-3 space-y-3 text-[11px]">
+        <div>
+          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e] mb-1.5">
+            Cenário de Competição (Rapier3D)
+          </div>
+          <div className="grid grid-cols-1 gap-1">
+            {(
+              [
+                ['line_follower', 'Seguidor de Linha (PID 8-IR)'],
+                ['torque_ramp', 'Rampa de Torque & Peso'],
+                ['sumo_push', 'Mini-Sumô (Empurrão & Impacto)'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`arena-scenario-${id}`}
+                onClick={() => updateCfg('scenario', id)}
+                className={`h-8 px-2.5 rounded border text-left font-medium transition-colors ${
+                  config.scenario === id
+                    ? 'bg-[#38bdf8]/15 border-[#38bdf8] text-[#e6edf3]'
+                    : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Robot Hardware & Material */}
+        <div className="pt-2 border-t border-[#262c36] space-y-2">
+          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            Hardware & Estrutura do Robô
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-[#8b949e]">Par de Motores DC</span>
+            <select
+              value={config.motorId}
+              onChange={(e) => updateCfg('motorId', e.target.value as MotorPresetId)}
+              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+            >
+              {Object.values(MOTOR_PRESETS).map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-[#8b949e]">Bateria (Queda de Tensão Real)</span>
+            <select
+              value={config.batteryId}
+              onChange={(e) => updateCfg('batteryId', e.target.value as BatteryPresetId)}
+              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+            >
+              {Object.values(BATTERY_PRESETS).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-[#8b949e]">Material do Chassi (Fragilidade)</span>
+            <select
+              value={config.chassisMaterial}
+              onChange={(e) => updateCfg('chassisMaterial', e.target.value as ChassisMaterialId)}
+              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+            >
+              {Object.values(CHASSIS_MATERIALS).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.yieldStrengthMpa} MPa)
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Espessura Chassi</span>
+              <span className="font-mono-tech text-[#38bdf8]">{config.chassisThicknessMm} mm</span>
+            </div>
+            <input
+              type="range"
+              min={1.2}
+              max={5.0}
+              step={0.1}
+              value={config.chassisThicknessMm}
+              onChange={(e) => updateCfg('chassisThicknessMm', Number(e.target.value))}
+              className="w-full accent-[#38bdf8]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Carga Extra (Lastro)</span>
+              <span className="font-mono-tech text-[#38bdf8]">+{config.extraPayloadGrams} g</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1000}
+              step={50}
+              value={config.extraPayloadGrams}
+              onChange={(e) => updateCfg('extraPayloadGrams', Number(e.target.value))}
+              className="w-full accent-[#38bdf8]"
+            />
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-[#8b949e]">Piso / Coeficiente de Atrito</span>
+            <select
+              value={config.floorMaterial}
+              onChange={(e) => updateCfg('floorMaterial', e.target.value as FloorMaterialId)}
+              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+            >
+              {Object.values(FLOOR_MATERIALS).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Scenario-Specific Controls */}
+        <div className="pt-2 border-t border-[#262c36] space-y-2">
+          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            Controle & Condições de Pista
+          </div>
+
+          <div className="grid grid-cols-2 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
+            <button
+              type="button"
+              onClick={() => updateCfg('controlMode', 'auto')}
+              className={`h-6 rounded font-mono-tech text-[10px] ${
+                config.controlMode === 'auto'
+                  ? 'bg-[#22c55e]/20 text-[#86efac]'
+                  : 'text-[#8b949e]'
+              }`}
+            >
+              Autônomo
+            </button>
+            <button
+              type="button"
+              onClick={() => updateCfg('controlMode', 'manual')}
+              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-1 ${
+                config.controlMode === 'manual'
+                  ? 'bg-[#38bdf8]/20 text-[#7dd3fc]'
+                  : 'text-[#8b949e]'
+              }`}
+            >
+              <Gamepad2 className="w-3 h-3" />
+              <span>WASD</span>
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-[#8b949e]">Potência Base (PWM)</span>
+              <span className="font-mono-tech text-[#38bdf8]">{config.baseThrottlePct}%</span>
+            </div>
+            <input
+              type="range"
+              min={25}
+              max={100}
+              step={5}
+              value={config.baseThrottlePct}
+              onChange={(e) => updateCfg('baseThrottlePct', Number(e.target.value))}
+              className="w-full accent-[#38bdf8]"
+            />
+          </div>
+
+          {config.scenario === 'line_follower' && (
+            <>
+              <div className="grid grid-cols-3 gap-1.5 font-mono-tech text-[10px]">
+                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
+                  <div className="text-[#6e7681]">Kp</div>
+                  <input
+                    type="number"
+                    step={0.05}
+                    min={0}
+                    max={1}
+                    value={config.pidKp}
+                    onChange={(e) => updateCfg('pidKp', Number(e.target.value))}
+                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                  />
+                </label>
+                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
+                  <div className="text-[#6e7681]">Ki</div>
+                  <input
+                    type="number"
+                    step={0.01}
+                    min={0}
+                    max={0.5}
+                    value={config.pidKi}
+                    onChange={(e) => updateCfg('pidKi', Number(e.target.value))}
+                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                  />
+                </label>
+                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
+                  <div className="text-[#6e7681]">Kd</div>
+                  <input
+                    type="number"
+                    step={0.02}
+                    min={0}
+                    max={0.8}
+                    value={config.pidKd}
+                    onChange={(e) => updateCfg('pidKd', Number(e.target.value))}
+                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                  />
+                </label>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-[#8b949e]">Ruído de Iluminação IR</span>
+                  <span className="font-mono-tech text-[#f59e0b]">
+                    {config.ambientLightNoisePct}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={2}
+                  value={config.ambientLightNoisePct}
+                  onChange={(e) => updateCfg('ambientLightNoisePct', Number(e.target.value))}
+                  className="w-full accent-[#f59e0b]"
+                />
+              </div>
+            </>
+          )}
+
+          {config.scenario === 'torque_ramp' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#8b949e]">Inclinação da Rampa</span>
+                <span className="font-mono-tech text-[#38bdf8]">{config.rampAngleDeg}°</span>
+              </div>
+              <input
+                type="range"
+                min={5}
+                max={35}
+                step={1}
+                value={config.rampAngleDeg}
+                onChange={(e) => updateCfg('rampAngleDeg', Number(e.target.value))}
+                className="w-full accent-[#38bdf8]"
+              />
+            </div>
+          )}
+
+          {config.scenario === 'sumo_push' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <span className="text-[#8b949e]">Massa da Caixa / Oponente</span>
+                <span className="font-mono-tech text-[#f59e0b]">{config.sumoBoxMassGrams} g</span>
+              </div>
+              <input
+                type="range"
+                min={150}
+                max={1500}
+                step={50}
+                value={config.sumoBoxMassGrams}
+                onChange={(e) => updateCfg('sumoBoxMassGrams', Number(e.target.value))}
+                className="w-full accent-[#f59e0b]"
+              />
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Center 3D Physics Viewport */}
+      <div className="flex-1 relative min-w-0 min-h-0">
+        <div ref={containerRef} className="w-full h-full" />
+
+        {/* Top-left Playback & Camera HUD */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-[#16191f]/90 backdrop-blur border border-[#262c36] rounded-md px-2 py-1.5">
+          <button
+            type="button"
+            data-testid="arena-play-toggle"
+            onClick={() => setRunning((r) => !r)}
+            className={`h-6 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 border ${
+              running
+                ? 'bg-[#ef4444]/20 border-[#ef4444]/60 text-[#fca5a5]'
+                : 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac]'
+            }`}
+          >
+            {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{running ? 'Pausar' : 'Rodar'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="h-6 px-2 rounded bg-[#111317] hover:bg-[#232934] border border-[#262c36] text-[11px] text-[#cbd5e1] flex items-center gap-1"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Reset</span>
+          </button>
+
+          <div className="w-px h-4 bg-[#262c36] mx-0.5" />
+
+          <Camera className="w-3.5 h-3.5 text-[#8b949e]" />
+          {(
+            [
+              ['follow', 'Seguir'],
+              ['free', 'Livre'],
+              ['top', 'Topo'],
+            ] as const
+          ).map(([m, lbl]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setCameraMode(m)}
+              className={`h-6 px-2 rounded font-mono-tech text-[10px] ${
+                cameraMode === m
+                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
+                  : 'text-[#8b949e] hover:text-[#e6edf3]'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+
+        {/* Bottom-center Live 8-IR Sensor Array HUD (Line Follower) */}
+        {config.scenario === 'line_follower' && (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#16191f]/92 backdrop-blur border border-[#262c36] rounded-md px-3 py-1.5 flex items-center gap-3">
+            <span className="font-mono-tech text-[10px] text-[#8b949e]">BARRA 8× IR</span>
+            <div className="flex items-center gap-1.5">
+              {telemetry.irBinary.map((on, idx) => (
+                <div
+                  key={idx}
+                  className={`w-3.5 h-3.5 rounded-sm border transition-colors ${
+                    on
+                      ? 'bg-[#22c55e] border-[#86efac] shadow-[0_0_8px_#22c55e]'
+                      : 'bg-[#111317] border-[#323b4a]'
+                  }`}
+                  title={`Sensor IR ${idx + 1}: ${(telemetry.irSensors[idx] * 100).toFixed(0)}%`}
+                />
+              ))}
+            </div>
+            <span className="font-mono-tech text-[10px] text-[#38bdf8]">
+              ERR: {telemetry.lineError >= 0 ? '+' : ''}
+              {telemetry.lineError.toFixed(2)}
+            </span>
+          </div>
+        )}
+
+        {/* Bottom-left live status pill */}
+        <div
+          data-testid="arena-status-pill"
+          className="absolute bottom-3 left-3 bg-[#16191f]/90 backdrop-blur border border-[#262c36] rounded px-2.5 py-1 font-mono-tech text-[10px] text-[#cbd5e1]"
+        >
+          {telemetry.statusMessage}
+        </div>
+      </div>
+
+      {/* Right Live Engineering Telemetry Panel */}
+      <aside className="w-[268px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 overflow-y-auto space-y-2.5 text-[11px]">
+        <div className="flex items-center justify-between pb-1.5 border-b border-[#262c36]">
+          <span className="font-mono-tech text-[10px] uppercase text-[#8b949e] flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-[#38bdf8]" />
+            Telemetria Física 60 Hz
+          </span>
+          <span className="font-mono-tech text-[10px] text-[#6e7681]">
+            {telemetry.simTimeSec.toFixed(1)}s
+          </span>
+        </div>
+
+        {/* Speed & Mass */}
+        <div className="grid grid-cols-2 gap-1.5 font-mono-tech">
+          <div className="bg-[#111317] border border-[#262c36] rounded p-2">
+            <div className="text-[9px] text-[#6e7681] flex items-center gap-1">
+              <Gauge className="w-3 h-3 text-[#38bdf8]" /> VELOCIDADE
+            </div>
+            <div className="text-[14px] font-semibold text-[#e6edf3] mt-0.5">
+              {telemetry.speedMs.toFixed(2)} <span className="text-[10px] text-[#8b949e]">m/s</span>
+            </div>
+          </div>
+          <div className="bg-[#111317] border border-[#262c36] rounded p-2">
+            <div className="text-[9px] text-[#6e7681] flex items-center gap-1">
+              <Weight className="w-3 h-3 text-[#f59e0b]" /> MASSA TOTAL
+            </div>
+            <div className="text-[14px] font-semibold text-[#e6edf3] mt-0.5">
+              {telemetry.totalMassGrams.toFixed(0)}{' '}
+              <span className="text-[10px] text-[#8b949e]">g</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Motor Torque & Current */}
+        <div className="bg-[#111317] border border-[#262c36] rounded p-2.5 space-y-1.5 font-mono-tech">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#8b949e] flex items-center gap-1">
+              <Zap className="w-3 h-3 text-[#eab308]" /> TORQUE E/D
+            </span>
+            <span className="text-[#e6edf3]">
+              {telemetry.motorTorqueKgCm[0].toFixed(2)} / {telemetry.motorTorqueKgCm[1].toFixed(2)}{' '}
+              kgf·cm
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#8b949e]">CORRENTE TOTAL</span>
+            <span
+              className={
+                telemetry.totalCurrentA > 2.2 ? 'text-[#f87171] font-semibold' : 'text-[#86efac]'
+              }
+            >
+              {telemetry.totalCurrentA.toFixed(2)} A
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#8b949e] flex items-center gap-1">
+              <BatteryCharging className="w-3 h-3 text-[#22c55e]" /> BATERIA SOB CARGA
+            </span>
+            <span
+              className={
+                telemetry.voltageSagPct > 14 ? 'text-[#f59e0b] font-semibold' : 'text-[#e6edf3]'
+              }
+            >
+              {telemetry.batteryVoltageV.toFixed(2)} V (−{telemetry.voltageSagPct.toFixed(0)}%)
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#8b949e] flex items-center gap-1">
+              <Flame className="w-3 h-3 text-[#ef4444]" /> TEMP. MOTOR
+            </span>
+            <span
+              className={
+                telemetry.thermalOverload ? 'text-[#ef4444] font-semibold' : 'text-[#cbd5e1]'
+              }
+            >
+              {telemetry.motorTempC.toFixed(1)} °C
+            </span>
+          </div>
+        </div>
+
+        {/* Structural Integrity / Fragility Meter */}
+        <div
+          className={`rounded border p-2.5 space-y-1.5 ${
+            telemetry.structuralStatus === 'RUPTURA'
+              ? 'bg-[#ef4444]/15 border-[#ef4444]/60'
+              : telemetry.structuralStatus === 'ATENCAO'
+                ? 'bg-[#f59e0b]/15 border-[#f59e0b]/60'
+                : 'bg-[#111317] border-[#262c36]'
+          }`}
+        >
+          <div className="flex items-center justify-between font-mono-tech text-[10px]">
+            <span className="flex items-center gap-1 text-[#cbd5e1]">
+              {telemetry.structuralStatus === 'RUPTURA' ? (
+                <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444]" />
+              ) : telemetry.structuralStatus === 'ATENCAO' ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b]" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-[#22c55e]" />
+              )}
+              ESTRUTURA ({CHASSIS_MATERIALS[config.chassisMaterial].name.split(' ')[0]})
+            </span>
+            <span className="font-semibold text-[#e6edf3]">{telemetry.structuralStatus}</span>
+          </div>
+          <div className="w-full h-2 bg-[#1c2028] rounded overflow-hidden">
+            <div
+              className={`h-full transition-all ${
+                telemetry.structuralStatus === 'RUPTURA'
+                  ? 'bg-[#ef4444]'
+                  : telemetry.structuralStatus === 'ATENCAO'
+                    ? 'bg-[#f59e0b]'
+                    : 'bg-[#22c55e]'
+              }`}
+              style={{ width: `${Math.min(100, telemetry.stressPct)}%` }}
+            />
+          </div>
+          <div className="text-[10px] font-mono-tech text-[#8b949e] flex justify-between">
+            <span>Estresse: {telemetry.stressPct.toFixed(0)}% σy</span>
+            <span>Inclinação: {telemetry.pitchDeg.toFixed(1)}°</span>
+          </div>
+        </div>
+
+        {/* Scenario Objective Card */}
+        <div className="bg-[#111317] border border-[#262c36] rounded p-2.5 font-mono-tech text-[10px] space-y-1">
+          <div className="text-[#8b949e] uppercase">Métrica do Teste</div>
+          {config.scenario === 'line_follower' && (
+            <>
+              <div className="text-[#e6edf3]">
+                Estado:{' '}
+                <span className={telemetry.onLine ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+                  {telemetry.onLine ? 'NA LINHA' : 'FORA DA LINHA'}
+                </span>
+              </div>
+              <div className="text-[#cbd5e1]">Voltas completas: {telemetry.lapCount}</div>
+              {telemetry.wheelSlip && (
+                <div className="text-[#f59e0b]">⚠ Derrapagem detectada na curva!</div>
+              )}
+            </>
+          )}
+          {config.scenario === 'torque_ramp' && (
+            <>
+              <div className="text-[#e6edf3]">
+                Altura alcançada: <span className="text-[#38bdf8]">{telemetry.rampHeightReachedMm} mm</span>
+              </div>
+              <div className={telemetry.rampClimbed ? 'text-[#86efac] font-semibold' : 'text-[#8b949e]'}>
+                {telemetry.rampClimbed ? '✓ TOPO DA RAMPA CONQUISTADO!' : 'Em subida / teste de torque'}
+              </div>
+            </>
+          )}
+          {config.scenario === 'sumo_push' && (
+            <>
+              <div className="text-[#e6edf3]">
+                Deslocamento da caixa:{' '}
+                <span className="text-[#38bdf8]">{telemetry.sumoBoxDisplacementMm} mm</span>
+              </div>
+              <div
+                className={
+                  telemetry.sumoBoxPushedOut ? 'text-[#86efac] font-semibold' : 'text-[#8b949e]'
+                }
+              >
+                {telemetry.sumoBoxPushedOut
+                  ? '✓ CAIXA EXPULSA DO DOJÔ!'
+                  : 'Teste de empuxo em andamento'}
+              </div>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

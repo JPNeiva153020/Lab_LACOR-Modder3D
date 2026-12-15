@@ -6,6 +6,7 @@ import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { CadStudio } from './components/CadStudio.js';
+import { ArenaStudio } from './components/ArenaStudio.js';
 import { useLabStore } from './store/useLabStore.js';
 
 export function App() {
@@ -13,12 +14,16 @@ export function App() {
   // Lazy-mount CAD Studio on first visit, then keep both tabs alive with CSS `hidden`
   // so switching Electronics <-> CAD 3D is instant (< 16 ms) with zero WebGL/WASM teardown!
   const [cadMounted, setCadMounted] = useState(false);
+  const [arenaMounted, setArenaMounted] = useState(false);
 
   useEffect(() => {
     if (workspaceTab === 'cad' && !cadMounted) {
       setCadMounted(true);
     }
-  }, [workspaceTab, cadMounted]);
+    if (workspaceTab === 'arena' && !arenaMounted) {
+      setArenaMounted(true);
+    }
+  }, [workspaceTab, cadMounted, arenaMounted]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -107,6 +112,17 @@ export function App() {
           }`}
         >
           <CadStudio />
+        </main>
+      )}
+
+      {/* Rapier3D Physics Arena Studio (lazy-mounted once, pauses RAF cleanly when hidden) */}
+      {arenaMounted && (
+        <main
+          className={`flex-1 flex min-h-0 overflow-hidden ${
+            workspaceTab === 'arena' ? '' : 'hidden'
+          }`}
+        >
+          <ArenaStudio active={workspaceTab === 'arena'} />
         </main>
       )}
     </div>

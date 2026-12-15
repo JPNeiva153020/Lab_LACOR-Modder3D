@@ -18,6 +18,7 @@
     "@lacor/cad-kernel": "*",
     "@lacor/catalog": "*",
     "@lacor/circuit-core": "*",
+    "@lacor/physics-arena": "*",
     "@lacor/schema": "*",
     "@lacor/sim-kernel": "*",
     "blockly": "^13.5.1",

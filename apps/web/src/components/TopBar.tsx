@@ -8,6 +8,7 @@ import {
   Copy,
   Cpu,
   Download,
+  Flag,
   FolderOpen,
   Maximize2,
   Moon,
@@ -139,6 +140,19 @@ export function TopBar() {
           >
             <Box className="w-3 h-3" />
             <span>CAD 3D</span>
+          </button>
+          <button
+            type="button"
+            data-testid="tab-arena"
+            onClick={() => setWorkspaceTab('arena')}
+            className={`px-2 h-6 rounded text-[11px] font-medium whitespace-nowrap flex items-center gap-1 ${
+              workspaceTab === 'arena'
+                ? 'bg-[#22c55e] text-[#08120c] font-semibold'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Flag className="w-3 h-3" />
+            <span>Arena 3D</span>
           </button>
         </div>
 
@@ -400,11 +414,17 @@ export function TopBar() {
           </button>
         </div>
       </div>
-      ) : (
+      ) : workspaceTab === 'cad' ? (
         <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">
           <span className="text-[#38bdf8]">MODELADOR 3D DUAL</span>
           <span>·</span>
           <span>Manifold-3D WASM (Apache-2.0) · Visual CSG + Code-CAD JS · Exportação STL</span>
+        </div>
+      ) : (
+        <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">
+          <span className="text-[#22c55e]">ARENA FÍSICA RAPIER3D</span>
+          <span>·</span>
+          <span>60 Hz · Curva Torque×RPM · Voltage Sag · Fragilidade Estrutural · 8× IR PID</span>
         </div>
       )}
 
@@ -452,7 +472,7 @@ export function TopBar() {
       ) : (
         <div className="flex items-center gap-2 shrink-0 font-mono-tech text-[11px] text-[#86efac]">
           <span className="px-2 py-0.5 rounded bg-[#22c55e]/15 border border-[#22c55e]/40">
-            Web Worker Isolado
+            {workspaceTab === 'arena' ? 'Rapier3D WASM (Apache-2.0)' : 'Web Worker Isolado'}
           </span>
         </div>
       )}

@@ -1,0 +1,685 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import {
+  BATTERY_PRESETS,
+  CHASSIS_MATERIALS,
+  DEFAULT_ARENA_CONFIG,
+  FLOOR_MATERIALS,
+  MOTOR_PRESETS,
+  type ArenaTelemetry,
+  type ManualControlInput,
+  type RobotArenaConfig,
+  type StructuralStatus,
+} from './types.js';
+import {
+  computeBatteryVoltage,
+  computeImpactStressPct,
+  computeMotorOutput,
+  computeRobotMassGrams,
+} from './electromechanics.js';
+import { getTrackStartPose, sampleIrSensorArray } from './lineTrack.js';
+
+let rapierInitPromise: Promise<void> | null = null;
+
+export function initRapier(): Promise<void> {
+  if (!rapierInitPromise) {
+    rapierInitPromise = RAPIER.init();
+  }
+  return rapierInitPromise;
+}
+
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+function rotateVecByQuat(v: Vec3, q: { x: number; y: number; z: number; w: number }): Vec3 {
+  const tx = 2 * (q.y * v.z - q.z * v.y);
+  const ty = 2 * (q.z * v.x - q.x * v.z);
+  const tz = 2 * (q.x * v.y - q.y * v.x);
+  return {
+    x: v.x + q.w * tx + (q.y * tz - q.z * ty),
+    y: v.y + q.w * ty + (q.z * tx - q.x * tz),
+    z: v.z + q.w * tz + (q.x * ty - q.y * tx),
+  };
+}
+
+function dot(a: Vec3, b: Vec3): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+export const RAMP_START_Z_M = 0.05;
+export const RAMP_LENGTH_M = 1.1;
+export const RAMP_WIDTH_M = 0.65;
+export const SUMO_DOHYO_RADIUS_M = 0.48;
+export const SUMO_DOHYO_HEIGHT_M = 0.04;
+
+export class ArenaPhysicsEngine {
+  private world: RAPIER.World | null = null;
+  private robotBody: RAPIER.RigidBody | null = null;
+  private sumoBoxBody: RAPIER.RigidBody | null = null;
+  private config: RobotArenaConfig = { ...DEFAULT_ARENA_CONFIG };
+
+  private simTimeSec = 0;
+  private stepCount = 0;
+  private motorTempC = 26.0;
+  private stressPct = 0;
+  private structuralStatus: StructuralStatus = 'OK';
+  private wheelOmegaL = 0;
+  private wheelOmegaR = 0;
+  private prevLinVel: Vec3 = { x: 0, y: 0, z: 0 };
+
+  // PID state
+  private pidIntegral = 0;
+  private pidPrevError = 0;
+  private lastKnownError = 0;
+  private lapCount = 0;
+  private crossedTopHalf = false;
+
+  // Scenario metrics
+  private rampMaxHeightMm = 0;
+  private sumoBoxStartZ = -0.06;
+  private lastTelemetry: ArenaTelemetry;
+
+  constructor(initialConfig?: Partial<RobotArenaConfig>) {
+    this.config = { ...DEFAULT_ARENA_CONFIG, ...initialConfig };
+    this.lastTelemetry = this.createEmptyTelemetry();
+  }
+
+  async init(): Promise<void> {
+    await initRapier();
+    this.rebuildWorld();
+  }
+
+  getConfig(): RobotArenaConfig {
+    return { ...this.config };
+  }
+
+  updateConfig(partial: Partial<RobotArenaConfig>, rebuildIfNeeded = true): void {
+    const prev = this.config;
+    this.config = { ...prev, ...partial };
+    const needsRebuild =
+      rebuildIfNeeded &&
+      (prev.scenario !== this.config.scenario ||
+        prev.rampAngleDeg !== this.config.rampAngleDeg ||
+        prev.sumoBoxMassGrams !== this.config.sumoBoxMassGrams ||
+        prev.chassisMaterial !== this.config.chassisMaterial ||
+        prev.chassisThicknessMm !== this.config.chassisThicknessMm ||
+        prev.extraPayloadGrams !== this.config.extraPayloadGrams ||
+        prev.motorId !== this.config.motorId ||
+        prev.batteryId !== this.config.batteryId ||
+        prev.floorMaterial !== this.config.floorMaterial);
+
+    if (needsRebuild && this.world) {
+      this.rebuildWorld();
+    }
+  }
+
+  reset(nextConfig?: Partial<RobotArenaConfig>): ArenaTelemetry {
+    if (nextConfig) {
+      this.config = { ...this.config, ...nextConfig };
+    }
+    if (this.world) {
+      this.rebuildWorld();
+    }
+    return this.getTelemetry();
+  }
+
+  dispose(): void {
+    if (this.world) {
+      this.world.free();
+      this.world = null;
+      this.robotBody = null;
+      this.sumoBoxBody = null;
+    }
+  }
+
+  private rebuildWorld(): void {
+    if (this.world) {
+      this.world.free();
+    }
+
+    const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = 1 / 60;
+    this.world = world;
+    this.sumoBoxBody = null;
+
+    this.simTimeSec = 0;
+    this.stepCount = 0;
+    this.motorTempC = 26.0;
+    this.stressPct = 0;
+    this.structuralStatus = 'OK';
+    this.wheelOmegaL = 0;
+    this.wheelOmegaR = 0;
+    this.prevLinVel = { x: 0, y: 0, z: 0 };
+    this.pidIntegral = 0;
+    this.pidPrevError = 0;
+    this.lastKnownError = 0;
+    this.lapCount = 0;
+    this.crossedTopHalf = false;
+    this.rampMaxHeightMm = 0;
+
+    const floor = FLOOR_MATERIALS[this.config.floorMaterial];
+    const totalMassKg = computeRobotMassGrams(this.config) / 1000;
+
+    let spawnX = 0;
+    let spawnY = 0.025;
+    let spawnZ = 0;
+    let spawnYaw = 0;
+
+    if (this.config.scenario === 'line_follower') {
+      // Main white competition board 2.2m x 1.5m
+      const floorDesc = RAPIER.ColliderDesc.cuboid(1.1, 0.02, 0.75)
+        .setTranslation(0, -0.02, 0)
+        .setFriction(0.05)
+        .setRestitution(0.05);
+      world.createCollider(floorDesc);
+
+      // Perimeter safety curbs
+      const wallSpecs: Array<[number, number, number, number, number, number]> = [
+        [0, 0.03, -0.76, 1.12, 0.04, 0.015],
+        [0, 0.03, 0.76, 1.12, 0.04, 0.015],
+        [-1.11, 0.03, 0, 0.015, 0.04, 0.77],
+        [1.11, 0.03, 0, 0.015, 0.04, 0.77],
+      ];
+      for (const [x, y, z, hx, hy, hz] of wallSpecs) {
+        world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
+      }
+
+      const start = getTrackStartPose();
+      spawnX = start.xMm / 1000;
+      spawnY = 0.022;
+      spawnZ = start.zMm / 1000;
+      spawnYaw = start.yawRad;
+    } else if (this.config.scenario === 'torque_ramp') {
+      const theta = (Math.max(0, Math.min(35, this.config.rampAngleDeg)) * Math.PI) / 180;
+      const thick = 0.04;
+      const halfThick = thick / 2;
+
+      // Flat launch pad: z in [0.05, 0.85]
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(RAMP_WIDTH_M / 2, halfThick, 0.4)
+          .setTranslation(0, -halfThick, RAMP_START_Z_M + 0.4)
+          .setFriction(0.05),
+      );
+
+      // Smooth entry transition ramp (half-angle bevel) so wheels transition cleanly onto steep ramps
+      if (theta > 0.08) {
+        const entryTheta = theta * 0.5;
+        const entryLen = 0.09;
+        world.createCollider(
+          RAPIER.ColliderDesc.cuboid(RAMP_WIDTH_M / 2, halfThick, entryLen / 2)
+            .setTranslation(
+              0,
+              (entryLen / 2) * Math.sin(entryTheta) - halfThick * Math.cos(entryTheta) - 0.004,
+              RAMP_START_Z_M + 0.03 - (entryLen / 2) * Math.cos(entryTheta),
+            )
+            .setRotation({ x: Math.sin(entryTheta / 2), y: 0, z: 0, w: Math.cos(entryTheta / 2) })
+            .setFriction(0.02),
+        );
+      }
+
+      // Inclined ramp slab rotated around +X by +theta (so -Z climbs UP!)
+      const halfLen = RAMP_LENGTH_M / 2;
+      const rampCenterY = halfLen * Math.sin(theta) - halfThick * Math.cos(theta);
+      const rampCenterZ = RAMP_START_Z_M - halfLen * Math.cos(theta) - halfThick * Math.sin(theta);
+      const qx = Math.sin(theta / 2);
+      const qw = Math.cos(theta / 2);
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(RAMP_WIDTH_M / 2, halfThick, halfLen)
+          .setTranslation(0, rampCenterY, rampCenterZ)
+          .setRotation({ x: qx, y: 0, z: 0, w: qw })
+          .setFriction(0.05),
+      );
+
+      // Summit flat platform
+      const topY = RAMP_LENGTH_M * Math.sin(theta);
+      const topZStart = RAMP_START_Z_M - RAMP_LENGTH_M * Math.cos(theta);
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(RAMP_WIDTH_M / 2, halfThick, 0.35)
+          .setTranslation(0, topY - halfThick, topZStart - 0.35)
+          .setFriction(0.08),
+      );
+
+      // Side guard rails so robot doesn't fall laterally off the ramp
+      for (const side of [-1, 1]) {
+        world.createCollider(
+          RAPIER.ColliderDesc.cuboid(0.015, 0.25, 1.3).setTranslation(
+            side * (RAMP_WIDTH_M / 2 + 0.015),
+            0.25,
+            -0.35,
+          ),
+        );
+      }
+      // Back stop wall behind launch pad
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(RAMP_WIDTH_M / 2, 0.08, 0.02).setTranslation(0, 0.06, 0.86),
+      );
+
+      spawnX = 0;
+      spawnY = 0.024;
+      spawnZ = 0.44;
+      spawnYaw = 0;
+    } else {
+      // sumo_push: Raised circular Mini-Sumo Dohyo (r = 0.48 m, h = 0.04 m) + outer catch floor
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(1.4, 0.02, 1.4)
+          .setTranslation(0, -0.02, 0)
+          .setFriction(0.5),
+      );
+      world.createCollider(
+        RAPIER.ColliderDesc.cylinder(SUMO_DOHYO_HEIGHT_M / 2, SUMO_DOHYO_RADIUS_M)
+          .setTranslation(0, SUMO_DOHYO_HEIGHT_M / 2, 0)
+          .setFriction(0.05),
+      );
+
+      // Weighted opponent/test crate in front of the robot
+      const boxMassKg = Math.max(0.08, this.config.sumoBoxMassGrams / 1000);
+      const boxBodyDesc = RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(0, SUMO_DOHYO_HEIGHT_M + 0.046, this.sumoBoxStartZ)
+        .setLinearDamping(0.6)
+        .setAngularDamping(2.0);
+      const boxBody = world.createRigidBody(boxBodyDesc);
+      const boxColliderDesc = RAPIER.ColliderDesc.cuboid(0.055, 0.045, 0.055)
+        .setMass(boxMassKg)
+        .setFriction(Math.min(1.1, floor.frictionMu * 0.72))
+        .setRestitution(0.08);
+      world.createCollider(boxColliderDesc, boxBody);
+      this.sumoBoxBody = boxBody;
+
+      spawnX = 0;
+      spawnY = SUMO_DOHYO_HEIGHT_M + 0.024;
+      spawnZ = 0.25;
+      spawnYaw = 0;
+    }
+
+    // Dynamic Robot Rigid Body
+    const halfY = Math.sin(spawnYaw / 2);
+    const cosY = Math.cos(spawnYaw / 2);
+    const robotDesc = RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(spawnX, spawnY, spawnZ)
+      .setRotation({ x: 0, y: halfY, z: 0, w: cosY })
+      .setLinearDamping(0.35)
+      .setAngularDamping(3.8)
+      .setCcdEnabled(true);
+    const robotBody = world.createRigidBody(robotDesc);
+
+    // Rounded wheel-hull collider so robot glides smoothly onto steep ramp transitions without snagging
+    const robotCollider = RAPIER.ColliderDesc.roundCuboid(0.054, 0.011, 0.07, 0.008)
+      .setMass(totalMassKg)
+      .setFriction(0.02)
+      .setRestitution(0.04);
+    world.createCollider(robotCollider, robotBody);
+    this.robotBody = robotBody;
+
+    this.lastTelemetry = this.sampleTelemetry(
+      [0, 0],
+      0.04,
+      BATTERY_PRESETS[this.config.batteryId].nominalVoltageV,
+      0,
+      false,
+      this.config.scenario === 'line_follower'
+        ? sampleIrSensorArray(spawnX * 1000, spawnZ * 1000, spawnYaw, 0, 0)
+        : null,
+    );
+  }
+
+  step(dtSec: number, manualInput?: ManualControlInput): ArenaTelemetry {
+    if (!this.world || !this.robotBody) return this.lastTelemetry;
+
+    const fixedDt = 1 / 60;
+    const subSteps = Math.max(1, Math.min(4, Math.round(dtSec / fixedDt)));
+    for (let s = 0; s < subSteps; s++) {
+      this.stepFixed(fixedDt, manualInput);
+    }
+    return this.lastTelemetry;
+  }
+
+  private stepFixed(dt: number, manualInput?: ManualControlInput): void {
+    if (!this.world || !this.robotBody) return;
+
+    const motor = MOTOR_PRESETS[this.config.motorId];
+    const battery = BATTERY_PRESETS[this.config.batteryId];
+    const material = CHASSIS_MATERIALS[this.config.chassisMaterial];
+    const floor = FLOOR_MATERIALS[this.config.floorMaterial];
+    const totalMassKg = computeRobotMassGrams(this.config) / 1000;
+
+    const pos = this.robotBody.translation();
+    const q = this.robotBody.rotation();
+    const vel = this.robotBody.linvel();
+    const angVel = this.robotBody.angvel();
+
+    const fwd = rotateVecByQuat({ x: 0, y: 0, z: -1 }, q);
+    const right = rotateVecByQuat({ x: 1, y: 0, z: 0 }, q);
+    const up = rotateVecByQuat({ x: 0, y: 1, z: 0 }, q);
+
+    // Yaw heading around Y (0 faces -Z)
+    const yawRad = Math.atan2(-fwd.x, -fwd.z);
+    const trackWidthM = 0.118;
+    const wheelRadiusM = motor.wheelRadiusMm / 1000;
+
+    const vFwd = dot(vel, fwd);
+    const vLat = dot(vel, right);
+    const omegaYaw = dot(angVel, up);
+
+    // Wheel angular velocities from chassis kinematics (positive omegaYaw = CCW/left turn -> right wheel faster)
+    const vLeft = vFwd - omegaYaw * (trackWidthM / 2);
+    const vRight = vFwd + omegaYaw * (trackWidthM / 2);
+    this.wheelOmegaL = vLeft / wheelRadiusM;
+    this.wheelOmegaR = vRight / wheelRadiusM;
+
+    // Sample IR array in line_follower scenario
+    let irSample = null;
+    if (this.config.scenario === 'line_follower') {
+      irSample = sampleIrSensorArray(
+        pos.x * 1000,
+        pos.z * 1000,
+        yawRad,
+        this.config.ambientLightNoisePct,
+        this.stepCount,
+      );
+      if (irSample.onLine) {
+        this.lastKnownError = irSample.lineError;
+      }
+      // Track lap completion
+      if (pos.x > 0.35) this.crossedTopHalf = true;
+      if (this.crossedTopHalf && pos.x < -0.52 && pos.z > 0.08 && pos.z < 0.24) {
+        this.lapCount += 1;
+        this.crossedTopHalf = false;
+      }
+    }
+
+    // Compute left/right motor throttles (-1..+1)
+    let leftThrottle = 0;
+    let rightThrottle = 0;
+    const baseThr = Math.max(0.15, Math.min(1.0, this.config.baseThrottlePct / 100));
+
+    if (this.config.controlMode === 'manual') {
+      const f = Math.max(-1, Math.min(1, manualInput?.forward ?? 0));
+      const t = Math.max(-1, Math.min(1, manualInput?.turn ?? 0));
+      leftThrottle = Math.max(-1, Math.min(1, f + t * 0.65));
+      rightThrottle = Math.max(-1, Math.min(1, f - t * 0.65));
+    } else if (this.config.scenario === 'line_follower' && irSample) {
+      const err = irSample.onLine ? irSample.lineError : Math.sign(this.lastKnownError || 1) * 3.5;
+      this.pidIntegral = Math.max(-12, Math.min(12, this.pidIntegral + err * dt));
+      const deriv = (err - this.pidPrevError) / dt;
+      this.pidPrevError = err;
+      const steer =
+        this.config.pidKp * err + this.config.pidKi * this.pidIntegral + this.config.pidKd * deriv * 0.12;
+      // Gently slow down on tight curves for realistic high-speed racing line
+      const curveSlowdown = Math.max(0.55, 1 - Math.abs(err) * 0.11);
+      const effBase = baseThr * curveSlowdown;
+      leftThrottle = Math.max(-0.85, Math.min(1.0, effBase + steer));
+      rightThrottle = Math.max(-0.85, Math.min(1.0, effBase - steer));
+    } else if (this.config.scenario === 'torque_ramp') {
+      // Full straight climb command, with tiny centering correction
+      const yawErr = Math.atan2(fwd.x, -fwd.z);
+      const corr = Math.max(-0.25, Math.min(0.25, yawErr * 0.8));
+      leftThrottle = Math.max(-1, Math.min(1, baseThr - corr));
+      rightThrottle = Math.max(-1, Math.min(1, baseThr + corr));
+    } else if (this.config.scenario === 'sumo_push') {
+      // Charge straight into the weighted crate, stop near dohyo edge so robot stays inside
+      const rDist = Math.hypot(pos.x, pos.z);
+      if (rDist > SUMO_DOHYO_RADIUS_M - 0.1 && pos.z < -0.15) {
+        leftThrottle = 0;
+        rightThrottle = 0;
+      } else {
+        leftThrottle = baseThr;
+        rightThrottle = baseThr;
+      }
+    }
+
+    // Normal force per wheel (accounts for slope inclination via up.y)
+    const totalNormalN = Math.max(0.1, totalMassKg * 9.81 * Math.max(0.15, up.y));
+    const wheelNormalN = totalNormalN * 0.5;
+
+    // 2-pass battery voltage sag solver (coupled current <-> supply voltage)
+    const mL0 = computeMotorOutput(
+      motor,
+      leftThrottle,
+      this.wheelOmegaL,
+      battery.nominalVoltageV,
+      wheelNormalN,
+      floor.frictionMu,
+    );
+    const mR0 = computeMotorOutput(
+      motor,
+      rightThrottle,
+      this.wheelOmegaR,
+      battery.nominalVoltageV,
+      wheelNormalN,
+      floor.frictionMu,
+    );
+    const vPass1 = computeBatteryVoltage(battery, mL0.currentA + mR0.currentA);
+
+    const mL = computeMotorOutput(
+      motor,
+      leftThrottle,
+      this.wheelOmegaL,
+      vPass1.voltageV,
+      wheelNormalN,
+      floor.frictionMu,
+    );
+    const mR = computeMotorOutput(
+      motor,
+      rightThrottle,
+      this.wheelOmegaR,
+      vPass1.voltageV,
+      wheelNormalN,
+      floor.frictionMu,
+    );
+    const totalCurrentA = Number((mL.currentA + mR.currentA).toFixed(2));
+    const battNow = computeBatteryVoltage(battery, totalCurrentA);
+
+    // Apply longitudinal drive force & yaw steering torque (mL > mR turns clockwise/right = -Y torque)
+    const netFwdForceN = mL.driveForceN + mR.driveForceN;
+    const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45;
+
+    // Apply lateral tire grip (opposes sideways skidding up to mu * N)
+    const maxLatForceN = floor.frictionMu * totalNormalN;
+    const latForceN = Math.max(-maxLatForceN, Math.min(maxLatForceN, -vLat * totalMassKg * 18));
+
+    // Only apply wheel forces when robot wheels are grounded (up.y > 0.4)
+    if (up.y > 0.4) {
+      const fx = (fwd.x * netFwdForceN + right.x * latForceN) * dt;
+      const fy = (fwd.y * netFwdForceN + right.y * latForceN) * dt;
+      const fz = (fwd.z * netFwdForceN + right.z * latForceN) * dt;
+      this.robotBody.applyImpulse({ x: fx, y: fy, z: fz }, true);
+      this.robotBody.applyTorqueImpulse(
+        { x: up.x * yawTorqueNm * dt, y: up.y * yawTorqueNm * dt, z: up.z * yawTorqueNm * dt },
+        true,
+      );
+    }
+
+    // Step Rapier3D physics
+    this.world.step();
+    this.simTimeSec += dt;
+    this.stepCount += 1;
+
+    // Post-step thermal & structural stress evaluation
+    const nextVel = this.robotBody.linvel();
+    const dv = Math.hypot(
+      nextVel.x - this.prevLinVel.x,
+      nextVel.y - this.prevLinVel.y,
+      nextVel.z - this.prevLinVel.z,
+    );
+    this.prevLinVel = { x: nextVel.x, y: nextVel.y, z: nextVel.z };
+
+    // Thermal model: I^2 * R heating vs ambient cooling
+    const heatGain = totalCurrentA * totalCurrentA * 0.48 * dt;
+    const coolLoss = (this.motorTempC - 26.0) * 0.08 * dt;
+    this.motorTempC = Math.max(25, Math.min(135, this.motorTempC + heatGain - coolLoss));
+
+    // Impact / pushing force proxy for structural stress
+    const dynamicImpactN = totalMassKg * (dv / dt) * 0.35;
+    const pushLoadN =
+      this.config.scenario === 'sumo_push' && Math.abs(vFwd) < 0.25 ? Math.abs(netFwdForceN) * 2.2 : 0;
+    const peakForceN = dynamicImpactN + pushLoadN;
+    const instantStress = computeImpactStressPct(peakForceN, material, this.config.chassisThicknessMm);
+
+    // Peak-hold with gentle decay (unless RUPTURA already triggered on cardboard/fragile)
+    if (instantStress.stressPct > this.stressPct) {
+      this.stressPct = instantStress.stressPct;
+    } else if (this.stressPct < 95) {
+      this.stressPct = Math.max(0, Number((this.stressPct - 18 * dt).toFixed(1)));
+    }
+    this.structuralStatus =
+      this.stressPct >= 95 ? 'RUPTURA' : this.stressPct >= 55 ? 'ATENCAO' : 'OK';
+
+    this.lastTelemetry = this.sampleTelemetry(
+      [mL.torqueKgCm, mR.torqueKgCm],
+      totalCurrentA,
+      battNow.voltageV,
+      battNow.sagPct,
+      mL.slipping || mR.slipping,
+      irSample,
+    );
+  }
+
+  private sampleTelemetry(
+    motorTorqueKgCm: [number, number],
+    totalCurrentA: number,
+    batteryVoltageV: number,
+    voltageSagPct: number,
+    wheelSlip: boolean,
+    irSample: ReturnType<typeof sampleIrSensorArray> | null,
+  ): ArenaTelemetry {
+    const pos = this.robotBody?.translation() ?? { x: 0, y: 0, z: 0 };
+    const q = this.robotBody?.rotation() ?? { x: 0, y: 0, z: 0, w: 1 };
+    const vel = this.robotBody?.linvel() ?? { x: 0, y: 0, z: 0 };
+    const fwd = rotateVecByQuat({ x: 0, y: 0, z: -1 }, q);
+
+    const yawDeg = Number(((Math.atan2(-fwd.x, -fwd.z) * 180) / Math.PI).toFixed(1));
+    const pitchDeg = Number(((Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI).toFixed(1));
+    const speedMs = Number(Math.hypot(vel.x, vel.y, vel.z).toFixed(2));
+    const totalMassGrams = computeRobotMassGrams(this.config);
+    const thermalOverload = this.motorTempC >= 80;
+
+    // Ramp progress
+    const heightMm = Math.max(0, Math.round((pos.y - 0.022) * 1000));
+    if (heightMm > this.rampMaxHeightMm) {
+      this.rampMaxHeightMm = heightMm;
+    }
+    const targetSummitMm = Math.round(
+      RAMP_LENGTH_M * Math.sin((this.config.rampAngleDeg * Math.PI) / 180) * 1000,
+    );
+    const rampClimbed =
+      this.config.scenario === 'torque_ramp' &&
+      targetSummitMm > 20 &&
+      this.rampMaxHeightMm >= targetSummitMm * 0.85;
+
+    // Sumo crate progress
+    let sumoBoxPosMm: [number, number, number] | null = null;
+    let sumoBoxQuat: [number, number, number, number] | null = null;
+    let sumoBoxPushedOut = false;
+    let sumoBoxDisplacementMm = 0;
+    if (this.sumoBoxBody) {
+      const bp = this.sumoBoxBody.translation();
+      const bq = this.sumoBoxBody.rotation();
+      sumoBoxPosMm = [
+        Number((bp.x * 1000).toFixed(1)),
+        Number((bp.y * 1000).toFixed(1)),
+        Number((bp.z * 1000).toFixed(1)),
+      ];
+      sumoBoxQuat = [bq.x, bq.y, bq.z, bq.w];
+      sumoBoxDisplacementMm = Math.round(Math.hypot(bp.x, bp.z - this.sumoBoxStartZ) * 1000);
+      sumoBoxPushedOut =
+        Math.hypot(bp.x, bp.z) > SUMO_DOHYO_RADIUS_M + 0.02 || bp.y < SUMO_DOHYO_HEIGHT_M;
+    }
+
+    let statusMessage = 'Simulação pronta';
+    if (this.structuralStatus === 'RUPTURA') {
+      statusMessage = `RUPTURA ESTRUTURAL (${CHASSIS_MATERIALS[this.config.chassisMaterial].name} ${this.config.chassisThicknessMm} mm)!`;
+    } else if (thermalOverload) {
+      statusMessage = 'SOBRECARGA TÉRMICA — Motor em Stall!';
+    } else if (this.config.scenario === 'line_follower') {
+      statusMessage = irSample?.onLine
+        ? `Seguindo linha · Erro PID ${irSample.lineError >= 0 ? '+' : ''}${irSample.lineError.toFixed(2)}`
+        : 'Fora da linha — buscando pista';
+    } else if (this.config.scenario === 'torque_ramp') {
+      statusMessage = rampClimbed
+        ? `TOPO ALCANÇADO (${this.config.rampAngleDeg}° · ${totalMassGrams} g)!`
+        : wheelSlip
+          ? `Derrapando na rampa (${this.config.rampAngleDeg}°)`
+          : `Subindo rampa ${this.config.rampAngleDeg}° (${this.rampMaxHeightMm} mm)`;
+    } else if (this.config.scenario === 'sumo_push') {
+      statusMessage = sumoBoxPushedOut
+        ? `CAIXA DE ${this.config.sumoBoxMassGrams} g EXPULSA DO DOJÔ!`
+        : `Empurrando caixa ${this.config.sumoBoxMassGrams} g (${sumoBoxDisplacementMm} mm)`;
+    }
+
+    return {
+      simTimeSec: Number(this.simTimeSec.toFixed(2)),
+      posMm: [
+        Number((pos.x * 1000).toFixed(1)),
+        Number((pos.y * 1000).toFixed(1)),
+        Number((pos.z * 1000).toFixed(1)),
+      ],
+      quat: [q.x, q.y, q.z, q.w],
+      yawDeg,
+      pitchDeg,
+      speedMs,
+      wheelAngularVelRadS: [Number(this.wheelOmegaL.toFixed(2)), Number(this.wheelOmegaR.toFixed(2))],
+      motorTorqueKgCm,
+      totalCurrentA,
+      batteryVoltageV,
+      voltageSagPct,
+      motorTempC: Number(this.motorTempC.toFixed(1)),
+      thermalOverload,
+      wheelSlip,
+      totalMassGrams,
+      stressPct: this.stressPct,
+      structuralStatus: this.structuralStatus,
+      irSensors: irSample?.irSensors ?? [0, 0, 0, 0, 0, 0, 0, 0],
+      irBinary: irSample?.irBinary ?? [false, false, false, false, false, false, false, false],
+      lineError: irSample?.lineError ?? 0,
+      onLine: irSample?.onLine ?? false,
+      lapCount: this.lapCount,
+      sumoBoxPosMm,
+      sumoBoxQuat,
+      sumoBoxPushedOut,
+      sumoBoxDisplacementMm,
+      rampHeightReachedMm: this.rampMaxHeightMm,
+      rampClimbed,
+      statusMessage,
+    };
+  }
+
+  private createEmptyTelemetry(): ArenaTelemetry {
+    return {
+      simTimeSec: 0,
+      posMm: [0, 22, 0],
+      quat: [0, 0, 0, 1],
+      yawDeg: 0,
+      pitchDeg: 0,
+      speedMs: 0,
+      wheelAngularVelRadS: [0, 0],
+      motorTorqueKgCm: [0, 0],
+      totalCurrentA: 0,
+      batteryVoltageV: BATTERY_PRESETS[this.config.batteryId].nominalVoltageV,
+      voltageSagPct: 0,
+      motorTempC: 26,
+      thermalOverload: false,
+      wheelSlip: false,
+      totalMassGrams: computeRobotMassGrams(this.config),
+      stressPct: 0,
+      structuralStatus: 'OK',
+      irSensors: [0, 0, 0, 0, 0, 0, 0, 0],
+      irBinary: [false, false, false, false, false, false, false, false],
+      lineError: 0,
+      onLine: false,
+      lapCount: 0,
+      sumoBoxPosMm: null,
+      sumoBoxQuat: null,
+      sumoBoxPushedOut: false,
+      sumoBoxDisplacementMm: 0,
+      rampHeightReachedMm: 0,
+      rampClimbed: false,
+      statusMessage: 'Inicializando Rapier3D...',
+    };
+  }
+
+  getTelemetry(): ArenaTelemetry {
+    return this.lastTelemetry;
+  }
+}
