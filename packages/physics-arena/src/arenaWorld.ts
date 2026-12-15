@@ -6,6 +6,8 @@ import {
   FLOOR_MATERIALS,
   MOTOR_PRESETS,
   type ArenaTelemetry,
+  type FirmwarePinBridgeInput,
+  type FtcBallTelemetry,
   type ManualControlInput,
   type RobotArenaConfig,
   type StructuralStatus,
@@ -53,11 +55,27 @@ export const RAMP_LENGTH_M = 1.1;
 export const RAMP_WIDTH_M = 0.65;
 export const SUMO_DOHYO_RADIUS_M = 0.48;
 export const SUMO_DOHYO_HEIGHT_M = 0.04;
+export const FTC_ARENA_SIZE_M = 2.2;
+export const FTC_BALL_RADIUS_M = 0.032;
+export const FTC_TRUSS_Z_M = -0.78;
+
+interface FtcBallEntry {
+  id: number;
+  body: RAPIER.RigidBody;
+  scored: boolean;
+  launched: boolean;
+}
 
 export class ArenaPhysicsEngine {
   private world: RAPIER.World | null = null;
   private robotBody: RAPIER.RigidBody | null = null;
   private sumoBoxBody: RAPIER.RigidBody | null = null;
+  private ftcOpponentBody: RAPIER.RigidBody | null = null;
+  private ftcBalls: FtcBallEntry[] = [];
+  private ftcScore = 0;
+  private launcherAngleDeg = 46;
+  private lastFireCooldownSec = 0;
+  private prevD8High = false;
   private config: RobotArenaConfig = { ...DEFAULT_ARENA_CONFIG };
 
   private simTimeSec = 0;
@@ -131,7 +149,47 @@ export class ArenaPhysicsEngine {
       this.world = null;
       this.robotBody = null;
       this.sumoBoxBody = null;
+      this.ftcOpponentBody = null;
+      this.ftcBalls = [];
     }
+  }
+
+  /**
+   * Fires the next available yellow wiffle ball from the FTC turret along robot heading + launcherAngleDeg.
+   */
+  fireFtcBall(): boolean {
+    if (this.config.scenario !== 'ftc_modular' || !this.robotBody || this.lastFireCooldownSec > 0) {
+      return false;
+    }
+    const candidate = this.ftcBalls.find((b) => !b.launched) ?? this.ftcBalls.find((b) => !b.scored);
+    if (!candidate) return false;
+
+    const pos = this.robotBody.translation();
+    const q = this.robotBody.rotation();
+    const fwd = rotateVecByQuat({ x: 0, y: 0, z: -1 }, q);
+    const elev = (this.launcherAngleDeg * Math.PI) / 180;
+    const launchSpeed = 4.35;
+
+    candidate.launched = true;
+    candidate.body.setTranslation(
+      {
+        x: pos.x + fwd.x * 0.12,
+        y: pos.y + 0.14,
+        z: pos.z + fwd.z * 0.12,
+      },
+      true,
+    );
+    candidate.body.setLinvel(
+      {
+        x: fwd.x * launchSpeed * Math.cos(elev),
+        y: launchSpeed * Math.sin(elev),
+        z: fwd.z * launchSpeed * Math.cos(elev),
+      },
+      true,
+    );
+    candidate.body.setAngvel({ x: 8, y: 0, z: 0 }, true);
+    this.lastFireCooldownSec = 0.42;
+    return true;
   }
 
   private rebuildWorld(): void {
@@ -143,6 +201,12 @@ export class ArenaPhysicsEngine {
     world.timestep = 1 / 60;
     this.world = world;
     this.sumoBoxBody = null;
+    this.ftcOpponentBody = null;
+    this.ftcBalls = [];
+    this.ftcScore = 0;
+    this.launcherAngleDeg = 46;
+    this.lastFireCooldownSec = 0;
+    this.prevD8High = false;
 
     this.simTimeSec = 0;
     this.stepCount = 0;
@@ -260,7 +324,7 @@ export class ArenaPhysicsEngine {
       spawnY = 0.024;
       spawnZ = 0.44;
       spawnYaw = 0;
-    } else {
+    } else if (this.config.scenario === 'sumo_push') {
       // sumo_push: Raised circular Mini-Sumo Dohyo (r = 0.48 m, h = 0.04 m) + outer catch floor
       world.createCollider(
         RAPIER.ColliderDesc.cuboid(1.4, 0.02, 1.4)
@@ -291,6 +355,86 @@ export class ArenaPhysicsEngine {
       spawnY = SUMO_DOHYO_HEIGHT_M + 0.024;
       spawnZ = 0.25;
       spawnYaw = 0;
+    } else if (this.config.scenario === 'ftc_modular') {
+      // FTC BIOBUZZ-inspired 2.2m x 2.2m EVA foam mat arena with elevated scoring truss,
+      // 6 dynamic yellow wiffle balls, and a patrolling Mecanum blocking defender (Team 17176)!
+      const halfA = FTC_ARENA_SIZE_M / 2;
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(halfA, 0.02, halfA)
+          .setTranslation(0, -0.02, 0)
+          .setFriction(0.06)
+          .setRestitution(0.2),
+      );
+      // Perimeter arena walls
+      const walls: Array<[number, number, number, number, number, number]> = [
+        [0, 0.09, -halfA - 0.02, halfA + 0.04, 0.09, 0.02],
+        [0, 0.09, halfA + 0.02, halfA + 0.04, 0.09, 0.02],
+        [-halfA - 0.02, 0.09, 0, 0.02, 0.09, halfA + 0.04],
+        [halfA + 0.02, 0.09, 0, 0.02, 0.09, halfA + 0.04],
+      ];
+      for (const [x, y, z, hx, hy, hz] of walls) {
+        world.createCollider(
+          RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z).setRestitution(0.35),
+        );
+      }
+
+      // Elevated scoring truss legs + backboard behind the Red & Blue baskets
+      for (const lx of [-0.58, 0.58]) {
+        world.createCollider(
+          RAPIER.ColliderDesc.cuboid(0.025, 0.34, 0.025).setTranslation(lx, 0.34, FTC_TRUSS_Z_M),
+        );
+      }
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(0.62, 0.22, 0.018)
+          .setTranslation(0, 0.52, FTC_TRUSS_Z_M - 0.14)
+          .setRestitution(0.3),
+      );
+
+      // 6 dynamic yellow wiffle balls scattered on the field
+      const ballCoords: Array<[number, number]> = [
+        [-0.55, 0.12],
+        [-0.42, 0.32],
+        [0.48, 0.25],
+        [0.62, -0.05],
+        [-0.18, 0.58],
+        [0.24, 0.62],
+      ];
+      ballCoords.forEach(([bx, bz], idx) => {
+        const bDesc = RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(bx, FTC_BALL_RADIUS_M + 0.005, bz)
+          .setLinearDamping(0.35)
+          .setAngularDamping(0.45);
+        const body = world.createRigidBody(bDesc);
+        world.createCollider(
+          RAPIER.ColliderDesc.ball(FTC_BALL_RADIUS_M)
+            .setMass(0.028)
+            .setFriction(0.4)
+            .setRestitution(0.55),
+          body,
+        );
+        this.ftcBalls.push({ id: idx + 1, body, scored: false, launched: false });
+      });
+
+      // Dynamic patrolling defender robot (Team 17176 low Mecanum chassis)
+      const oppBody = world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(0.18, 0.032, -0.18)
+          .setLinearDamping(1.2)
+          .setAngularDamping(4.0),
+      );
+      world.createCollider(
+        RAPIER.ColliderDesc.roundCuboid(0.11, 0.022, 0.11, 0.008)
+          .setMass(0.65)
+          .setFriction(0.25)
+          .setRestitution(0.12),
+        oppBody,
+      );
+      this.ftcOpponentBody = oppBody;
+
+      spawnX = -0.32;
+      spawnY = 0.042;
+      spawnZ = 0.44;
+      spawnYaw = 0;
     }
 
     // Dynamic Robot Rigid Body
@@ -305,8 +449,14 @@ export class ArenaPhysicsEngine {
     const robotBody = world.createRigidBody(robotDesc);
 
     // Rounded wheel-hull collider so robot glides smoothly onto steep ramp transitions without snagging
-    const robotCollider = RAPIER.ColliderDesc.roundCuboid(0.054, 0.011, 0.07, 0.008)
-      .setMass(totalMassKg)
+    const isFtc = this.config.scenario === 'ftc_modular';
+    const robotCollider = RAPIER.ColliderDesc.roundCuboid(
+      isFtc ? 0.105 : 0.054,
+      isFtc ? 0.032 : 0.011,
+      isFtc ? 0.115 : 0.07,
+      0.008,
+    )
+      .setMass(isFtc ? totalMassKg + 0.42 : totalMassKg)
       .setFriction(0.02)
       .setRestitution(0.04);
     world.createCollider(robotCollider, robotBody);
@@ -324,25 +474,37 @@ export class ArenaPhysicsEngine {
     );
   }
 
-  step(dtSec: number, manualInput?: ManualControlInput): ArenaTelemetry {
+  step(
+    dtSec: number,
+    manualInput?: ManualControlInput,
+    firmwareInput?: FirmwarePinBridgeInput,
+  ): ArenaTelemetry {
     if (!this.world || !this.robotBody) return this.lastTelemetry;
 
     const fixedDt = 1 / 60;
     const subSteps = Math.max(1, Math.min(4, Math.round(dtSec / fixedDt)));
     for (let s = 0; s < subSteps; s++) {
-      this.stepFixed(fixedDt, manualInput);
+      this.stepFixed(fixedDt, manualInput, firmwareInput);
     }
     return this.lastTelemetry;
   }
 
-  private stepFixed(dt: number, manualInput?: ManualControlInput): void {
+  private stepFixed(
+    dt: number,
+    manualInput?: ManualControlInput,
+    firmwareInput?: FirmwarePinBridgeInput,
+  ): void {
     if (!this.world || !this.robotBody) return;
+    if (this.lastFireCooldownSec > 0) {
+      this.lastFireCooldownSec = Math.max(0, this.lastFireCooldownSec - dt);
+    }
 
     const motor = MOTOR_PRESETS[this.config.motorId];
     const battery = BATTERY_PRESETS[this.config.batteryId];
     const material = CHASSIS_MATERIALS[this.config.chassisMaterial];
     const floor = FLOOR_MATERIALS[this.config.floorMaterial];
-    const totalMassKg = computeRobotMassGrams(this.config) / 1000;
+    const isFtc = this.config.scenario === 'ftc_modular';
+    const totalMassKg = computeRobotMassGrams(this.config) / 1000 + (isFtc ? 0.42 : 0);
 
     const pos = this.robotBody.translation();
     const q = this.robotBody.rotation();
@@ -389,16 +551,35 @@ export class ArenaPhysicsEngine {
       }
     }
 
-    // Compute left/right motor throttles (-1..+1)
+    // Compute left/right motor throttles (-1..+1) + optional Mecanum strafe (-1..+1)
     let leftThrottle = 0;
     let rightThrottle = 0;
+    let strafeThrottle = 0;
     const baseThr = Math.max(0.15, Math.min(1.0, this.config.baseThrottlePct / 100));
 
     if (this.config.controlMode === 'manual') {
       const f = Math.max(-1, Math.min(1, manualInput?.forward ?? 0));
       const t = Math.max(-1, Math.min(1, manualInput?.turn ?? 0));
+      strafeThrottle = isFtc ? Math.max(-1, Math.min(1, manualInput?.strafe ?? 0)) : 0;
       leftThrottle = Math.max(-1, Math.min(1, f + t * 0.65));
       rightThrottle = Math.max(-1, Math.min(1, f - t * 0.65));
+      if (manualInput?.fireBall) {
+        this.fireFtcBall();
+      }
+    } else if (this.config.controlMode === 'firmware') {
+      if (firmwareInput?.running) {
+        const fwdCmd = (firmwareInput.d5 ? 1 : 0) - (firmwareInput.d6 ? 1 : 0);
+        const turnCmd = firmwareInput.d7 ? 0.65 : 0;
+        leftThrottle = Math.max(-1, Math.min(1, fwdCmd * baseThr + turnCmd));
+        rightThrottle = Math.max(-1, Math.min(1, fwdCmd * baseThr - turnCmd));
+        if (firmwareInput.servoAngleD9 !== null) {
+          this.launcherAngleDeg = Math.round(25 + (firmwareInput.servoAngleD9 / 180) * 40);
+        }
+        if (firmwareInput.d8 && !this.prevD8High && isFtc) {
+          this.fireFtcBall();
+        }
+        this.prevD8High = Boolean(firmwareInput.d8);
+      }
     } else if (this.config.scenario === 'line_follower' && irSample) {
       const err = irSample.onLine ? irSample.lineError : Math.sign(this.lastKnownError || 1) * 3.5;
       this.pidIntegral = Math.max(-12, Math.min(12, this.pidIntegral + err * dt));
@@ -426,6 +607,17 @@ export class ArenaPhysicsEngine {
       } else {
         leftThrottle = baseThr;
         rightThrottle = baseThr;
+      }
+    } else if (this.config.scenario === 'ftc_modular') {
+      // Autonomous FTC sequence: drive into scoring range, Mecanum-strafe around defender, fire balls!
+      const targetZ = 0.08;
+      const zErr = pos.z - targetZ;
+      const fwdAuto = Math.max(-0.5, Math.min(0.75, zErr * 1.4));
+      leftThrottle = fwdAuto;
+      rightThrottle = fwdAuto;
+      strafeThrottle = Math.sin(this.simTimeSec * 1.35) * 0.55;
+      if (this.simTimeSec > 0.7 && Math.abs(zErr) < 0.25) {
+        this.fireFtcBall();
       }
     }
 
@@ -475,9 +667,13 @@ export class ArenaPhysicsEngine {
     const netFwdForceN = mL.driveForceN + mR.driveForceN;
     const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45;
 
-    // Apply lateral tire grip (opposes sideways skidding up to mu * N)
+    // Apply lateral tire grip (or Mecanum holonomic strafe force in ftc_modular with realistic 0.85 m/s cap)
     const maxLatForceN = floor.frictionMu * totalNormalN;
-    const latForceN = Math.max(-maxLatForceN, Math.min(maxLatForceN, -vLat * totalMassKg * 18));
+    const desiredStrafeVel = strafeThrottle * 0.85;
+    const latForceN =
+      isFtc && Math.abs(strafeThrottle) > 0.02
+        ? Math.max(-maxLatForceN, Math.min(maxLatForceN, (desiredStrafeVel - vLat) * totalMassKg * 12))
+        : Math.max(-maxLatForceN, Math.min(maxLatForceN, -vLat * totalMassKg * 18));
 
     // Only apply wheel forces when robot wheels are grounded (up.y > 0.4)
     if (up.y > 0.4) {
@@ -491,10 +687,34 @@ export class ArenaPhysicsEngine {
       );
     }
 
+    // Patrol opponent blocking robot laterally in ftc_modular
+    if (isFtc && this.ftcOpponentBody) {
+      const opPos = this.ftcOpponentBody.translation();
+      const targetOpX = Math.sin(this.simTimeSec * 1.1) * 0.46;
+      const vxCmd = Math.max(-0.55, Math.min(0.55, (targetOpX - opPos.x) * 2.2));
+      this.ftcOpponentBody.applyImpulse({ x: vxCmd * 0.65 * dt * 6, y: 0, z: 0 }, true);
+    }
+
     // Step Rapier3D physics
     this.world.step();
     this.simTimeSec += dt;
     this.stepCount += 1;
+
+    // Check FTC scoring baskets (Red at x=-0.34, Blue at x=+0.34, y~0.42, z=-0.78)
+    if (isFtc) {
+      for (const b of this.ftcBalls) {
+        if (b.scored) continue;
+        const bp = b.body.translation();
+        const inRed =
+          Math.abs(bp.x - -0.34) < 0.22 && bp.y > 0.26 && bp.y < 0.65 && Math.abs(bp.z - FTC_TRUSS_Z_M) < 0.22;
+        const inBlue =
+          Math.abs(bp.x - 0.34) < 0.22 && bp.y > 0.26 && bp.y < 0.65 && Math.abs(bp.z - FTC_TRUSS_Z_M) < 0.22;
+        if (inRed || inBlue) {
+          b.scored = true;
+          this.ftcScore += 5;
+        }
+      }
+    }
 
     // Post-step thermal & structural stress evaluation
     const nextVel = this.robotBody.linvel();
@@ -552,7 +772,9 @@ export class ArenaPhysicsEngine {
     const yawDeg = Number(((Math.atan2(-fwd.x, -fwd.z) * 180) / Math.PI).toFixed(1));
     const pitchDeg = Number(((Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI).toFixed(1));
     const speedMs = Number(Math.hypot(vel.x, vel.y, vel.z).toFixed(2));
-    const totalMassGrams = computeRobotMassGrams(this.config);
+    const totalMassGrams = Number(
+      (computeRobotMassGrams(this.config) + (this.config.scenario === 'ftc_modular' ? 420 : 0)).toFixed(1),
+    );
     const thermalOverload = this.motorTempC >= 80;
 
     // Ramp progress
@@ -606,7 +828,37 @@ export class ArenaPhysicsEngine {
       statusMessage = sumoBoxPushedOut
         ? `CAIXA DE ${this.config.sumoBoxMassGrams} g EXPULSA DO DOJÔ!`
         : `Empurrando caixa ${this.config.sumoBoxMassGrams} g (${sumoBoxDisplacementMm} mm)`;
+    } else if (this.config.scenario === 'ftc_modular') {
+      statusMessage =
+        this.config.controlMode === 'firmware'
+          ? `FTC AVR Firmware · Placar ${this.ftcScore} pts · Lançador ${this.launcherAngleDeg}°`
+          : `Arena FTC Mecanum · Placar ${this.ftcScore} pts · Lançador ${this.launcherAngleDeg}°`;
     }
+
+    const ftcBalls: FtcBallTelemetry[] = this.ftcBalls.map((b) => {
+      const bp = b.body.translation();
+      return {
+        id: b.id,
+        posMm: [
+          Number((bp.x * 1000).toFixed(1)),
+          Number((bp.y * 1000).toFixed(1)),
+          Number((bp.z * 1000).toFixed(1)),
+        ],
+        scored: b.scored,
+      };
+    });
+    const oppPos = this.ftcOpponentBody?.translation();
+    const oppQuat = this.ftcOpponentBody?.rotation();
+    const ftcOpponentPosMm: [number, number, number] | null = oppPos
+      ? [
+          Number((oppPos.x * 1000).toFixed(1)),
+          Number((oppPos.y * 1000).toFixed(1)),
+          Number((oppPos.z * 1000).toFixed(1)),
+        ]
+      : null;
+    const ftcOpponentQuat: [number, number, number, number] | null = oppQuat
+      ? [oppQuat.x, oppQuat.y, oppQuat.z, oppQuat.w]
+      : null;
 
     return {
       simTimeSec: Number(this.simTimeSec.toFixed(2)),
@@ -641,6 +893,12 @@ export class ArenaPhysicsEngine {
       sumoBoxDisplacementMm,
       rampHeightReachedMm: this.rampMaxHeightMm,
       rampClimbed,
+      ftcBalls,
+      ftcOpponentPosMm,
+      ftcOpponentQuat,
+      ftcScore: this.ftcScore,
+      ftcBallsRemaining: this.ftcBalls.filter((b) => !b.scored).length,
+      launcherAngleDeg: this.launcherAngleDeg,
       statusMessage,
     };
   }
@@ -675,6 +933,12 @@ export class ArenaPhysicsEngine {
       sumoBoxDisplacementMm: 0,
       rampHeightReachedMm: 0,
       rampClimbed: false,
+      ftcBalls: [],
+      ftcOpponentPosMm: null,
+      ftcOpponentQuat: null,
+      ftcScore: 0,
+      ftcBallsRemaining: 0,
+      launcherAngleDeg: 46,
       statusMessage: 'Inicializando Rapier3D...',
     };
   }

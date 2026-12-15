@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState } from '@codemirror/state';
 import { cpp } from '@codemirror/lang-cpp';
@@ -6,7 +6,10 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { Blocks, Code2, Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { useLabStore } from '../store/useLabStore.js';
-import { BlocklyEditor } from './BlocklyEditor.js';
+
+const BlocklyEditor = lazy(() =>
+  import('./BlocklyEditor.js').then((m) => ({ default: m.BlocklyEditor })),
+);
 
 const lacorEditorTheme = EditorView.theme({
   '&': {
@@ -207,7 +210,15 @@ export function FirmwareDrawer() {
             <div ref={editorContainerRef} className="flex-1 min-h-0 overflow-hidden" />
           ) : (
             <div className="flex-1 min-h-0 overflow-hidden">
-              <BlocklyEditor onCodeGenerated={(code) => setFirmwareCode(code)} />
+              <Suspense
+                fallback={
+                  <div className="w-full h-full flex items-center justify-center text-[11px] font-mono-tech text-[#8b949e]">
+                    Carregando Google Blockly...
+                  </div>
+                }
+              >
+                <BlocklyEditor onCodeGenerated={(code) => setFirmwareCode(code)} />
+              </Suspense>
             </div>
           )}
           <div className="h-5 px-2.5 bg-[#14171c] border-t border-[#262c36] flex items-center justify-between text-[10px] font-mono-tech text-[#6e7681]">

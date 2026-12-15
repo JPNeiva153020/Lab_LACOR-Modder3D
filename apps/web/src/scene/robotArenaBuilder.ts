@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import {
   CHASSIS_MATERIALS,
   FLOOR_MATERIALS,
+  FTC_ARENA_SIZE_M,
+  FTC_BALL_RADIUS_M,
+  FTC_TRUSS_Z_M,
   RAMP_LENGTH_M,
   RAMP_START_Z_M,
   RAMP_WIDTH_M,
@@ -231,6 +234,214 @@ export interface ArenaRobotVisual {
   irLedMeshes: THREE.Mesh[];
   irGlowMeshes: THREE.Mesh[];
   chassisMat: THREE.MeshStandardMaterial;
+  launcherBarrel?: THREE.Group;
+}
+
+function getUChannelTexture(): THREE.CanvasTexture {
+  const tex = makeTex('arena_uchannel_v1', 256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+    for (let x = 24; x < w; x += 36) {
+      // Main goBILDA center bore
+      ctx.fillStyle = '#1e242d';
+      ctx.beginPath();
+      ctx.arc(x, h / 2, 10, 0, Math.PI * 2);
+      ctx.fill();
+      // 4 surrounding M4 mounting holes
+      for (const [dx, dy] of [
+        [-11, -14],
+        [11, -14],
+        [-11, 14],
+        [11, 14],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(x + dx, h / 2 + dy, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function getFtcEvaFloorTexture(): THREE.CanvasTexture {
+  return makeTex('arena_ftc_eva_v1', 1024, 1024, (ctx, w, h) => {
+    ctx.fillStyle = '#6b7280';
+    ctx.fillRect(0, 0, w, h);
+    // 6x6 interlocking EVA foam tiles
+    const tile = w / 6;
+    ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+    ctx.lineWidth = 4;
+    for (let i = 0; i <= 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * tile, 0);
+      ctx.lineTo(i * tile, h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * tile);
+      ctx.lineTo(w, i * tile);
+      ctx.stroke();
+    }
+    // Red & Blue alliance gaffer tape zones
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(36, 36, w / 2 - 56, h - 72);
+    ctx.strokeStyle = '#2563eb';
+    ctx.strokeRect(w / 2 + 20, 36, w / 2 - 56, h - 72);
+
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+    ctx.font = 'bold 46px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('LAB LACOR · ARENA FTC', w / 2, h - 80);
+  });
+}
+
+function getAprilTagTexture(tagId: number): THREE.CanvasTexture {
+  return makeTex(`arena_apriltag_${tagId}`, 128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(12, 12, w - 24, h - 24);
+    const cell = 14;
+    let seed = tagId * 9973 + 13;
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        if ((seed >>> 24) % 2 === 0) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(22 + c * cell, 22 + r * cell, cell, cell);
+        }
+      }
+    }
+  });
+}
+
+function buildFtcRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
+  const root = new THREE.Group();
+  const matInfo = CHASSIS_MATERIALS[cfg.chassisMaterial];
+  const uChannelMat = new THREE.MeshStandardMaterial({
+    map: getUChannelTexture(),
+    color: cfg.chassisMaterial === 'aluminum_6061' || cfg.chassisMaterial === 'carbon_fiber' ? '#e2e8f0' : matInfo.colorHex,
+    metalness: cfg.chassisMaterial === 'cardboard' ? 0.05 : 0.72,
+    roughness: cfg.chassisMaterial === 'cardboard' ? 0.85 : 0.3,
+  });
+
+  // Perimeter perforated U-Channel chassis (200 x 36 x 220 mm)
+  for (const sx of [-88, 88]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(24, 34, 210), uChannelMat);
+    rail.position.set(sx, 8, 0);
+    root.add(rail);
+  }
+  for (const sz of [-96, 96]) {
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(196, 34, 24), uChannelMat);
+    cross.position.set(0, 8, sz);
+    root.add(cross);
+  }
+  // Center structural deck plate
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(156, 4, 170),
+    new THREE.MeshStandardMaterial({
+      map: cfg.chassisMaterial === 'carbon_fiber' ? getCarbonFiberTexture() : null,
+      color: cfg.chassisMaterial === 'carbon_fiber' ? '#ffffff' : matInfo.colorHex,
+      roughness: matInfo.roughness,
+      metalness: matInfo.metalness,
+    }),
+  );
+  deck.position.set(0, -6, 0);
+  root.add(deck);
+
+  // 4 Mecanum Wheels with angled yellow/gold rollers at +-45 deg!
+  const makeMecanumWheel = (x: number, z: number, angleSign: 1 | -1): THREE.Group => {
+    const wg = new THREE.Group();
+    wg.position.set(x, -2, z);
+    const hub = new THREE.Mesh(
+      new THREE.CylinderGeometry(28, 28, 24, 20),
+      new THREE.MeshStandardMaterial({ color: '#1e242d', metalness: 0.5, roughness: 0.4 }),
+    );
+    hub.rotation.z = Math.PI / 2;
+    wg.add(hub);
+
+    const rollerMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.65 });
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 26, 8), rollerMat);
+      roller.position.set(0, Math.cos(a) * 28, Math.sin(a) * 28);
+      roller.rotation.x = a;
+      roller.rotation.z = (angleSign * Math.PI) / 4;
+      wg.add(roller);
+    }
+    return wg;
+  };
+
+  const leftWheel = makeMecanumWheel(-112, 56, 1);
+  const rightWheel = makeMecanumWheel(112, 56, -1);
+  const frontLeft = makeMecanumWheel(-112, -56, -1);
+  const frontRight = makeMecanumWheel(112, -56, 1);
+  root.add(leftWheel, rightWheel, frontLeft, frontRight);
+
+  // Front compliant orange roller intake
+  const intake = new THREE.Mesh(
+    new THREE.CylinderGeometry(14, 14, 150, 18),
+    new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.5 }),
+  );
+  intake.rotation.z = Math.PI / 2;
+  intake.position.set(0, 6, -112);
+  root.add(intake);
+
+  // Turret Launcher Assembly (tilts with launcherAngleDeg)
+  const turretBase = new THREE.Mesh(
+    new THREE.BoxGeometry(84, 52, 84),
+    new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.5, roughness: 0.35 }),
+  );
+  turretBase.position.set(0, 38, -8);
+  root.add(turretBase);
+
+  const launcherBarrel = new THREE.Group();
+  launcherBarrel.position.set(0, 62, -16);
+  const chute = new THREE.Mesh(
+    new THREE.BoxGeometry(62, 42, 92),
+    new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.35, metalness: 0.25 }),
+  );
+  chute.position.set(0, 12, -26);
+  launcherBarrel.add(chute);
+  // Flywheel inside shooter
+  const flywheel = new THREE.Mesh(
+    new THREE.CylinderGeometry(24, 24, 16, 20),
+    new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.4 }),
+  );
+  flywheel.rotation.z = Math.PI / 2;
+  flywheel.position.set(0, 26, -34);
+  launcherBarrel.add(flywheel);
+  root.add(launcherBarrel);
+
+  // Control Hub / Arduino + Rear LiPo Battery
+  const hubBox = new THREE.Mesh(
+    new THREE.BoxGeometry(72, 16, 48),
+    new THREE.MeshStandardMaterial({ map: getMcuTopTexture(), roughness: 0.35 }),
+  );
+  hubBox.position.set(0, 28, 62);
+  root.add(hubBox);
+
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+
+  return {
+    root,
+    leftWheel,
+    rightWheel,
+    irLedMeshes: [],
+    irGlowMeshes: [],
+    chassisMat: uChannelMat,
+    launcherBarrel,
+  };
 }
 
 /**
@@ -238,6 +449,9 @@ export interface ArenaRobotVisual {
  * Center of rigid body is at y = 0; wheels touch bottom around y = -18 mm.
  */
 export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
+  if (cfg.scenario === 'ftc_modular') {
+    return buildFtcRobotMesh(cfg);
+  }
   const root = new THREE.Group();
   const matInfo = CHASSIS_MATERIALS[cfg.chassisMaterial];
   const thick = Math.max(1.2, Math.min(5.0, cfg.chassisThicknessMm));
@@ -512,15 +726,19 @@ export function buildArenaRobotMesh(cfg: RobotArenaConfig): ArenaRobotVisual {
 export interface ArenaStageVisual {
   root: THREE.Group;
   sumoCrateMesh: THREE.Mesh | null;
+  ftcBallMeshes: THREE.Mesh[];
+  ftcOpponentMesh: THREE.Group | null;
 }
 
 /**
- * Builds the 3D arena floor/ramp/dohyo matching Rapier3D's exact geometry in mm (1 unit = 1 mm).
+ * Builds the 3D arena floor/ramp/dohyo/FTC stage matching Rapier3D's exact geometry in mm (1 unit = 1 mm).
  */
 export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   const root = new THREE.Group();
   const floor = FLOOR_MATERIALS[cfg.floorMaterial];
   let sumoCrateMesh: THREE.Mesh | null = null;
+  const ftcBallMeshes: THREE.Mesh[] = [];
+  let ftcOpponentMesh: THREE.Group | null = null;
 
   if (cfg.scenario === 'line_follower') {
     const board = new THREE.Mesh(
@@ -607,7 +825,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       rail.rotation.x = theta;
       root.add(rail);
     }
-  } else {
+  } else if (cfg.scenario === 'sumo_push') {
     // sumo_push: Outer studio floor + raised Mini-Sumo Dohyo + weighted crate
     const outer = new THREE.Mesh(
       new THREE.PlaneGeometry(2800, 2800),
@@ -646,7 +864,128 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     sumoCrateMesh.castShadow = true;
     sumoCrateMesh.receiveShadow = true;
     root.add(sumoCrateMesh);
+  } else if (cfg.scenario === 'ftc_modular') {
+    const size = FTC_ARENA_SIZE_M * 1000;
+    const matFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(size, 20, size),
+      new THREE.MeshStandardMaterial({
+        map: getFtcEvaFloorTexture(),
+        roughness: 0.78,
+        metalness: 0.04,
+      }),
+    );
+    matFloor.position.y = -10;
+    matFloor.receiveShadow = true;
+    root.add(matFloor);
+
+    // Clear polycarbonate-style dark arena perimeter walls
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.4,
+      metalness: 0.3,
+    });
+    const half = size / 2;
+    for (const [wx, wz, ww, wd] of [
+      [0, -half - 16, size + 32, 32],
+      [0, half + 16, size + 32, 32],
+      [-half - 16, 0, 32, size],
+      [half + 16, 0, 32, size],
+    ]) {
+      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, 120, wd), wallMat);
+      wMesh.position.set(wx, 60, wz);
+      root.add(wMesh);
+    }
+
+    // Central FTC Aluminum A-Frame Scoring Truss with Red & Blue Hexagonal Baskets + AprilTags!
+    const trussZ = FTC_TRUSS_Z_M * 1000;
+    const alumMat = new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      metalness: 0.82,
+      roughness: 0.25,
+    });
+    for (const lx of [-580, 580]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(44, 680, 44), alumMat);
+      leg.position.set(lx, 340, trussZ);
+      leg.castShadow = true;
+      root.add(leg);
+    }
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1220, 56, 44), alumMat);
+    crossbar.position.set(0, 310, trussZ);
+    root.add(crossbar);
+
+    // Red & Blue elevated scoring baskets + AprilTag markers (Video 2!)
+    const basketConfigs: Array<{ x: number; color: string; tagId: number }> = [
+      { x: -340, color: '#dc2626', tagId: 11 },
+      { x: 340, color: '#2563eb', tagId: 12 },
+    ];
+    for (const b of basketConfigs) {
+      const frameMat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.35 });
+      const back = new THREE.Mesh(new THREE.BoxGeometry(360, 250, 20), frameMat);
+      back.position.set(b.x, 480, trussZ - 120);
+      root.add(back);
+
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(360, 18, 220), frameMat);
+      tray.position.set(b.x, 360, trussZ - 10);
+      root.add(tray);
+
+      for (const sx of [-174, 174]) {
+        const side = new THREE.Mesh(
+          new THREE.BoxGeometry(14, 210, 220),
+          new THREE.MeshStandardMaterial({
+            color: b.color,
+            transparent: true,
+            opacity: 0.45,
+          }),
+        );
+        side.position.set(b.x + sx, 465, trussZ - 10);
+        root.add(side);
+      }
+
+      // AprilTag visual marker plate on the front rim
+      const tag = new THREE.Mesh(
+        new THREE.PlaneGeometry(84, 84),
+        new THREE.MeshBasicMaterial({ map: getAprilTagTexture(b.tagId) }),
+      );
+      tag.position.set(b.x, 312, trussZ + 26);
+      root.add(tag);
+    }
+
+    // 6 dynamic yellow wiffle ball meshes
+    const ballGeo = new THREE.SphereGeometry(FTC_BALL_RADIUS_M * 1000, 18, 18);
+    const ballMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.38,
+      metalness: 0.05,
+    });
+    for (let i = 0; i < 6; i++) {
+      const ball = new THREE.Mesh(ballGeo, ballMat);
+      ball.castShadow = true;
+      root.add(ball);
+      ftcBallMeshes.push(ball);
+    }
+
+    // Patrolling blocking opponent robot (Team 17176 low-profile Mecanum defender!)
+    const opp = new THREE.Group();
+    const oppBody = new THREE.Mesh(
+      new THREE.BoxGeometry(210, 42, 210),
+      new THREE.MeshStandardMaterial({
+        map: getUChannelTexture(),
+        color: '#60a5fa',
+        metalness: 0.65,
+        roughness: 0.35,
+      }),
+    );
+    oppBody.castShadow = true;
+    opp.add(oppBody);
+    const oppTop = new THREE.Mesh(
+      new THREE.BoxGeometry(150, 14, 120),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45 }),
+    );
+    oppTop.position.y = 26;
+    opp.add(oppTop);
+    root.add(opp);
+    ftcOpponentMesh = opp;
   }
 
-  return { root, sumoCrateMesh };
+  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh };
 }

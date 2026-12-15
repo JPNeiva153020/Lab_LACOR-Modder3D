@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { TopBar } from './components/TopBar.js';
 import { CatalogSidebar } from './components/CatalogSidebar.js';
 import { WorkbenchViewport } from './components/WorkbenchViewport.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
-import { CadStudio } from './components/CadStudio.js';
-import { ArenaStudio } from './components/ArenaStudio.js';
 import { useLabStore } from './store/useLabStore.js';
+
+const CadStudio = lazy(() =>
+  import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
+);
+const ArenaStudio = lazy(() =>
+  import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
+);
 
 export function App() {
   const workspaceTab = useLabStore((s) => s.workspaceTab);
@@ -111,7 +116,15 @@ export function App() {
             workspaceTab === 'cad' ? '' : 'hidden'
           }`}
         >
-          <CadStudio />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
+                Carregando Modelador CAD 3D (Manifold-3D WASM)...
+              </div>
+            }
+          >
+            <CadStudio />
+          </Suspense>
         </main>
       )}
 
@@ -122,7 +135,15 @@ export function App() {
             workspaceTab === 'arena' ? '' : 'hidden'
           }`}
         >
-          <ArenaStudio active={workspaceTab === 'arena'} />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
+                Carregando Arena Física Rapier3D (WASM)...
+              </div>
+            }
+          >
+            <ArenaStudio active={workspaceTab === 'arena'} />
+          </Suspense>
         </main>
       )}
     </div>

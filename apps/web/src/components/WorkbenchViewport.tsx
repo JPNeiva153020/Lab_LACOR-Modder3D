@@ -16,6 +16,7 @@ import {
   snapPartToBreadboardIfOver,
 } from '../scene/componentBuilders.js';
 import { buildWireMesh, getWireEditableHandles } from '../scene/wireBuilder.js';
+import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { simLiveState } from '../sim/simController.js';
 import { audioEngine } from '../sim/audioEngine.js';
 
@@ -24,6 +25,11 @@ const WP_HANDLE_GEO = new THREE.SphereGeometry(1.45, 14, 14);
 const WP_RING_GEO = new THREE.RingGeometry(1.55, 2.05, 18);
 WP_RING_GEO.rotateX(-Math.PI / 2);
 const MID_HANDLE_GEO = new THREE.SphereGeometry(1.05, 12, 12);
+const SHARED_HANDLE_GEOS = new Set<THREE.BufferGeometry>([
+  WP_HANDLE_GEO,
+  WP_RING_GEO,
+  MID_HANDLE_GEO,
+]);
 
 const WP_HANDLE_MAT = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
 const WP_RING_MAT = new THREE.MeshBasicMaterial({
@@ -83,6 +89,9 @@ declare global {
         servoAngleDeg: number | null;
         d13High: boolean;
       };
+      getPerfStats: () => { geometries: number; textures: number; calls: number };
+      importJson: (json: string) => boolean;
+      addWireDirect: (from: PinRef, to: PinRef, color?: string) => void;
     };
   }
 }
@@ -1204,6 +1213,19 @@ export function WorkbenchViewport() {
           d13High: Boolean(simLiveState.pins.D13),
         };
       },
+      getPerfStats: () => ({
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        calls: renderer.info.render.calls,
+      }),
+      importJson: (json) => useLabStore.getState().importProjectJson(json).ok,
+      addWireDirect: (from, to, color) => {
+        const s = useLabStore.getState();
+        if (color) s.setWireColor(color);
+        s.startOrFinishWire(from);
+        s.startOrFinishWire(to);
+        markDirty(2);
+      },
     };
 
     markDirty(4);
@@ -1371,6 +1393,10 @@ export function WorkbenchViewport() {
     const wiresRoot = wiresGroupRef.current;
     const handlesRoot = wireHandlesGroupRef.current;
     if (!partsRoot || !wiresRoot) return;
+
+    disposeObjectTree(partsRoot);
+    disposeObjectTree(wiresRoot);
+    if (handlesRoot) disposeObjectTree(handlesRoot, SHARED_HANDLE_GEOS);
 
     partsRoot.clear();
     wiresRoot.clear();

@@ -121,4 +121,78 @@ describe('@lacor/physics-arena (Rapier3D Apache-2.0)', () => {
     expect(aaStall.voltageV).toBeLessThan(aaIdle.voltageV - 1.5);
     expect(aaStall.sagPct).toBeGreaterThan(lipoStall.sagPct * 4);
   });
+
+  it('supports FTC modular Mecanum strafe, 6 dynamic balls, opponent defender, and ballistic launch', async () => {
+    const engine = new ArenaPhysicsEngine({
+      scenario: 'ftc_modular',
+      controlMode: 'manual',
+      motorId: 'n20_200rpm',
+      batteryId: 'lipo_2s',
+      floorMaterial: 'eva_foam',
+    });
+    await engine.init();
+
+    const startX = engine.getTelemetry().posMm[0];
+    expect(engine.getTelemetry().ftcBalls).toHaveLength(6);
+    expect(engine.getTelemetry().ftcOpponentPosMm).not.toBeNull();
+
+    // Strafe right (+X) via Mecanum holonomic wheels
+    for (let i = 0; i < 45; i++) {
+      engine.step(1 / 60, { forward: 0, turn: 0, strafe: 1 });
+    }
+    expect(engine.getTelemetry().posMm[0]).toBeGreaterThan(startX + 120);
+
+    // Fire a ballistic yellow ball and verify it climbs into the air (> 150 mm)
+    const fired = engine.fireFtcBall();
+    expect(fired).toBe(true);
+    let maxBallY = 0;
+    for (let i = 0; i < 35; i++) {
+      const t = engine.step(1 / 60, { forward: 0, turn: 0, strafe: 0 });
+      for (const b of t.ftcBalls) {
+        if (b.posMm[1] > maxBallY) maxBallY = b.posMm[1];
+      }
+    }
+    engine.dispose();
+    expect(maxBallY).toBeGreaterThan(150);
+  });
+
+  it('drives the Rapier3D robot directly from real ATmega328P firmware pins (D5/D6/D9)', async () => {
+    const engine = new ArenaPhysicsEngine({
+      scenario: 'sumo_push',
+      controlMode: 'firmware',
+      motorId: 'n20_200rpm',
+      batteryId: 'lipo_2s',
+    });
+    await engine.init();
+
+    const z0 = engine.getTelemetry().posMm[2];
+    for (let i = 0; i < 45; i++) {
+      engine.step(1 / 60, undefined, {
+        running: true,
+        d5: true,
+        d6: false,
+        d7: false,
+        d8: false,
+        servoAngleD9: 90,
+      });
+    }
+    const zAfterFwd = engine.getTelemetry().posMm[2];
+
+    for (let i = 0; i < 60; i++) {
+      engine.step(1 / 60, undefined, {
+        running: true,
+        d5: false,
+        d6: true,
+        d7: false,
+        d8: false,
+        servoAngleD9: 135,
+      });
+    }
+    const zAfterRev = engine.getTelemetry().posMm[2];
+    engine.dispose();
+
+    // Forward moves toward -Z, reverse moves back toward +Z
+    expect(zAfterFwd).toBeLessThan(z0 - 60);
+    expect(zAfterRev).toBeGreaterThan(zAfterFwd + 40);
+  });
 });

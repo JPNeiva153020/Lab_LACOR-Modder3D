@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   BatteryCharging,
   Camera,
+  Cpu,
+  Crosshair,
   Flame,
   Gauge,
   Gamepad2,
@@ -39,6 +41,9 @@ import {
   type ArenaRobotVisual,
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
+import { disposeObjectTree } from '../scene/disposeUtils.js';
+import { simLiveState } from '../sim/simController.js';
+import { useLabStore } from '../store/useLabStore.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -51,7 +56,9 @@ declare global {
       setCameraMode: (mode: ArenaCameraMode) => void;
       stepFrames: (count: number) => ArenaTelemetry | null;
       reset: () => void;
+      fireBall: () => boolean;
       getTelemetry: () => ArenaTelemetry;
+      getPerfStats: () => { geometries: number; textures: number; calls: number };
     };
   }
 }
@@ -68,6 +75,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const [telemetry, setTelemetry] = useState<ArenaTelemetry>(() =>
     new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry(),
   );
+  const simRunning = useLabStore((s) => s.simRunning);
+  const startSimulation = useLabStore((s) => s.startSimulation);
+  const stopSimulation = useLabStore((s) => s.stopSimulation);
+  const wakeRenderRef = useRef<() => void>(() => {});
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaPhysicsEngine | null>(null);
@@ -113,6 +124,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         }
       }
 
+      // Tilt FTC turret barrel to match real launcherAngleDeg
+      if (rVis.launcherBarrel) {
+        rVis.launcherBarrel.rotation.x = THREE.MathUtils.degToRad(t.launcherAngleDeg - 25);
+      }
+
       // Structural stress / thermal visual tint on chassis
       if (t.structuralStatus === 'RUPTURA') {
         rVis.chassisMat.emissive.set('#dc2626');
@@ -136,15 +152,38 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         t.sumoBoxQuat[3],
       );
     }
+    if (sVis?.ftcBallMeshes && t.ftcBalls.length > 0) {
+      t.ftcBalls.forEach((b, idx) => {
+        const mesh = sVis.ftcBallMeshes[idx];
+        if (mesh) {
+          mesh.position.set(b.posMm[0], b.posMm[1], b.posMm[2]);
+        }
+      });
+    }
+    if (sVis?.ftcOpponentMesh && t.ftcOpponentPosMm && t.ftcOpponentQuat) {
+      sVis.ftcOpponentMesh.position.set(
+        t.ftcOpponentPosMm[0],
+        t.ftcOpponentPosMm[1],
+        t.ftcOpponentPosMm[2],
+      );
+      sVis.ftcOpponentMesh.quaternion.set(
+        t.ftcOpponentQuat[0],
+        t.ftcOpponentQuat[1],
+        t.ftcOpponentQuat[2],
+        t.ftcOpponentQuat[3],
+      );
+    }
   };
 
   const rebuildSceneMeshes = (cfg: RobotArenaConfig) => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (robotVisRef.current) {
+      disposeObjectTree(robotVisRef.current.root);
       scene.remove(robotVisRef.current.root);
     }
     if (stageVisRef.current) {
+      disposeObjectTree(stageVisRef.current.root);
       scene.remove(stageVisRef.current.root);
     }
     const stageVis = buildArenaStageMesh(cfg);
@@ -164,6 +203,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       } else if (cfg.scenario === 'torque_ramp') {
         cam.position.set(560, 420, 420);
         ctrl.target.set(0, 120, -180);
+      } else if (cfg.scenario === 'ftc_modular') {
+        cam.position.set(680, 620, 980);
+        ctrl.target.set(0, 140, -180);
       } else {
         cam.position.set(420, 420, 520);
         ctrl.target.set(0, 45, 40);
@@ -233,12 +275,22 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
     let cancelled = false;
     let rafId = 0;
+    let dirtyFrames = 4;
     let lastTime = performance.now();
     let lastUiPush = 0;
 
+    const getFirmwareBridge = () => ({
+      running: simLiveState.running,
+      d5: Boolean(simLiveState.pins.D5),
+      d6: Boolean(simLiveState.pins.D6),
+      d7: Boolean(simLiveState.pins.D7),
+      d8: Boolean(simLiveState.pins.D8),
+      servoAngleD9: simLiveState.servoAngleD9,
+    });
+
     const renderFrame = (now: number) => {
-      rafId = requestAnimationFrame(renderFrame);
-      if (!activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
+      rafId = 0;
+      if (cancelled || !activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
         lastTime = now;
         return;
       }
@@ -255,7 +307,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const turn =
           (keys.has('d') || keys.has('arrowright') ? 1 : 0) -
           (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
-        snap = engine.step(dtSec, { forward, turn });
+        const strafe = (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0);
+        const fireBall = keys.has(' ');
+        snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, getFirmwareBridge());
         syncVisualsFromTelemetry(snap, dtSec);
       }
 
@@ -265,13 +319,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const rx = snap.posMm[0];
         const ry = snap.posMm[1];
         const rz = snap.posMm[2];
-        const desiredTarget = new THREE.Vector3(rx, ry + 18, rz);
+        const desiredTarget = new THREE.Vector3(rx, ry + (configRef.current.scenario === 'ftc_modular' ? 80 : 18), rz);
         const desiredCam =
           configRef.current.scenario === 'line_follower'
             ? new THREE.Vector3(rx + 60, ry + 260, rz + 250)
             : configRef.current.scenario === 'torque_ramp'
               ? new THREE.Vector3(rx + 460, ry + 280, rz + 320)
-              : new THREE.Vector3(rx + 360, ry + 320, rz + 380);
+              : configRef.current.scenario === 'ftc_modular'
+                ? new THREE.Vector3(rx + 560, ry + 480, rz + 720)
+                : new THREE.Vector3(rx + 360, ry + 320, rz + 380);
         controls.target.lerp(desiredTarget, 0.12);
         camera.position.lerp(desiredCam, 0.08);
       } else if (camMode === 'top') {
@@ -288,7 +344,22 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         lastUiPush = now;
         setTelemetry(snap);
       }
+
+      dirtyFrames = Math.max(0, dirtyFrames - 1);
+      if (runningRef.current || dirtyFrames > 0) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
     };
+
+    const wakeRender = (frames = 3) => {
+      dirtyFrames = Math.max(dirtyFrames, frames);
+      if (!rafId && !cancelled && activeRef.current) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    wakeRenderRef.current = () => wakeRender(4);
+    controls.addEventListener('change', () => wakeRender(2));
 
     engine.init().then(() => {
       if (cancelled) return;
@@ -297,7 +368,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       syncVisualsFromTelemetry(t0, 0);
       setTelemetry(t0);
       setReady(true);
-      rafId = requestAnimationFrame(renderFrame);
+      wakeRender(6);
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -335,10 +406,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         if (!eng) return null;
         let t = eng.getTelemetry();
         for (let i = 0; i < count; i++) {
-          t = eng.step(1 / 60);
+          t = eng.step(1 / 60, undefined, getFirmwareBridge());
         }
         syncVisualsFromTelemetry(t, 1 / 60);
         setTelemetry(t);
+        wakeRender(3);
         return t;
       },
       reset: () => {
@@ -347,8 +419,19 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const t = eng.reset(configRef.current);
         syncVisualsFromTelemetry(t, 0);
         setTelemetry(t);
+        wakeRender(3);
+      },
+      fireBall: () => {
+        const ok = engineRef.current?.fireFtcBall() ?? false;
+        wakeRender(3);
+        return ok;
       },
       getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
+      getPerfStats: () => ({
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+        calls: renderer.info.render.calls,
+      }),
     };
 
     return () => {
@@ -377,6 +460,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     const t = engine.getTelemetry();
     syncVisualsFromTelemetry(t, 0);
     setTelemetry(t);
+    wakeRenderRef.current();
   }, [
     ready,
     config.scenario,
@@ -405,12 +489,20 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     config.ambientLightNoisePct,
   ]);
 
+  // Wake RAF cleanly when tab becomes active or running toggles on
+  useEffect(() => {
+    if (active) {
+      wakeRenderRef.current();
+    }
+  }, [active, running, cameraMode]);
+
   const handleReset = () => {
     const engine = engineRef.current;
     if (!engine) return;
     const t = engine.reset(config);
     syncVisualsFromTelemetry(t, 0);
     setTelemetry(t);
+    wakeRenderRef.current();
   };
 
   const updateCfg = <K extends keyof RobotArenaConfig>(key: K, value: RobotArenaConfig[K]) => {
@@ -431,6 +523,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 ['line_follower', 'Seguidor de Linha (PID 8-IR)'],
                 ['torque_ramp', 'Rampa de Torque & Peso'],
                 ['sumo_push', 'Mini-Sumô (Empurrão & Impacto)'],
+                ['ftc_modular', 'Arena FTC Modular (Mecanum + Bolas)'],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -555,7 +648,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             Controle & Condições de Pista
           </div>
 
-          <div className="grid grid-cols-2 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
+          <div className="grid grid-cols-3 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
             <button
               type="button"
               onClick={() => updateCfg('controlMode', 'auto')}
@@ -565,12 +658,12 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   : 'text-[#8b949e]'
               }`}
             >
-              Autônomo
+              Auto
             </button>
             <button
               type="button"
               onClick={() => updateCfg('controlMode', 'manual')}
-              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-1 ${
+              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-0.5 ${
                 config.controlMode === 'manual'
                   ? 'bg-[#38bdf8]/20 text-[#7dd3fc]'
                   : 'text-[#8b949e]'
@@ -579,7 +672,55 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               <Gamepad2 className="w-3 h-3" />
               <span>WASD</span>
             </button>
+            <button
+              type="button"
+              data-testid="arena-mode-firmware"
+              onClick={() => updateCfg('controlMode', 'firmware')}
+              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-0.5 ${
+                config.controlMode === 'firmware'
+                  ? 'bg-[#a855f7]/25 text-[#d8b4fe]'
+                  : 'text-[#8b949e]'
+              }`}
+            >
+              <Cpu className="w-3 h-3" />
+              <span>AVR</span>
+            </button>
           </div>
+
+          {config.controlMode === 'firmware' && (
+            <div className="bg-[#111317] border border-[#a855f7]/40 rounded p-2 space-y-1.5">
+              <div className="text-[10px] text-[#d8b4fe] font-mono-tech">
+                Ponte ATmega328P → Arena (D5/D6/D7/D8/D9)
+              </div>
+              <button
+                type="button"
+                data-testid="arena-avr-toggle"
+                onClick={() => (simRunning ? stopSimulation() : startSimulation())}
+                className={`w-full h-7 rounded font-mono-tech text-[10px] font-semibold border ${
+                  simRunning
+                    ? 'bg-[#ef4444]/20 border-[#ef4444]/60 text-[#fca5a5]'
+                    : 'bg-[#a855f7]/20 border-[#a855f7]/60 text-[#e9d5ff]'
+                }`}
+              >
+                {simRunning ? 'Parar Firmware ATmega328P' : 'Ligar Firmware ATmega328P'}
+              </button>
+            </div>
+          )}
+
+          {config.scenario === 'ftc_modular' && (
+            <button
+              type="button"
+              data-testid="arena-fire-ball"
+              onClick={() => {
+                engineRef.current?.fireFtcBall();
+                wakeRenderRef.current();
+              }}
+              className="w-full h-7 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] font-mono-tech text-[10px] font-semibold flex items-center justify-center gap-1.5"
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              <span>Disparar Bolinha (Espaço · Q/E Strafe)</span>
+            </button>
+          )}
 
           <div className="space-y-1">
             <div className="flex justify-between">
@@ -944,6 +1085,20 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 {telemetry.sumoBoxPushedOut
                   ? '✓ CAIXA EXPULSA DO DOJÔ!'
                   : 'Teste de empuxo em andamento'}
+              </div>
+            </>
+          )}
+          {config.scenario === 'ftc_modular' && (
+            <>
+              <div className="text-[#e6edf3]">
+                Placar FTC:{' '}
+                <span className="text-[#facc15] font-semibold">{telemetry.ftcScore} pts</span>
+              </div>
+              <div className="text-[#cbd5e1]">
+                Bolas restantes: {telemetry.ftcBallsRemaining} / 6
+              </div>
+              <div className="text-[#8b949e]">
+                Lançador: {telemetry.launcherAngleDeg}° · Mecanum 4WD
               </div>
             </>
           )}

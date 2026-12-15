@@ -1,9 +1,9 @@
-export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push';
+export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
 export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla' | 'cardboard';
 export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | 'high_grip_sandpaper';
-export type ControlMode = 'auto' | 'manual';
+export type ControlMode = 'auto' | 'manual' | 'firmware';
 
 export interface MotorPreset {
   id: MotorPresetId;
@@ -234,6 +234,23 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
 export interface ManualControlInput {
   forward: number; // -1..+1
   turn: number; // -1 (left) .. +1 (right)
+  strafe?: number; // -1 (left) .. +1 (right) for FTC Mecanum holonomic drive
+  fireBall?: boolean; // trigger ballistic ball launch in ftc_modular
+}
+
+export interface FirmwarePinBridgeInput {
+  running: boolean;
+  d5: boolean; // Forward / Motor A+
+  d6: boolean; // Reverse / Motor A-
+  d7: boolean; // Turn right
+  d8: boolean; // Buzzer / FTC Launcher trigger (rising edge)
+  servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
+}
+
+export interface FtcBallTelemetry {
+  id: number;
+  posMm: [number, number, number];
+  scored: boolean;
 }
 
 export type StructuralStatus = 'OK' | 'ATENCAO' | 'RUPTURA';
@@ -267,5 +284,11 @@ export interface ArenaTelemetry {
   sumoBoxDisplacementMm: number;
   rampHeightReachedMm: number;
   rampClimbed: boolean;
+  ftcBalls: FtcBallTelemetry[];
+  ftcOpponentPosMm: [number, number, number] | null;
+  ftcOpponentQuat: [number, number, number, number] | null;
+  ftcScore: number;
+  ftcBallsRemaining: number;
+  launcherAngleDeg: number;
   statusMessage: string;
 }
