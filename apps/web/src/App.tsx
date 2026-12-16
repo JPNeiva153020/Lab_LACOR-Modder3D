@@ -10,25 +10,31 @@ import { useLabStore } from './store/useLabStore.js';
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
 );
+const AssemblyStudio = lazy(() =>
+  import('./components/AssemblyStudio.js').then((m) => ({ default: m.AssemblyStudio })),
+);
 const ArenaStudio = lazy(() =>
   import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
 );
 
 export function App() {
   const workspaceTab = useLabStore((s) => s.workspaceTab);
-  // Lazy-mount CAD Studio on first visit, then keep both tabs alive with CSS `hidden`
-  // so switching Electronics <-> CAD 3D is instant (< 16 ms) with zero WebGL/WASM teardown!
+  // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
+  const [assemblyMounted, setAssemblyMounted] = useState(false);
   const [arenaMounted, setArenaMounted] = useState(false);
 
   useEffect(() => {
     if (workspaceTab === 'cad' && !cadMounted) {
       setCadMounted(true);
     }
+    if (workspaceTab === 'assembly' && !assemblyMounted) {
+      setAssemblyMounted(true);
+    }
     if (workspaceTab === 'arena' && !arenaMounted) {
       setArenaMounted(true);
     }
-  }, [workspaceTab, cadMounted, arenaMounted]);
+  }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -124,6 +130,25 @@ export function App() {
             }
           >
             <CadStudio />
+          </Suspense>
+        </main>
+      )}
+
+      {/* Free 3D Mechanical Assembly Studio (lazy-mounted once, kept alive) */}
+      {assemblyMounted && (
+        <main
+          className={`flex-1 flex min-h-0 overflow-hidden ${
+            workspaceTab === 'assembly' ? '' : 'hidden'
+          }`}
+        >
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
+                Carregando Montador Mecânico 3D (Assembly Studio)...
+              </div>
+            }
+          >
+            <AssemblyStudio active={workspaceTab === 'assembly'} />
           </Suspense>
         </main>
       )}

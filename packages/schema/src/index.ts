@@ -154,6 +154,64 @@ export const ProjectDocumentSchema = z.object({
   }),
 });
 
+export const AssemblyJointKindSchema = z.enum([
+  'fixed',
+  'revolute_motor',
+  'revolute_servo',
+  'thruster_prop',
+  'caster',
+]);
+
+export const AssemblyGaugeIdSchema = z.enum([
+  'none',
+  'mini_sumo_500g',
+  'line_follower_pro',
+  'drone_250mm',
+]);
+
+export const AssemblyPartSourceKindSchema = z.enum([
+  'cad_preset',
+  'cad_active',
+  'catalog',
+  'wheel',
+  'propeller',
+]);
+
+export const AssemblyPartNodeSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  sourceKind: AssemblyPartSourceKindSchema,
+  refId: z.string().min(1),
+  positionMm: Vec3Schema,
+  rotationDeg: Vec3Schema.default([0, 0, 0]),
+  massGrams: z.number().nonnegative(),
+  dimensionsMm: Vec3Schema,
+  colorHex: z.string().optional(),
+  thrustGrams: z.number().nonnegative().optional(),
+  spinDirection: z.enum(['CW', 'CCW']).optional(),
+  locked: z.boolean().optional(),
+});
+
+export const AssemblyMateSchema = z.object({
+  id: z.string().min(1),
+  parentPartId: z.string().min(1),
+  childPartId: z.string().min(1),
+  jointKind: AssemblyJointKindSchema,
+  anchorMm: Vec3Schema,
+  axis: Vec3Schema.default([0, 1, 0]),
+  channelLabel: z.string().optional(),
+});
+
+export const RobotAssemblyDocumentSchema = z.object({
+  schemaVersion: z.literal('1.0').default('1.0'),
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().default(''),
+  gaugeId: AssemblyGaugeIdSchema.default('none'),
+  parts: z.array(AssemblyPartNodeSchema),
+  mates: z.array(AssemblyMateSchema).default([]),
+});
+
 export type Vec2 = z.infer<typeof Vec2Schema>;
 export type Vec3 = z.infer<typeof Vec3Schema>;
 export type PinType = z.infer<typeof PinTypeSchema>;
@@ -173,3 +231,9 @@ export type Wire = z.infer<typeof WireSchema>;
 export type ErcSeverity = z.infer<typeof ErcSeveritySchema>;
 export type ErcIssue = z.infer<typeof ErcIssueSchema>;
 export type ProjectDocument = z.infer<typeof ProjectDocumentSchema>;
+export type AssemblyJointKind = z.infer<typeof AssemblyJointKindSchema>;
+export type AssemblyGaugeId = z.infer<typeof AssemblyGaugeIdSchema>;
+export type AssemblyPartSourceKind = z.infer<typeof AssemblyPartSourceKindSchema>;
+export type AssemblyPartNode = z.infer<typeof AssemblyPartNodeSchema>;
+export type AssemblyMate = z.infer<typeof AssemblyMateSchema>;
+export type RobotAssemblyDocument = z.infer<typeof RobotAssemblyDocumentSchema>;

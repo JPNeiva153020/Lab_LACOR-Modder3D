@@ -23,6 +23,7 @@ import {
   Square,
   Sun,
   Undo2,
+  Wrench,
 } from 'lucide-react';
 import { CATALOG_BY_ID, LACOR_PRESETS, calculateTotalMassGrams } from '@lacor/catalog';
 import { useLabStore } from '../store/useLabStore.js';
@@ -140,6 +141,19 @@ export function TopBar() {
           >
             <Box className="w-3 h-3" />
             <span>CAD 3D</span>
+          </button>
+          <button
+            type="button"
+            data-testid="tab-assembly"
+            onClick={() => setWorkspaceTab('assembly')}
+            className={`px-2 h-6 rounded text-[11px] font-medium whitespace-nowrap flex items-center gap-1 ${
+              workspaceTab === 'assembly'
+                ? 'bg-[#f97316] text-[#0b1117] font-semibold'
+                : 'text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <Wrench className="w-3 h-3" />
+            <span>Montagem 3D</span>
           </button>
           <button
             type="button"
@@ -418,7 +432,13 @@ export function TopBar() {
         <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">
           <span className="text-[#38bdf8]">MODELADOR 3D DUAL</span>
           <span>·</span>
-          <span>Manifold-3D WASM (Apache-2.0) · Visual CSG + Code-CAD JS · Exportação STL</span>
+          <span>Manifold-3D WASM (Apache-2.0) · Sketch/Hull/STL · DFM · Laser DXF/SVG</span>
+        </div>
+      ) : workspaceTab === 'assembly' ? (
+        <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">
+          <span className="text-[#f97316]">MONTADOR MECÂNICO 3D (ASSEMBLY)</span>
+          <span>·</span>
+          <span>Mates · CoM Composto · Gabarito Oficial · Calculadora TWR Drone</span>
         </div>
       ) : (
         <div className="hidden md:flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e]">

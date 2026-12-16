@@ -53,7 +53,7 @@ function loadAutosaveSafe(): ProjectDocument | null {
   }
 }
 
-export type WorkspaceTab = 'electronics' | 'cad' | 'arena';
+export type WorkspaceTab = 'electronics' | 'cad' | 'assembly' | 'arena';
 export type ViewMode = '3d' | '2d';
 export type Theme2d = 'dark' | 'light';
 export type ToolMode = 'select' | 'wire' | 'delete_wire';

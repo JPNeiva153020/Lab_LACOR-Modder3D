@@ -7,4 +7,6 @@ export * from './codeCadSandbox.js';
 export * from './stlExporter.js';
 export * from './laserExporter.js';
 export * from './bomExporter.js';
+export * from './assemblyAnalyzer.js';
+export * from './assemblyPresets.js';
 export * from './cadPresets.js';

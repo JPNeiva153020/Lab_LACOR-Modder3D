@@ -1,0 +1,1028 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  Download,
+  Fan,
+  FilePlus2,
+  Magnet,
+  Play,
+  Pause,
+  ShieldAlert,
+  Trash2,
+  Weight,
+  Wrench,
+} from 'lucide-react';
+import type { AssemblyGaugeId, AssemblyPartNode } from '@lacor/schema';
+import { CATALOG_BY_ID } from '@lacor/catalog';
+import {
+  CAD_MATERIAL_BY_ID,
+  COMPETITION_GAUGES,
+  LACOR_ASSEMBLY_PRESETS,
+  LACOR_CAD_PRESETS,
+  type AssemblyAnalysisReport,
+  type CadEvalResult,
+} from '@lacor/cad-kernel';
+import { cadWorkerClient } from '../cad/cadWorkerClient.js';
+import { buildComponentMesh } from '../scene/componentBuilders.js';
+import { useAssemblyStore } from '../store/useAssemblyStore.js';
+import { useCadStore } from '../store/useCadStore.js';
+
+declare global {
+  interface Window {
+    __LACOR_ASSEMBLY_DEBUG__?: {
+      selectPreset: (id: string) => void;
+      setSpinPreview: (spin: boolean) => void;
+      getAnalysis: () => AssemblyAnalysisReport;
+    };
+  }
+}
+
+const cadPresetMeshCache = new Map<string, CadEvalResult>();
+
+function buildCadResultGroup(cadResult: CadEvalResult, colorHex: string): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.42,
+    metalness: 0.14,
+  });
+  for (const part of cadResult.parts) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(part.positions.slice(), 3));
+    if (part.normals.length === part.positions.length) {
+      geo.setAttribute('normal', new THREE.BufferAttribute(part.normals.slice(), 3));
+    } else {
+      geo.computeVertexNormals();
+    }
+    geo.setIndex(new THREE.BufferAttribute(part.indices.slice(), 1));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  return g;
+}
+
+function buildAssemblyWheelMesh(kind: string): THREE.Group {
+  const wg = new THREE.Group();
+  const isOff = kind === 'wheel.offroad';
+  const isMec = kind === 'wheel.mecanum';
+  const radius = isMec ? 22 : isOff ? 18 : 16.5;
+  const width = isMec ? 22 : 16;
+
+  // Seated with bottom at y = 0 (center at y = radius)
+  const pivot = new THREE.Group();
+  pivot.position.y = radius;
+  pivot.userData = { spinRole: 'wheel' };
+
+  const tireMat = new THREE.MeshStandardMaterial({
+    color: '#181c22',
+    roughness: isOff ? 0.94 : 0.82,
+  });
+  const hubMat = new THREE.MeshStandardMaterial({
+    color: isOff ? '#cbd5e1' : isMec ? '#334155' : '#f97316',
+    metalness: isOff ? 0.8 : 0.25,
+    roughness: 0.32,
+  });
+
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), tireMat);
+  tire.rotation.z = Math.PI / 2;
+  tire.castShadow = true;
+  pivot.add(tire);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width + 1, 18), hubMat);
+  hub.rotation.z = Math.PI / 2;
+  pivot.add(hub);
+
+  if (isOff) {
+    const lugMat = new THREE.MeshStandardMaterial({ color: '#0f1216', roughness: 0.96 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const lug = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 2.4, 3.6), lugMat);
+      lug.position.set(0, Math.cos(a) * radius, Math.sin(a) * radius);
+      lug.rotation.x = a;
+      pivot.add(lug);
+    }
+  } else if (isMec) {
+    const rollerMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, width + 1, 8), rollerMat);
+      r.position.set(0, Math.cos(a) * (radius - 1), Math.sin(a) * (radius - 1));
+      r.rotation.x = a;
+      r.rotation.z = Math.PI / 4;
+      pivot.add(r);
+    }
+  }
+
+  wg.add(pivot);
+  return wg;
+}
+
+function buildAssemblyPropellerMesh(dir: 'CW' | 'CCW', colorHex = '#facc15'): THREE.Group {
+  const pg = new THREE.Group();
+  const spinGroup = new THREE.Group();
+  spinGroup.position.y = 3;
+  spinGroup.userData = { spinRole: 'propeller', spinSign: dir === 'CW' ? 1 : -1 };
+
+  const propMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.34,
+    metalness: 0.06,
+  });
+  const nutMat = new THREE.MeshStandardMaterial({
+    color: '#cbd5e1',
+    metalness: 0.9,
+    roughness: 0.2,
+  });
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.0, 4.4, 16), propMat);
+  spinGroup.add(hub);
+  const nut = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 2.0, 6), nutMat);
+  nut.position.y = 3.0;
+  spinGroup.add(nut);
+
+  const pitchSign = dir === 'CCW' ? -1 : 1;
+  for (const side of [-1, 1]) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(24.0, 1.2, 6.2), propMat);
+    blade.position.set(side * 13.5, 0, 0);
+    blade.rotation.x = side * pitchSign * 0.26;
+    blade.castShadow = true;
+    spinGroup.add(blade);
+  }
+  pg.add(spinGroup);
+  return pg;
+}
+
+function buildComMarkerWithPlumb(com: [number, number, number]): THREE.Group {
+  const g = new THREE.Group();
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(3.4, 18, 18),
+    new THREE.MeshBasicMaterial({ color: '#facc15' }),
+  );
+  sphere.position.set(com[0], com[1], com[2]);
+  g.add(sphere);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(4.2, 5.4, 24),
+    new THREE.MeshBasicMaterial({ color: '#0b1117', side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(com[0], 0.25, com[2]);
+  g.add(ring);
+
+  const plumbGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(com[0], com[1], com[2]),
+    new THREE.Vector3(com[0], 0.2, com[2]),
+  ]);
+  g.add(new THREE.Line(plumbGeo, new THREE.LineBasicMaterial({ color: '#facc15' })));
+  return g;
+}
+
+interface AssemblyStudioProps {
+  active: boolean;
+}
+
+export function AssemblyStudio({ active }: AssemblyStudioProps) {
+  const presetId = useAssemblyStore((s) => s.presetId);
+  const doc = useAssemblyStore((s) => s.doc);
+  const analysis = useAssemblyStore((s) => s.analysis);
+  const selectedPartId = useAssemblyStore((s) => s.selectedPartId);
+  const showGauge = useAssemblyStore((s) => s.showGauge);
+  const showCom = useAssemblyStore((s) => s.showCom);
+  const showMates = useAssemblyStore((s) => s.showMates);
+  const spinPreview = useAssemblyStore((s) => s.spinPreview);
+  const activeCadMesh = useAssemblyStore((s) => s.activeCadMesh);
+
+  const loadAssemblyPreset = useAssemblyStore((s) => s.loadAssemblyPreset);
+  const newBlankAssembly = useAssemblyStore((s) => s.newBlankAssembly);
+  const setGaugeId = useAssemblyStore((s) => s.setGaugeId);
+  const selectPart = useAssemblyStore((s) => s.selectPart);
+  const addCatalogPart = useAssemblyStore((s) => s.addCatalogPart);
+  const addWheelPart = useAssemblyStore((s) => s.addWheelPart);
+  const addPropellerPart = useAssemblyStore((s) => s.addPropellerPart);
+  const addActiveCadChassis = useAssemblyStore((s) => s.addActiveCadChassis);
+  const updatePart = useAssemblyStore((s) => s.updatePart);
+  const removePart = useAssemblyStore((s) => s.removePart);
+  const snapSelectedPartToChassis = useAssemblyStore((s) => s.snapSelectedPartToChassis);
+  const toggleGauge = useAssemblyStore((s) => s.toggleGauge);
+  const toggleCom = useAssemblyStore((s) => s.toggleCom);
+  const toggleMates = useAssemblyStore((s) => s.toggleMates);
+  const toggleSpinPreview = useAssemblyStore((s) => s.toggleSpinPreview);
+  const exportAssemblyJson = useAssemblyStore((s) => s.exportAssemblyJson);
+
+  const [cadVersion, setCadVersion] = useState(0);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const partsRootRef = useRef<THREE.Group | null>(null);
+  const overlayRootRef = useRef<THREE.Group | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const spinRef = useRef(spinPreview);
+  spinRef.current = spinPreview;
+  const wakeRef = useRef<() => void>(() => {});
+
+  // Ensure any referenced `cad_preset` meshes are evaluated once via cadWorkerClient
+  useEffect(() => {
+    let cancelled = false;
+    const needed = doc.parts
+      .filter((p) => p.sourceKind === 'cad_preset' && !cadPresetMeshCache.has(p.refId))
+      .map((p) => p.refId);
+    if (needed.length === 0) return;
+
+    (async () => {
+      for (const refId of needed) {
+        const preset = LACOR_CAD_PRESETS.find((cp) => cp.id === refId);
+        if (!preset) continue;
+        const res = await cadWorkerClient.evaluate({ kind: 'visual', doc: preset.visualDoc });
+        if (res.ok && !cancelled) {
+          cadPresetMeshCache.set(refId, res);
+          setCadVersion((v) => v + 1);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc.parts]);
+
+  // Mount Three.js Studio scene once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#131720');
+
+    const camera = new THREE.PerspectiveCamera(
+      40,
+      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      1,
+      4000,
+    );
+    camera.position.set(170, 150, 210);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.72;
+    pmrem.dispose();
+
+    scene.add(new THREE.HemisphereLight('#f1f5f9', '#1e293b', 0.85));
+    const key = new THREE.DirectionalLight('#ffffff', 1.4);
+    key.position.set(140, 240, 160);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.left = -200;
+    key.shadow.camera.right = 200;
+    key.shadow.camera.top = 200;
+    key.shadow.camera.bottom = -200;
+    key.shadow.bias = -0.0004;
+    scene.add(key);
+
+    const grid = new THREE.GridHelper(320, 32, '#38bdf8', '#1e293b');
+    (grid.material as THREE.Material).opacity = 0.28;
+    (grid.material as THREE.Material).transparent = true;
+    scene.add(grid);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(360, 360),
+      new THREE.ShadowMaterial({ opacity: 0.32 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.05;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const partsRoot = new THREE.Group();
+    const overlayRoot = new THREE.Group();
+    scene.add(partsRoot, overlayRoot);
+    partsRootRef.current = partsRoot;
+    overlayRootRef.current = overlayRoot;
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 40;
+    controls.maxDistance = 900;
+    controlsRef.current = controls;
+
+    let cancelled = false;
+    let rafId = 0;
+    let dirtyFrames = 4;
+    let lastTime = performance.now();
+
+    const renderFrame = (now: number) => {
+      rafId = 0;
+      if (cancelled || !activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
+        lastTime = now;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+
+      if (spinRef.current && partsRootRef.current) {
+        partsRootRef.current.traverse((obj) => {
+          if (obj.userData.spinRole === 'propeller') {
+            obj.rotation.y += (obj.userData.spinSign ?? 1) * dt * 14;
+          } else if (obj.userData.spinRole === 'wheel') {
+            obj.rotation.x -= dt * 3.5;
+          }
+        });
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      dirtyFrames = Math.max(0, dirtyFrames - 1);
+      if (spinRef.current || dirtyFrames > 0) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const wake = (frames = 4) => {
+      dirtyFrames = Math.max(dirtyFrames, frames);
+      if (!rafId && !cancelled && activeRef.current) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    wakeRef.current = () => wake(4);
+    controls.addEventListener('change', () => wake(2));
+
+    const ro = new ResizeObserver(() => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        wake(2);
+      }
+    });
+    ro.observe(container);
+
+    window.__LACOR_ASSEMBLY_DEBUG__ = {
+      selectPreset: (id) => useAssemblyStore.getState().loadAssemblyPreset(id),
+      setSpinPreview: (spin) => {
+        if (useAssemblyStore.getState().spinPreview !== spin) {
+          useAssemblyStore.getState().toggleSpinPreview();
+        }
+      },
+      getAnalysis: () => useAssemblyStore.getState().analysis,
+    };
+
+    wake(6);
+
+    return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro.disconnect();
+      delete window.__LACOR_ASSEMBLY_DEBUG__;
+      controls.dispose();
+      envTex.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentElement === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  // Rebuild 3D Assembly scene & engineering overlays whenever doc / analysis / overlays change
+  useEffect(() => {
+    const partsRoot = partsRootRef.current;
+    const overlayRoot = overlayRootRef.current;
+    if (!partsRoot || !overlayRoot) return;
+
+    partsRoot.clear();
+    overlayRoot.clear();
+
+    const collidingIds = new Set<string>();
+    for (const c of analysis.collisions) {
+      collidingIds.add(c.partAId);
+      collidingIds.add(c.partBId);
+    }
+
+    for (const part of doc.parts) {
+      let nodeObj: THREE.Object3D | null = null;
+
+      if (part.sourceKind === 'cad_preset') {
+        const cached = cadPresetMeshCache.get(part.refId);
+        if (cached) {
+          nodeObj = buildCadResultGroup(cached, part.colorHex ?? '#38bdf8');
+        } else {
+          const fallback = new THREE.Mesh(
+            new THREE.BoxGeometry(part.dimensionsMm[0], part.dimensionsMm[1], part.dimensionsMm[2]),
+            new THREE.MeshStandardMaterial({ color: part.colorHex ?? '#64748b', roughness: 0.6 }),
+          );
+          fallback.position.y = part.dimensionsMm[1] / 2;
+          nodeObj = fallback;
+        }
+      } else if (part.sourceKind === 'cad_active' && activeCadMesh) {
+        nodeObj = buildCadResultGroup(activeCadMesh, part.colorHex ?? '#38bdf8');
+      } else if (part.sourceKind === 'catalog') {
+        const manifest = CATALOG_BY_ID[part.refId];
+        if (manifest) {
+          const attrs = { ...manifest.defaultAttrs };
+          if (manifest.id === 'actuator.motor.fa130') {
+            attrs.propeller = false; // Separate propeller child spins independently!
+          }
+          nodeObj = buildComponentMesh({
+            part: {
+              instanceId: part.id,
+              componentId: manifest.id,
+              label: part.name,
+              positionMm: [0, 0],
+              rotationDeg: 0,
+              attrs,
+            },
+            manifest,
+            selected: part.id === selectedPartId,
+            alert: collidingIds.has(part.id) ? 'critical' : 'none',
+            viewMode: '3d',
+            baseYOffsetMm: 0,
+          });
+        }
+      } else if (part.sourceKind === 'wheel') {
+        nodeObj = buildAssemblyWheelMesh(part.refId);
+      } else if (part.sourceKind === 'propeller') {
+        nodeObj = buildAssemblyPropellerMesh(part.spinDirection ?? 'CW', part.colorHex ?? '#facc15');
+      }
+
+      if (nodeObj) {
+        if (part.sourceKind === 'catalog' && (part.rotationDeg[0] !== 0 || part.rotationDeg[2] !== 0)) {
+          nodeObj.position.y -= part.dimensionsMm[1] / 2;
+        }
+        const holder = new THREE.Group();
+        holder.position.set(part.positionMm[0], part.positionMm[1], part.positionMm[2]);
+        holder.rotation.set(
+          THREE.MathUtils.degToRad(part.rotationDeg[0]),
+          THREE.MathUtils.degToRad(part.rotationDeg[1]),
+          THREE.MathUtils.degToRad(part.rotationDeg[2]),
+        );
+        holder.add(nodeObj);
+        partsRoot.add(holder);
+      }
+    }
+
+    // Official Competition Inspection Gauge Box
+    if (showGauge && analysis.gauge.maxSizeMm) {
+      const [gw, gh, gd] = analysis.gauge.maxSizeMm;
+      const gColor = analysis.gaugeCheck.passed ? '#22c55e' : '#ef4444';
+      const boxGeo = new THREE.BoxGeometry(gw, gh, gd);
+      const edges = new THREE.EdgesGeometry(boxGeo);
+      const wire = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: gColor, transparent: true, opacity: 0.85 }),
+      );
+      wire.position.set(0, gh / 2, 0);
+      overlayRoot.add(wire);
+
+      const fill = new THREE.Mesh(
+        boxGeo,
+        new THREE.MeshBasicMaterial({
+          color: gColor,
+          transparent: true,
+          opacity: 0.04,
+          depthWrite: false,
+        }),
+      );
+      fill.position.set(0, gh / 2, 0);
+      overlayRoot.add(fill);
+    }
+
+    // Composite 3D Center of Mass (CoM) + Plumb Line
+    if (showCom && doc.parts.length > 0) {
+      overlayRoot.add(buildComMarkerWithPlumb(analysis.centerOfMassMm));
+    }
+
+    // Mates & Thrust Vectors
+    if (showMates) {
+      const anchorGeo = new THREE.SphereGeometry(2.4, 12, 12);
+      const anchorMat = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+      for (const mate of doc.mates) {
+        const dot = new THREE.Mesh(anchorGeo, anchorMat);
+        dot.position.set(mate.anchorMm[0], mate.anchorMm[1], mate.anchorMm[2]);
+        overlayRoot.add(dot);
+
+        if (mate.jointKind === 'thruster_prop') {
+          const arrow = new THREE.ArrowHelper(
+            new THREE.Vector3(mate.axis[0], mate.axis[1], mate.axis[2]).normalize(),
+            new THREE.Vector3(mate.anchorMm[0], mate.anchorMm[1] + 5, mate.anchorMm[2]),
+            28,
+            0x22c55e,
+            7,
+            4,
+          );
+          overlayRoot.add(arrow);
+        }
+      }
+    }
+
+    wakeRef.current();
+  }, [doc, analysis, selectedPartId, showGauge, showCom, showMates, cadVersion, activeCadMesh]);
+
+  // Auto-frame camera cleanly when switching assembly presets
+  useEffect(() => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    const gaugeH = analysis.gauge.maxSizeMm?.[1] ?? 0;
+    const maxSpan = Math.max(
+      125,
+      analysis.bboxSizeMm[0],
+      analysis.bboxSizeMm[2],
+      analysis.gauge.maxSizeMm?.[0] ?? 0,
+      gaugeH * 1.15,
+    );
+    const dist = maxSpan * 1.38;
+    cam.position.set(dist * 0.78, dist * 0.72, dist * 0.94);
+    ctrl.target.set(0, Math.max(22, Math.max(analysis.bboxSizeMm[1], gaugeH) * 0.42), 0);
+    ctrl.update();
+    wakeRef.current();
+  }, [presetId]);
+
+  useEffect(() => {
+    if (active) wakeRef.current();
+  }, [active, spinPreview]);
+
+  const selectedPart: AssemblyPartNode | null =
+    doc.parts.find((p) => p.id === selectedPartId) ?? null;
+
+  const handleImportActiveCad = async () => {
+    let ev = useCadStore.getState().evalResult;
+    if (!ev?.ok) {
+      await useCadStore.getState().triggerEvaluate();
+      ev = useCadStore.getState().evalResult;
+    }
+    if (!ev?.ok) return;
+    const cadDoc = useCadStore.getState().visualDoc;
+    const mat = CAD_MATERIAL_BY_ID[cadDoc.materialId] ?? CAD_MATERIAL_BY_ID.pla;
+    addActiveCadChassis(ev, cadDoc.name, mat.colorHex);
+  };
+
+  const handleExport = () => {
+    const res = exportAssemblyJson();
+    if (res.ok) {
+      setExportMsg(`Exportado ${res.fileName} (${(res.bytes / 1024).toFixed(1)} KB)`);
+      setTimeout(() => setExportMsg(null), 3500);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] text-[#e6edf3] select-none">
+      {/* Left Sidebar: Presets, Palette, Parts Tree & Mate Snap */}
+      <aside className="w-[288px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col min-h-0 overflow-y-auto p-3 space-y-3 text-[11px]">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+              Montador Mecânico 3D
+            </span>
+            <button
+              type="button"
+              data-testid="btn-assembly-new"
+              onClick={newBlankAssembly}
+              className="px-1.5 py-0.5 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[10px] text-[#cbd5e1] flex items-center gap-1"
+            >
+              <FilePlus2 className="w-3 h-3 text-[#38bdf8]" /> Nova Vazia
+            </button>
+          </div>
+
+          <select
+            data-testid="select-assembly-preset"
+            value={presetId}
+            onChange={(e) => loadAssemblyPreset(e.target.value)}
+            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[#e6edf3]"
+          >
+            {LACOR_ASSEMBLY_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+            {presetId === 'asm-custom-blank' && (
+              <option value="asm-custom-blank">Nova Montagem Livre (Do Zero)</option>
+            )}
+          </select>
+        </div>
+
+        {/* Add Parts Palette */}
+        <div className="pt-2 border-t border-[#262c36] space-y-1.5">
+          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            Adicionar Peças & Atuadores
+          </div>
+          <button
+            type="button"
+            data-testid="btn-assembly-add-cad"
+            onClick={() => void handleImportActiveCad()}
+            className="w-full h-7 rounded bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#bae6fd] font-medium flex items-center justify-center gap-1.5"
+          >
+            <Box className="w-3.5 h-3.5" />
+            <span>Inserir Peça Atual do CAD 3D</span>
+          </button>
+          <div className="grid grid-cols-3 gap-1 text-[10px]">
+            {(
+              [
+                ['board.arduino.uno', 'Uno R3'],
+                ['board.heltec.lora32_v3', 'Heltec V3'],
+                ['power.battery.lipo2s', 'LiPo 2S'],
+                ['actuator.motor.fa130', 'FA-130'],
+                ['actuator.servo.mg995', 'MG995'],
+                ['sensor.hcsr04', 'HC-SR04'],
+                ['sensor.ir.line_5ch', 'Barra IR'],
+              ] as const
+            ).map(([cid, lbl]) => (
+              <button
+                key={cid}
+                type="button"
+                onClick={() => addCatalogPart(cid)}
+                className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+              >
+                + {lbl}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => addWheelPart('wheel.slick')}
+              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+            >
+              + Slick
+            </button>
+            <button
+              type="button"
+              onClick={() => addWheelPart('wheel.offroad')}
+              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+            >
+              + OffRoad
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1 text-[10px]">
+            <button
+              type="button"
+              onClick={() => addWheelPart('wheel.mecanum')}
+              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+            >
+              + Mecanum
+            </button>
+            <button
+              type="button"
+              onClick={() => addPropellerPart('CW')}
+              className="h-6 rounded bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/40 text-[#fef08a]"
+            >
+              + Hélice CW
+            </button>
+            <button
+              type="button"
+              onClick={() => addPropellerPart('CCW')}
+              className="h-6 rounded bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/40 text-[#fef08a]"
+            >
+              + Hélice CCW
+            </button>
+          </div>
+        </div>
+
+        {/* Assembly Parts & Mates Tree */}
+        <div className="pt-2 border-t border-[#262c36] space-y-1">
+          <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            <span>Peças ({doc.parts.length})</span>
+            <span>Juntas ({doc.mates.length})</span>
+          </div>
+          <div className="space-y-1 max-h-[190px] overflow-y-auto pr-0.5">
+            {doc.parts.map((p) => {
+              const sel = p.id === selectedPartId;
+              const mate = doc.mates.find((m) => m.childPartId === p.id);
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => selectPart(p.id)}
+                  className={`px-2 py-1 rounded border cursor-pointer flex items-center justify-between gap-1 ${
+                    sel
+                      ? 'bg-[#1f2937] border-[#f97316]'
+                      : 'bg-[#111317] border-[#262c36] hover:border-[#374151]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[#e6edf3]">{p.name}</div>
+                    <div className="text-[9.5px] font-mono-tech text-[#8b949e]">
+                      {p.massGrams}g {mate ? `· ${mate.jointKind}` : ''}
+                    </div>
+                  </div>
+                  {!p.locked && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removePart(p.id);
+                      }}
+                      className="p-0.5 text-[#6e7681] hover:text-[#f87171]"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Selected Part Transform & Magnetic Mate Snap */}
+        {selectedPart && (
+          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-semibold text-[#cbd5e1] truncate">{selectedPart.name}</span>
+              <button
+                type="button"
+                data-testid="btn-assembly-snap"
+                onClick={snapSelectedPartToChassis}
+                className="px-1.5 py-0.5 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] text-[10px] flex items-center gap-1 shrink-0"
+              >
+                <Magnet className="w-3 h-3" /> Snap
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['X', 'Y', 'Z'] as const).map((ax, idx) => (
+                <label key={ax} className="flex flex-col gap-0.5">
+                  <span className="text-[9px] font-mono-tech text-[#8b949e]">Pos {ax}</span>
+                  <input
+                    type="number"
+                    step={1}
+                    value={selectedPart.positionMm[idx]}
+                    onChange={(e) => {
+                      const next: [number, number, number] = [...selectedPart.positionMm];
+                      next[idx] = Number(e.target.value) || 0;
+                      updatePart(selectedPart.id, { positionMm: next });
+                    }}
+                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['RX', 'RY', 'RZ'] as const).map((ax, idx) => (
+                <label key={ax} className="flex flex-col gap-0.5">
+                  <span className="text-[9px] font-mono-tech text-[#8b949e]">{ax}°</span>
+                  <input
+                    type="number"
+                    step={15}
+                    value={selectedPart.rotationDeg[idx]}
+                    onChange={(e) => {
+                      const next: [number, number, number] = [...selectedPart.rotationDeg];
+                      next[idx] = Number(e.target.value) || 0;
+                      updatePart(selectedPart.id, { rotationDeg: next });
+                    }}
+                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+      </aside>
+
+      {/* Center 3D Assembly Viewport */}
+      <div className="flex-1 relative min-w-0 min-h-0">
+        <div ref={containerRef} className="w-full h-full" />
+
+        {/* Top-left HUD */}
+        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
+          <Wrench className="w-3.5 h-3.5 text-[#f97316]" />
+          <span className="text-[#f97316] font-semibold">MONTAGEM 3D</span>
+          <span>|</span>
+          <span>{analysis.partCount} peças</span>
+          <span>|</span>
+          <span>{analysis.mateCount} juntas</span>
+        </div>
+
+        {/* Top-right Overlay Toggles */}
+        <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+          <button
+            type="button"
+            data-testid="btn-assembly-spin"
+            onClick={toggleSpinPreview}
+            className={`px-2 py-0.5 rounded flex items-center gap-1 ${
+              spinPreview ? 'bg-[#22c55e]/20 text-[#86efac]' : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            {spinPreview ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>Girar</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-assembly-gauge"
+            onClick={toggleGauge}
+            className={`px-2 py-0.5 rounded ${
+              showGauge ? 'bg-[#22c55e]/20 text-[#86efac]' : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            Gabarito
+          </button>
+          <button
+            type="button"
+            onClick={toggleCom}
+            className={`px-2 py-0.5 rounded ${
+              showCom ? 'bg-[#facc15]/20 text-[#fde047]' : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            CoM
+          </button>
+          <button
+            type="button"
+            onClick={toggleMates}
+            className={`px-2 py-0.5 rounded ${
+              showMates ? 'bg-[#38bdf8]/20 text-[#7dd3fc]' : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            Juntas
+          </button>
+        </div>
+      </div>
+
+      {/* Right Panel: Competition Gauge, Composite CoM, Drone TWR Calculator & Collision Check */}
+      <aside className="w-[278px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 overflow-y-auto flex flex-col gap-3 text-[11px]">
+        {/* Official Competition Gauge */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            Gabarito Oficial de Competição
+          </div>
+          <select
+            data-testid="select-assembly-gauge"
+            value={doc.gaugeId}
+            onChange={(e) => setGaugeId(e.target.value as AssemblyGaugeId)}
+            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[#e6edf3]"
+          >
+            {Object.values(COMPETITION_GAUGES).map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+
+          <div
+            data-testid="assembly-gauge-card"
+            className={`p-2.5 rounded border font-mono-tech text-[10.5px] space-y-1 ${
+              analysis.gaugeCheck.passed
+                ? 'bg-[#22c55e]/10 border-[#22c55e]/50'
+                : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-sans font-semibold text-[#e6edf3] flex items-center gap-1">
+                {analysis.gaugeCheck.passed ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+                ) : (
+                  <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444]" />
+                )}
+                Inspeção Gabarito
+              </span>
+              <span
+                className={`font-semibold ${
+                  analysis.gaugeCheck.passed ? 'text-[#86efac]' : 'text-[#fca5a5]'
+                }`}
+              >
+                {analysis.gaugeCheck.passed ? 'APROVADO' : 'REPROVADO'}
+              </span>
+            </div>
+            <div className="text-[#cbd5e1]">
+              Dimensões: {analysis.bboxSizeMm[0]}×{analysis.bboxSizeMm[1]}×{analysis.bboxSizeMm[2]} mm
+            </div>
+            {analysis.gaugeCheck.violations.map((v, i) => (
+              <div key={i} className="text-[#fca5a5] text-[10px]">
+                • {v}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Composite Mass & 3D Center of Mass */}
+        <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-1.5 font-mono-tech text-[10.5px]">
+          <div className="text-[10px] font-sans font-semibold uppercase text-[#8b949e] flex items-center gap-1">
+            <Weight className="w-3.5 h-3.5 text-[#f59e0b]" />
+            Massa & CoM Composto
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#8b949e]">Massa Total</span>
+            <span className="text-white font-bold text-[12px]">
+              {analysis.totalMassGrams.toFixed(1)} g
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-[#8b949e]">Centro de Massa</span>
+            <span className="text-[#fde047]">
+              X:{analysis.centerOfMassMm[0]} · Y:{analysis.centerOfMassMm[1]} · Z:
+              {analysis.centerOfMassMm[2]}
+            </span>
+          </div>
+          <div className="pt-1 border-t border-[#262c36] flex justify-between text-[10px] text-[#8b949e]">
+            <span>Fixas: {analysis.jointCounts.fixed}</span>
+            <span>Motores: {analysis.jointCounts.revolute_motor}</span>
+            <span>Hélices: {analysis.jointCounts.thruster_prop}</span>
+          </div>
+        </div>
+
+        {/* Drone Thrust-to-Weight Ratio (TWR) Calculator */}
+        {analysis.droneTwr && (
+          <div
+            data-testid="assembly-twr-card"
+            className={`p-2.5 rounded border space-y-1.5 font-mono-tech text-[10.5px] ${
+              analysis.droneTwr.status === 'VOA_BEM'
+                ? 'bg-[#22c55e]/10 border-[#22c55e]/50'
+                : analysis.droneTwr.status === 'NO_LIMITE'
+                  ? 'bg-[#f59e0b]/10 border-[#f59e0b]/50'
+                  : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-sans font-semibold text-[#e6edf3] flex items-center gap-1">
+                <Fan className="w-3.5 h-3.5 text-[#facc15]" />
+                Calculadora Voo (TWR)
+              </span>
+              <span className="font-bold text-[12px] text-[#86efac]">
+                TWR {analysis.droneTwr.twr.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between text-[#cbd5e1]">
+              <span>Empuxo Total</span>
+              <span>{analysis.droneTwr.totalThrustGrams.toFixed(0)} gf</span>
+            </div>
+            <div className="flex justify-between text-[#cbd5e1]">
+              <span>Balanço CW / CCW</span>
+              <span className={analysis.droneTwr.torqueBalanced ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+                {analysis.droneTwr.cwCount} CW / {analysis.droneTwr.ccwCount} CCW
+              </span>
+            </div>
+            <div className="font-sans text-[10px] text-[#cbd5e1] leading-snug pt-1 border-t border-[#262c36]">
+              {analysis.droneTwr.advice}
+            </div>
+          </div>
+        )}
+
+        {/* Static Collision / Interference Detector */}
+        <div
+          className={`p-2.5 rounded border font-mono-tech text-[10.5px] space-y-1 ${
+            analysis.collisions.length === 0
+              ? 'bg-[#111317] border-[#262c36]'
+              : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-sans font-semibold text-[#cbd5e1] flex items-center gap-1">
+              {analysis.collisions.length === 0 ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 text-[#ef4444]" />
+              )}
+              Colisões Estáticas
+            </span>
+            <span className={analysis.collisions.length === 0 ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+              {analysis.collisions.length}
+            </span>
+          </div>
+          {analysis.collisions.length === 0 ? (
+            <div className="font-sans text-[10px] text-[#8b949e]">
+              Nenhuma interferência geométrica detectada entre peças não acopladas.
+            </div>
+          ) : (
+            analysis.collisions.map((c, idx) => (
+              <div key={idx} className="text-[10px] text-[#fca5a5]">
+                • {c.partAName} ↔ {c.partBName}
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="mt-auto space-y-1.5 pt-2 border-t border-[#262c36]">
+          <button
+            type="button"
+            data-testid="btn-export-assembly"
+            onClick={handleExport}
+            className="w-full h-8 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportar Montagem (.assembly.json)</span>
+          </button>
+          {exportMsg && (
+            <div className="text-[10px] font-mono-tech text-[#86efac] text-center">{exportMsg}</div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
