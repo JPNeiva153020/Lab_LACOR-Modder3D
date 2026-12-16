@@ -262,4 +262,68 @@ describe('@lacor/circuit-core', () => {
     expect(report.issues.some((i) => i.code === 'ERC_HCSR04_ECHO_3V3')).toBe(true);
     expect(report.summary.critical).toBeGreaterThanOrEqual(1);
   });
+
+  it('validates all 3 new robot presets (Drone MDF, Line Follower V2, Mini-Sumo V2) with 0 critical and 0 warnings', () => {
+    for (const id of ['preset-drone-quad-mdf', 'preset-line-follower-v2', 'preset-sumo-500g-v2']) {
+      const preset = LACOR_PRESETS.find((p) => p.id === id);
+      expect(preset, `Missing preset ${id}`).toBeDefined();
+      const report = runErc(preset!.circuit.parts, preset!.circuit.wires, CATALOG_BY_ID);
+      expect(report.summary.critical, `${id} critical: ${JSON.stringify(report.issues)}`).toBe(0);
+      expect(report.summary.warning, `${id} warnings: ${JSON.stringify(report.issues)}`).toBe(0);
+    }
+  });
+
+  it('flags FA-130 direct GPIO, missing decoupling cap, and reversed electrolytic capacitor polarity', () => {
+    const parts: CircuitPartInstance[] = [
+      {
+        instanceId: 'uno_1',
+        componentId: 'board.arduino.uno',
+        label: 'Uno',
+        positionMm: [-60, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'fa_1',
+        componentId: 'actuator.motor.fa130',
+        label: 'FA-130',
+        positionMm: [40, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+    ];
+    const directWires = [
+      { id: 'w1', from: { partId: 'uno_1', pinId: 'D5' }, to: { partId: 'fa_1', pinId: 'M_POS' }, color: '#ef4444' },
+      { id: 'w2', from: { partId: 'uno_1', pinId: 'GND_1' }, to: { partId: 'fa_1', pinId: 'M_NEG' }, color: '#1f2937' },
+    ];
+    const r1 = runErc(parts, directWires, CATALOG_BY_ID);
+    expect(r1.issues.some((i) => i.code === 'ERC_MOTOR_DIRECT_GPIO')).toBe(true);
+    expect(r1.issues.some((i) => i.code === 'ERC_MOTOR_NO_DECOUPLING_CAP')).toBe(true);
+
+    // Reversed electrolytic capacitor on LiPo 2S rail
+    const revParts: CircuitPartInstance[] = [
+      {
+        instanceId: 'lipo_1',
+        componentId: 'power.battery.lipo2s',
+        label: 'LiPo 2S',
+        positionMm: [-40, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+      {
+        instanceId: 'cap_1',
+        componentId: 'passive.capacitor.electrolytic',
+        label: 'C1 470uF',
+        positionMm: [20, 0],
+        rotationDeg: 0,
+        attrs: {},
+      },
+    ];
+    const revWires = [
+      { id: 'wr1', from: { partId: 'lipo_1', pinId: 'VCC_7V4' }, to: { partId: 'cap_1', pinId: 'NEG' }, color: '#ef4444' },
+      { id: 'wr2', from: { partId: 'lipo_1', pinId: 'GND' }, to: { partId: 'cap_1', pinId: 'POS' }, color: '#1f2937' },
+    ];
+    const r2 = runErc(revParts, revWires, CATALOG_BY_ID);
+    expect(r2.issues.some((i) => i.code === 'ERC_POLARITY_REVERSED')).toBe(true);
+  });
 });

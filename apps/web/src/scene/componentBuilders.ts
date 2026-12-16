@@ -1632,6 +1632,337 @@ function buildLevelShifter(group: THREE.Group, part: CircuitPartInstance): void 
   }
 }
 
+const localTexCache = new Map<string, THREE.CanvasTexture>();
+
+function makeCanvasTexture(
+  key: string,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): THREE.CanvasTexture {
+  const cached = localTexCache.get(key);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) draw(ctx, w, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 16;
+  tex.needsUpdate = true;
+  localTexCache.set(key, tex);
+  return tex;
+}
+
+function getLipo2sLabelTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture('lipo2s_label_v1', 512, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#14171d';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(18, 18, w - 36, h - 36);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(26, 26, w - 52, 62);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('LACOR · LiPo 2S', w / 2, 57);
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 52px monospace';
+    ctx.fillText('7.4V 850mAh', w / 2, 146);
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText('25C HIGH DISCHARGE · 45g', w / 2, 204);
+  });
+}
+
+function getIrBarSilkscreenTexture(): THREE.CanvasTexture {
+  return makeCanvasTexture('ir_bar_5ch_v1', 512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#151921';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(248,250,252,0.72)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 22px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('LACOR 5x TCRT5000', 22, 34);
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    const labels = ['S1', 'S2', 'S3', 'S4', 'S5'];
+    labels.forEach((lbl, idx) => {
+      ctx.fillText(lbl, 92 + idx * 82, 108);
+    });
+  });
+}
+
+function getElectrolyticWrapTexture(uf: number, volts: number): THREE.CanvasTexture {
+  return makeCanvasTexture(`cap_elec_${uf}_${volts}`, 256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, w, h);
+    // Silver negative polarity stripe
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(w - 46, 0, 38, h);
+    ctx.fillStyle = '#111827';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('−', w - 27, 42);
+    ctx.fillText('−', w - 27, 94);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(`${uf}µF`, 96, 52);
+    ctx.font = 'bold 22px monospace';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`${volts}V 105°C`, 96, 88);
+  });
+}
+
+function buildMiniMotorFa130(group: THREE.Group, part: CircuitPartInstance): void {
+  // Exact FA-130 geometry matching reference photo (25.3 x 20.0 x 15.1 mm body + 12 mm Ø2 mm shaft)
+  const canMat = new THREE.MeshStandardMaterial({
+    color: '#c9d2dc',
+    metalness: 0.86,
+    roughness: 0.28,
+  });
+  const capMat = new THREE.MeshStandardMaterial({
+    color: '#e7e2d3',
+    roughness: 0.52,
+    metalness: 0.04,
+  });
+
+  // Flattened-stadium profile extruded along X (length 23.0 mm)
+  const w = 10.0; // half-width (20 mm total along Z)
+  const h = 7.55; // half-height (15.1 mm total along Y)
+  const shape = new THREE.Shape();
+  shape.moveTo(-w + 4.5, -h);
+  shape.lineTo(w - 4.5, -h);
+  shape.quadraticCurveTo(w, -h, w, 0);
+  shape.quadraticCurveTo(w, h, w - 4.5, h);
+  shape.lineTo(-w + 4.5, h);
+  shape.quadraticCurveTo(-w, h, -w, 0);
+  shape.quadraticCurveTo(-w, -h, -w + 4.5, -h);
+  shape.closePath();
+
+  const canGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 22.5,
+    bevelEnabled: true,
+    bevelThickness: 0.6,
+    bevelSize: 0.5,
+    bevelSegments: 2,
+  });
+  canGeo.rotateY(Math.PI / 2);
+  const can = new THREE.Mesh(canGeo, canMat);
+  can.position.set(-10.5, 7.55, 0);
+  can.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(can);
+
+  // Twin cooling slots on top face of steel can
+  const slotMat = new THREE.MeshStandardMaterial({ color: '#1e242d', roughness: 0.8 });
+  for (const sz of [-2.4, 2.4]) {
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 1.4), slotMat);
+    slot.position.set(7.5, 15.65, sz);
+    group.add(slot);
+  }
+
+  // Rear cream-white nylon end-cap (+X side)
+  const endCap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 13.8, 18.6), capMat);
+  endCap.position.set(13.8, 7.55, 0);
+  endCap.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(endCap);
+  const rearBoss = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 1.6, 16), capMat);
+  rearBoss.rotation.z = Math.PI / 2;
+  rearBoss.position.set(16.0, 7.55, 0);
+  group.add(rearBoss);
+
+  // Two brass solder tabs (M_POS at z=-4.5, M_NEG at z=+4.5)
+  for (const tz of [-4.5, 4.5]) {
+    const tab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.4, 2.2), GOLD_MAT);
+    tab.position.set(14.5, 8.5, tz);
+    group.add(tab);
+  }
+
+  // Front bearing boss + Ø2 x 12 mm stainless steel shaft (-X side)
+  const frontBoss = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.3, 1.8, 16), canMat);
+  frontBoss.rotation.z = Math.PI / 2;
+  frontBoss.position.set(-11.8, 7.55, 0);
+  group.add(frontBoss);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 12.0, 14), STEEL_MAT);
+  shaft.rotation.z = Math.PI / 2;
+  shaft.position.set(-18.2, 7.55, 0);
+  group.add(shaft);
+
+  // Optional bright yellow 2-blade CW/CCW drone propeller (matching DIY Drone reference photo!)
+  if (part.attrs.propeller !== false) {
+    const propGroup = new THREE.Group();
+    propGroup.position.set(-22.8, 7.55, 0);
+    const propMat = new THREE.MeshStandardMaterial({
+      color: '#facc15',
+      roughness: 0.34,
+      metalness: 0.06,
+    });
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 4.2, 16), propMat);
+    hub.rotation.z = Math.PI / 2;
+    propGroup.add(hub);
+    const nut = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 1.6, 6), STEEL_MAT);
+    nut.rotation.z = Math.PI / 2;
+    nut.position.x = -2.6;
+    propGroup.add(nut);
+
+    const pitchSign = part.attrs.direction === 'CCW' ? -1 : 1;
+    for (const side of [-1, 1]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(1.2, 5.6, 22.0), propMat);
+      blade.position.set(0, 0, side * 13.0);
+      blade.rotation.x = side * pitchSign * 0.28;
+      propGroup.add(blade);
+    }
+    group.add(propGroup);
+  }
+}
+
+function buildCeramicCapacitor(group: THREE.Group, part: CircuitPartInstance): void {
+  // Twin silver THT leads (5.08 mm pitch: -2.54 / +2.54)
+  for (const lx of [-2.54, 2.54]) {
+    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.4, 8), STEEL_MAT);
+    lead.position.set(lx, 1.7, 0);
+    group.add(lead);
+  }
+  // Dipped amber/mustard ceramic disc body ("104")
+  const discMat = new THREE.MeshStandardMaterial({
+    color: '#d97706',
+    roughness: 0.36,
+    metalness: 0.05,
+  });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 2.0, 20), discMat);
+  disc.rotation.x = Math.PI / 2;
+  disc.position.set(0, 5.2, 0);
+  disc.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(disc);
+}
+
+function buildElectrolyticCapacitor(group: THREE.Group, part: CircuitPartInstance): void {
+  const uf = Number(part.attrs.capacitanceUf ?? 470);
+  const volts = Number(part.attrs.voltageRatingV ?? 16);
+  // Polarized leads: POS (-1.27), NEG (+1.27)
+  for (const lx of [-1.27, 1.27]) {
+    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 2.4, 8), STEEL_MAT);
+    lead.position.set(lx, 1.2, 0);
+    group.add(lead);
+  }
+  const wrapMat = new THREE.MeshStandardMaterial({
+    map: getElectrolyticWrapTexture(uf, volts),
+    roughness: 0.36,
+    metalness: 0.22,
+  });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 4.0, 10.2, 24), [
+    wrapMat,
+    BRUSHED_ALUM_MAT,
+    DARK_IC_MAT,
+  ]);
+  body.position.set(0, 7.2, 0);
+  body.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(body);
+}
+
+function buildLipo2sBattery(group: THREE.Group, part: CircuitPartInstance): void {
+  const wrapSide = new THREE.MeshStandardMaterial({ color: '#181c24', roughness: 0.48 });
+  const wrapTop = new THREE.MeshStandardMaterial({
+    map: getLipo2sLabelTexture(),
+    roughness: 0.38,
+  });
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(55.0, 14.0, 30.0), [
+    wrapSide,
+    wrapSide,
+    wrapTop,
+    wrapSide,
+    wrapSide,
+    wrapSide,
+  ]);
+  pack.position.set(0, 7.0, 0);
+  pack.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pack);
+
+  // Red (+7.4V) and Black (GND) silicone power leads exiting right side
+  for (const [lz, col] of [
+    [-2.54, '#ef4444'],
+    [2.54, '#111827'],
+  ] as const) {
+    const wire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 5.5, 10),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }),
+    );
+    wire.rotation.z = Math.PI / 2;
+    wire.position.set(28.5, 6.0, lz);
+    group.add(wire);
+  }
+  // White 3-pin JST-XH balance connector on side
+  const bal = new THREE.Mesh(
+    new THREE.BoxGeometry(6.5, 5.0, 9.0),
+    new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.4 }),
+  );
+  bal.position.set(29.0, 4.5, 9.5);
+  group.add(bal);
+}
+
+function buildIrLineBar5Ch(group: THREE.Group, part: CircuitPartInstance): void {
+  const pcbSide = new THREE.MeshStandardMaterial({ color: '#11141a', roughness: 0.55 });
+  const pcbTop = new THREE.MeshStandardMaterial({
+    map: getIrBarSilkscreenTexture(),
+    roughness: 0.36,
+  });
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(66.0, 1.6, 16.0), [
+    pcbSide,
+    pcbSide,
+    pcbTop,
+    pcbSide,
+    pcbSide,
+    pcbSide,
+  ]);
+  pcb.position.set(0, 1.2, 0);
+  pcb.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(pcb);
+
+  // 5 TCRT5000 optical sensors along front edge + 5 green indicator LEDs
+  const tcrtMat = new THREE.MeshStandardMaterial({ color: '#14171d', roughness: 0.5 });
+  const irEmitMat = new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.25 });
+  const irRecvMat = new THREE.MeshStandardMaterial({ color: '#090b0f', roughness: 0.2 });
+  const smdLedMat = new THREE.MeshStandardMaterial({
+    color: '#22c55e',
+    emissive: '#22c55e',
+    emissiveIntensity: 0.7,
+  });
+
+  for (let i = 0; i < 5; i++) {
+    const sx = (i - 2) * 11.5;
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 5.2), tcrtMat);
+    housing.position.set(sx, 4.6, 4.2);
+    group.add(housing);
+    const emit = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.4, 12), irEmitMat);
+    emit.position.set(sx - 1.9, 7.3, 4.2);
+    group.add(emit);
+    const recv = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.4, 12), irRecvMat);
+    recv.position.set(sx + 1.9, 7.3, 4.2);
+    group.add(recv);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 1.2), smdLedMat);
+    led.position.set(sx, 2.3, -1.2);
+    group.add(led);
+  }
+
+  // 7-pin header block along rear edge (VCC, GND, S1..S5)
+  const hdr = new THREE.Mesh(new THREE.BoxGeometry(18.2, 2.6, 2.5), HEADER_PLASTIC_MAT);
+  hdr.position.set(0, 3.2, -6.0);
+  group.add(hdr);
+
+  // Gold M3 mounting rings on left/right ends
+  const ringGeo = new THREE.RingGeometry(1.6, 2.6, 16);
+  ringGeo.rotateX(-Math.PI / 2);
+  for (const hx of [-28.0, 28.0]) {
+    const ring = new THREE.Mesh(ringGeo, GOLD_MAT);
+    ring.position.set(hx, 2.08, 0);
+    group.add(ring);
+  }
+}
+
 export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
   const { part, manifest, selected, alert, ledState, viewMode, baseYOffsetMm = 0 } = opts;
   const group = new THREE.Group();
@@ -1687,6 +2018,21 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       break;
     case 'module.level_shifter.4ch':
       buildLevelShifter(group, part);
+      break;
+    case 'actuator.motor.fa130':
+      buildMiniMotorFa130(group, part);
+      break;
+    case 'passive.capacitor.ceramic':
+      buildCeramicCapacitor(group, part);
+      break;
+    case 'passive.capacitor.electrolytic':
+      buildElectrolyticCapacitor(group, part);
+      break;
+    case 'power.battery.lipo2s':
+      buildLipo2sBattery(group, part);
+      break;
+    case 'sensor.ir.line_5ch':
+      buildIrLineBar5Ch(group, part);
       break;
     default: {
       const fallback = new THREE.Mesh(
@@ -1748,6 +2094,8 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
 
 const THT_BREADBOARD_PARTS = new Set([
   'passive.resistor.tht',
+  'passive.capacitor.ceramic',
+  'passive.capacitor.electrolytic',
   'indicator.led.5mm',
   'input.button.tactile',
   'indicator.buzzer.piezo',
@@ -1905,7 +2253,8 @@ export function snapPartToBreadboardIfOver(
       if (Math.abs(lx) <= 40 && Math.abs(lz) <= 26) {
         const isHalfCol =
           part.componentId === 'indicator.led.5mm' ||
-          part.componentId === 'indicator.buzzer.piezo';
+          part.componentId === 'indicator.buzzer.piezo' ||
+          part.componentId === 'passive.capacitor.electrolytic';
         const isButton = part.componentId === 'input.button.tactile';
         const horizontal = part.rotationDeg % 180 === 0;
         let snappedLx: number;

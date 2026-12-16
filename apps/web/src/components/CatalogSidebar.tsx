@@ -175,6 +175,59 @@ function ComponentThumbSvg({ componentId }: { componentId: string }) {
           ))}
         </svg>
       );
+    case 'actuator.motor.fa130':
+      return (
+        <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">
+          <rect x="11" y="12" width="16" height="12" rx="3" fill="#cbd5e1" stroke="#64748b" strokeWidth="1" />
+          <rect x="26" y="13" width="4" height="10" rx="1" fill="#e7e2d3" />
+          <line x1="4" y1="18" x2="11" y2="18" stroke="#94a3b8" strokeWidth="1.8" />
+          <ellipse cx="6.5" cy="11" rx="2" ry="6" fill="#facc15" />
+          <ellipse cx="6.5" cy="25" rx="2" ry="6" fill="#facc15" />
+          <circle cx="6.5" cy="18" r="2.2" fill="#eab308" />
+        </svg>
+      );
+    case 'passive.capacitor.ceramic':
+      return (
+        <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">
+          <line x1="13" y1="21" x2="13" y2="33" stroke="#cbd5e1" strokeWidth="1.8" />
+          <line x1="23" y1="21" x2="23" y2="33" stroke="#cbd5e1" strokeWidth="1.8" />
+          <circle cx="18" cy="15" r="8.5" fill="#d97706" stroke="#f59e0b" strokeWidth="1" />
+          <text x="18" y="17.5" textAnchor="middle" fill="#111827" fontSize="6.5" fontWeight="bold" fontFamily="monospace">104</text>
+        </svg>
+      );
+    case 'passive.capacitor.electrolytic':
+      return (
+        <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">
+          <line x1="14" y1="24" x2="14" y2="33" stroke="#cbd5e1" strokeWidth="1.8" />
+          <line x1="22" y1="24" x2="22" y2="31" stroke="#cbd5e1" strokeWidth="1.8" />
+          <rect x="10" y="7" width="16" height="18" rx="2" fill="#1e293b" stroke="#64748b" strokeWidth="1" />
+          <rect x="21" y="7.5" width="4.5" height="17" fill="#cbd5e1" />
+          <line x1="22.3" y1="13" x2="24.2" y2="13" stroke="#111827" strokeWidth="1.4" />
+          <line x1="22.3" y1="19" x2="24.2" y2="19" stroke="#111827" strokeWidth="1.4" />
+        </svg>
+      );
+    case 'power.battery.lipo2s':
+      return (
+        <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">
+          <rect x="4" y="9" width="24" height="18" rx="2" fill="#181c24" stroke="#f97316" strokeWidth="1.2" />
+          <rect x="7" y="12" width="18" height="12" rx="1" fill="#f97316" />
+          <text x="16" y="20.5" textAnchor="middle" fill="#111827" fontSize="7.5" fontWeight="bold" fontFamily="monospace">2S</text>
+          <line x1="28" y1="14" x2="34" y2="14" stroke="#ef4444" strokeWidth="2" />
+          <line x1="28" y1="22" x2="34" y2="22" stroke="#475569" strokeWidth="2" />
+        </svg>
+      );
+    case 'sensor.ir.line_5ch':
+      return (
+        <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">
+          <rect x="3" y="11" width="30" height="14" rx="2" fill="#181c24" stroke="#64748b" strokeWidth="1" />
+          {[7, 12.5, 18, 23.5, 29].map((x) => (
+            <g key={x}>
+              <rect x={x - 1.8} y="15" width="3.6" height="5" rx="0.6" fill="#2563eb" />
+              <circle cx={x} cy="22" r="1.1" fill="#22c55e" />
+            </g>
+          ))}
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 36 36" className="w-8 h-8 shrink-0">

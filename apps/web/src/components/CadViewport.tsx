@@ -406,6 +406,15 @@ export function CadViewport() {
     if (showCom && evalResult.parts.length > 0) {
       overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
     }
+
+    // Auto-frame large CAD parts (>140 mm, e.g. 216 mm Drone MDF) on preset load
+    const maxSpan = Math.max(...evalResult.bboxSizeMm);
+    if (maxSpan > 140 && cameraRef.current && controlsRef.current) {
+      const dist = maxSpan * 0.92;
+      cameraRef.current.position.set(dist * 0.78, dist * 0.72, dist * 0.85);
+      controlsRef.current.target.set(0, evalResult.centerOfMassMm[1], 0);
+      controlsRef.current.update();
+    }
     markDirtyRef.current();
   }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost, syncWorkbenchElectronics, workbenchParts]);
 

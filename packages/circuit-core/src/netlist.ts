@@ -168,7 +168,9 @@ export function buildNetlist(
     for (const entry of entries) {
       pinToNetId[entry.key] = netId;
       const isMcu = entry.manifest.category === 'mcu';
-      const isExternalPowerSource = entry.part.componentId === 'power.battery.4xaa';
+      const isExternalPowerSource =
+        entry.part.componentId === 'power.battery.4xaa' ||
+        entry.part.componentId === 'power.battery.lipo2s';
 
       if (entry.spec.type === 'ground' && (isMcu || isExternalPowerSource)) {
         hasGround = true;

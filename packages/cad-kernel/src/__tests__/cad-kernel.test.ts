@@ -50,8 +50,8 @@ describe('@lacor/cad-kernel (Manifold-3D Apache-2.0)', () => {
     expect(res.totalVolumeMm3).toBeCloseTo(24000, 0);
   });
 
-  it('evaluates all 4 LACOR CAD presets (MG995 bracket, Uno tray, Sumo chassis, MNR Cold-Chain case) in both Visual and Code-CAD modes', async () => {
-    expect(LACOR_CAD_PRESETS).toHaveLength(4);
+  it('evaluates all 7 LACOR CAD presets (MG995, Uno, Sumo, MNR, Drone MDF, Line Follower V2, Sumo V2) in both Visual and Code-CAD modes', async () => {
+    expect(LACOR_CAD_PRESETS).toHaveLength(7);
     for (const preset of LACOR_CAD_PRESETS) {
       const vRes = await evaluateVisualDoc(preset.visualDoc);
       expect(vRes.ok, `Visual preset ${preset.id} failed: ${vRes.error}`).toBe(true);

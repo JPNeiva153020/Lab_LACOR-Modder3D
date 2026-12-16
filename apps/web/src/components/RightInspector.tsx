@@ -267,6 +267,98 @@ export function RightInspector() {
                 </div>
               )}
 
+              {selectedPart.componentId === 'actuator.motor.fa130' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#8b949e]">Hélice 2 Pás (Drone)</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePartAttr(
+                          selectedPart.instanceId,
+                          'propeller',
+                          selectedPart.attrs.propeller === false,
+                        )
+                      }
+                      className={`px-2 py-0.5 rounded font-mono-tech text-[10px] border ${
+                        selectedPart.attrs.propeller !== false
+                          ? 'bg-[#facc15]/20 border-[#facc15]/60 text-[#fef08a]'
+                          : 'bg-[#111317] border-[#262c36] text-[#8b949e]'
+                      }`}
+                    >
+                      {selectedPart.attrs.propeller !== false ? 'Montada' : 'Sem Hélice'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['CW', 'CCW'] as const).map((dir) => (
+                      <button
+                        key={dir}
+                        type="button"
+                        onClick={() => updatePartAttr(selectedPart.instanceId, 'direction', dir)}
+                        className={`py-1 rounded text-[10px] font-mono-tech border ${
+                          (selectedPart.attrs.direction ?? 'CW') === dir
+                            ? 'border-[#38bdf8] bg-[#1d2430] text-white'
+                            : 'border-[#262c36] bg-[#111317] text-[#8b949e]'
+                        }`}
+                      >
+                        Sentido {dir}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-[10px] font-mono-tech text-[#8b949e]">
+                    FA-130 · 25,3×20×15,1 mm · 1200 mA stall
+                  </div>
+                </div>
+              )}
+
+              {selectedPart.componentId === 'passive.capacitor.ceramic' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#8b949e]">Capacitância</span>
+                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                      {Number(selectedPart.attrs.capacitanceNf ?? 100)} nF
+                    </span>
+                  </div>
+                  <select
+                    value={Number(selectedPart.attrs.capacitanceNf ?? 100)}
+                    onChange={(e) =>
+                      updatePartAttr(selectedPart.instanceId, 'capacitanceNf', Number(e.target.value))
+                    }
+                    className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3]"
+                  >
+                    {[10, 100, 220, 1000].map((v) => (
+                      <option key={v} value={v}>
+                        {v >= 1000 ? `${v / 1000} µF` : `${v} nF`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {selectedPart.componentId === 'passive.capacitor.electrolytic' && (
+                <div className="space-y-2 pt-2 border-t border-[#262c36]">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[#8b949e]">Capacitância Bulk</span>
+                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                      {Number(selectedPart.attrs.capacitanceUf ?? 470)} µF (16V)
+                    </span>
+                  </div>
+                  <select
+                    value={Number(selectedPart.attrs.capacitanceUf ?? 470)}
+                    onChange={(e) =>
+                      updatePartAttr(selectedPart.instanceId, 'capacitanceUf', Number(e.target.value))
+                    }
+                    className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3]"
+                  >
+                    {[100, 470, 1000].map((v) => (
+                      <option key={v} value={v}>
+                        {v} µF / 16V
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {selectedPart.componentId === 'actuator.servo.mg995' && (
                 <div className="space-y-2 pt-2 border-t border-[#262c36]">
                   <div className="flex items-center justify-between text-[11px]">

@@ -630,6 +630,143 @@ const rawCatalog: ComponentManifest[] = [
     ],
     defaultAttrs: {},
   },
+  {
+    id: 'actuator.motor.fa130',
+    version: '1.0.0',
+    name: 'Mini Motor DC FA-130 + Hélice 2 Pás',
+    shortName: 'Motor FA-130',
+    description:
+      'Mini motor DC 3–6V FA-130 (25,3×20×15,1 mm, eixo Ø2×12 mm) com hélice leve de 2 pás para mini-drones DIY. Exige driver (L298N/MOSFET) e capacitor cerâmico 100 nF.',
+    category: 'actuator',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 37.3, depth: 20.0, height: 15.1 },
+      massGrams: 17.5,
+      centerOfMassMm: [-4.0, 7.5, 0],
+      mountHoles: [],
+    },
+    electrical: { vccMinV: 3.0, vccMaxV: 6.0, stallCurrentMa: 1200 },
+    pins: [
+      { id: 'M_POS', name: 'Motor (+)', type: 'passive', posMm: [14.5, 8.5, -4.5] },
+      { id: 'M_NEG', name: 'Motor (−)', type: 'passive', posMm: [14.5, 8.5, 4.5] },
+    ],
+    defaultAttrs: { propeller: true, direction: 'CW', rpm: 12500 },
+    mechanicalActuator: {
+      kind: 'dc_motor',
+      stallTorqueKgCmAt6V: 0.12,
+      shaftOriginMm: [-18.6, 7.5, 0],
+      shaftAxis: [-1, 0, 0],
+    },
+  },
+  {
+    id: 'passive.capacitor.ceramic',
+    version: '1.0.0',
+    name: 'Capacitor Cerâmico 100 nF (104)',
+    shortName: 'Cap. 100 nF',
+    description:
+      'Capacitor cerâmico disco não-polarizado (100 nF / código 104) para desacoplamento de ruído de escovas em motores DC e proteção do microcontrolador.',
+    category: 'passive',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 6.5, depth: 2.5, height: 7.5 },
+      massGrams: 0.2,
+      centerOfMassMm: [0, 4.0, 0],
+      mountHoles: [],
+    },
+    electrical: {},
+    pins: [
+      { id: 'A', name: 'Terminal A', type: 'passive', posMm: [-2.54, 0.4, 0] },
+      { id: 'B', name: 'Terminal B', type: 'passive', posMm: [2.54, 0.4, 0] },
+    ],
+    defaultAttrs: { capacitanceNf: 100 },
+  },
+  {
+    id: 'passive.capacitor.electrolytic',
+    version: '1.0.0',
+    name: 'Capacitor Eletrolítico 470 µF 16V',
+    shortName: 'Cap. 470 µF',
+    description:
+      'Capacitor eletrolítico polarizado de filtro bulk (470 µF / 16V) para estabilizar picos de corrente de motores na linha da bateria LiPo/6V. Atenção à polaridade!',
+    category: 'passive',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 8.0, depth: 8.0, height: 12.5 },
+      massGrams: 1.2,
+      centerOfMassMm: [0, 6.2, 0],
+      mountHoles: [],
+    },
+    electrical: {},
+    pins: [
+      { id: 'POS', name: 'Positivo (+)', type: 'power', posMm: [-1.27, 0.4, 0] },
+      { id: 'NEG', name: 'Negativo (−)', type: 'ground', posMm: [1.27, 0.4, 0] },
+    ],
+    defaultAttrs: { capacitanceUf: 470, voltageRatingV: 16 },
+  },
+  {
+    id: 'power.battery.lipo2s',
+    version: '1.0.0',
+    name: 'Bateria LiPo 2S 7,4V 850 mAh',
+    shortName: 'LiPo 2S 7.4V',
+    description:
+      'Bateria de polímero de lítio 2S (7,4V nominais, 25C, apenas 45 g) ideal para mini-drones, seguidores de linha e Mini-Sumô de alta descarga.',
+    category: 'base',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 55.0, depth: 30.0, height: 14.0 },
+      massGrams: 45.0,
+      centerOfMassMm: [0, 7.0, 0],
+      mountHoles: [],
+    },
+    electrical: { vccMinV: 6.6, vccMaxV: 8.4, maxCurrentMa: 20000 },
+    pins: [
+      {
+        id: 'VCC_7V4',
+        name: '+7.4V (Vermelho)',
+        type: 'power',
+        nominalVoltageV: 7.4,
+        maxCurrentMa: 20000,
+        posMm: [29.0, 6.0, -2.54],
+      },
+      {
+        id: 'GND',
+        name: 'GND (Preto)',
+        type: 'ground',
+        nominalVoltageV: 0,
+        posMm: [29.0, 6.0, 2.54],
+      },
+    ],
+    defaultAttrs: { voltageV: 7.4, capacityMah: 850 },
+  },
+  {
+    id: 'sensor.ir.line_5ch',
+    version: '1.0.0',
+    name: 'Barra Sensor IR 5× TCRT5000',
+    shortName: 'Barra 5× IR',
+    description:
+      'Módulo óptico refletivo de 5 canais TCRT5000 para robôs seguidores de linha e detecção de borda branca em arenas de Mini-Sumô (3,3V–5V).',
+    category: 'sensor',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 66.0, depth: 16.0, height: 9.0 },
+      massGrams: 7.5,
+      centerOfMassMm: [0, 4.5, 0],
+      mountHoles: [
+        { id: 'M3_L', posMm: [-28.0, 0, 0], diameterMm: 3.2 },
+        { id: 'M3_R', posMm: [28.0, 0, 0], diameterMm: 3.2 },
+      ],
+    },
+    electrical: { vccMinV: 3.3, vccMaxV: 5.5, logicLevelV: 5.0 },
+    pins: [
+      { id: 'VCC', name: 'VCC (3.3–5V)', type: 'power', posMm: [-7.62, 2.6, -6.0] },
+      { id: 'GND', name: 'GND', type: 'ground', posMm: [-5.08, 2.6, -6.0] },
+      { id: 'S1', name: 'S1 (Esq. Ext.)', type: 'digital', posMm: [-2.54, 2.6, -6.0] },
+      { id: 'S2', name: 'S2 (Esq.)', type: 'digital', posMm: [0, 2.6, -6.0] },
+      { id: 'S3', name: 'S3 (Centro)', type: 'digital', posMm: [2.54, 2.6, -6.0] },
+      { id: 'S4', name: 'S4 (Dir.)', type: 'digital', posMm: [5.08, 2.6, -6.0] },
+      { id: 'S5', name: 'S5 (Dir. Ext.)', type: 'digital', posMm: [7.62, 2.6, -6.0] },
+    ],
+    defaultAttrs: { thresholdPct: 50 },
+  },
 ];
 
 export const CATALOG_COMPONENTS: ComponentManifest[] = rawCatalog.map((item) =>

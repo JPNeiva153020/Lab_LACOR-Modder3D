@@ -321,9 +321,12 @@ export function runErc(
     }
   }
 
-  // 5b. DC Motor TT connected directly to MCU GPIO (without L298N H-Bridge)
+  // 5b. DC Motor (TT or FA-130) connected directly to MCU GPIO (without L298N H-Bridge)
   for (const part of parts) {
-    if (part.componentId !== 'actuator.motor.tt') continue;
+    if (part.componentId !== 'actuator.motor.tt' && part.componentId !== 'actuator.motor.fa130') {
+      continue;
+    }
+    const stallMa = catalog[part.componentId]?.electrical.stallCurrentMa ?? 800;
     for (const pinId of ['M_POS', 'M_NEG']) {
       const motorNet = getNetForPin(netlist, part.instanceId, pinId);
       if (!motorNet) continue;
@@ -332,15 +335,38 @@ export function runErc(
         pushIssue({
           code: 'ERC_MOTOR_DIRECT_GPIO',
           severity: 'CRITICAL',
-          title: `Motor DC TT ligado diretamente ao pino GPIO da MCU (${part.label}:${pinId})`,
-          message: `${part.label} exige até 800 mA em stall e gera picos indutivos (back-EMF) que queimam pinos GPIO (limite 40 mA).`,
+          title: `Motor DC ligado diretamente ao pino GPIO da MCU (${part.label}:${pinId})`,
+          message: `${part.label} exige até ${stallMa} mA em stall e gera picos indutivos (back-EMF) que queimam pinos GPIO (limite 40 mA).`,
           suggestion:
-            'Use uma Ponte H L298N (saídas OUT1/OUT2 ou OUT3/OUT4) com fonte externa 4×AA para acionar o Motor DC TT.',
+            'Use uma Ponte H L298N (saídas OUT1/OUT2 ou OUT3/OUT4) ou driver MOSFET com fonte externa (LiPo 2S / 4×AA) para acionar o motor.',
           affectedPartIds: [part.instanceId],
           affectedWireIds: motorNet.wireIds,
           affectedPins: [{ partId: part.instanceId, pinId }],
         });
       }
+    }
+  }
+
+  // 5d. High-RPM Mini Motor FA-130 (Drone) without decoupling capacitor (100nF ceramic / 470uF electrolytic)
+  const fa130Motors = parts.filter((p) => p.componentId === 'actuator.motor.fa130');
+  if (fa130Motors.length > 0) {
+    const hasDecouplingCap = parts.some(
+      (p) =>
+        p.componentId === 'passive.capacitor.ceramic' ||
+        p.componentId === 'passive.capacitor.electrolytic',
+    );
+    if (!hasDecouplingCap) {
+      pushIssue({
+        code: 'ERC_MOTOR_NO_DECOUPLING_CAP',
+        severity: 'WARNING',
+        title: `Mini Motor FA-130 sem capacitor de desacoplamento/filtro`,
+        message: `Motores FA-130 de alta rotação geram forte ruído de escovas e picos de corrente que reiniciam o microcontrolador em voo.`,
+        suggestion:
+          'Adicione capacitores cerâmicos de 100 nF em paralelo nos terminais dos motores e um eletrolítico de 470 µF no barramento da bateria.',
+        affectedPartIds: fa130Motors.map((m) => m.instanceId),
+        affectedWireIds: [],
+        affectedPins: fa130Motors.map((m) => ({ partId: m.instanceId, pinId: 'M_POS' })),
+      });
     }
   }
 
