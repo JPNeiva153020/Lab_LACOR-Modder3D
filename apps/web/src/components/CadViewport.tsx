@@ -157,10 +157,10 @@ export function CadViewport() {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.camera.left = -120;
-    keyLight.shadow.camera.right = 120;
-    keyLight.shadow.camera.top = 120;
-    keyLight.shadow.camera.bottom = -120;
+    keyLight.shadow.camera.left = -170;
+    keyLight.shadow.camera.right = 170;
+    keyLight.shadow.camera.top = 170;
+    keyLight.shadow.camera.bottom = -170;
     keyLight.shadow.camera.near = 10;
     keyLight.shadow.camera.far = 420;
     scene.add(keyLight);
@@ -410,8 +410,8 @@ export function CadViewport() {
     // Auto-frame large CAD parts (>140 mm, e.g. 216 mm Drone MDF) on preset load
     const maxSpan = Math.max(...evalResult.bboxSizeMm);
     if (maxSpan > 140 && cameraRef.current && controlsRef.current) {
-      const dist = maxSpan * 0.92;
-      cameraRef.current.position.set(dist * 0.78, dist * 0.72, dist * 0.85);
+      const dist = maxSpan * 1.24;
+      cameraRef.current.position.set(dist * 0.78, dist * 0.74, dist * 0.88);
       controlsRef.current.target.set(0, evalResult.centerOfMassMm[1], 0);
       controlsRef.current.update();
     }

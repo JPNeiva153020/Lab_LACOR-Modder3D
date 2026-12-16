@@ -275,7 +275,7 @@ export function WorkbenchViewport() {
     controls.target.set(10, 0, -12);
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.minDistance = 28;
-    controls.maxDistance = 520;
+    controls.maxDistance = 760;
     controls.update();
     controlsRef.current = controls;
 
@@ -1522,6 +1522,25 @@ export function WorkbenchViewport() {
 
     markDirtyRef.current(2);
   }, [project, ercReport, selectedPartId, selectedWireId, viewMode, theme2d]);
+
+  // Auto-frame camera cleanly whenever the user switches to a different project/preset
+  useEffect(() => {
+    const partsRoot = partsGroupRef.current;
+    const persp = perspCamRef.current;
+    const ctrl = controlsRef.current;
+    if (!partsRoot || !persp || !ctrl || project.circuit.parts.length === 0) return;
+
+    const box = new THREE.Box3().setFromObject(partsRoot);
+    if (box.isEmpty()) return;
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxSpan = Math.max(120, size.x, size.z);
+    const dist = Math.min(620, Math.max(195, maxSpan * 1.18));
+    ctrl.target.set(center.x, 4, center.z);
+    persp.position.set(center.x, dist * 0.82, center.z + dist * 0.92);
+    ctrl.update();
+    markDirtyRef.current(3);
+  }, [project.id]);
 
   const selectedWire = selectedWireId
     ? project.circuit.wires.find((w) => w.id === selectedWireId) ?? null

@@ -1677,22 +1677,42 @@ function getLipo2sLabelTexture(): THREE.CanvasTexture {
 }
 
 function getIrBarSilkscreenTexture(): THREE.CanvasTexture {
-  return makeCanvasTexture('ir_bar_5ch_v1', 512, 128, (ctx, w, h) => {
+  return makeCanvasTexture('ir_bar_5ch_v2', 512, 128, (ctx, w, h) => {
     ctx.fillStyle = '#151921';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = 'rgba(248,250,252,0.72)';
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 8, w - 16, h - 16);
+    // Print cleanly on unobstructed left and right wings (away from center 7-pin header!)
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 22px monospace';
+    ctx.font = 'bold 20px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('LACOR 5x TCRT5000', 22, 34);
+    ctx.fillText('LACOR', 22, 34);
+    ctx.textAlign = 'right';
+    ctx.fillText('5x TCRT5000', w - 22, 34);
     ctx.font = 'bold 16px monospace';
     ctx.textAlign = 'center';
     const labels = ['S1', 'S2', 'S3', 'S4', 'S5'];
     labels.forEach((lbl, idx) => {
-      ctx.fillText(lbl, 92 + idx * 82, 108);
+      ctx.fillText(lbl, 92 + idx * 82, 114);
     });
+  });
+}
+
+function getCeramicCap104Texture(): THREE.CanvasTexture {
+  return makeCanvasTexture('cap_ceramic_104_v1', 128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, w * 0.44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#18181b';
+    ctx.font = 'bold 38px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('104', w / 2, h / 2 + 2);
   });
 }
 
@@ -1821,21 +1841,30 @@ function buildMiniMotorFa130(group: THREE.Group, part: CircuitPartInstance): voi
 }
 
 function buildCeramicCapacitor(group: THREE.Group, part: CircuitPartInstance): void {
-  // Twin silver THT leads (5.08 mm pitch: -2.54 / +2.54)
+  // Twin silver THT leads (5.08 mm pitch: -2.54 / +2.54) extending cleanly up to the raised disc
   for (const lx of [-2.54, 2.54]) {
-    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.4, 8), STEEL_MAT);
-    lead.position.set(lx, 1.7, 0);
+    const lead = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 7.2, 8), STEEL_MAT);
+    lead.position.set(lx, 3.6, 0);
     group.add(lead);
   }
-  // Dipped amber/mustard ceramic disc body ("104")
-  const discMat = new THREE.MeshStandardMaterial({
+  // Crisp dipped mustard-amber ceramic disc ("104") raised above Dupont connector hoods!
+  const edgeMat = new THREE.MeshStandardMaterial({
     color: '#d97706',
-    roughness: 0.36,
+    roughness: 0.34,
     metalness: 0.05,
   });
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 2.0, 20), discMat);
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: getCeramicCap104Texture(),
+    roughness: 0.36,
+    metalness: 0.04,
+  });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, 3.0, 24), [
+    edgeMat,
+    faceMat,
+    faceMat,
+  ]);
   disc.rotation.x = Math.PI / 2;
-  disc.position.set(0, 5.2, 0);
+  disc.position.set(0, 8.8, 0);
   disc.userData = { kind: 'part_body', partId: part.instanceId };
   group.add(disc);
 }

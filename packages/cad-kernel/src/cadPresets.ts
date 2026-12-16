@@ -473,6 +473,46 @@ return corpo.cut(cavidade).cut(usbc).cut(ventSht31);
           params: { width: 216, height: 3, depth: 22 },
         },
         {
+          id: 'dr_pod_fl',
+          name: 'Anel Reforço Motor FL (Ø26 mm)',
+          kind: 'cylinder',
+          enabled: true,
+          op: 'add',
+          positionMm: [-96, 0, -40],
+          rotationDeg: [0, 0, 0],
+          params: { radius: 13, height: 3, segments: 24 },
+        },
+        {
+          id: 'dr_pod_fr',
+          name: 'Anel Reforço Motor FR (Ø26 mm)',
+          kind: 'cylinder',
+          enabled: true,
+          op: 'add',
+          positionMm: [96, 0, -40],
+          rotationDeg: [0, 0, 0],
+          params: { radius: 13, height: 3, segments: 24 },
+        },
+        {
+          id: 'dr_pod_rl',
+          name: 'Anel Reforço Motor RL (Ø26 mm)',
+          kind: 'cylinder',
+          enabled: true,
+          op: 'add',
+          positionMm: [-96, 0, 40],
+          rotationDeg: [0, 0, 0],
+          params: { radius: 13, height: 3, segments: 24 },
+        },
+        {
+          id: 'dr_pod_rr',
+          name: 'Anel Reforço Motor RR (Ø26 mm)',
+          kind: 'cylinder',
+          enabled: true,
+          op: 'add',
+          positionMm: [96, 0, 40],
+          rotationDeg: [0, 0, 0],
+          params: { radius: 13, height: 3, segments: 24 },
+        },
+        {
           id: 'dr_slot_center',
           name: 'Alívio de Peso Central',
           kind: 'box',
@@ -481,6 +521,16 @@ return corpo.cut(cavidade).cut(usbc).cut(ventSht31);
           positionMm: [0, -1, 0],
           rotationDeg: [0, 0, 0],
           params: { width: 28, height: 6, depth: 44 },
+        },
+        {
+          id: 'dr_top_slot',
+          name: 'Ventilação / Passa-Cabos Deck Sup.',
+          kind: 'box',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [0, 19, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: 22, height: 6, depth: 34 },
         },
         {
           id: 'dr_mot_fl',
@@ -541,7 +591,12 @@ const p3 = cad.cylinder(3.2, altDeck - 1, 18).move(-21, 1.5, 44);
 const p4 = cad.cylinder(3.2, altDeck - 1, 18).move(21, 1.5, 44);
 
 const alivio = cad.box(28, espMdf + 4, 44).move(0, -1, 0);
+const ventSup = cad.box(22, espMdf + 4, 34).move(0, altDeck - 1, 0);
 const mx = envergadura / 2 - 12;
+const pod1 = cad.cylinder(13, espMdf, 24).move(-mx, 0, -40);
+const pod2 = cad.cylinder(13, espMdf, 24).move(mx, 0, -40);
+const pod3 = cad.cylinder(13, espMdf, 24).move(-mx, 0, 40);
+const pod4 = cad.cylinder(13, espMdf, 24).move(mx, 0, 40);
 const m1 = cad.cylinder(raioMotor, espMdf + 4, 24).move(-mx, -1, -40);
 const m2 = cad.cylinder(raioMotor, espMdf + 4, 24).move(mx, -1, -40);
 const m3 = cad.cylinder(raioMotor, espMdf + 4, 24).move(-mx, -1, 40);
@@ -555,7 +610,12 @@ return deckInf
   .add(p2)
   .add(p3)
   .add(p4)
+  .add(pod1)
+  .add(pod2)
+  .add(pod3)
+  .add(pod4)
   .cut(alivio)
+  .cut(ventSup)
   .cut(m1)
   .cut(m2)
   .cut(m3)

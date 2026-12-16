@@ -47,6 +47,7 @@ import {
 } from '../scene/robotArenaBuilder.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { simController, simLiveState } from '../sim/simController.js';
+import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useLabStore } from '../store/useLabStore.js';
 import { useCadStore } from '../store/useCadStore.js';
 
@@ -63,6 +64,7 @@ declare global {
       reset: () => void;
       fireBall: () => boolean;
       enableCadChassis: () => Promise<void>;
+      selectCadPreset: (presetId: string) => Promise<void>;
       getTelemetry: () => ArenaTelemetry;
       getPerfStats: () => { geometries: number; textures: number; calls: number };
     };
@@ -85,6 +87,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const startSimulation = useLabStore((s) => s.startSimulation);
   const stopSimulation = useLabStore((s) => s.stopSimulation);
   const cadEvalResult = useCadStore((s) => s.evalResult);
+  const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
   const cadEvalRef = useRef(cadEvalResult);
   cadEvalRef.current = cadEvalResult;
@@ -492,6 +495,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
         }));
       },
+      selectCadPreset: async (presetId: string) => {
+        useCadStore.getState().loadCadPreset(presetId);
+        await useCadStore.getState().triggerEvaluate();
+        const ev = useCadStore.getState().evalResult;
+        setConfig((prev) => ({
+          ...prev,
+          useCustomCadChassis: true,
+          customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
+        }));
+      },
       getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
       getPerfStats: () => ({
         geometries: renderer.info.memory.geometries,
@@ -681,6 +694,32 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               {cadEvalResult?.ok ? `${cadEvalResult.cadMassGrams.toFixed(0)}g` : 'CAD'}
             </span>
           </button>
+
+          {config.useCustomCadChassis && (
+            <select
+              data-testid="arena-cad-preset"
+              value={cadPresetId}
+              onChange={async (e) => {
+                useCadStore.getState().loadCadPreset(e.target.value);
+                await useCadStore.getState().triggerEvaluate();
+                const ev = useCadStore.getState().evalResult;
+                setConfig((prev) => ({
+                  ...prev,
+                  customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
+                }));
+              }}
+              className="w-full h-7 bg-[#111317] border border-[#38bdf8]/50 rounded px-2 text-[#e0f2fe]"
+            >
+              {LACOR_CAD_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {!LACOR_CAD_PRESETS.some((p) => p.id === cadPresetId) && (
+                <option value={cadPresetId}>{cadDocName}</option>
+              )}
+            </select>
+          )}
 
           {/* Chassis Color Swatches */}
           <div className="space-y-1">

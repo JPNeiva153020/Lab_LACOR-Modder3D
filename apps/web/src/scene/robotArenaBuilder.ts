@@ -462,8 +462,8 @@ function buildFtcRobotMesh(
   });
   if (useCad && customCadResult) {
     const cadBody = buildCustomCadChassisGroup(customCadResult, deckMat);
-    cadBody.position.set(0, 10, 0);
-    root.add(cadBody);
+    cadBody.group.position.set(0, 10, 0);
+    root.add(cadBody.group);
   } else {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(156, 4.5, 170), deckMat);
     deck.position.set(0, -6, 0);
@@ -615,10 +615,18 @@ function buildMiniUltrasonicMesh(): THREE.Group {
   return g;
 }
 
+interface CustomCadPlacement {
+  group: THREE.Group;
+  halfX: number;
+  halfZ: number;
+  minY: number;
+  maxY: number;
+}
+
 function buildCustomCadChassisGroup(
   cadResult: CadEvalResult,
   mat: THREE.MeshStandardMaterial,
-): THREE.Group {
+): CustomCadPlacement {
   const cadGroup = new THREE.Group();
   const [sx, sy, sz] = cadResult.bboxSizeMm;
   const maxDim = Math.max(10, sx, sy, sz);
@@ -629,6 +637,7 @@ function buildCustomCadChassisGroup(
   const cy = cadResult.centerOfMassMm[1];
   const cz = cadResult.centerOfMassMm[2];
 
+  const box = new THREE.Box3();
   for (const part of cadResult.parts) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(part.positions.slice(), 3));
@@ -638,12 +647,26 @@ function buildCustomCadChassisGroup(
       geo.computeVertexNormals();
     }
     geo.setIndex(new THREE.BufferAttribute(part.indices.slice(), 1));
+    geo.computeBoundingBox();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(-cx * scale, -cy * scale, -cz * scale);
     mesh.scale.setScalar(scale);
     cadGroup.add(mesh);
+    if (geo.boundingBox) {
+      const partBox = geo.boundingBox.clone();
+      partBox.min.multiplyScalar(scale).add(mesh.position);
+      partBox.max.multiplyScalar(scale).add(mesh.position);
+      box.union(partBox);
+    }
   }
-  return cadGroup;
+  // Rest the bottom of the CAD solid cleanly at y = -7 mm (just above wheel ground plane)
+  const yShift = Number.isFinite(box.min.y) ? -7 - box.min.y : 0;
+  cadGroup.position.set(0, yShift, 0);
+  const halfX = Number.isFinite(box.max.x) ? Math.max(36, (box.max.x - box.min.x) / 2) : 50;
+  const halfZ = Number.isFinite(box.max.z) ? Math.max(40, (box.max.z - box.min.z) / 2) : 60;
+  const minY = -7;
+  const maxY = Number.isFinite(box.max.y) ? box.max.y + yShift : 14;
+  return { group: cadGroup, halfX, halfZ, minY, maxY };
 }
 
 /**
@@ -678,10 +701,10 @@ export function buildArenaRobotMesh(
     metalness: useCad ? 0.28 : matInfo.metalness,
   });
 
+  let cadPlacement: CustomCadPlacement | null = null;
   if (useCad && customCadResult) {
-    const cadChassis = buildCustomCadChassisGroup(customCadResult, chassisMat);
-    cadChassis.position.set(0, 6, 4);
-    root.add(cadChassis);
+    cadPlacement = buildCustomCadChassisGroup(customCadResult, chassisMat);
+    root.add(cadPlacement.group);
   } else {
     // Tapered competition chassis silhouette (rear deck + narrow waist + front nose)
     const shape = new THREE.Shape();
@@ -734,60 +757,62 @@ export function buildArenaRobotMesh(
     metalness: 0.1,
   });
 
-  // Orange 3D-printed side edge rails (iconic Video 3 touch)
-  for (const sx of [-29, 29]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4.5, 36), orangeMat);
-    rail.position.set(sx, -2.2 + thick, -32);
-    root.add(rail);
-  }
+  // Default tapered-chassis hardware (only rendered when NOT replaced by a custom CAD solid!)
+  if (!useCad) {
+    for (const sx of [-29, 29]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4.5, 36), orangeMat);
+      rail.position.set(sx, -2.2 + thick, -32);
+      root.add(rail);
+    }
 
-  // 4 Hexagonal Brass Standoffs + M3 Screws
-  const standoffGeo = new THREE.CylinderGeometry(2.6, 2.6, 20, 6);
-  const screwGeo = new THREE.CylinderGeometry(2.0, 2.0, 1.4, 12);
-  for (const [sx, sz] of [
-    [-34, 42],
-    [34, 42],
-    [-34, 2],
-    [34, 2],
-  ]) {
-    const st = new THREE.Mesh(standoffGeo, brassMat);
-    st.position.set(sx, 5 + thick, sz);
-    root.add(st);
+    const standoffGeo = new THREE.CylinderGeometry(2.6, 2.6, 20, 6);
+    const screwGeo = new THREE.CylinderGeometry(2.0, 2.0, 1.4, 12);
+    for (const [sx, sz] of [
+      [-34, 42],
+      [34, 42],
+      [-34, 2],
+      [34, 2],
+    ]) {
+      const st = new THREE.Mesh(standoffGeo, brassMat);
+      st.position.set(sx, 5 + thick, sz);
+      root.add(st);
 
-    const sc = new THREE.Mesh(screwGeo, steelMat);
-    sc.position.set(sx, 16.5 + thick, sz);
-    root.add(sc);
-  }
+      const sc = new THREE.Mesh(screwGeo, steelMat);
+      sc.position.set(sx, 16.5 + thick, sz);
+      root.add(sc);
+    }
 
-  // Twin N20 Micro Metal Gearmotors + Orange 3D-printed motor clamps
-  for (const side of [-1, 1]) {
-    const can = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 12), steelMat);
-    can.position.set(side * 12, 1 + thick, 18);
-    root.add(can);
+    for (const side of [-1, 1]) {
+      const can = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 12), steelMat);
+      can.position.set(side * 12, 1 + thick, 18);
+      root.add(can);
 
-    const gearbox = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 12), brassMat);
-    gearbox.position.set(side * 25, 1 + thick, 18);
-    root.add(gearbox);
+      const gearbox = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 12), brassMat);
+      gearbox.position.set(side * 25, 1 + thick, 18);
+      root.add(gearbox);
 
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(8, 12.5, 16), orangeMat);
-    clamp.position.set(side * 16, 1.8 + thick, 18);
-    root.add(clamp);
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(8, 12.5, 16), orangeMat);
+      clamp.position.set(side * 16, 1.8 + thick, 18);
+      root.add(clamp);
 
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 22, 12), steelMat);
-    shaft.rotation.z = Math.PI / 2;
-    shaft.position.set(side * 42, 1 + thick, 18);
-    root.add(shaft);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 22, 12), steelMat);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.set(side * 42, 1 + thick, 18);
+      root.add(shaft);
+    }
   }
 
   // Selectable Wheel Type: Slick Racing / Knobby Off-Road / Mecanum Rollers
   const wheelType = cfg.wheelType ?? 'slick';
+  const wheelX = cadPlacement ? Math.max(54, Math.min(68, cadPlacement.halfX + 8)) : 58;
+  const wheelZ = cadPlacement ? Math.min(24, cadPlacement.halfZ * 0.32) : 18;
   const makeWheel = (side: -1 | 1): THREE.Group => {
     if (wheelType === 'mecanum') {
-      return makeMecanumWheelMesh(side * 58, -1.5, 18, 17, 18, side === -1 ? 1 : -1);
+      return makeMecanumWheelMesh(side * wheelX, -1.5, wheelZ, 17, 18, side === -1 ? 1 : -1);
     }
 
     const wg = new THREE.Group();
-    wg.position.set(side * 58, -1.5, 18);
+    wg.position.set(side * wheelX, -1.5, wheelZ);
 
     const isOffroad = wheelType === 'offroad';
     const tireR = isOffroad ? 18.2 : 16.5;
@@ -839,10 +864,12 @@ export function buildArenaRobotMesh(
     );
   }
 
-  // Green Custom MCU PCB mounted on top of brass standoffs
+  // Green Custom MCU PCB mounted cleanly on standoffs or atop the custom CAD deck
+  const deckTopY = cadPlacement ? Math.max(4, cadPlacement.maxY + 1.5) : 15.2 + thick;
+  const mcuZ = cadPlacement ? Math.min(20, cadPlacement.halfZ * 0.28) : 22;
   const pcbSide = new THREE.MeshStandardMaterial({ color: '#0a5c36', roughness: 0.4 });
   const pcbTop = new THREE.MeshStandardMaterial({ map: getMcuTopTexture(), roughness: 0.34 });
-  const mcu = new THREE.Mesh(new THREE.BoxGeometry(74, 2.0, 48), [
+  const mcu = new THREE.Mesh(new THREE.BoxGeometry(cadPlacement ? 58 : 74, 2.0, cadPlacement ? 38 : 48), [
     pcbSide,
     pcbSide,
     pcbTop,
@@ -850,74 +877,81 @@ export function buildArenaRobotMesh(
     pcbSide,
     pcbSide,
   ]);
-  mcu.position.set(0, 15.2 + thick, 22);
+  mcu.position.set(0, deckTopY, mcuZ);
   root.add(mcu);
 
   // Central QFP MCU chip on top of PCB
-  const qfp = new THREE.Mesh(new THREE.BoxGeometry(14, 1.8, 14), darkMat);
-  qfp.position.set(0, 17.1 + thick, 22);
+  const qfp = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 12), darkMat);
+  qfp.position.set(0, deckTopY + 1.9, mcuZ);
   root.add(qfp);
 
-  // Rear 2S LiPo / Battery Pack strapped at rear
+  // Rear 2S LiPo / Battery Pack strapped neatly behind/under MCU
   const battShort = cfg.batteryId === 'aa_4x' ? '4xAA 6V' : cfg.batteryId === 'lipo_3s' ? '3S LiPo' : '2S LiPo';
   const batt = new THREE.Mesh(
-    new THREE.BoxGeometry(58, 13, 22),
+    new THREE.BoxGeometry(52, 11, 20),
     new THREE.MeshStandardMaterial({ map: getLipoLabelTexture(battShort), roughness: 0.4 }),
   );
-  batt.position.set(0, 2 + thick, 46);
+  const battY = cadPlacement ? Math.max(2, cadPlacement.minY + 12) : 2 + thick;
+  const battZ = cadPlacement ? Math.min(34, cadPlacement.halfZ * 0.55) : 46;
+  batt.position.set(0, battY, battZ);
   root.add(batt);
 
-  // Red & Black power leads from battery to MCU
-  for (const [bx, col] of [
-    [22, '#ef4444'],
-    [27, '#1f2937'],
-  ] as const) {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(bx, 6 + thick, 46),
-      new THREE.Vector3(bx + 12, 12 + thick, 44),
-      new THREE.Vector3(bx + 4, 16 + thick, 34),
-    ]);
-    root.add(
-      new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 14, 1.25, 8, false),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.42 }),
-      ),
-    );
+  if (!useCad) {
+    for (const [bx, col] of [
+      [22, '#ef4444'],
+      [27, '#1f2937'],
+    ] as const) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(bx, 6 + thick, 46),
+        new THREE.Vector3(bx + 12, 12 + thick, 44),
+        new THREE.Vector3(bx + 4, 16 + thick, 34),
+      ]);
+      root.add(
+        new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 14, 1.25, 8, false),
+          new THREE.MeshStandardMaterial({ color: col, roughness: 0.42 }),
+        ),
+      );
+    }
   }
 
-  // Front modular attachments (IR bar / Sumo wedge blade / HC-SR04) inside frontAssembly
+  // Front modular attachments (IR bar / Sumo wedge blade / HC-SR04) adapted to CAD front edge
+  const frontEdgeZ = cadPlacement ? -cadPlacement.halfZ : -76;
   const frontAssembly = new THREE.Group();
   const irLedMeshes: THREE.Mesh[] = [];
   const irGlowMeshes: THREE.Mesh[] = [];
 
   if (cfg.showIrBar !== false) {
+    const irZ = cadPlacement ? frontEdgeZ - 4 : -76;
     const irBar = new THREE.Mesh(new THREE.BoxGeometry(86, 2.4, 14), darkMat);
-    irBar.position.set(0, -3.5 + thick, -76);
+    irBar.position.set(0, -3.5 + thick, irZ);
     frontAssembly.add(irBar);
 
     for (const ex of [-44, 44]) {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 15), orangeMat);
-      cap.position.set(ex, -2.5 + thick, -76);
+      cap.position.set(ex, -2.5 + thick, irZ);
       frontAssembly.add(cap);
     }
 
-    for (let i = 0; i < 8; i++) {
-      const wx = (i - 3.5) * 2.6;
-      const isOuterPower = i === 0 || i === 7;
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(wx, -2.2 + thick, -70),
-        new THREE.Vector3(wx, -1.8 + thick, -16),
-        new THREE.Vector3(wx, 14.8 + thick, -2),
-      ]);
-      root.add(
-        new THREE.Mesh(
-          new THREE.TubeGeometry(curve, 16, 0.9, 6, false),
-          new THREE.MeshStandardMaterial({
-            color: isOuterPower ? '#ef4444' : '#262b33',
-            roughness: 0.48,
-          }),
-        ),
-      );
+    if (!useCad) {
+      for (let i = 0; i < 8; i++) {
+        const wx = (i - 3.5) * 2.6;
+        const isOuterPower = i === 0 || i === 7;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(wx, -2.2 + thick, -70),
+          new THREE.Vector3(wx, -1.8 + thick, -16),
+          new THREE.Vector3(wx, 14.8 + thick, -2),
+        ]);
+        root.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(curve, 16, 0.9, 6, false),
+            new THREE.MeshStandardMaterial({
+              color: isOuterPower ? '#ef4444' : '#262b33',
+              roughness: 0.48,
+            }),
+          ),
+        );
+      }
     }
 
     const ledGeo = new THREE.BoxGeometry(5.2, 1.4, 4.2);
@@ -933,7 +967,7 @@ export function buildArenaRobotMesh(
         roughness: 0.25,
       });
       const led = new THREE.Mesh(ledGeo, ledMat);
-      led.position.set(lx, -1.6 + thick, -76);
+      led.position.set(lx, -1.6 + thick, irZ);
       frontAssembly.add(led);
       irLedMeshes.push(led);
 
@@ -944,27 +978,29 @@ export function buildArenaRobotMesh(
         depthWrite: false,
       });
       const glow = new THREE.Mesh(glowGeo, glowMat);
-      glow.position.set(lx, -0.6 + thick, -76);
+      glow.position.set(lx, -0.6 + thick, irZ);
       frontAssembly.add(glow);
       irGlowMeshes.push(glow);
     }
   }
 
   if (cfg.showSumoBlade) {
-    // Angled steel Mini-Sumo wedge blade mounted at front nose
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(96, 3.2, 26), steelMat);
-    blade.position.set(0, -8.5 + thick, -88);
+    const bladeZ = cadPlacement ? frontEdgeZ - 8 : -88;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(96, 3.2, 24), steelMat);
+    blade.position.set(0, -8.5 + thick, bladeZ);
     blade.rotation.x = 0.46;
     frontAssembly.add(blade);
     const lip = new THREE.Mesh(new THREE.BoxGeometry(96, 2.2, 5), orangeMat);
-    lip.position.set(0, -14.2 + thick, -98);
+    lip.position.set(0, -14.0 + thick, bladeZ - 10);
     lip.rotation.x = 0.46;
     frontAssembly.add(lip);
   }
 
   if (cfg.showUltrasonicSensor) {
     const usGroup = buildMiniUltrasonicMesh();
-    usGroup.position.set(0, 12 + thick, -56);
+    const usY = cadPlacement ? Math.max(10, cadPlacement.maxY - 2) : 12 + thick;
+    const usZ = cadPlacement ? frontEdgeZ + 10 : -56;
+    usGroup.position.set(0, usY, usZ);
     root.add(usGroup);
   }
 
