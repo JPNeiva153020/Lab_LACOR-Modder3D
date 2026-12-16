@@ -10,6 +10,8 @@ import {
   type CadSliceConfig,
   type CadVisualDoc,
 } from '@lacor/cad-kernel';
+import type { CircuitPartInstance } from '@lacor/schema';
+import { CATALOG_BY_ID } from '@lacor/catalog';
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
 
 export type CadMode = 'visual' | 'code';
@@ -39,9 +41,14 @@ interface CadState {
   showWireframe: boolean;
   showCom: boolean;
   showElectronicsGhost: boolean;
+  syncWorkbenchElectronics: boolean;
   cameraCommand: CadCameraCommand | null;
 
   loadCadPreset: (presetId: string) => void;
+  newBlankCadProject: () => void;
+  clearCadFeatures: () => void;
+  toggleSyncWorkbenchElectronics: () => void;
+  generateEnclosureFromWorkbench: (parts: CircuitPartInstance[]) => void;
   setCadMode: (mode: CadMode) => void;
   convertVisualToCode: () => void;
 
@@ -79,6 +86,7 @@ export const useCadStore = create<CadState>((set, get) => ({
   showWireframe: true,
   showCom: true,
   showElectronicsGhost: true,
+  syncWorkbenchElectronics: false,
   cameraCommand: null,
 
   loadCadPreset: (presetId) => {
@@ -90,6 +98,142 @@ export const useCadStore = create<CadState>((set, get) => ({
       codeSource: found.codeSource,
       paramOverrides: {},
       selectedFeatureId: found.visualDoc.features[0]?.id ?? null,
+      cameraCommand: { seq: camSeq++, kind: 'iso' },
+    });
+    void get().triggerEvaluate();
+  },
+
+  newBlankCadProject: () => {
+    const blankDoc: CadVisualDoc = {
+      id: 'cad-custom-blank',
+      name: 'Novo Projeto CAD (Vazio)',
+      description: 'Projeto em branco pronto para modelagem visual CSG ou Code-CAD JS.',
+      materialId: 'petg',
+      wallMm: 2.0,
+      infillPct: 25,
+      slice: { enabled: false, axis: 'x', offsetMm: 0, explodeMm: 10 },
+      features: [],
+    };
+    const blankCode = `// Novo Projeto LACOR Code-CAD (JS)
+const larg = param("larg", 80, { min: 20, max: 200, step: 2, label: "Largura", unit: "mm" });
+const prof = param("prof", 60, { min: 20, max: 200, step: 2, label: "Profundidade", unit: "mm" });
+const alt = param("alt", 4, { min: 2, max: 40, step: 1, label: "Espessura", unit: "mm" });
+
+return cad.box(larg, alt, prof);
+`;
+    set({
+      presetId: 'cad-custom-blank',
+      visualDoc: blankDoc,
+      codeSource: blankCode,
+      paramOverrides: {},
+      selectedFeatureId: null,
+      evalResult: {
+        ok: true,
+        parts: [],
+        params: [],
+        totalVolumeMm3: 0,
+        totalSurfaceAreaMm2: 0,
+        cadMassGrams: 0,
+        electronicsMassGrams: 0,
+        totalMassGrams: 0,
+        centerOfMassMm: [0, 0, 0],
+        bboxSizeMm: [0, 0, 0],
+        watertight: true,
+        evalMs: 0,
+      },
+      cameraCommand: { seq: camSeq++, kind: 'iso' },
+    });
+  },
+
+  clearCadFeatures: () => {
+    set((s) => ({
+      visualDoc: {
+        ...s.visualDoc,
+        previewComponentId: undefined,
+        features: [],
+      },
+      selectedFeatureId: null,
+      evalResult: {
+        ok: true,
+        parts: [],
+        params: [],
+        totalVolumeMm3: 0,
+        totalSurfaceAreaMm2: 0,
+        cadMassGrams: 0,
+        electronicsMassGrams: 0,
+        totalMassGrams: 0,
+        centerOfMassMm: [0, 0, 0],
+        bboxSizeMm: [0, 0, 0],
+        watertight: true,
+        evalMs: 0,
+      },
+    }));
+  },
+
+  toggleSyncWorkbenchElectronics: () =>
+    set((s) => ({ syncWorkbenchElectronics: !s.syncWorkbenchElectronics })),
+
+  generateEnclosureFromWorkbench: (parts) => {
+    if (parts.length === 0) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const p of parts) {
+      const m = CATALOG_BY_ID[p.componentId];
+      if (!m) continue;
+      const hw = m.physical.dimensionsMm.width / 2;
+      const hd = m.physical.dimensionsMm.depth / 2;
+      minX = Math.min(minX, p.positionMm[0] - hw);
+      maxX = Math.max(maxX, p.positionMm[0] + hw);
+      minZ = Math.min(minZ, p.positionMm[1] - hd);
+      maxZ = Math.max(maxZ, p.positionMm[1] + hd);
+    }
+    const spanX = Math.max(40, Math.min(240, Math.ceil((maxX - minX) + 16)));
+    const spanZ = Math.max(35, Math.min(200, Math.ceil((maxZ - minZ) + 16)));
+    const wall = 3.2;
+    const height = 18;
+
+    const doc: CadVisualDoc = {
+      id: 'cad-workbench-enclosure',
+      name: `Case da Bancada (${parts.length} peças)`,
+      description: 'Base + borda protetora geradas automaticamente com as medidas da sua aba Eletrônica.',
+      materialId: 'petg',
+      wallMm: 2.4,
+      infillPct: 30,
+      slice: { enabled: false, axis: 'x', offsetMm: 0, explodeMm: 12 },
+      features: [
+        {
+          id: 'wb_outer',
+          name: `Base Externa (${spanX}×${spanZ} mm)`,
+          kind: 'box',
+          enabled: true,
+          op: 'add',
+          positionMm: [0, 0, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: spanX, height, depth: spanZ },
+        },
+        {
+          id: 'wb_inner',
+          name: 'Cavidade da Eletrônica',
+          kind: 'box',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [0, 3.2, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: spanX - wall * 2, height, depth: spanZ - wall * 2 },
+        },
+      ],
+    };
+
+    set({
+      presetId: 'cad-workbench-enclosure',
+      cadMode: 'visual',
+      visualDoc: doc,
+      codeSource: visualDocToCodeCad(doc),
+      selectedFeatureId: 'wb_outer',
+      syncWorkbenchElectronics: true,
+      showElectronicsGhost: true,
       cameraCommand: { seq: camSeq++, kind: 'iso' },
     });
     void get().triggerEvaluate();
@@ -204,13 +348,33 @@ export const useCadStore = create<CadState>((set, get) => ({
   },
 
   removeFeature: (id) => {
+    const remaining = get().visualDoc.features.filter((f) => f.id !== id);
     set((s) => ({
       visualDoc: {
         ...s.visualDoc,
-        features: s.visualDoc.features.filter((f) => f.id !== id),
+        features: remaining,
       },
-      selectedFeatureId: s.selectedFeatureId === id ? null : s.selectedFeatureId,
+      selectedFeatureId: s.selectedFeatureId === id ? (remaining[0]?.id ?? null) : s.selectedFeatureId,
     }));
+    if (remaining.length === 0) {
+      set({
+        evalResult: {
+          ok: true,
+          parts: [],
+          params: [],
+          totalVolumeMm3: 0,
+          totalSurfaceAreaMm2: 0,
+          cadMassGrams: 0,
+          electronicsMassGrams: 0,
+          totalMassGrams: 0,
+          centerOfMassMm: [0, 0, 0],
+          bboxSizeMm: [0, 0, 0],
+          watertight: true,
+          evalMs: 0,
+        },
+      });
+      return;
+    }
     void get().triggerEvaluate();
   },
 

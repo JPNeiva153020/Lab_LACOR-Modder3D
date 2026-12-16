@@ -7,9 +7,12 @@ import {
   Code2,
   Cpu,
   Download,
+  Eraser,
   Eye,
   EyeOff,
+  FilePlus2,
   Layers,
+  Link2,
   Plus,
   Scissors,
   SlidersHorizontal,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 import { CAD_MATERIALS, CAD_MATERIAL_BY_ID, LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useCadStore } from '../store/useCadStore.js';
+import { useLabStore } from '../store/useLabStore.js';
 import { CadViewport } from './CadViewport.js';
 
 export function CadStudio() {
@@ -27,8 +31,14 @@ export function CadStudio() {
   const codeSource = useCadStore((s) => s.codeSource);
   const evalResult = useCadStore((s) => s.evalResult);
   const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
+  const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
+  const workbenchParts = useLabStore((s) => s.project.circuit.parts);
 
   const loadCadPreset = useCadStore((s) => s.loadCadPreset);
+  const newBlankCadProject = useCadStore((s) => s.newBlankCadProject);
+  const clearCadFeatures = useCadStore((s) => s.clearCadFeatures);
+  const toggleSyncWorkbenchElectronics = useCadStore((s) => s.toggleSyncWorkbenchElectronics);
+  const generateEnclosureFromWorkbench = useCadStore((s) => s.generateEnclosureFromWorkbench);
   const setCadMode = useCadStore((s) => s.setCadMode);
   const convertVisualToCode = useCadStore((s) => s.convertVisualToCode);
   const selectFeature = useCadStore((s) => s.selectFeature);
@@ -45,9 +55,30 @@ export function CadStudio() {
   const exportStlFile = useCadStore((s) => s.exportStlFile);
 
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(348);
+  const resizingRef = useRef(false);
   const editorHostRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const onMove = (ev: MouseEvent) => {
+      if (!resizingRef.current) return;
+      setSidebarWidth(Math.max(280, Math.min(740, ev.clientX)));
+    };
+    const onUp = () => {
+      if (resizingRef.current) {
+        resizingRef.current = false;
+        document.body.style.cursor = '';
+      }
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, []);
 
   // Mount CodeMirror 6 JS editor when in Code-CAD mode
   useEffect(() => {
@@ -110,9 +141,12 @@ export function CadStudio() {
 
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] text-[#e6edf3]">
-      {/* Left Panel: Dual Mode (Visual CSG Tree OR Code-CAD JS + Sliders) */}
-      <aside className="w-[300px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col min-h-0">
-        {/* Preset Selector + Mode Toggle */}
+      {/* Left Panel: Resizable Dual Mode (Visual CSG Tree OR Code-CAD JS + Sliders) */}
+      <aside
+        style={{ width: `${sidebarWidth}px` }}
+        className="shrink-0 bg-[#16191f] flex flex-col min-h-0"
+      >
+        {/* Preset Selector + New/Clear + Workbench Sync + Mode Toggle */}
         <div className="p-2.5 border-b border-[#262c36] space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold tracking-wide text-[#8b949e] uppercase">
@@ -124,16 +158,75 @@ export function CadStudio() {
           <select
             aria-label="Selecionar peça CAD LACOR"
             data-testid="select-cad-preset"
-            value={presetId}
-            onChange={(e) => loadCadPreset(e.target.value)}
+            value={LACOR_CAD_PRESETS.some((p) => p.id === presetId) ? presetId : '__custom__'}
+            onChange={(e) => {
+              if (e.target.value !== '__custom__') loadCadPreset(e.target.value);
+            }}
             className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8]"
           >
+            {!LACOR_CAD_PRESETS.some((p) => p.id === presetId) && (
+              <option value="__custom__">{visualDoc.name}</option>
+            )}
             {LACOR_CAD_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+
+          <div className="grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              data-testid="btn-cad-new"
+              onClick={newBlankCadProject}
+              className="h-6 rounded bg-[#111317] hover:bg-[#1e2430] border border-[#2a313d] text-[10px] text-[#e6edf3] flex items-center justify-center gap-1"
+            >
+              <FilePlus2 className="w-3 h-3 text-[#38bdf8]" />
+              <span>+ Novo Vazio</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-cad-clear"
+              onClick={clearCadFeatures}
+              className="h-6 rounded bg-[#111317] hover:bg-[#2a181c] border border-[#2a313d] hover:border-[#ef4444]/50 text-[10px] text-[#cbd5e1] flex items-center justify-center gap-1"
+            >
+              <Eraser className="w-3 h-3 text-[#f87171]" />
+              <span>Limpar Peças</span>
+            </button>
+          </div>
+
+          {/* Electronics Workbench <-> CAD 3D Bridge (for MNR Cold Chain & Custom Robots!) */}
+          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono-tech">
+              <span className="text-[#8b949e] flex items-center gap-1">
+                <Link2 className="w-3 h-3 text-[#22c55e]" />
+                Bancada Eletrônica
+              </span>
+              <span className="text-[#cbd5e1]">{workbenchParts.length} peças</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                data-testid="btn-cad-sync-workbench"
+                onClick={toggleSyncWorkbenchElectronics}
+                className={`h-6 px-1.5 rounded text-[10px] border transition-colors ${
+                  syncWorkbenchElectronics
+                    ? 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac] font-medium'
+                    : 'bg-[#16191f] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                }`}
+              >
+                {syncWorkbenchElectronics ? '● Bancada Visível' : 'Mostrar Bancada'}
+              </button>
+              <button
+                type="button"
+                data-testid="btn-cad-gen-enclosure"
+                onClick={() => generateEnclosureFromWorkbench(workbenchParts)}
+                className="h-6 px-1.5 rounded text-[10px] bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] font-medium"
+              >
+                Gerar Case
+              </button>
+            </div>
+          </div>
 
           <div className="flex items-center gap-1 bg-[#111317] border border-[#262c36] rounded p-0.5">
             <button
@@ -494,6 +587,17 @@ export function CadStudio() {
           </div>
         )}
       </aside>
+
+      {/* Draggable Vertical Resize Handle (expand Code-CAD / Feature Sidebar smoothly!) */}
+      <div
+        data-testid="cad-sidebar-resizer"
+        title="Arraste para expandir ou recolher o painel CAD / Código"
+        onMouseDown={() => {
+          resizingRef.current = true;
+          document.body.style.cursor = 'col-resize';
+        }}
+        className="w-1.5 shrink-0 cursor-col-resize bg-[#262c36] hover:bg-[#38bdf8] transition-colors"
+      />
 
       {/* Center: 3D CAD PBR Viewport */}
       <CadViewport />

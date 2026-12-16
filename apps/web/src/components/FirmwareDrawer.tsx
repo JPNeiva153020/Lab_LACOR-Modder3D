@@ -5,6 +5,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Blocks, Code2, Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { CATALOG_BY_ID } from '@lacor/catalog';
 import { useLabStore } from '../store/useLabStore.js';
 
 const BlocklyEditor = lazy(() =>
@@ -31,6 +32,9 @@ const lacorEditorTheme = EditorView.theme({
 export function FirmwareDrawer() {
   const drawerOpen = useLabStore((s) => s.drawerOpen);
   const toggleDrawer = useLabStore((s) => s.toggleDrawer);
+  const parts = useLabStore((s) => s.project.circuit.parts);
+  const activeMcuPartId = useLabStore((s) => s.activeMcuPartId);
+  const setActiveMcuPartId = useLabStore((s) => s.setActiveMcuPartId);
   const firmwareId = useLabStore((s) => s.firmwareId);
   const firmwareCode = useLabStore((s) => s.firmwareCode);
   const compileStatus = useLabStore((s) => s.compileStatus);
@@ -98,6 +102,10 @@ export function FirmwareDrawer() {
 
   if (!drawerOpen) return null;
 
+  const mcuParts = parts.filter((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
+  const activeMcu = mcuParts.find((p) => p.instanceId === activeMcuPartId) ?? mcuParts[0] ?? null;
+  const isHeltecActive = activeMcu?.componentId === 'board.heltec.lora32_v3';
+
   const handleHexUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     if (!file) return;
@@ -113,10 +121,35 @@ export function FirmwareDrawer() {
       } shrink-0 bg-[#16191f] border-t border-[#262c36] flex flex-col select-none transition-[height] duration-150`}
     >
       {/* Drawer Header */}
-      <div className="h-8 px-2.5 border-b border-[#262c36] flex items-center justify-between gap-2">
+      <div className="h-9 px-2.5 border-b border-[#262c36] flex items-center justify-between gap-2 overflow-x-auto">
         <div className="flex items-center gap-2 min-w-0">
           <FileCode2 className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
-          <span className="text-[11px] font-semibold text-[#e6edf3]">Firmware ATmega328P</span>
+
+          {/* Multi-MCU Board Selector (Arduino Uno / Heltec V3 independent code!) */}
+          {mcuParts.length > 0 ? (
+            <select
+              aria-label="Selecionar placa microcontroladora"
+              data-testid="select-mcu-target"
+              value={activeMcu?.instanceId ?? ''}
+              onChange={(e) => setActiveMcuPartId(e.target.value)}
+              className={`h-6 rounded px-2 text-[11px] font-semibold border focus:outline-none ${
+                isHeltecActive
+                  ? 'bg-[#3b0764]/40 border-[#a855f7]/60 text-[#e9d5ff]'
+                  : 'bg-[#0c4a6e]/40 border-[#38bdf8]/60 text-[#bae6fd]'
+              }`}
+            >
+              {mcuParts.map((m) => {
+                const man = CATALOG_BY_ID[m.componentId];
+                return (
+                  <option key={m.instanceId} value={m.instanceId} className="bg-[#111317] text-[#e6edf3]">
+                    {m.label} · {man?.shortName ?? m.componentId}
+                  </option>
+                );
+              })}
+            </select>
+          ) : (
+            <span className="text-[11px] font-semibold text-[#e6edf3]">Sem MCU na bancada</span>
+          )}
 
           {/* Code C++ vs Blockly Toggle */}
           <div className="flex items-center bg-[#111317] border border-[#2a313d] rounded p-0.5 text-[10px] font-mono-tech">
@@ -223,9 +256,11 @@ export function FirmwareDrawer() {
           )}
           <div className="h-5 px-2.5 bg-[#14171c] border-t border-[#262c36] flex items-center justify-between text-[10px] font-mono-tech text-[#6e7681]">
             <span>
-              {editorMode === 'blocks'
-                ? 'Google Blockly (Apache-2.0) → C++ ATmega328P ao vivo'
-                : 'avr8js (MIT) · Subset C++ nativo + Intel HEX externo'}
+              {isHeltecActive
+                ? 'ESP32-S3 (Heltec LoRa 32 V3) · Código independente salvo por placa'
+                : editorMode === 'blocks'
+                  ? 'Google Blockly (Apache-2.0) → C++ ATmega328P ao vivo'
+                  : 'avr8js (MIT) · Subset C++ nativo + Intel HEX externo'}
             </span>
             <span>Ciclos CPU: {simCycles.toLocaleString('pt-BR')}</span>
           </div>

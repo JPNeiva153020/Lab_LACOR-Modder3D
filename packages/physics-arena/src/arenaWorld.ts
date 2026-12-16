@@ -128,6 +128,10 @@ export class ArenaPhysicsEngine {
         prev.extraPayloadGrams !== this.config.extraPayloadGrams ||
         prev.useCustomCadChassis !== this.config.useCustomCadChassis ||
         prev.customCadMassGrams !== this.config.customCadMassGrams ||
+        prev.lineTrackTemplate !== this.config.lineTrackTemplate ||
+        prev.wheelType !== this.config.wheelType ||
+        prev.showSumoBlade !== this.config.showSumoBlade ||
+        prev.showUltrasonicSensor !== this.config.showUltrasonicSensor ||
         prev.motorId !== this.config.motorId ||
         prev.batteryId !== this.config.batteryId ||
         prev.floorMaterial !== this.config.floorMaterial);
@@ -258,7 +262,7 @@ export class ArenaPhysicsEngine {
         world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
       }
 
-      const start = getTrackStartPose();
+      const start = getTrackStartPose(this.config.lineTrackTemplate ?? 'chicane_s');
       spawnX = start.xMm / 1000;
       spawnY = 0.022;
       spawnZ = start.zMm / 1000;
@@ -477,7 +481,14 @@ export class ArenaPhysicsEngine {
       0,
       false,
       this.config.scenario === 'line_follower'
-        ? sampleIrSensorArray(spawnX * 1000, spawnZ * 1000, spawnYaw, 0, 0)
+        ? sampleIrSensorArray(
+            spawnX * 1000,
+            spawnZ * 1000,
+            spawnYaw,
+            0,
+            0,
+            this.config.lineTrackTemplate ?? 'chicane_s',
+          )
         : null,
     );
   }
@@ -547,6 +558,7 @@ export class ArenaPhysicsEngine {
         yawRad,
         this.config.ambientLightNoisePct,
         this.stepCount,
+        this.config.lineTrackTemplate ?? 'chicane_s',
       );
       if (irSample.onLine) {
         this.lastKnownError = irSample.lineError;
@@ -565,10 +577,11 @@ export class ArenaPhysicsEngine {
     let strafeThrottle = 0;
     const baseThr = Math.max(0.15, Math.min(1.0, this.config.baseThrottlePct / 100));
 
+    const canMecanum = isFtc || this.config.wheelType === 'mecanum';
     if (this.config.controlMode === 'manual') {
       const f = Math.max(-1, Math.min(1, manualInput?.forward ?? 0));
       const t = Math.max(-1, Math.min(1, manualInput?.turn ?? 0));
-      strafeThrottle = isFtc ? Math.max(-1, Math.min(1, manualInput?.strafe ?? 0)) : 0;
+      strafeThrottle = canMecanum ? Math.max(-1, Math.min(1, manualInput?.strafe ?? 0)) : 0;
       leftThrottle = Math.max(-1, Math.min(1, f + t * 0.65));
       rightThrottle = Math.max(-1, Math.min(1, f - t * 0.65));
       if (manualInput?.fireBall) {
@@ -676,11 +689,11 @@ export class ArenaPhysicsEngine {
     const netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor;
     const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45 * damageFactor;
 
-    // Apply lateral tire grip (or Mecanum holonomic strafe force in ftc_modular with realistic 0.85 m/s cap)
+    // Apply lateral tire grip (or Mecanum holonomic strafe force when Mecanum wheels active!)
     const maxLatForceN = floor.frictionMu * totalNormalN;
     const desiredStrafeVel = strafeThrottle * 0.85;
     const latForceN =
-      isFtc && Math.abs(strafeThrottle) > 0.02
+      canMecanum && Math.abs(strafeThrottle) > 0.02
         ? Math.max(-maxLatForceN, Math.min(maxLatForceN, (desiredStrafeVel - vLat) * totalMassKg * 12))
         : Math.max(-maxLatForceN, Math.min(maxLatForceN, -vLat * totalMassKg * 18));
 

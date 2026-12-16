@@ -142,6 +142,8 @@ interface LabState {
   simPinStates: Record<string, boolean>;
   simServoAngleDeg: number | null;
   serialLogs: SerialLogEntry[];
+  activeMcuPartId: string | null;
+  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
   firmwareId: string;
   firmwareCode: string;
   compileStatus: CompileStatus;
@@ -203,6 +205,7 @@ interface LabState {
   // Simulation actions
   toggleDrawer: () => void;
   setDrawerOpen: (open: boolean) => void;
+  setActiveMcuPartId: (partId: string) => void;
   selectFirmwarePreset: (firmwareId: string) => void;
   setFirmwareCode: (code: string) => void;
   startSimulation: () => void;
@@ -216,13 +219,60 @@ function cloneProject(doc: ProjectDocument): ProjectDocument {
   return JSON.parse(JSON.stringify(doc)) as ProjectDocument;
 }
 
+const HELTEC_MNR_STARTER_CODE = `// Lab LACOR Modder3D — Heltec WiFi LoRa 32 V3 (ESP32-S3 · 3,3V)
+// Projeto Cadeia de Frio MNR: SHT31 em GPIO4 (SDA) / GPIO5 (SCL) + LoRa 915MHz
+void setup() {
+  Serial.begin(115200);
+  pinMode(35, OUTPUT); // LED onboard Heltec V3
+  Serial.println("[HELTEC-V3] Boot ESP32-S3 + LoRa SX1262 (915MHz) OK");
+  Serial.println("[HELTEC-V3] I2C Externo: SDA=GPIO4, SCL=GPIO5 (3.3V)");
+}
+
+void loop() {
+  digitalWrite(35, HIGH);
+  Serial.println("[MNR-TX] SHT31=3.8C | UMID=54% | RSSI=-62dBm | BAT=3.9V");
+  delay(600);
+
+  digitalWrite(35, LOW);
+  delay(600);
+}
+`;
+
+function buildInitialFirmwareMap(
+  parts: CircuitPartInstance[],
+  defaultUnoFw = FIRMWARE_PRESETS[0],
+): {
+  activeMcuPartId: string | null;
+  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
+  firmwareId: string;
+  firmwareCode: string;
+} {
+  const mcus = parts.filter((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
+  const map: Record<string, { firmwareId: string; code: string }> = {};
+  for (const mcu of mcus) {
+    if (mcu.componentId === 'board.heltec.lora32_v3') {
+      map[mcu.instanceId] = { firmwareId: 'heltec-mnr-lora', code: HELTEC_MNR_STARTER_CODE };
+    } else {
+      map[mcu.instanceId] = { firmwareId: defaultUnoFw.id, code: defaultUnoFw.code };
+    }
+  }
+  const active = mcus[0]?.instanceId ?? null;
+  const activeSlot = active ? map[active] : { firmwareId: defaultUnoFw.id, code: defaultUnoFw.code };
+  return {
+    activeMcuPartId: active,
+    firmwareByPartId: map,
+    firmwareId: activeSlot.firmwareId,
+    firmwareCode: activeSlot.code,
+  };
+}
+
 const initialProject = loadAutosaveSafe() ?? cloneProject(LACOR_PRESETS[0]);
 const initialErc = runErc(
   initialProject.circuit.parts,
   initialProject.circuit.wires,
   CATALOG_BY_ID,
 );
-const initialFw = FIRMWARE_PRESETS[0];
+const initialFwState = buildInitialFirmwareMap(initialProject.circuit.parts, FIRMWARE_PRESETS[0]);
 
 let cmdSeq = 1;
 let serialSeq = 1;
@@ -275,8 +325,10 @@ export const useLabStore = create<LabState>((set, get) => {
     simPinStates: { D13: false, D9: false },
     simServoAngleDeg: null,
     serialLogs: [],
-    firmwareId: initialFw.id,
-    firmwareCode: initialFw.code,
+    activeMcuPartId: initialFwState.activeMcuPartId,
+    firmwareByPartId: initialFwState.firmwareByPartId,
+    firmwareId: initialFwState.firmwareId,
+    firmwareCode: initialFwState.firmwareCode,
     compileStatus: {
       ok: true,
       byteLength: 0,
@@ -296,8 +348,9 @@ export const useLabStore = create<LabState>((set, get) => {
       saveAutosaveSafe(next);
       const autoFw =
         presetId === 'preset-robot-drive'
-          ? FIRMWARE_PRESETS.find((f) => f.id === 'fw-robot-patrol')
-          : undefined;
+          ? FIRMWARE_PRESETS.find((f) => f.id === 'fw-robot-patrol') ?? FIRMWARE_PRESETS[0]
+          : FIRMWARE_PRESETS[0];
+      const fwInit = buildInitialFirmwareMap(next.circuit.parts, autoFw);
       set({
         project: next,
         ercReport,
@@ -308,7 +361,10 @@ export const useLabStore = create<LabState>((set, get) => {
         selectedWireId: null,
         wiringStart: null,
         wiringWaypoints: [],
-        ...(autoFw ? { firmwareId: autoFw.id, firmwareCode: autoFw.code } : {}),
+        activeMcuPartId: fwInit.activeMcuPartId,
+        firmwareByPartId: fwInit.firmwareByPartId,
+        firmwareId: fwInit.firmwareId,
+        firmwareCode: fwInit.firmwareCode,
         rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
         cameraCommand: { seq: cmdSeq++, kind: 'fit' },
       });
@@ -767,11 +823,34 @@ export const useLabStore = create<LabState>((set, get) => {
     toggleDrawer: () => set((s) => ({ drawerOpen: !s.drawerOpen })),
     setDrawerOpen: (drawerOpen) => set({ drawerOpen }),
 
+    setActiveMcuPartId: (partId) => {
+      const s = get();
+      const part = s.project.circuit.parts.find((p) => p.instanceId === partId);
+      if (!part) return;
+      const existing = s.firmwareByPartId[partId];
+      const slot =
+        existing ??
+        (part.componentId === 'board.heltec.lora32_v3'
+          ? { firmwareId: 'heltec-mnr-lora', code: HELTEC_MNR_STARTER_CODE }
+          : { firmwareId: FIRMWARE_PRESETS[0].id, code: FIRMWARE_PRESETS[0].code });
+      set({
+        activeMcuPartId: partId,
+        firmwareByPartId: { ...s.firmwareByPartId, [partId]: slot },
+        firmwareId: slot.firmwareId,
+        firmwareCode: slot.code,
+      });
+    },
+
     selectFirmwarePreset: (firmwareId) => {
       const found = FIRMWARE_PRESETS.find((f) => f.id === firmwareId);
       if (!found) return;
       simController.stop();
+      const s = get();
+      const nextMap = s.activeMcuPartId
+        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { firmwareId: found.id, code: found.code } }
+        : s.firmwareByPartId;
       set({
+        firmwareByPartId: nextMap,
         firmwareId: found.id,
         firmwareCode: found.code,
         simRunning: false,
@@ -788,7 +867,19 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    setFirmwareCode: (firmwareCode) => set({ firmwareCode }),
+    setFirmwareCode: (firmwareCode) =>
+      set((s) => ({
+        firmwareCode,
+        firmwareByPartId: s.activeMcuPartId
+          ? {
+              ...s.firmwareByPartId,
+              [s.activeMcuPartId]: {
+                firmwareId: s.firmwareId,
+                code: firmwareCode,
+              },
+            }
+          : s.firmwareByPartId,
+      })),
 
     startSimulation: () => {
       const { firmwareCode, simRunning } = get();

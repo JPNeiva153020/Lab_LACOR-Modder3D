@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CircuitPartInstance, ComponentManifest, PinSpec } from '@lacor/schema';
-import { formatResistance, getResistorColorBands } from '@lacor/catalog';
+import { getResistorColorBands } from '@lacor/catalog';
 import type { LedEvalState, PartAlertKind } from '@lacor/circuit-core';
 import {
   getArduinoUnoSilkscreen,
@@ -791,85 +791,70 @@ function buildLed5mm(
 function buildResistor(
   group: THREE.Group,
   part: CircuitPartInstance,
-  viewMode: '2d' | '3d',
+  _viewMode: '2d' | '3d',
 ): void {
   const ohms = Number(part.attrs.resistanceOhms ?? 220);
   const bands = getResistorColorBands(ohms);
 
-  // Smooth bent metallic lead wire via TubeGeometry (authentic U-bent THT leads)
+  // Smooth bent metallic lead wire via TubeGeometry (authentic thick tinned-copper THT leads)
   const leadCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-5.08, 0.0, 0),
     new THREE.Vector3(-5.08, 3.2, 0),
-    new THREE.Vector3(-4.6, 3.85, 0),
-    new THREE.Vector3(4.6, 3.85, 0),
+    new THREE.Vector3(-4.55, 4.0, 0),
+    new THREE.Vector3(4.55, 4.0, 0),
     new THREE.Vector3(5.08, 3.2, 0),
     new THREE.Vector3(5.08, 0.0, 0),
   ]);
-  const leadMesh = new THREE.Mesh(new THREE.TubeGeometry(leadCurve, 32, 0.28, 8, false), STEEL_MAT);
+  const leadMesh = new THREE.Mesh(new THREE.TubeGeometry(leadCurve, 28, 0.36, 10, false), STEEL_MAT);
   group.add(leadMesh);
 
-  // Classic "dog-bone" lathe ceramic resistor body (wider end caps, tapered waist)
+  // Robust authentic "dog-bone" ceramic carbon-film resistor body (visible in both 3D & 2D!)
   const profile: THREE.Vector2[] = [
-    new THREE.Vector2(0.28, -3.3),
-    new THREE.Vector2(1.15, -3.2),
-    new THREE.Vector2(1.32, -2.5),
-    new THREE.Vector2(1.22, -1.7),
-    new THREE.Vector2(1.08, -1.1),
-    new THREE.Vector2(1.08, 1.1),
-    new THREE.Vector2(1.22, 1.7),
-    new THREE.Vector2(1.32, 2.5),
-    new THREE.Vector2(1.15, 3.2),
-    new THREE.Vector2(0.28, 3.3),
+    new THREE.Vector2(0.36, -3.55),
+    new THREE.Vector2(1.36, -3.4),
+    new THREE.Vector2(1.56, -2.55),
+    new THREE.Vector2(1.44, -1.75),
+    new THREE.Vector2(1.28, -1.05),
+    new THREE.Vector2(1.28, 1.05),
+    new THREE.Vector2(1.44, 1.75),
+    new THREE.Vector2(1.56, 2.55),
+    new THREE.Vector2(1.36, 3.4),
+    new THREE.Vector2(0.36, 3.55),
   ];
-  const bodyGeo = new THREE.LatheGeometry(profile, 24);
+  const bodyGeo = new THREE.LatheGeometry(profile, 28);
   bodyGeo.rotateZ(-Math.PI / 2);
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: '#d8bc8e',
-    roughness: 0.36,
+    color: '#dfc08a',
+    roughness: 0.3,
     metalness: 0.04,
   });
   const body = new THREE.Mesh(bodyGeo, bodyMat);
-  body.position.set(0, 3.85, 0);
+  body.position.set(0, 4.0, 0);
   body.userData = { kind: 'part_body', partId: part.instanceId };
   group.add(body);
 
-  // 4 crisp color bands hugging the dog-bone contour
-  const bandSpecs: Array<{ x: number; r: number }> = [
-    { x: -2.05, r: 1.28 },
-    { x: -0.75, r: 1.12 },
-    { x: 0.55, r: 1.12 },
-    { x: 2.05, r: 1.28 },
+  // 4 wide, crisp, unmistakable color bands hugging the dog-bone contour (no floating text box!)
+  const bandSpecs: Array<{ x: number; r: number; w: number }> = [
+    { x: -2.2, r: 1.52, w: 0.78 },
+    { x: -0.78, r: 1.33, w: 0.76 },
+    { x: 0.62, r: 1.33, w: 0.76 },
+    { x: 2.2, r: 1.52, w: 0.72 },
   ];
   bands.forEach((band, idx) => {
     const spec = bandSpecs[idx];
     const bandMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(spec.r, spec.r, 0.56, 22),
+      new THREE.CylinderGeometry(spec.r, spec.r, spec.w, 24),
       new THREE.MeshStandardMaterial({
         color: band.hex,
-        roughness: idx === 3 ? 0.25 : 0.34,
-        metalness: idx === 3 ? 0.8 : 0.06,
+        roughness: idx === 3 ? 0.22 : 0.3,
+        metalness: idx === 3 ? 0.86 : 0.06,
       }),
     );
     bandMesh.rotation.z = Math.PI / 2;
-    bandMesh.position.set(spec.x, 3.85, 0);
+    bandMesh.position.set(spec.x, 4.0, 0);
+    bandMesh.userData = { kind: 'part_body', partId: part.instanceId };
     group.add(bandMesh);
   });
-
-  // 2D-only compact Ohm value badge centered neatly OVER the resistor ceramic body (zero overlap on row d!)
-  if (viewMode === '2d') {
-    const labelText = formatResistance(ohms);
-    const badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.8, 2.3),
-      new THREE.MeshBasicMaterial({
-        map: getBadgeTexture(labelText, '#0f172a', '#fde68a', '#f59e0b'),
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    badge.rotation.x = -Math.PI / 2;
-    badge.position.set(0, 6.8, 0);
-    group.add(badge);
-  }
 }
 
 function buildSht31(group: THREE.Group, part: CircuitPartInstance): void {

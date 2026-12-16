@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
+  Code2,
   Crosshair,
   RotateCw,
   ShieldAlert,
@@ -29,6 +30,8 @@ export function RightInspector() {
   const updatePartAttr = useLabStore((s) => s.updatePartAttr);
   const removePart = useLabStore((s) => s.removePart);
   const requestFocusPart = useLabStore((s) => s.requestFocusPart);
+  const setActiveMcuPartId = useLabStore((s) => s.setActiveMcuPartId);
+  const setDrawerOpen = useLabStore((s) => s.setDrawerOpen);
 
   const [copiedChecklist, setCopiedChecklist] = useState(false);
 
@@ -123,6 +126,20 @@ export function RightInspector() {
                 <p className="mt-1.5 text-[11px] text-[#8b949e] leading-relaxed">
                   {manifest.description}
                 </p>
+                {manifest.category === 'mcu' && (
+                  <button
+                    type="button"
+                    data-testid="btn-edit-mcu-code"
+                    onClick={() => {
+                      setActiveMcuPartId(selectedPart.instanceId);
+                      setDrawerOpen(true);
+                    }}
+                    className="mt-2 w-full h-7 rounded bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] text-[11px] font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <Code2 className="w-3.5 h-3.5" />
+                    <span>Editar Código desta Placa</span>
+                  </button>
+                )}
               </div>
 
               {/* Physical metrics */}

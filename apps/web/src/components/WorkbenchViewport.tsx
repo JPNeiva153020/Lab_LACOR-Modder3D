@@ -201,8 +201,12 @@ export function WorkbenchViewport() {
     partId: string;
     offsetX: number;
     offsetZ: number;
+    startX: number;
+    startZ: number;
     lastX: number;
     lastZ: number;
+    snapped: boolean;
+    moved: boolean;
   } | null>(null);
   const wireDragRef = useRef<{
     wireId: string;
@@ -227,7 +231,6 @@ export function WorkbenchViewport() {
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
@@ -715,19 +718,21 @@ export function WorkbenchViewport() {
       return null;
     };
 
+    let lastHoverTs = 0;
+
     const onPointerMove = (ev: PointerEvent) => {
       const cam = activeCameraRef.current;
       if (!cam) return;
+
+      // Skip ALL raycasting and React cursor updates while orbiting/panning the camera (0 lag!)
+      if (ev.buttons !== 0 && !dragStateRef.current && !wireDragRef.current) {
+        return;
+      }
+
       updatePointer(ev);
       raycaster.setFromCamera(pointer, cam);
 
       const hasGroundHit = raycaster.ray.intersectPlane(groundPlane, hitPoint) !== null;
-      if (hasGroundHit) {
-        useLabStore.getState().setCursorMm([
-          Number(hitPoint.x.toFixed(1)),
-          Number(hitPoint.z.toFixed(1)),
-        ]);
-      }
 
       // Direct mouse drag of wire waypoint handle (2D & 3D)
       const wDrag = wireDragRef.current;
@@ -744,7 +749,7 @@ export function WorkbenchViewport() {
         return;
       }
 
-      // Direct mouse drag-and-drop of selected component in Select mode
+      // Direct 60 FPS GPU-only drag of selected component (commits Zustand + ERC once on pointerup!)
       const drag = dragStateRef.current;
       if (drag && hasGroundHit) {
         const state = useLabStore.getState();
@@ -760,14 +765,55 @@ export function WorkbenchViewport() {
             state.project.circuit.parts,
           );
           if (pos[0] !== drag.lastX || pos[1] !== drag.lastZ) {
+            const dx = pos[0] - drag.lastX;
+            const dz = pos[1] - drag.lastZ;
             drag.lastX = pos[0];
             drag.lastZ = pos[1];
-            state.movePart(drag.partId, pos, snappedToBreadboard);
+            drag.snapped = snappedToBreadboard;
+            drag.moved = true;
+
+            const meshObj = partsGroupRef.current?.getObjectByName(`part:${drag.partId}`);
+            if (meshObj) {
+              meshObj.position.x = pos[0];
+              meshObj.position.z = pos[1];
+            }
+            // Visually carry seated breadboard parts along during drag
+            if (part.componentId === 'base.breadboard.400' && partsGroupRef.current) {
+              const halfW = part.rotationDeg === 90 || part.rotationDeg === 270 ? 27.5 : 41.0;
+              const halfD = part.rotationDeg === 90 || part.rotationDeg === 270 ? 41.0 : 27.5;
+              for (const other of state.project.circuit.parts) {
+                if (other.instanceId === part.instanceId) continue;
+                const om = CATALOG_BY_ID[other.componentId];
+                if (!om || !['passive', 'indicator', 'sensor'].includes(om.category)) continue;
+                if (
+                  Math.abs(other.positionMm[0] - drag.startX) <= halfW &&
+                  Math.abs(other.positionMm[1] - drag.startZ) <= halfD
+                ) {
+                  const childObj = partsGroupRef.current.getObjectByName(`part:${other.instanceId}`);
+                  if (childObj) {
+                    childObj.position.x += dx;
+                    childObj.position.z += dz;
+                  }
+                }
+              }
+            }
           }
         }
         renderer.domElement.style.cursor = 'grabbing';
         markDirtyRef.current(2);
         return;
+      }
+
+      // Throttle idle hover raycasting & cursor coordinate readout to 30 Hz max
+      const now = performance.now();
+      if (now - lastHoverTs < 33) return;
+      lastHoverTs = now;
+
+      if (hasGroundHit) {
+        useLabStore.getState().setCursorMm([
+          Number(hitPoint.x.toFixed(1)),
+          Number(hitPoint.z.toFixed(1)),
+        ]);
       }
 
       // Check wire handle hover first so grabbing bend nodes feels effortless
@@ -943,8 +989,12 @@ export function WorkbenchViewport() {
               partId,
               offsetX: part.positionMm[0] - hitPoint.x,
               offsetZ: part.positionMm[1] - hitPoint.z,
+              startX: part.positionMm[0],
+              startZ: part.positionMm[1],
               lastX: part.positionMm[0],
               lastZ: part.positionMm[1],
+              snapped: false,
+              moved: false,
             };
             controls.enabled = false;
             renderer.domElement.style.cursor = 'grabbing';
@@ -965,6 +1015,10 @@ export function WorkbenchViewport() {
     };
 
     const onPointerUp = () => {
+      const drag = dragStateRef.current;
+      if (drag && drag.moved) {
+        useLabStore.getState().movePart(drag.partId, [drag.lastX, drag.lastZ], drag.snapped);
+      }
       if (dragStateRef.current || wireDragRef.current) {
         dragStateRef.current = null;
         wireDragRef.current = null;

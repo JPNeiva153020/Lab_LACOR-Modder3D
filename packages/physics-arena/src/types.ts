@@ -1,4 +1,6 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge';
+export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
 export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla' | 'cardboard';
@@ -211,6 +213,12 @@ export interface RobotArenaConfig {
   pidKd: number;
   baseThrottlePct: number;
   ambientLightNoisePct: number;
+  lineTrackTemplate?: LineTrackTemplateId;
+  chassisColorOverride?: string | null;
+  wheelType?: WheelTypeId;
+  showIrBar?: boolean;
+  showSumoBlade?: boolean;
+  showUltrasonicSensor?: boolean;
   useCustomCadChassis?: boolean;
   customCadMassGrams?: number | null;
 }
@@ -231,6 +239,12 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   pidKd: 0.14,
   baseThrottlePct: 68,
   ambientLightNoisePct: 4,
+  lineTrackTemplate: 'chicane_s',
+  chassisColorOverride: null,
+  wheelType: 'slick',
+  showIrBar: true,
+  showSumoBlade: false,
+  showUltrasonicSensor: false,
   useCustomCadChassis: false,
   customCadMassGrams: null,
 };

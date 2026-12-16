@@ -5,8 +5,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { CAD_MATERIAL_BY_ID } from '@lacor/cad-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { useCadStore } from '../store/useCadStore.js';
+import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
-import { buildComponentMesh } from '../scene/componentBuilders.js';
+import { buildComponentMesh, getPartBaseYOffset } from '../scene/componentBuilders.js';
 
 declare global {
   interface Window {
@@ -88,6 +89,8 @@ export function CadViewport() {
   const showWireframe = useCadStore((s) => s.showWireframe);
   const showCom = useCadStore((s) => s.showCom);
   const showElectronicsGhost = useCadStore((s) => s.showElectronicsGhost);
+  const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
+  const workbenchParts = useLabStore((s) => s.project.circuit.parts);
   const cameraCommand = useCadStore((s) => s.cameraCommand);
 
   const cadGroupRef = useRef<THREE.Group | null>(null);
@@ -117,7 +120,6 @@ export function CadViewport() {
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
@@ -349,8 +351,35 @@ export function CadViewport() {
       }
     });
 
-    // Real 3D electronic component fit-check overlay
-    if (showElectronicsGhost && visualDoc.previewComponentId) {
+    // Real 3D electronic component fit-check overlay (synced full Electronics Workbench OR preset ghost)
+    if (syncWorkbenchElectronics && workbenchParts.length > 0) {
+      let cx = 0;
+      let cz = 0;
+      for (const p of workbenchParts) {
+        cx += p.positionMm[0];
+        cz += p.positionMm[1];
+      }
+      cx /= workbenchParts.length;
+      cz /= workbenchParts.length;
+      for (const p of workbenchParts) {
+        const manifest = CATALOG_BY_ID[p.componentId];
+        if (!manifest) continue;
+        const shiftedPart = {
+          ...p,
+          positionMm: [p.positionMm[0] - cx, p.positionMm[1] - cz] as [number, number],
+        };
+        const baseY = 3.5 + getPartBaseYOffset(p, workbenchParts);
+        const mesh = buildComponentMesh({
+          part: shiftedPart,
+          manifest,
+          selected: false,
+          alert: 'none',
+          viewMode: '3d',
+          baseYOffsetMm: baseY,
+        });
+        overlayRoot.add(mesh);
+      }
+    } else if (showElectronicsGhost && visualDoc.previewComponentId) {
       const manifest = CATALOG_BY_ID[visualDoc.previewComponentId];
       if (manifest) {
         const off = visualDoc.previewOffsetMm ?? [0, 0, 0];
@@ -378,7 +407,7 @@ export function CadViewport() {
       overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
     }
     markDirtyRef.current();
-  }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost]);
+  }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost, syncWorkbenchElectronics, workbenchParts]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 

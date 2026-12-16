@@ -1,3 +1,5 @@
+import type { LineTrackTemplateId } from './types.js';
+
 export interface TrackPoint2D {
   x: number; // mm
   z: number; // mm
@@ -7,25 +9,71 @@ export const TRACK_BOARD_WIDTH_MM = 2200;
 export const TRACK_BOARD_DEPTH_MM = 1500;
 export const TRACK_LINE_WIDTH_MM = 24;
 
-// Control points for a smooth, realistic competition circuit with a long left straight
-// (for clean robot start at x = -620, z = +140 facing -Z) and an S-curve on the right!
-const TRACK_CONTROL_POINTS: TrackPoint2D[] = [
-  { x: -620, z: 240 },
-  { x: -620, z: 0 },
-  { x: -620, z: -260 },
-  { x: -520, z: -490 },
-  { x: -160, z: -530 },
-  { x: 240, z: -500 },
-  { x: 580, z: -420 },
-  { x: 640, z: -180 },
-  { x: 400, z: -40 },
-  { x: 380, z: 140 },
-  { x: 640, z: 280 },
-  { x: 560, z: 480 },
-  { x: 160, z: 530 },
-  { x: -280, z: 520 },
-  { x: -550, z: 450 },
-];
+export const LINE_TRACK_TEMPLATES: Record<
+  LineTrackTemplateId,
+  { id: LineTrackTemplateId; name: string; controlPoints: TrackPoint2D[] }
+> = {
+  chicane_s: {
+    id: 'chicane_s',
+    name: 'Chicanes & S Técnico (Padrão)',
+    controlPoints: [
+      { x: -620, z: 240 },
+      { x: -620, z: 0 },
+      { x: -620, z: -260 },
+      { x: -520, z: -490 },
+      { x: -160, z: -530 },
+      { x: 240, z: -500 },
+      { x: 580, z: -420 },
+      { x: 640, z: -180 },
+      { x: 400, z: -40 },
+      { x: 380, z: 140 },
+      { x: 640, z: 280 },
+      { x: 560, z: 480 },
+      { x: 160, z: 530 },
+      { x: -280, z: 520 },
+      { x: -550, z: 450 },
+    ],
+  },
+  oval_fast: {
+    id: 'oval_fast',
+    name: 'Oval Alta Velocidade (Treino PID)',
+    controlPoints: [
+      { x: -620, z: 260 },
+      { x: -620, z: 0 },
+      { x: -620, z: -260 },
+      { x: -460, z: -510 },
+      { x: 0, z: -540 },
+      { x: 460, z: -510 },
+      { x: 680, z: -260 },
+      { x: 700, z: 0 },
+      { x: 680, z: 260 },
+      { x: 460, z: 510 },
+      { x: 0, z: 540 },
+      { x: -460, z: 510 },
+    ],
+  },
+  mnr_challenge: {
+    id: 'mnr_challenge',
+    name: 'Desafio MNR (Curvas Fechadas)',
+    controlPoints: [
+      { x: -620, z: 240 },
+      { x: -620, z: 0 },
+      { x: -620, z: -260 },
+      { x: -480, z: -500 },
+      { x: -160, z: -440 },
+      { x: 0, z: -180 },
+      { x: 240, z: -480 },
+      { x: 640, z: -440 },
+      { x: 680, z: -80 },
+      { x: 360, z: 60 },
+      { x: 660, z: 320 },
+      { x: 420, z: 530 },
+      { x: -40, z: 360 },
+      { x: -320, z: 530 },
+      { x: -560, z: 440 },
+    ],
+  },
+};
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const t2 = t * t;
@@ -39,17 +87,24 @@ function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): 
   );
 }
 
-let cachedCenterline: TrackPoint2D[] | null = null;
+const cachedCenterlines = new Map<string, TrackPoint2D[]>();
 
-export function getTrackCenterlinePoints(samplesPerSegment = 16): TrackPoint2D[] {
-  if (cachedCenterline && samplesPerSegment === 16) return cachedCenterline;
+export function getTrackCenterlinePoints(
+  samplesPerSegment = 16,
+  templateId: LineTrackTemplateId = 'chicane_s',
+): TrackPoint2D[] {
+  const key = `${templateId}_${samplesPerSegment}`;
+  const cached = cachedCenterlines.get(key);
+  if (cached) return cached;
+
+  const ctrl = (LINE_TRACK_TEMPLATES[templateId] ?? LINE_TRACK_TEMPLATES.chicane_s).controlPoints;
   const pts: TrackPoint2D[] = [];
-  const n = TRACK_CONTROL_POINTS.length;
+  const n = ctrl.length;
   for (let i = 0; i < n; i++) {
-    const p0 = TRACK_CONTROL_POINTS[(i - 1 + n) % n];
-    const p1 = TRACK_CONTROL_POINTS[i];
-    const p2 = TRACK_CONTROL_POINTS[(i + 1) % n];
-    const p3 = TRACK_CONTROL_POINTS[(i + 2) % n];
+    const p0 = ctrl[(i - 1 + n) % n];
+    const p1 = ctrl[i];
+    const p2 = ctrl[(i + 1) % n];
+    const p3 = ctrl[(i + 2) % n];
     for (let s = 0; s < samplesPerSegment; s++) {
       const t = s / samplesPerSegment;
       pts.push({
@@ -58,14 +113,16 @@ export function getTrackCenterlinePoints(samplesPerSegment = 16): TrackPoint2D[]
       });
     }
   }
-  if (samplesPerSegment === 16) {
-    cachedCenterline = pts;
-  }
+  cachedCenterlines.set(key, pts);
   return pts;
 }
 
-export function getTrackStartPose(): { xMm: number; zMm: number; yawRad: number } {
-  // Start centered on the left straight heading straight toward -Z (yaw = 0)
+export function getTrackStartPose(_templateId: LineTrackTemplateId = 'chicane_s'): {
+  xMm: number;
+  zMm: number;
+  yawRad: number;
+} {
+  // All 3 templates share a clean left straight aligned along -Z at x = -620, z = +140
   return { xMm: -620, zMm: 140, yawRad: 0 };
 }
 
@@ -96,8 +153,9 @@ function pointToSegmentDistSq(
 export function sampleTrackReflectance(
   xMm: number,
   zMm: number,
+  templateId: LineTrackTemplateId = 'chicane_s',
 ): { onBlack: number; distToLineMm: number } {
-  const pts = getTrackCenterlinePoints(16);
+  const pts = getTrackCenterlinePoints(16, templateId);
   let minSq = Infinity;
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -121,23 +179,18 @@ export interface IrArraySample {
   onLine: boolean;
 }
 
-/**
- * Evaluates 8 IR reflectance sensors mounted on the front nose bar (+76 mm forward).
- * Robot heading: yaw = 0 faces -Z; right is +X.
- */
 export function sampleIrSensorArray(
   robotXMm: number,
   robotZMm: number,
   yawRad: number,
   noisePct: number,
   deterministicSeed = 0,
+  templateId: LineTrackTemplateId = 'chicane_s',
 ): IrArraySample {
   const sinY = Math.sin(yawRad);
   const cosY = Math.cos(yawRad);
-  // Forward unit vector for yaw around +Y where yaw=0 -> (0, -1)
   const fwdX = -sinY;
   const fwdZ = -cosY;
-  // Right unit vector where yaw=0 -> (+1, 0)
   const rightX = cosY;
   const rightZ = -sinY;
 
@@ -153,10 +206,9 @@ export function sampleIrSensorArray(
     const lateralMm = (i - 3.5) * spacingMm;
     const sx = robotXMm + fwdX * noseDistMm + rightX * lateralMm;
     const sz = robotZMm + fwdZ * noseDistMm + rightZ * lateralMm;
-    let val = sampleTrackReflectance(sx, sz).onBlack;
+    let val = sampleTrackReflectance(sx, sz, templateId).onBlack;
 
     if (noisePct > 0) {
-      // Deterministic pseudo-random ambient IR interference
       const n = Math.sin(deterministicSeed * 12.9898 + i * 78.233) * 43758.5453;
       const frac = n - Math.floor(n) - 0.5;
       val = Math.max(0, Math.min(1, val + frac * (noisePct / 100) * 0.9));

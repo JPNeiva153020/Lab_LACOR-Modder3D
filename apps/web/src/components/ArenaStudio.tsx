@@ -27,14 +27,17 @@ import {
   CHASSIS_MATERIALS,
   DEFAULT_ARENA_CONFIG,
   FLOOR_MATERIALS,
+  LINE_TRACK_TEMPLATES,
   MOTOR_PRESETS,
   type ArenaScenarioId,
   type ArenaTelemetry,
   type BatteryPresetId,
   type ChassisMaterialId,
   type FloorMaterialId,
+  type LineTrackTemplateId,
   type MotorPresetId,
   type RobotArenaConfig,
+  type WheelTypeId,
 } from '@lacor/physics-arena';
 import {
   buildArenaRobotMesh,
@@ -527,9 +530,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   }, [
     ready,
     config.scenario,
+    config.lineTrackTemplate,
     config.motorId,
     config.batteryId,
     config.chassisMaterial,
+    config.chassisColorOverride,
+    config.wheelType,
+    config.showIrBar,
+    config.showSumoBlade,
+    config.showUltrasonicSensor,
     config.chassisThicknessMm,
     config.extraPayloadGrams,
     config.floorMaterial,
@@ -607,55 +616,174 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               </button>
             ))}
           </div>
+          {/* Track Map Template Selector (Line Follower) */}
+          {config.scenario === 'line_follower' && (
+            <label className="block space-y-1 pt-1">
+              <span className="text-[#8b949e]">Mapa / Template da Pista</span>
+              <select
+                data-testid="arena-track-template"
+                value={config.lineTrackTemplate ?? 'chicane_s'}
+                onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
+                className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+              >
+                {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
-        {/* Robot Hardware & Material */}
+        {/* Robot Hardware, Appearance & Modular Attachments */}
         <div className="pt-2 border-t border-[#262c36] space-y-2">
           <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
-            Hardware & Estrutura do Robô
+            Personalizar Robô & Hardware
           </div>
 
-          {/* Toggle: Inject Real Manifold-3D CAD Chassis + Real Mass */}
-          {config.scenario !== 'ftc_modular' && (
-            <button
-              type="button"
-              data-testid="arena-use-cad-chassis"
-              onClick={async () => {
-                if (config.useCustomCadChassis) {
-                  setConfig((prev) => ({
-                    ...prev,
-                    useCustomCadChassis: false,
-                    customCadMassGrams: null,
-                  }));
-                  return;
-                }
-                if (!useCadStore.getState().evalResult?.ok) {
-                  await useCadStore.getState().triggerEvaluate();
-                }
-                const ev = useCadStore.getState().evalResult;
+          {/* Toggle: Inject Real Manifold-3D CAD Chassis + Real Mass (unlocked for ALL scenarios!) */}
+          <button
+            type="button"
+            data-testid="arena-use-cad-chassis"
+            onClick={async () => {
+              if (config.useCustomCadChassis) {
                 setConfig((prev) => ({
                   ...prev,
-                  useCustomCadChassis: true,
-                  customCadMassGrams: ev?.ok ? ev.cadMassGrams : null,
+                  useCustomCadChassis: false,
+                  customCadMassGrams: null,
                 }));
-              }}
-              className={`w-full px-2.5 py-1.5 rounded border text-left transition-colors flex items-center justify-between gap-2 ${
-                config.useCustomCadChassis
-                  ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#e0f2fe]'
-                  : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
-              }`}
-            >
-              <span className="flex items-center gap-1.5 font-medium truncate">
-                <Box className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
-                <span className="truncate">
-                  {config.useCustomCadChassis ? `CAD: ${cadDocName}` : 'Usar Chassi do CAD 3D'}
-                </span>
+                return;
+              }
+              if (!useCadStore.getState().evalResult?.ok) {
+                await useCadStore.getState().triggerEvaluate();
+              }
+              const ev = useCadStore.getState().evalResult;
+              setConfig((prev) => ({
+                ...prev,
+                useCustomCadChassis: true,
+                customCadMassGrams: ev?.ok ? ev.cadMassGrams : null,
+              }));
+            }}
+            className={`w-full px-2.5 py-1.5 rounded border text-left transition-colors flex items-center justify-between gap-2 ${
+              config.useCustomCadChassis
+                ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#e0f2fe]'
+                : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+            }`}
+          >
+            <span className="flex items-center gap-1.5 font-medium truncate">
+              <Box className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+              <span className="truncate">
+                {config.useCustomCadChassis ? `CAD: ${cadDocName}` : 'Usar Meu Chassi do CAD 3D'}
               </span>
-              <span className="font-mono-tech text-[10px] text-[#38bdf8] shrink-0">
-                {cadEvalResult?.ok ? `${cadEvalResult.cadMassGrams.toFixed(0)}g` : 'CAD'}
-              </span>
-            </button>
-          )}
+            </span>
+            <span className="font-mono-tech text-[10px] text-[#38bdf8] shrink-0">
+              {cadEvalResult?.ok ? `${cadEvalResult.cadMassGrams.toFixed(0)}g` : 'CAD'}
+            </span>
+          </button>
+
+          {/* Chassis Color Swatches */}
+          <div className="space-y-1">
+            <span className="text-[#8b949e] block">Cor / Acabamento do Chassi</span>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  [null, 'Padrão', 'linear-gradient(135deg,#2a303a 50%,#14171c 50%)'],
+                  ['#f97316', 'Laranja LACOR', '#f97316'],
+                  ['#0ea5e9', 'Ciano', '#0ea5e9'],
+                  ['#dc2626', 'Vermelho', '#dc2626'],
+                  ['#22c55e', 'Verde', '#22c55e'],
+                  ['#f8fafc', 'Branco', '#f8fafc'],
+                ] as const
+              ).map(([hex, label, bg]) => {
+                const activeSwatch = (config.chassisColorOverride ?? null) === hex;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    title={label}
+                    onClick={() => updateCfg('chassisColorOverride', hex)}
+                    className={`w-6 h-5 rounded border transition-transform ${
+                      activeSwatch
+                        ? 'border-[#38bdf8] scale-110 ring-1 ring-[#38bdf8]'
+                        : 'border-[#323b4a] hover:border-[#8b949e]'
+                    }`}
+                    style={{ background: bg }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Wheel Type Selector */}
+          <div className="space-y-1">
+            <span className="text-[#8b949e] block">Tipo de Roda</span>
+            <div className="grid grid-cols-3 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
+              {(
+                [
+                  ['slick', 'Slick'],
+                  ['offroad', 'Off-Road'],
+                  ['mecanum', 'Mecanum'],
+                ] as Array<[WheelTypeId, string]>
+              ).map(([wt, lbl]) => (
+                <button
+                  key={wt}
+                  type="button"
+                  data-testid={`arena-wheel-${wt}`}
+                  onClick={() => updateCfg('wheelType', wt)}
+                  className={`h-6 rounded font-mono-tech text-[10px] transition-colors ${
+                    (config.wheelType ?? 'slick') === wt
+                      ? 'bg-[#38bdf8]/20 text-[#7dd3fc] font-semibold'
+                      : 'text-[#8b949e] hover:text-[#e6edf3]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Modular Snap-on Attachments */}
+          <div className="space-y-1">
+            <span className="text-[#8b949e] block">Módulos Encaixáveis</span>
+            <div className="grid grid-cols-3 gap-1">
+              <button
+                type="button"
+                onClick={() => updateCfg('showIrBar', config.showIrBar === false ? true : false)}
+                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                  config.showIrBar !== false
+                    ? 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac]'
+                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                }`}
+              >
+                Barra IR
+              </button>
+              <button
+                type="button"
+                data-testid="arena-toggle-blade"
+                onClick={() => updateCfg('showSumoBlade', !config.showSumoBlade)}
+                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                  config.showSumoBlade
+                    ? 'bg-[#f97316]/20 border-[#f97316]/60 text-[#fed7aa]'
+                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                }`}
+              >
+                Lâmina Sumô
+              </button>
+              <button
+                type="button"
+                data-testid="arena-toggle-hcsr04"
+                onClick={() => updateCfg('showUltrasonicSensor', !config.showUltrasonicSensor)}
+                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                  config.showUltrasonicSensor
+                    ? 'bg-[#38bdf8]/20 border-[#38bdf8]/60 text-[#bae6fd]'
+                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                }`}
+              >
+                HC-SR04
+              </button>
+            </div>
+          </div>
 
           <label className="block space-y-1">
             <span className="text-[#8b949e]">Par de Motores DC</span>

@@ -296,4 +296,81 @@ const rodaR = cad.box(14, altura - 6, 38).move(largura / 2 - 5, 0, -rampaD / 2 -
 return corpo.add(lamina).cut(cavidade).cut(rodaL).cut(rodaR);
 `,
   },
+  {
+    id: 'cad-mnr-coldchain',
+    name: 'Case Cadeia de Frio MNR (Heltec V3 + SHT31)',
+    description:
+      'Gabinete técnico para monitoramento térmico MNR: abriga a Heltec WiFi LoRa 32 V3 e o sensor Sensirion SHT31 com janela USB-C e ventilação dedicada.',
+    visualDoc: {
+      id: 'cad-mnr-coldchain',
+      name: 'Case Cadeia de Frio MNR (Heltec V3 + SHT31)',
+      description: 'Gabinete PETG para Heltec V3 + SHT31 na Cadeia de Frio MNR.',
+      materialId: 'petg',
+      wallMm: 2.4,
+      infillPct: 30,
+      previewComponentId: 'board.heltec.lora32_v3',
+      previewOffsetMm: [-12, 4, 0],
+      slice: {
+        enabled: false,
+        axis: 'x',
+        offsetMm: 0,
+        explodeMm: 10,
+      },
+      features: [
+        {
+          id: 'mnr_shell',
+          name: 'Corpo Externo do Case MNR',
+          kind: 'box',
+          enabled: true,
+          op: 'add',
+          positionMm: [0, 0, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: 92, height: 22, depth: 46 },
+        },
+        {
+          id: 'mnr_cavity',
+          name: 'Cavidade Heltec V3 + SHT31',
+          kind: 'box',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [0, 3.2, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: 84, height: 20, depth: 38 },
+        },
+        {
+          id: 'mnr_usbc',
+          name: 'Recorte USB-C + Antena LoRa',
+          kind: 'box',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [-44, 6, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: 10, height: 11, depth: 18 },
+        },
+        {
+          id: 'mnr_vent',
+          name: 'Janela Ventilação SHT31',
+          kind: 'box',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [44, 6, 0],
+          rotationDeg: [0, 0, 0],
+          params: { width: 10, height: 10, depth: 20 },
+        },
+      ],
+    },
+    codeSource: `// Case Cadeia de Frio MNR — Heltec LoRa 32 V3 + SHT31 (PETG)
+const larg = param("larg", 92, { min: 76, max: 130, step: 2, label: "Largura", unit: "mm" });
+const prof = param("prof", 46, { min: 34, max: 70, step: 2, label: "Profundidade", unit: "mm" });
+const alt = param("alt", 22, { min: 16, max: 36, step: 2, label: "Altura", unit: "mm" });
+const parede = param("parede", 4, { min: 2, max: 6, step: 0.5, label: "Parede", unit: "mm" });
+
+const corpo = cad.box(larg, alt, prof);
+const cavidade = cad.box(larg - parede * 2, alt, prof - parede * 2).move(0, 3.2, 0);
+const usbc = cad.box(parede + 8, 11, 18).move(-(larg / 2 - parede / 2), 6, 0);
+const ventSht31 = cad.box(parede + 8, 10, 20).move(larg / 2 - parede / 2, 6, 0);
+
+return corpo.cut(cavidade).cut(usbc).cut(ventSht31);
+`,
+  },
 ];

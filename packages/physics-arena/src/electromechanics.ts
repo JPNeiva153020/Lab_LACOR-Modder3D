@@ -25,6 +25,8 @@ export function computeRobotMassGrams(cfg: RobotArenaConfig): number {
     motor.massGrams * 2 +
     battery.massGrams +
     ELECTRONICS_BASE_GRAMS +
+    (cfg.showSumoBlade ? 22 : 0) +
+    (cfg.showUltrasonicSensor ? 9 : 0) +
     Math.max(0, cfg.extraPayloadGrams);
   return Number(total.toFixed(1));
 }

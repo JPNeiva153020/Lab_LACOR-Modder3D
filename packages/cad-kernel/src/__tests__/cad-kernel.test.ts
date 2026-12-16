@@ -50,8 +50,8 @@ describe('@lacor/cad-kernel (Manifold-3D Apache-2.0)', () => {
     expect(res.totalVolumeMm3).toBeCloseTo(24000, 0);
   });
 
-  it('evaluates all 3 LACOR CAD presets (MG995 bracket, Uno tray, Sumo chassis) in both Visual and Code-CAD modes', async () => {
-    expect(LACOR_CAD_PRESETS).toHaveLength(3);
+  it('evaluates all 4 LACOR CAD presets (MG995 bracket, Uno tray, Sumo chassis, MNR Cold-Chain case) in both Visual and Code-CAD modes', async () => {
+    expect(LACOR_CAD_PRESETS).toHaveLength(4);
     for (const preset of LACOR_CAD_PRESETS) {
       const vRes = await evaluateVisualDoc(preset.visualDoc);
       expect(vRes.ok, `Visual preset ${preset.id} failed: ${vRes.error}`).toBe(true);
@@ -122,6 +122,61 @@ describe('@lacor/cad-kernel (Manifold-3D Apache-2.0)', () => {
     }
     expect(lastVol).toBeGreaterThan(1000);
   }, 15000);
+
+  it('evaluates the printable generic 2WD robot chassis Code-CAD script as a watertight STL-ready solid', async () => {
+    const printable2wdChassis = `
+// Chassi Genérico 2WD Imprimível (Arduino Uno + 2x Motor DC + Roda Boba)
+const comp = param("comprimento", 142, { min: 110, max: 190, step: 2, label: "Comprimento (mm)" });
+const larg = param("largura", 108, { min: 85, max: 145, step: 2, label: "Largura (mm)" });
+const esp  = param("espessura", 4.0, { min: 2.5, max: 6.0, step: 0.5, label: "Espessura Base (mm)" });
+const folga = param("folga", 0.3, { min: 0.1, max: 0.8, step: 0.1, label: "Folga Impressão (mm)" });
+
+// Base principal + bico frontal chanfrado para sensor/para-choque
+const base = cad.box(larg, esp, comp);
+const bico = cad.box(larg - 24, esp, 22).move(0, 0, -comp / 2 - 9);
+const bordaE = cad.box(4, esp + 5, comp - 44).move(-larg / 2 + 2, 0, 8);
+const bordaD = cad.box(4, esp + 5, comp - 44).move(larg / 2 - 2, 0, 8);
+
+// Recortes laterais das rodas (encaixe para rodas 65mm + motor DC TT/N20)
+const recorteRodaE = cad.box(22, esp + 12, 46).move(-larg / 2 + 9, -2, 24);
+const recorteRodaD = cad.box(22, esp + 12, 46).move(larg / 2 - 9, -2, 24);
+
+// Canaleta central de passagem dos cabos dos motores + alívio de peso
+const passaCabos = cad.box(24, esp + 6, 36).move(0, -1, 18);
+
+// 4 Furos M3 oficiais do Arduino Uno R3 puxados do catálogo LACOR
+const furosUno = cad.mountCutout("board.arduino.uno", {
+  cutHeightMm: esp + 6,
+  toleranceMm: folga,
+}).move(0, esp / 2, -6);
+
+// 2 Furos M3 na frente para roda boba (caster) ou suporte de sensor IR
+const furoCasterE = cad.cylinder(1.6 + folga / 2, esp + 6, 20, true).move(-14, esp / 2, -comp / 2 - 10);
+const furoCasterD = cad.cylinder(1.6 + folga / 2, esp + 6, 20, true).move(14, esp / 2, -comp / 2 - 10);
+
+return base
+  .add(bico)
+  .add(bordaE)
+  .add(bordaD)
+  .cut(recorteRodaE)
+  .cut(recorteRodaD)
+  .cut(passaCabos)
+  .cut(furosUno)
+  .cut(furoCasterE)
+  .cut(furoCasterD);
+`;
+    const res = await evaluateCodeCad(printable2wdChassis, {
+      materialId: 'pla',
+      wallMm: 1.6,
+      infillPct: 30,
+    });
+    expect(res.ok, res.error).toBe(true);
+    expect(res.watertight).toBe(true);
+    expect(res.cadMassGrams).toBeGreaterThan(25);
+    expect(res.cadMassGrams).toBeLessThan(120);
+    const stl = exportCadResultToBinaryStl(res);
+    expect(stl.byteLength).toBeGreaterThan(1000);
+  });
 
   it('blocks sandbox escape attempts (fetch, window, globalThis, eval, constructor)', async () => {
     const maliciousSnippets = [
