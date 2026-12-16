@@ -21,7 +21,21 @@ export interface CadMaterialSpec {
 
 export type CadBooleanOp = 'add' | 'subtract' | 'intersect';
 
-export type CadFeatureKind = 'box' | 'cylinder' | 'sphere' | 'ramp' | 'mount_cutout';
+export type CadFeatureKind =
+  | 'box'
+  | 'cylinder'
+  | 'sphere'
+  | 'ramp'
+  | 'mount_cutout'
+  | 'sketch'
+  | 'stl_import';
+
+export interface CadFeaturePattern {
+  kind: 'none' | 'linear' | 'circular';
+  count: number;
+  stepMm?: number;
+  radiusMm?: number;
+}
 
 export interface CadFeatureNode {
   id: string;
@@ -33,6 +47,10 @@ export interface CadFeatureNode {
   positionMm: [number, number, number];
   /** Euler rotation in degrees [rx, ry, rz]. */
   rotationDeg: [number, number, number];
+  /** Optional symmetric mirror union across X or Z plane. */
+  mirrorAxis?: 'none' | 'x' | 'z';
+  /** Optional linear or circular array repetition. */
+  pattern?: CadFeaturePattern;
   /** Shape-specific parameters in mm. */
   params: {
     width?: number;
@@ -45,6 +63,12 @@ export interface CadFeatureNode {
     includeHoles?: boolean;
     holesOnly?: boolean;
     cutHeightMm?: number;
+    points2d?: Array<[number, number]>;
+    fillet2dMm?: number;
+    scaleTop?: number;
+    twistDeg?: number;
+    stlPositions?: number[];
+    stlIndices?: number[];
   };
 }
 
@@ -92,6 +116,21 @@ export interface CadMeshPart {
   bboxMax: [number, number, number];
 }
 
+export interface CadDfmReport {
+  printable: boolean;
+  needsSupports: boolean;
+  overhangAreaMm2: number;
+  overhangPct: number;
+  overhangTriangleCount: number;
+  /** Flattened xyz triples of overhang triangles (>45 deg) for 3D crimson visualization. */
+  overhangPositions: number[];
+  thinWallWarning: boolean;
+  minDimensionMm: number;
+  filamentMeters: number;
+  estimatedPrintMinutes: number;
+  estimatedCostBrl: number;
+}
+
 export interface CadEvalResult {
   ok: boolean;
   parts: CadMeshPart[];
@@ -105,6 +144,29 @@ export interface CadEvalResult {
   bboxSizeMm: [number, number, number];
   watertight: boolean;
   evalMs: number;
+  dfm?: CadDfmReport;
+  error?: string;
+}
+
+export interface LaserSheet2D {
+  name: string;
+  sliceYMm: number;
+  widthMm: number;
+  heightMm: number;
+  offsetXMm: number;
+  offsetYMm: number;
+  contours: Array<{ points: Array<[number, number]>; isHole: boolean }>;
+}
+
+export interface LaserExportResult {
+  ok: boolean;
+  mode: 'auto_sheets' | 'top_projection';
+  kerfMm: number;
+  sheets: LaserSheet2D[];
+  totalWidthMm: number;
+  totalHeightMm: number;
+  dxfContent: string;
+  svgContent: string;
   error?: string;
 }
 

@@ -6,10 +6,13 @@ import {
   createBoxYUp,
   createCylinderYUp,
   createRampYUp,
+  createRoundedBoxYUp,
+  createSketchExtrudeYUp,
   createSphereYUp,
   finalizeCadEvalResult,
   initManifold,
   type ElectronicCutoutOptions,
+  type SketchExtrudeOptions,
 } from './manifoldEngine.js';
 import type { CadEvalResult, CadMaterialId, CadParamDef, CadVisualDoc } from './types.js';
 
@@ -59,20 +62,23 @@ export function validateCodeCadSecurity(code: string): { ok: true } | { ok: fals
 class SolidHandle {
   readonly manifold: Manifold;
   private readonly tracker: ManifoldTracker;
+  private readonly wasm: ManifoldToplevel;
   readonly slicedParts?: Array<{ name: string; manifold: Manifold }>;
 
   constructor(
     manifold: Manifold,
     tracker: ManifoldTracker,
+    wasm: ManifoldToplevel,
     slicedParts?: Array<{ name: string; manifold: Manifold }>,
   ) {
     this.manifold = manifold;
     this.tracker = tracker;
+    this.wasm = wasm;
     this.slicedParts = slicedParts;
   }
 
   private wrap(next: Manifold): SolidHandle {
-    return new SolidHandle(this.tracker.track(next), this.tracker);
+    return new SolidHandle(this.tracker.track(next), this.tracker, this.wasm);
   }
 
   move(x = 0, y = 0, z = 0): SolidHandle {
@@ -94,6 +100,45 @@ class SolidHandle {
   mirror(axis: 'x' | 'y' | 'z'): SolidHandle {
     const n: Vec3 = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1];
     return this.wrap(this.manifold.mirror(n));
+  }
+
+  mirrorUnion(axis: 'x' | 'y' | 'z'): SolidHandle {
+    const n: Vec3 = axis === 'x' ? [1, 0, 0] : axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+    const mirrored = this.tracker.track(this.manifold.mirror(n));
+    return this.wrap(this.wasm.Manifold.union([this.manifold, mirrored]));
+  }
+
+  hullWith(other: SolidHandle): SolidHandle {
+    return this.wrap(this.wasm.Manifold.hull([this.manifold, other.manifold]));
+  }
+
+  patternLinear(count: number, dx: number, dy = 0, dz = 0): SolidHandle {
+    const n = Math.min(32, Math.max(1, Math.round(count)));
+    if (n <= 1) return this;
+    const copies: Manifold[] = [];
+    for (let i = 0; i < n; i++) {
+      copies.push(
+        i === 0 ? this.manifold : this.tracker.track(this.manifold.translate([i * dx, i * dy, i * dz])),
+      );
+    }
+    return this.wrap(this.wasm.Manifold.union(copies));
+  }
+
+  patternCircular(count: number, radiusMm = 18, axis: 'x' | 'y' | 'z' = 'y'): SolidHandle {
+    const n = Math.min(32, Math.max(1, Math.round(count)));
+    if (n <= 1) return this;
+    const copies: Manifold[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const offset: Vec3 =
+        axis === 'x'
+          ? [0, Math.cos(a) * radiusMm, Math.sin(a) * radiusMm]
+          : axis === 'z'
+            ? [Math.cos(a) * radiusMm, Math.sin(a) * radiusMm, 0]
+            : [Math.cos(a) * radiusMm, 0, Math.sin(a) * radiusMm];
+      copies.push(this.tracker.track(this.manifold.translate(offset)));
+    }
+    return this.wrap(this.wasm.Manifold.union(copies));
   }
 
   add(other: SolidHandle): SolidHandle {
@@ -123,7 +168,7 @@ class SolidHandle {
       offsetMm,
       explodeMm,
     });
-    return new SolidHandle(this.manifold, this.tracker, parts);
+    return new SolidHandle(this.manifold, this.tracker, this.wasm, parts);
   }
 }
 
@@ -170,15 +215,28 @@ export async function evaluateCodeCad(
 
     const cadApi = Object.freeze({
       box: (w: number, h: number, d: number, center = false) =>
-        new SolidHandle(createBoxYUp(tracker, wasm, w, h, d, center), tracker),
+        new SolidHandle(createBoxYUp(tracker, wasm, w, h, d, center), tracker, wasm),
+      roundedBox: (w: number, h: number, d: number, radius = 3) =>
+        new SolidHandle(createRoundedBoxYUp(tracker, wasm, w, h, d, radius), tracker, wasm),
       cylinder: (radius: number, height: number, segments = 36, center = false) =>
-        new SolidHandle(createCylinderYUp(tracker, wasm, radius, height, segments, center), tracker),
+        new SolidHandle(createCylinderYUp(tracker, wasm, radius, height, segments, center), tracker, wasm),
       sphere: (radius: number, segments = 32, center = false) =>
-        new SolidHandle(createSphereYUp(tracker, wasm, radius, segments, center), tracker),
+        new SolidHandle(createSphereYUp(tracker, wasm, radius, segments, center), tracker, wasm),
       ramp: (width: number, height: number, depth: number) =>
-        new SolidHandle(createRampYUp(tracker, wasm, width, height, depth), tracker),
+        new SolidHandle(createRampYUp(tracker, wasm, width, height, depth), tracker, wasm),
+      sketch: (points2d: Array<[number, number]>, height: number, sketchOpts?: SketchExtrudeOptions) =>
+        new SolidHandle(createSketchExtrudeYUp(tracker, wasm, points2d, height, sketchOpts), tracker, wasm),
+      hull: (...items: Array<SolidHandle | SolidHandle[]>) => {
+        const flat = items.flat();
+        if (flat.length === 0) throw new Error('cad.hull() exige ao menos 1 sólido.');
+        return new SolidHandle(
+          tracker.track(wasm.Manifold.hull(flat.map((s) => s.manifold))),
+          tracker,
+          wasm,
+        );
+      },
       mountCutout: (componentId: string, cutOpts?: ElectronicCutoutOptions) =>
-        new SolidHandle(buildElectronicMountCutout(tracker, wasm, componentId, cutOpts), tracker),
+        new SolidHandle(buildElectronicMountCutout(tracker, wasm, componentId, cutOpts), tracker, wasm),
     });
 
     const paramFn = (
@@ -299,6 +357,11 @@ export function visualDocToCodeCad(doc: CadVisualDoc): string {
       expr = `cad.sphere(${f.params.radius ?? 10}, ${f.params.segments ?? 32})`;
     } else if (f.kind === 'ramp') {
       expr = `cad.ramp(${f.params.width ?? 60}, ${f.params.height ?? 20}, ${f.params.depth ?? 30})`;
+    } else if (f.kind === 'sketch') {
+      const pts = JSON.stringify(f.params.points2d ?? [[-25, -20], [25, -20], [32, 0], [25, 20], [-25, 20], [-32, 0]]);
+      expr = `cad.sketch(${pts}, ${f.params.height ?? 5}, { fillet2dMm: ${f.params.fillet2dMm ?? 3}, scaleTop: ${f.params.scaleTop ?? 1} })`;
+    } else if (f.kind === 'stl_import') {
+      expr = `cad.box(40, 10, 40) /* STL Importado: ${f.name} */`;
     } else {
       expr = `cad.mountCutout(${JSON.stringify(f.params.componentId ?? 'actuator.servo.mg995')}, { cutHeightMm: ${f.params.cutHeightMm ?? 24}, toleranceMm: ${f.params.toleranceMm ?? 0.3}, includeHoles: ${f.params.includeHoles ?? true}, holesOnly: ${f.params.holesOnly ?? false} })`;
     }
@@ -310,6 +373,14 @@ export function visualDocToCodeCad(doc: CadVisualDoc): string {
     const [x, y, z] = f.positionMm;
     if (x !== 0 || y !== 0 || z !== 0) {
       expr += `.move(${x}, ${y}, ${z})`;
+    }
+    if (f.pattern && f.pattern.kind === 'linear' && f.pattern.count > 1) {
+      expr += `.patternLinear(${f.pattern.count}, ${f.pattern.stepMm ?? 12}, 0, 0)`;
+    } else if (f.pattern && f.pattern.kind === 'circular' && f.pattern.count > 1) {
+      expr += `.patternCircular(${f.pattern.count}, ${f.pattern.radiusMm ?? 18}, "y")`;
+    }
+    if (f.mirrorAxis === 'x' || f.mirrorAxis === 'z') {
+      expr += `.mirrorUnion(${JSON.stringify(f.mirrorAxis)})`;
     }
 
     lines.push(`// ${f.name}`);

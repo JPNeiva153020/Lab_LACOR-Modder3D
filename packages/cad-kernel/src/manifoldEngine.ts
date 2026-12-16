@@ -5,7 +5,9 @@ import Module, {
   type Vec3,
 } from 'manifold-3d';
 import { CATALOG_BY_ID } from '@lacor/catalog';
+import { analyzeCadDfm } from './dfmAnalyzer.js';
 import { calculatePrintedMassGrams, combineCenterOfMass } from './materials.js';
+import { createManifoldFromStlData } from './stlImporter.js';
 import type {
   CadEvalResult,
   CadFeatureNode,
@@ -147,6 +149,84 @@ export function createRampYUp(
   const extruded = tracker.track(cs.extrude(w, 1, 0, [1, 1], true));
   // Extrude is along Z; rotating -90 around Y maps X->Z and Z->-X, so width is along X and slope along +Z
   return tracker.track(extruded.rotate([0, -90, 0]));
+}
+
+export interface SketchExtrudeOptions {
+  fillet2dMm?: number;
+  scaleTop?: number;
+  twistDeg?: number;
+  divisions?: number;
+}
+
+/**
+ * Extrudes a 2D polygon contour (in XZ coordinates) upward along +Y (base at Y = 0),
+ * with optional 2D corner rounding via CrossSection.offset (-r then +r) and draft/twist.
+ */
+export function createSketchExtrudeYUp(
+  tracker: ManifoldTracker,
+  wasm: ManifoldToplevel,
+  points2d: Array<[number, number]>,
+  height: number,
+  opts: SketchExtrudeOptions = {},
+): Manifold {
+  if (points2d.length < 3) {
+    throw new Error('Sketch 2D precisa de pelo menos 3 pontos para formar um polígono fechado.');
+  }
+  const h = Math.max(0.4, height);
+  // Flip Z -> -Y so rotating -90 around X maps 2D (x, y) cleanly to 3D (x, z),
+  // and guarantee CCW positive winding so CrossSection never treats the contour as a hole!
+  const poly: Array<[number, number]> = points2d.map(([x, z]) => [x, -z]);
+  let area2 = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    area2 += x1 * y2 - x2 * y1;
+  }
+  if (area2 < 0) poly.reverse();
+  let cs = tracker.trackSection(new wasm.CrossSection([poly]));
+
+  const r = Math.max(0, opts.fillet2dMm ?? 0);
+  if (r > 0.05) {
+    const eroded = tracker.trackSection(cs.offset(-r, 'Round', 2, 16));
+    if (!eroded.isEmpty()) {
+      const rounded = tracker.trackSection(eroded.offset(r, 'Round', 2, 16));
+      if (!rounded.isEmpty()) {
+        cs = rounded;
+      }
+    }
+  }
+
+  const scaleTop = Math.max(0.05, opts.scaleTop ?? 1);
+  const twistDeg = opts.twistDeg ?? 0;
+  const nDiv = opts.divisions ?? (Math.abs(twistDeg) > 0.1 ? 16 : 1);
+  const extruded = tracker.track(cs.extrude(h, nDiv, twistDeg, [scaleTop, scaleTop], false));
+  // Extrude goes along +Z; rotate -90 around X maps +Z -> +Y and +Y -> -Z (restoring our original XZ)
+  return tracker.track(extruded.rotate([-90, 0, 0]));
+}
+
+export function createRoundedBoxYUp(
+  tracker: ManifoldTracker,
+  wasm: ManifoldToplevel,
+  width: number,
+  height: number,
+  depth: number,
+  radius = 3,
+): Manifold {
+  const hw = Math.max(1, width) / 2;
+  const hd = Math.max(1, depth) / 2;
+  const safeR = Math.min(Math.max(0, radius), Math.min(hw, hd) * 0.45);
+  return createSketchExtrudeYUp(
+    tracker,
+    wasm,
+    [
+      [-hw, -hd],
+      [hw, -hd],
+      [hw, hd],
+      [-hw, hd],
+    ],
+    height,
+    { fillet2dMm: safeR },
+  );
 }
 
 export interface ElectronicCutoutOptions {
@@ -451,6 +531,8 @@ export function finalizeCadEvalResult(
         ]
       : [0, 0, 0];
 
+  const dfm = analyzeCadDfm(parts, cadMassGrams, opts.materialId, opts.wallMm, bboxSizeMm);
+
   return {
     ok: true,
     parts,
@@ -464,6 +546,7 @@ export function finalizeCadEvalResult(
     bboxSizeMm,
     watertight: watertight && parts.length > 0,
     evalMs: Number((performance.now() - opts.startMs).toFixed(1)),
+    dfm,
   };
 }
 
@@ -509,6 +592,37 @@ function buildFeatureSolid(
         node.params.depth ?? 30,
       );
       break;
+    case 'sketch':
+      solid = createSketchExtrudeYUp(
+        tracker,
+        wasm,
+        node.params.points2d ?? [
+          [-25, -20],
+          [25, -20],
+          [32, 0],
+          [25, 20],
+          [-25, 20],
+          [-32, 0],
+        ],
+        node.params.height ?? 5,
+        {
+          fillet2dMm: node.params.fillet2dMm ?? 3,
+          scaleTop: node.params.scaleTop ?? 1,
+          twistDeg: node.params.twistDeg ?? 0,
+        },
+      );
+      break;
+    case 'stl_import':
+      if (!node.params.stlPositions || !node.params.stlIndices) {
+        throw new Error('Peça STL importada está sem malha válida.');
+      }
+      solid = createManifoldFromStlData(
+        tracker,
+        wasm,
+        node.params.stlPositions,
+        node.params.stlIndices,
+      );
+      break;
     case 'mount_cutout':
       solid = buildElectronicMountCutout(
         tracker,
@@ -523,7 +637,66 @@ function buildFeatureSolid(
       );
       break;
   }
-  return applyTransform(tracker, solid, node.positionMm, node.rotationDeg);
+
+  let transformed = applyTransform(tracker, solid, node.positionMm, node.rotationDeg);
+
+  // Optional linear or circular array repetition
+  if (node.pattern && node.pattern.kind !== 'none' && node.pattern.count > 1) {
+    const count = Math.min(24, Math.max(2, Math.round(node.pattern.count)));
+    const copies: Manifold[] = [];
+    if (node.pattern.kind === 'linear') {
+      const step = node.pattern.stepMm ?? 12;
+      for (let i = 0; i < count; i++) {
+        copies.push(i === 0 ? transformed : tracker.track(transformed.translate([i * step, 0, 0])));
+      }
+    } else if (node.pattern.kind === 'circular') {
+      const r = node.pattern.radiusMm ?? 18;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        const shifted = tracker.track(transformed.translate([Math.cos(ang) * r, 0, Math.sin(ang) * r]));
+        copies.push(shifted);
+      }
+    }
+    if (copies.length > 1) {
+      transformed = tracker.track(wasm.Manifold.union(copies));
+    }
+  }
+
+  // Optional symmetric mirror union across X or Z plane
+  if (node.mirrorAxis === 'x' || node.mirrorAxis === 'z') {
+    const normal: Vec3 = node.mirrorAxis === 'x' ? [1, 0, 0] : [0, 0, 1];
+    const mirrored = tracker.track(transformed.mirror(normal));
+    transformed = tracker.track(wasm.Manifold.union([transformed, mirrored]));
+  }
+
+  return transformed;
+}
+
+export function buildVisualManifold(
+  tracker: ManifoldTracker,
+  wasm: ManifoldToplevel,
+  doc: CadVisualDoc,
+): Manifold | null {
+  let current: Manifold | null = null;
+  for (const feat of doc.features) {
+    if (!feat.enabled) continue;
+    const shape = buildFeatureSolid(tracker, wasm, feat);
+    if (!current) {
+      if (feat.op === 'add') {
+        current = shape;
+      }
+      continue;
+    }
+
+    if (feat.op === 'add') {
+      current = tracker.track(current.add(shape));
+    } else if (feat.op === 'subtract') {
+      current = tracker.track(current.subtract(shape));
+    } else if (feat.op === 'intersect') {
+      current = tracker.track(current.intersect(shape));
+    }
+  }
+  return current;
 }
 
 export async function evaluateVisualDoc(
@@ -534,26 +707,7 @@ export async function evaluateVisualDoc(
   const tracker = new ManifoldTracker();
   try {
     const wasm = await initManifold(wasmUrl);
-    let current: Manifold | null = null;
-
-    for (const feat of doc.features) {
-      if (!feat.enabled) continue;
-      const shape = buildFeatureSolid(tracker, wasm, feat);
-      if (!current) {
-        if (feat.op === 'add') {
-          current = shape;
-        }
-        continue;
-      }
-
-      if (feat.op === 'add') {
-        current = tracker.track(current.add(shape));
-      } else if (feat.op === 'subtract') {
-        current = tracker.track(current.subtract(shape));
-      } else if (feat.op === 'intersect') {
-        current = tracker.track(current.intersect(shape));
-      }
-    }
+    const current = buildVisualManifold(tracker, wasm, doc);
 
     if (!current || current.isEmpty()) {
       return {

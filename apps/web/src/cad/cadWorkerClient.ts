@@ -1,14 +1,23 @@
-import type { CadEvalResult } from '@lacor/cad-kernel';
-import type { CadWorkerPayload, CadWorkerRequest, CadWorkerResponse } from './cadWorker.js';
+import type { CadEvalResult, LaserExportResult } from '@lacor/cad-kernel';
+import type {
+  CadWorkerLaserPayload,
+  CadWorkerPayload,
+  CadWorkerRequest,
+  CadWorkerResponse,
+} from './cadWorker.js';
 
-const WATCHDOG_TIMEOUT_MS = 3500;
+const WATCHDOG_TIMEOUT_MS = 4500;
 
 class CadWorkerClient {
   private worker: Worker | null = null;
   private seq = 0;
-  private pending = new Map<
+  private pendingEval = new Map<
     number,
     { resolve: (res: CadEvalResult) => void; timer: ReturnType<typeof setTimeout> }
+  >();
+  private pendingLaser = new Map<
+    number,
+    { resolve: (res: LaserExportResult) => void; timer: ReturnType<typeof setTimeout> }
   >();
 
   private ensureWorker(): Worker {
@@ -17,12 +26,20 @@ class CadWorkerClient {
         type: 'module',
       });
       this.worker.onmessage = (ev: MessageEvent<CadWorkerResponse>) => {
-        const { seq, result } = ev.data;
-        const entry = this.pending.get(seq);
+        const msg = ev.data;
+        if (msg.kind === 'laser') {
+          const entry = this.pendingLaser.get(msg.seq);
+          if (!entry) return;
+          clearTimeout(entry.timer);
+          this.pendingLaser.delete(msg.seq);
+          entry.resolve(msg.result);
+          return;
+        }
+        const entry = this.pendingEval.get(msg.seq);
         if (!entry) return;
         clearTimeout(entry.timer);
-        this.pending.delete(seq);
-        entry.resolve(result);
+        this.pendingEval.delete(msg.seq);
+        entry.resolve(msg.result);
       };
       this.worker.onerror = (err) => {
         this.rejectAll(`Erro interno no Web Worker CAD: ${err.message}`);
@@ -40,7 +57,7 @@ class CadWorkerClient {
   }
 
   private rejectAll(errorMsg: string): void {
-    for (const [, entry] of this.pending) {
+    for (const [, entry] of this.pendingEval) {
       clearTimeout(entry.timer);
       entry.resolve({
         ok: false,
@@ -58,7 +75,23 @@ class CadWorkerClient {
         error: errorMsg,
       });
     }
-    this.pending.clear();
+    this.pendingEval.clear();
+
+    for (const [, entry] of this.pendingLaser) {
+      clearTimeout(entry.timer);
+      entry.resolve({
+        ok: false,
+        mode: 'auto_sheets',
+        kerfMm: 0.15,
+        sheets: [],
+        totalWidthMm: 0,
+        totalHeightMm: 0,
+        dxfContent: '',
+        svgContent: '',
+        error: errorMsg,
+      });
+    }
+    this.pendingLaser.clear();
   }
 
   evaluate(payload: CadWorkerPayload): Promise<CadEvalResult> {
@@ -67,7 +100,7 @@ class CadWorkerClient {
 
     return new Promise<CadEvalResult>((resolve) => {
       const timer = setTimeout(() => {
-        this.pending.delete(seq);
+        this.pendingEval.delete(seq);
         this.resetWorker();
         resolve({
           ok: false,
@@ -86,7 +119,33 @@ class CadWorkerClient {
         });
       }, WATCHDOG_TIMEOUT_MS);
 
-      this.pending.set(seq, { resolve, timer });
+      this.pendingEval.set(seq, { resolve, timer });
+      worker.postMessage({ ...payload, seq } as CadWorkerRequest);
+    });
+  }
+
+  exportLaser(payload: CadWorkerLaserPayload): Promise<LaserExportResult> {
+    const seq = ++this.seq;
+    const worker = this.ensureWorker();
+
+    return new Promise<LaserExportResult>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingLaser.delete(seq);
+        this.resetWorker();
+        resolve({
+          ok: false,
+          mode: payload.mode,
+          kerfMm: payload.kerfMm,
+          sheets: [],
+          totalWidthMm: 0,
+          totalHeightMm: 0,
+          dxfContent: '',
+          svgContent: '',
+          error: `Timeout na exportação laser (${WATCHDOG_TIMEOUT_MS} ms).`,
+        });
+      }, WATCHDOG_TIMEOUT_MS);
+
+      this.pendingLaser.set(seq, { resolve, timer });
       worker.postMessage({ ...payload, seq } as CadWorkerRequest);
     });
   }

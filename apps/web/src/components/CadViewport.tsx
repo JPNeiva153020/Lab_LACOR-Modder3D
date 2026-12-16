@@ -88,6 +88,7 @@ export function CadViewport() {
   const visualDoc = useCadStore((s) => s.visualDoc);
   const showWireframe = useCadStore((s) => s.showWireframe);
   const showCom = useCadStore((s) => s.showCom);
+  const showDfmOverlay = useCadStore((s) => s.showDfmOverlay);
   const showElectronicsGhost = useCadStore((s) => s.showElectronicsGhost);
   const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
   const workbenchParts = useLabStore((s) => s.project.circuit.parts);
@@ -407,6 +408,26 @@ export function CadViewport() {
       overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
     }
 
+    // DFM Overhang (>45 deg) crimson 3D overlay directly on unsupported downward faces
+    if (showDfmOverlay && evalResult.dfm && evalResult.dfm.overhangPositions.length >= 9) {
+      const ovGeo = new THREE.BufferGeometry();
+      ovGeo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(evalResult.dfm.overhangPositions, 3),
+      );
+      ovGeo.computeVertexNormals();
+      const ovMat = new THREE.MeshBasicMaterial({
+        color: '#ef4444',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      overlayRoot.add(new THREE.Mesh(ovGeo, ovMat));
+    }
+
     // Auto-frame large CAD parts (>140 mm, e.g. 216 mm Drone MDF) on preset load
     const maxSpan = Math.max(...evalResult.bboxSizeMm);
     if (maxSpan > 140 && cameraRef.current && controlsRef.current) {
@@ -416,7 +437,7 @@ export function CadViewport() {
       controlsRef.current.update();
     }
     markDirtyRef.current();
-  }, [evalResult, visualDoc, showWireframe, showCom, showElectronicsGhost, syncWorkbenchElectronics, workbenchParts]);
+  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchParts]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 
@@ -464,6 +485,17 @@ export function CadViewport() {
           }`}
         >
           CoM
+        </button>
+        <button
+          type="button"
+          data-testid="btn-cad-dfm-toggle"
+          title="Destacar faces de Overhang (>45°) que exigem suporte na impressão 3D"
+          onClick={() => useCadStore.getState().toggleDfmOverlay()}
+          className={`px-2 py-0.5 rounded ${
+            showDfmOverlay ? 'bg-[#ef4444]/25 text-[#fca5a5]' : 'text-[#8b949e] hover:text-white'
+          }`}
+        >
+          DFM
         </button>
         {visualDoc.previewComponentId && (
           <button

@@ -2,10 +2,13 @@
 import manifoldWasmUrl from 'manifold-3d/manifold.wasm?url';
 import {
   evaluateCodeCad,
+  evaluateLaserExportFromCodeCad,
+  evaluateLaserExportFromVisualDoc,
   evaluateVisualDoc,
   type CadEvalResult,
   type CadMaterialId,
   type CadVisualDoc,
+  type LaserExportResult,
 } from '@lacor/cad-kernel';
 
 export type CadWorkerPayload =
@@ -24,17 +27,61 @@ export type CadWorkerPayload =
       previewOffsetMm?: [number, number, number];
     };
 
-export type CadWorkerRequest = CadWorkerPayload & { seq: number };
+export type CadWorkerLaserPayload =
+  | {
+      kind: 'export_laser_visual';
+      doc: CadVisualDoc;
+      mode: 'auto_sheets' | 'top_projection';
+      kerfMm: number;
+    }
+  | {
+      kind: 'export_laser_code';
+      code: string;
+      paramOverrides: Record<string, number>;
+      materialId: CadMaterialId;
+      wallMm: number;
+      infillPct: number;
+      docName: string;
+      mode: 'auto_sheets' | 'top_projection';
+      kerfMm: number;
+    };
 
-export interface CadWorkerResponse {
-  seq: number;
-  result: CadEvalResult;
-}
+export type CadWorkerRequest = (CadWorkerPayload | CadWorkerLaserPayload) & { seq: number };
+
+export type CadWorkerResponse =
+  | { seq: number; kind: 'eval'; result: CadEvalResult }
+  | { seq: number; kind: 'laser'; result: LaserExportResult };
 
 self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
   const req = ev.data;
-  let result: CadEvalResult;
 
+  if (req.kind === 'export_laser_visual') {
+    const result = await evaluateLaserExportFromVisualDoc(
+      req.doc,
+      { mode: req.mode, kerfMm: req.kerfMm, docName: req.doc.name },
+      manifoldWasmUrl,
+    );
+    self.postMessage({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
+    return;
+  }
+
+  if (req.kind === 'export_laser_code') {
+    const result = await evaluateLaserExportFromCodeCad(
+      req.code,
+      {
+        paramOverrides: req.paramOverrides,
+        materialId: req.materialId,
+        wallMm: req.wallMm,
+        infillPct: req.infillPct,
+        wasmUrl: manifoldWasmUrl,
+      },
+      { mode: req.mode, kerfMm: req.kerfMm, docName: req.docName },
+    );
+    self.postMessage({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
+    return;
+  }
+
+  let result: CadEvalResult;
   if (req.kind === 'visual') {
     result = await evaluateVisualDoc(req.doc, manifoldWasmUrl);
   } else {
@@ -55,6 +102,6 @@ self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
     transferables.push(part.positions.buffer, part.normals.buffer, part.indices.buffer);
   }
 
-  const response: CadWorkerResponse = { seq: req.seq, result };
+  const response: CadWorkerResponse = { seq: req.seq, kind: 'eval', result };
   self.postMessage(response, transferables);
 };

@@ -3,7 +3,9 @@ import { EditorView, basicSetup } from 'codemirror';
 import { javascript } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 import {
+  AlertTriangle,
   Box,
+  CheckCircle2,
   Code2,
   Cpu,
   Download,
@@ -11,6 +13,8 @@ import {
   Eye,
   EyeOff,
   FilePlus2,
+  FileText,
+  Hexagon,
   Layers,
   Link2,
   Plus,
@@ -18,6 +22,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Triangle,
+  Upload,
 } from 'lucide-react';
 import { CAD_MATERIALS, CAD_MATERIAL_BY_ID, LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useCadStore } from '../store/useCadStore.js';
@@ -32,6 +37,8 @@ export function CadStudio() {
   const evalResult = useCadStore((s) => s.evalResult);
   const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
   const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
+  const laserKerfMm = useCadStore((s) => s.laserKerfMm);
+  const laserMode = useCadStore((s) => s.laserMode);
   const workbenchParts = useLabStore((s) => s.project.circuit.parts);
 
   const loadCadPreset = useCadStore((s) => s.loadCadPreset);
@@ -43,6 +50,8 @@ export function CadStudio() {
   const convertVisualToCode = useCadStore((s) => s.convertVisualToCode);
   const selectFeature = useCadStore((s) => s.selectFeature);
   const addFeature = useCadStore((s) => s.addFeature);
+  const addSketchFeature = useCadStore((s) => s.addSketchFeature);
+  const importStlBuffer = useCadStore((s) => s.importStlBuffer);
   const updateFeature = useCadStore((s) => s.updateFeature);
   const removeFeature = useCadStore((s) => s.removeFeature);
   const updateSlice = useCadStore((s) => s.updateSlice);
@@ -51,8 +60,13 @@ export function CadStudio() {
   const setInfillPct = useCadStore((s) => s.setInfillPct);
   const setCodeSource = useCadStore((s) => s.setCodeSource);
   const setParamOverride = useCadStore((s) => s.setParamOverride);
+  const setLaserKerfMm = useCadStore((s) => s.setLaserKerfMm);
+  const setLaserMode = useCadStore((s) => s.setLaserMode);
   const triggerEvaluate = useCadStore((s) => s.triggerEvaluate);
   const exportStlFile = useCadStore((s) => s.exportStlFile);
+  const exportLaserFile = useCadStore((s) => s.exportLaserFile);
+  const exportBomFile = useCadStore((s) => s.exportBomFile);
+  const stlInputRef = useRef<HTMLInputElement | null>(null);
 
   const [exportMsg, setExportMsg] = useState<string | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(348);
@@ -137,6 +151,37 @@ export function CadStudio() {
       setExportMsg(`Exportado ${res.fileName} (${(res.bytes / 1024).toFixed(1)} KB)`);
       setTimeout(() => setExportMsg(null), 3500);
     }
+  };
+
+  const handleExportLaser = async (format: 'dxf' | 'svg') => {
+    const res = await exportLaserFile(format);
+    if (res.ok) {
+      setExportMsg(
+        `Laser ${format.toUpperCase()}: ${res.sheetCount} chapa(s) · ${(res.bytes / 1024).toFixed(1)} KB`,
+      );
+      setTimeout(() => setExportMsg(null), 4000);
+    } else if (res.error) {
+      setExportMsg(`Erro laser: ${res.error}`);
+      setTimeout(() => setExportMsg(null), 4000);
+    }
+  };
+
+  const handleExportBom = () => {
+    const res = exportBomFile(workbenchParts);
+    if (res.ok) {
+      setExportMsg(`Exportada BOM: ${res.fileName}`);
+      setTimeout(() => setExportMsg(null), 3500);
+    }
+  };
+
+  const handleStlFilePicked = async (ev: React.ChangeEvent<HTMLInputElement>) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const res = importStlBuffer(file.name, buf);
+    setExportMsg(res.ok ? `STL importado: ${file.name}` : `Erro STL: ${res.error}`);
+    setTimeout(() => setExportMsg(null), 4000);
   };
 
   return (
@@ -300,6 +345,31 @@ export function CadStudio() {
               <div className="grid grid-cols-2 gap-1">
                 <button
                   type="button"
+                  data-testid="btn-add-sketch"
+                  onClick={() => addSketchFeature('hex')}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                >
+                  <Hexagon className="w-3 h-3 text-[#a855f7]" /> + Sketch 2D
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-import-stl"
+                  onClick={() => stlInputRef.current?.click()}
+                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                >
+                  <Upload className="w-3 h-3 text-[#f97316]" /> Importar .STL
+                </button>
+                <input
+                  ref={stlInputRef}
+                  type="file"
+                  accept=".stl"
+                  onChange={handleStlFilePicked}
+                  className="hidden"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
                   onClick={() => addFeature('mount_cutout', 'actuator.servo.mg995')}
                   className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
                 >
@@ -417,6 +487,104 @@ export function CadStudio() {
                       />
                     </label>
                   ))}
+                </div>
+
+                {/* Sketch 2D Parameters (Height, Fillet 2D, Draft Scale) */}
+                {selectedFeat.kind === 'sketch' && (
+                  <div className="grid grid-cols-3 gap-1">
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Alt (mm)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={0.5}
+                        value={selectedFeat.params.height ?? 4}
+                        onChange={(e) =>
+                          updateFeature(selectedFeat.id, {
+                            params: { height: Math.max(0.5, Number(e.target.value) || 1) },
+                          })
+                        }
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Filete 2D</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={12}
+                        step={0.5}
+                        value={selectedFeat.params.fillet2dMm ?? 3}
+                        onChange={(e) =>
+                          updateFeature(selectedFeat.id, {
+                            params: { fillet2dMm: Math.max(0, Number(e.target.value) || 0) },
+                          })
+                        }
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Esc. Topo</span>
+                      <input
+                        type="number"
+                        min={0.2}
+                        max={1.8}
+                        step={0.1}
+                        value={selectedFeat.params.scaleTop ?? 1}
+                        onChange={(e) =>
+                          updateFeature(selectedFeat.id, {
+                            params: { scaleTop: Math.max(0.2, Number(e.target.value) || 1) },
+                          })
+                        }
+                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                {/* Mirror & Array Pattern Modifiers */}
+                <div className="grid grid-cols-2 gap-1 pt-1 border-t border-[#262c36]">
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[9px] text-[#8b949e] font-mono-tech">Espelhar</span>
+                    <select
+                      value={selectedFeat.mirrorAxis ?? 'none'}
+                      onChange={(e) =>
+                        updateFeature(selectedFeat.id, {
+                          mirrorAxis: e.target.value as 'none' | 'x' | 'z',
+                        })
+                      }
+                      className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[10px]"
+                    >
+                      <option value="none">Nenhum</option>
+                      <option value="x">Simetria X</option>
+                      <option value="z">Simetria Z</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[9px] text-[#8b949e] font-mono-tech">Padrão (Array)</span>
+                    <select
+                      value={selectedFeat.pattern?.kind ?? 'none'}
+                      onChange={(e) => {
+                        const kind = e.target.value as 'none' | 'linear' | 'circular';
+                        updateFeature(selectedFeat.id, {
+                          pattern:
+                            kind === 'none'
+                              ? { kind: 'none', count: 1 }
+                              : {
+                                  kind,
+                                  count: selectedFeat.pattern?.count && selectedFeat.pattern.count > 1 ? selectedFeat.pattern.count : 4,
+                                  stepMm: selectedFeat.pattern?.stepMm ?? 14,
+                                  radiusMm: selectedFeat.pattern?.radiusMm ?? 18,
+                                },
+                        });
+                      }}
+                      className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[10px]"
+                    >
+                      <option value="none">Nenhum</option>
+                      <option value="linear">Linear (X)</option>
+                      <option value="circular">Circular (Y)</option>
+                    </select>
+                  </label>
                 </div>
 
                 {/* Dimensions */}
@@ -732,18 +900,128 @@ export function CadStudio() {
           </div>
         </div>
 
-        {/* Binary STL Export */}
-        <div className="mt-auto space-y-1.5">
+        {/* DFM 3D Printing & Fabrication Diagnostics Card */}
+        {evalResult?.ok && evalResult.dfm && (
+          <div
+            data-testid="cad-dfm-card"
+            className={`p-2.5 rounded border space-y-1.5 text-[10.5px] font-mono-tech ${
+              evalResult.dfm.needsSupports || evalResult.dfm.thinWallWarning
+                ? 'bg-[#f59e0b]/10 border-[#f59e0b]/50'
+                : 'bg-[#111317] border-[#262c36]'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase font-sans font-semibold text-[#cbd5e1] flex items-center gap-1">
+                {evalResult.dfm.needsSupports ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b]" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+                )}
+                DFM Fabricação
+              </span>
+              <span
+                className={
+                  evalResult.dfm.needsSupports ? 'text-[#fcd34d] font-semibold' : 'text-[#86efac]'
+                }
+              >
+                {evalResult.dfm.needsSupports ? 'Requer Suporte' : 'Sem Suporte'}
+              </span>
+            </div>
+            <div className="flex justify-between text-[#8b949e]">
+              <span>Overhang (&gt;45°)</span>
+              <span className="text-[#e6edf3]">
+                {(evalResult.dfm.overhangAreaMm2 / 100).toFixed(1)} cm² ({evalResult.dfm.overhangPct}%)
+              </span>
+            </div>
+            {evalResult.dfm.printable && (
+              <div className="flex justify-between text-[#8b949e]">
+                <span>Filamento · Tempo</span>
+                <span className="text-[#38bdf8]">
+                  {evalResult.dfm.filamentMeters.toFixed(1)} m · ~{evalResult.dfm.estimatedPrintMinutes} min
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between text-[#8b949e]">
+              <span>Custo Mat. Est.</span>
+              <span className="text-[#e6edf3]">R$ {evalResult.dfm.estimatedCostBrl.toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Fabrication Exports: Binary STL + Laser DXF/SVG (with Kerf) + BOM */}
+        <div className="mt-auto space-y-2 pt-2 border-t border-[#262c36]">
           <button
             type="button"
             data-testid="btn-export-stl"
             disabled={!evalResult?.ok || evalResult.parts.length === 0}
             onClick={handleExportStl}
-            className="w-full h-9 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] disabled:opacity-40 text-[#0b1117] font-semibold text-[12px] flex items-center justify-center gap-2 transition-colors"
+            className="w-full h-8 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] disabled:opacity-40 text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Download className="w-4 h-4" />
-            <span>Exportar STL (.stl)</span>
+            <Download className="w-3.5 h-3.5" />
+            <span>Exportar STL (Impressão 3D)</span>
           </button>
+
+          {/* Laser Cutter Block (DXF + SVG + Kerf + Auto Sheets) */}
+          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-1.5">
+            <div className="flex items-center justify-between text-[10px]">
+              <span className="font-semibold uppercase text-[#cbd5e1]">Corte Laser (MDF/Acrílico)</span>
+              <span className="font-mono-tech text-[#f97316]">Kerf {laserKerfMm.toFixed(2)}mm</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 text-[10px]">
+              <select
+                data-testid="select-laser-mode"
+                value={laserMode}
+                onChange={(e) => setLaserMode(e.target.value as 'auto_sheets' | 'top_projection')}
+                className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[#cbd5e1]"
+              >
+                <option value="auto_sheets">Auto Chapas</option>
+                <option value="top_projection">Projeção Topo</option>
+              </select>
+              <input
+                type="number"
+                data-testid="input-laser-kerf"
+                min={0}
+                max={0.8}
+                step={0.05}
+                value={laserKerfMm}
+                onChange={(e) => setLaserKerfMm(Number(e.target.value) || 0)}
+                title="Compensação de Kerf do feixe laser (mm)"
+                className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[#e6edf3]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                data-testid="btn-export-dxf"
+                disabled={!evalResult?.ok || evalResult.parts.length === 0}
+                onClick={() => void handleExportLaser('dxf')}
+                className="h-7 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] font-mono-tech text-[10px] font-semibold disabled:opacity-40"
+              >
+                Exportar .DXF
+              </button>
+              <button
+                type="button"
+                data-testid="btn-export-svg"
+                disabled={!evalResult?.ok || evalResult.parts.length === 0}
+                onClick={() => void handleExportLaser('svg')}
+                className="h-7 rounded bg-[#22c55e]/20 hover:bg-[#22c55e]/30 border border-[#22c55e]/60 text-[#bbf7d0] font-mono-tech text-[10px] font-semibold disabled:opacity-40"
+              >
+                Exportar .SVG
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="btn-export-bom"
+            disabled={!evalResult?.ok}
+            onClick={handleExportBom}
+            className="w-full h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[#cbd5e1] text-[10.5px] flex items-center justify-center gap-1.5 disabled:opacity-40"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#38bdf8]" />
+            <span>Exportar BOM (.md · Peças + CAD)</span>
+          </button>
+
           {exportMsg && (
             <div className="text-[10px] font-mono-tech text-[#86efac] text-center">{exportMsg}</div>
           )}

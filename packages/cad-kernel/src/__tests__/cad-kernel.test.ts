@@ -3,11 +3,15 @@ import {
   LACOR_CAD_PRESETS,
   calculatePrintedMassGrams,
   evaluateCodeCad,
+  evaluateLaserExportFromVisualDoc,
   evaluateVisualDoc,
   exportCadResultToBinaryStl,
+  generateFabricationBomMarkdown,
+  parseStlBuffer,
   validateCodeCadSecurity,
   visualDocToCodeCad,
 } from '../index.js';
+import { LACOR_PRESETS } from '@lacor/catalog';
 
 describe('@lacor/cad-kernel (Manifold-3D Apache-2.0)', () => {
   it('computes exact volume, solid PLA mass (1.24 g) and CoM for a 10x10x10 mm cube', async () => {
@@ -176,6 +180,116 @@ return base
     expect(res.cadMassGrams).toBeLessThan(120);
     const stl = exportCadResultToBinaryStl(res);
     expect(stl.byteLength).toBeGreaterThan(1000);
+  });
+
+  it('supports Wave 3A Code-CAD primitives: sketch (fillet2d), roundedBox, hull, mirrorUnion & patternCircular', async () => {
+    const code = `
+      const base = cad.sketch([[-30,-18],[30,-18],[38,0],[30,18],[-30,18],[-38,0]], 4, { fillet2dMm: 3, scaleTop: 0.95 });
+      const podA = cad.cylinder(8, 4, 20).move(22, 0, 10);
+      const podB = cad.cylinder(6, 4, 20).move(46, 0, 26);
+      const arm = cad.hull(podA, podB).mirrorUnion("x");
+      const holes = cad.cylinder(1.6, 10, 16, true).patternCircular(4, 14, "y").move(0, 2, 0);
+      return base.add(arm).cut(holes);
+    `;
+    const res = await evaluateCodeCad(code, {
+      materialId: 'pla',
+      wallMm: 1.6,
+      infillPct: 30,
+    });
+    expect(res.ok, res.error).toBe(true);
+    expect(res.watertight).toBe(true);
+    expect(res.totalVolumeMm3).toBeGreaterThan(8000);
+    expect(res.dfm).toBeDefined();
+    expect(res.dfm!.needsSupports).toBe(false);
+    expect(res.dfm!.filamentMeters).toBeGreaterThan(0);
+  });
+
+  it('imports a binary STL buffer back into Manifold-3D and performs a watertight boolean M3 hole cut', async () => {
+    const boxRes = await evaluateCodeCad('return cad.roundedBox(40, 10, 30, 3);', {
+      materialId: 'pla',
+      wallMm: 1.6,
+      infillPct: 100,
+    });
+    expect(boxRes.ok && boxRes.watertight).toBe(true);
+    const stlBytes = exportCadResultToBinaryStl(boxRes);
+    const parsed = parseStlBuffer(stlBytes.buffer.slice(stlBytes.byteOffset, stlBytes.byteOffset + stlBytes.byteLength));
+    expect(parsed.triangleCount).toBeGreaterThan(20);
+
+    const cutRes = await evaluateVisualDoc({
+      id: 'stl-roundtrip',
+      name: 'STL Roundtrip',
+      description: 'Test',
+      materialId: 'pla',
+      wallMm: 1.6,
+      infillPct: 100,
+      slice: { enabled: false, axis: 'x', offsetMm: 0, explodeMm: 0 },
+      features: [
+        {
+          id: 'imp_1',
+          name: 'Imported Box',
+          kind: 'stl_import',
+          enabled: true,
+          op: 'add',
+          positionMm: [0, 0, 0],
+          rotationDeg: [0, 0, 0],
+          params: {
+            stlPositions: Array.from(parsed.positions),
+            stlIndices: Array.from(parsed.indices),
+          },
+        },
+        {
+          id: 'hole_1',
+          name: 'M3 Hole',
+          kind: 'cylinder',
+          enabled: true,
+          op: 'subtract',
+          positionMm: [0, -1, 0],
+          rotationDeg: [0, 0, 0],
+          params: { radius: 2, height: 14, segments: 24 },
+        },
+      ],
+    });
+    expect(cutRes.ok, cutRes.error).toBe(true);
+    expect(cutRes.watertight).toBe(true);
+    expect(cutRes.totalVolumeMm3).toBeLessThan(boxRes.totalVolumeMm3 - 50);
+  });
+
+  it('extracts 2 nested MDF laser sheets (DXF + SVG with kerf) + DFM overhangs + BOM for the Drone MDF', async () => {
+    const droneCad = LACOR_CAD_PRESETS.find((p) => p.id === 'cad-drone-mdf-quad')!;
+    const evalRes = await evaluateVisualDoc(droneCad.visualDoc);
+    expect(evalRes.ok && evalRes.watertight).toBe(true);
+    // Upper deck at y = 20 mm creates a real unsupported overhang in 3D printing!
+    expect(evalRes.dfm).toBeDefined();
+    expect(evalRes.dfm!.needsSupports).toBe(true);
+    expect(evalRes.dfm!.overhangAreaMm2).toBeGreaterThan(500);
+    expect(evalRes.dfm!.overhangPositions.length).toBeGreaterThan(9);
+
+    const laser = await evaluateLaserExportFromVisualDoc(droneCad.visualDoc, {
+      mode: 'auto_sheets',
+      kerfMm: 0.15,
+      docName: droneCad.name,
+    });
+    expect(laser.ok, laser.error).toBe(true);
+    expect(laser.sheets.length).toBe(2);
+    expect(laser.dxfContent).toContain('SECTION');
+    expect(laser.dxfContent).toContain('POLYLINE');
+    expect(laser.dxfContent).toContain('EOF');
+    expect(laser.svgContent).toContain('<svg');
+    expect(laser.svgContent).toContain('mm"');
+    expect(laser.svgContent).toContain('#ff0000');
+
+    const droneElec = LACOR_PRESETS.find((p) => p.id === 'preset-drone-quad-mdf')!;
+    const bom = generateFabricationBomMarkdown({
+      cadDocName: droneCad.name,
+      materialName: 'MDF Corte Laser',
+      wallMm: 2.0,
+      infillPct: 100,
+      cadResult: evalRes,
+      electronicsParts: droneElec.circuit.parts,
+    });
+    expect(bom).toContain('# Lista de Materiais & Fabricação (BOM)');
+    expect(bom).toContain('Mini Motor DC FA-130');
+    expect(bom).toContain('4×');
   });
 
   it('blocks sandbox escape attempts (fetch, window, globalThis, eval, constructor)', async () => {

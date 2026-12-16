@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import {
+  CAD_MATERIAL_BY_ID,
   LACOR_CAD_PRESETS,
   exportCadResultToBinaryStl,
+  generateFabricationBomMarkdown,
+  parseStlBuffer,
   visualDocToCodeCad,
   type CadEvalResult,
   type CadFeatureKind,
@@ -40,8 +43,11 @@ interface CadState {
   selectedFeatureId: string | null;
   showWireframe: boolean;
   showCom: boolean;
+  showDfmOverlay: boolean;
   showElectronicsGhost: boolean;
   syncWorkbenchElectronics: boolean;
+  laserKerfMm: number;
+  laserMode: 'auto_sheets' | 'top_projection';
   cameraCommand: CadCameraCommand | null;
 
   loadCadPreset: (presetId: string) => void;
@@ -54,6 +60,8 @@ interface CadState {
 
   selectFeature: (id: string | null) => void;
   addFeature: (kind: CadFeatureKind, componentId?: string) => void;
+  addSketchFeature: (presetShape?: 'hex' | 'l_bracket' | 'drone_arm') => void;
+  importStlBuffer: (fileName: string, buffer: ArrayBuffer) => { ok: boolean; error?: string };
   updateFeature: (id: string, patch: Partial<CadFeatureNode>) => void;
   removeFeature: (id: string) => void;
   updateSlice: (patch: Partial<CadSliceConfig>) => void;
@@ -67,11 +75,18 @@ interface CadState {
 
   toggleWireframe: () => void;
   toggleCom: () => void;
+  toggleDfmOverlay: () => void;
   toggleElectronicsGhost: () => void;
+  setLaserKerfMm: (kerfMm: number) => void;
+  setLaserMode: (mode: 'auto_sheets' | 'top_projection') => void;
   requestCamera: (kind: CadCameraCommand['kind']) => void;
 
   triggerEvaluate: () => Promise<void>;
   exportStlFile: () => { ok: boolean; bytes: number; fileName: string };
+  exportLaserFile: (
+    format: 'dxf' | 'svg',
+  ) => Promise<{ ok: boolean; fileName: string; sheetCount: number; bytes: number; error?: string }>;
+  exportBomFile: (electronicsParts: CircuitPartInstance[]) => { ok: boolean; fileName: string };
 }
 
 export const useCadStore = create<CadState>((set, get) => ({
@@ -85,8 +100,11 @@ export const useCadStore = create<CadState>((set, get) => ({
   selectedFeatureId: initialPreset.visualDoc.features[0]?.id ?? null,
   showWireframe: true,
   showCom: true,
+  showDfmOverlay: false,
   showElectronicsGhost: true,
   syncWorkbenchElectronics: false,
+  laserKerfMm: 0.15,
+  laserMode: 'auto_sheets',
   cameraCommand: null,
 
   loadCadPreset: (presetId) => {
@@ -316,6 +334,41 @@ return cad.box(larg, alt, prof);
           holesOnly: componentId === 'board.arduino.uno',
         },
       },
+      sketch: {
+        id,
+        name: 'Sketch 2D Extrudado',
+        kind: 'sketch',
+        enabled: true,
+        op: 'add',
+        positionMm: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        params: {
+          points2d: [
+            [-28, -18],
+            [28, -18],
+            [36, 0],
+            [28, 18],
+            [-28, 18],
+            [-36, 0],
+          ],
+          height: 4,
+          fillet2dMm: 3,
+          scaleTop: 1,
+        },
+      },
+      stl_import: {
+        id,
+        name: 'Peça STL Importada',
+        kind: 'stl_import',
+        enabled: true,
+        op: 'add',
+        positionMm: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        params: {
+          stlPositions: [],
+          stlIndices: [],
+        },
+      },
     };
 
     const nextNode = defaults[kind];
@@ -414,8 +467,101 @@ return cad.box(larg, alt, prof);
 
   toggleWireframe: () => set((s) => ({ showWireframe: !s.showWireframe })),
   toggleCom: () => set((s) => ({ showCom: !s.showCom })),
+  toggleDfmOverlay: () => set((s) => ({ showDfmOverlay: !s.showDfmOverlay })),
   toggleElectronicsGhost: () => set((s) => ({ showElectronicsGhost: !s.showElectronicsGhost })),
+  setLaserKerfMm: (laserKerfMm) => set({ laserKerfMm: Math.max(0, Math.min(1, laserKerfMm)) }),
+  setLaserMode: (laserMode) => set({ laserMode }),
   requestCamera: (kind) => set({ cameraCommand: { seq: camSeq++, kind } }),
+
+  addSketchFeature: (presetShape = 'hex') => {
+    const shapes: Record<'hex' | 'l_bracket' | 'drone_arm', { name: string; pts: Array<[number, number]> }> = {
+      hex: {
+        name: 'Sketch Hexagonal (Chassi)',
+        pts: [
+          [-32, -20],
+          [32, -20],
+          [42, 0],
+          [32, 20],
+          [-32, 20],
+          [-42, 0],
+        ],
+      },
+      l_bracket: {
+        name: 'Sketch Perfil L',
+        pts: [
+          [-25, -20],
+          [25, -20],
+          [25, -8],
+          [-10, -8],
+          [-10, 20],
+          [-25, 20],
+        ],
+      },
+      drone_arm: {
+        name: 'Sketch Braço Drone',
+        pts: [
+          [-45, -11],
+          [45, -8],
+          [52, 0],
+          [45, 8],
+          [-45, 11],
+          [-52, 0],
+        ],
+      },
+    };
+    const chosen = shapes[presetShape];
+    const id = `feat_sketch_${Date.now().toString(36)}`;
+    const node: CadFeatureNode = {
+      id,
+      name: chosen.name,
+      kind: 'sketch',
+      enabled: true,
+      op: 'add',
+      positionMm: [0, 0, 0],
+      rotationDeg: [0, 0, 0],
+      mirrorAxis: 'none',
+      params: {
+        points2d: chosen.pts,
+        height: 4,
+        fillet2dMm: 3,
+        scaleTop: 1,
+      },
+    };
+    set((s) => ({
+      visualDoc: { ...s.visualDoc, features: [...s.visualDoc.features, node] },
+      selectedFeatureId: id,
+    }));
+    void get().triggerEvaluate();
+  },
+
+  importStlBuffer: (fileName, buffer) => {
+    try {
+      const parsed = parseStlBuffer(buffer);
+      const id = `feat_stl_${Date.now().toString(36)}`;
+      const node: CadFeatureNode = {
+        id,
+        name: `STL · ${fileName.replace(/\.stl$/i, '').slice(0, 22)}`,
+        kind: 'stl_import',
+        enabled: true,
+        op: 'add',
+        positionMm: [0, 0, 0],
+        rotationDeg: [0, 0, 0],
+        params: {
+          stlPositions: Array.from(parsed.positions),
+          stlIndices: Array.from(parsed.indices),
+        },
+      };
+      set((s) => ({
+        cadMode: 'visual',
+        visualDoc: { ...s.visualDoc, features: [...s.visualDoc.features, node] },
+        selectedFeatureId: id,
+      }));
+      void get().triggerEvaluate();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
 
   triggerEvaluate: async () => {
     const seq = ++evalSeq;
@@ -463,5 +609,73 @@ return cad.box(larg, alt, prof);
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return { ok: true, bytes: stlBytes.byteLength, fileName };
+  },
+
+  exportLaserFile: async (format) => {
+    const s = get();
+    const res =
+      s.cadMode === 'visual'
+        ? await cadWorkerClient.exportLaser({
+            kind: 'export_laser_visual',
+            doc: s.visualDoc,
+            mode: s.laserMode,
+            kerfMm: s.laserKerfMm,
+          })
+        : await cadWorkerClient.exportLaser({
+            kind: 'export_laser_code',
+            code: s.codeSource,
+            paramOverrides: s.paramOverrides,
+            materialId: s.visualDoc.materialId,
+            wallMm: s.visualDoc.wallMm,
+            infillPct: s.visualDoc.infillPct,
+            docName: s.visualDoc.name,
+            mode: s.laserMode,
+            kerfMm: s.laserKerfMm,
+          });
+
+    if (!res.ok) {
+      return { ok: false, fileName: '', sheetCount: 0, bytes: 0, error: res.error };
+    }
+
+    const content = format === 'dxf' ? res.dxfContent : res.svgContent;
+    const mime = format === 'dxf' ? 'application/dxf' : 'image/svg+xml';
+    const fileName = `${s.visualDoc.id}_laser.${format}`;
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { ok: true, fileName, sheetCount: res.sheets.length, bytes: blob.size };
+  },
+
+  exportBomFile: (electronicsParts) => {
+    const s = get();
+    if (!s.evalResult || !s.evalResult.ok) {
+      return { ok: false, fileName: '' };
+    }
+    const mat = CAD_MATERIAL_BY_ID[s.visualDoc.materialId] ?? CAD_MATERIAL_BY_ID.pla;
+    const md = generateFabricationBomMarkdown({
+      cadDocName: s.visualDoc.name,
+      materialName: mat.name,
+      wallMm: s.visualDoc.wallMm,
+      infillPct: s.visualDoc.infillPct,
+      cadResult: s.evalResult,
+      electronicsParts,
+    });
+    const fileName = `${s.visualDoc.id}_BOM.md`;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { ok: true, fileName };
   },
 }));
