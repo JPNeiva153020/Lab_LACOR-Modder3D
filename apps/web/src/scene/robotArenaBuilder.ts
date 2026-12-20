@@ -600,6 +600,14 @@ function buildMiniUltrasonicMesh(): THREE.Group {
     new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.36 }),
   );
   g.add(pcb);
+  // Matte-black L-bracket mounting base so the HC-SR04 sits physically grounded on the chassis deck
+  const bracketMat = new THREE.MeshStandardMaterial({ color: '#1e242e', roughness: 0.58, metalness: 0.2 });
+  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(45, 2.6, 8.5), bracketMat);
+  basePlate.position.set(0, -10.3, 3.2);
+  g.add(basePlate);
+  const rearRib = new THREE.Mesh(new THREE.BoxGeometry(45, 5.2, 2.2), bracketMat);
+  rearRib.position.set(0, -7.8, 1.8);
+  g.add(rearRib);
   const canMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.22 });
   const meshMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.5, roughness: 0.6 });
   for (const sx of [-13, 13]) {
@@ -998,8 +1006,8 @@ export function buildArenaRobotMesh(
 
   if (cfg.showUltrasonicSensor) {
     const usGroup = buildMiniUltrasonicMesh();
-    const usY = cadPlacement ? Math.max(10, cadPlacement.maxY - 2) : 12 + thick;
-    const usZ = cadPlacement ? frontEdgeZ + 10 : -56;
+    const usY = cadPlacement ? cadPlacement.maxY + 10.5 : 12 + thick;
+    const usZ = cadPlacement ? -Math.max(18, cadPlacement.halfZ * 0.44) : -56;
     usGroup.position.set(0, usY, usZ);
     root.add(usGroup);
   }

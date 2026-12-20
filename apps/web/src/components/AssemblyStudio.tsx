@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   AlertTriangle,
@@ -223,12 +224,15 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
   const [cadVersion, setCadVersion] = useState(0);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const [gizmoMode, setGizmoMode] = useState<'translate' | 'rotate'>('translate');
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const partsRootRef = useRef<THREE.Group | null>(null);
   const overlayRootRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const transformRef = useRef<TransformControls | null>(null);
+  const attachedPartIdRef = useRef<string | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const spinRef = useRef(spinPreview);
@@ -331,10 +335,63 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     controls.maxDistance = 900;
     controlsRef.current = controls;
 
+    const tc = new TransformControls(camera, renderer.domElement);
+    tc.setSize(0.75);
+    tc.setTranslationSnap(1);
+    tc.setRotationSnap(THREE.MathUtils.degToRad(5));
+    tc.setMode('translate');
+    scene.add(tc.getHelper());
+    transformRef.current = tc;
+
     let cancelled = false;
     let rafId = 0;
     let dirtyFrames = 4;
     let lastTime = performance.now();
+
+    const wakeForGizmo = () => {
+      dirtyFrames = Math.max(dirtyFrames, 3);
+      if (!rafId && activeRef.current) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    };
+    tc.addEventListener('dragging-changed', (ev) => {
+      controls.enabled = !ev.value;
+      wakeForGizmo();
+    });
+    tc.addEventListener('change', wakeForGizmo);
+    tc.addEventListener('mouseUp', () => {
+      const obj = tc.object;
+      const pid = attachedPartIdRef.current;
+      if (!obj || !pid) return;
+      useAssemblyStore.getState().updatePart(pid, {
+        positionMm: [
+          Number(obj.position.x.toFixed(1)),
+          Number(obj.position.y.toFixed(1)),
+          Number(obj.position.z.toFixed(1)),
+        ],
+        rotationDeg: [
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.x)),
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.y)),
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.z)),
+        ],
+      });
+    });
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = ev.key.toLowerCase();
+      if (k === 'g') {
+        setGizmoMode('translate');
+        tc.setMode('translate');
+        wakeForGizmo();
+      } else if (k === 'r') {
+        setGizmoMode('rotate');
+        tc.setMode('rotate');
+        wakeForGizmo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
 
     const renderFrame = (now: number) => {
       rafId = 0;
@@ -401,8 +458,12 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
       ro.disconnect();
       delete window.__LACOR_ASSEMBLY_DEBUG__;
+      tc.detach();
+      tc.dispose();
+      transformRef.current = null;
       controls.dispose();
       envTex.dispose();
       renderer.dispose();
@@ -412,12 +473,21 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     };
   }, []);
 
+  useEffect(() => {
+    const tc = transformRef.current;
+    if (!tc) return;
+    tc.setMode(gizmoMode);
+    wakeRef.current();
+  }, [gizmoMode]);
+
   // Rebuild 3D Assembly scene & engineering overlays whenever doc / analysis / overlays change
   useEffect(() => {
     const partsRoot = partsRootRef.current;
     const overlayRoot = overlayRootRef.current;
     if (!partsRoot || !overlayRoot) return;
 
+    transformRef.current?.detach();
+    attachedPartIdRef.current = null;
     partsRoot.clear();
     overlayRoot.clear();
 
@@ -486,6 +556,10 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         );
         holder.add(nodeObj);
         partsRoot.add(holder);
+        if (part.id === selectedPartId && !part.locked && transformRef.current) {
+          attachedPartIdRef.current = part.id;
+          transformRef.current.attach(holder);
+        }
       }
     }
 
@@ -835,6 +909,31 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
         {/* Top-right Overlay Toggles */}
         <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+          <button
+            type="button"
+            data-testid="btn-assembly-gizmo-translate"
+            onClick={() => setGizmoMode('translate')}
+            className={`px-2 py-0.5 rounded ${
+              gizmoMode === 'translate'
+                ? 'bg-[#38bdf8]/25 text-[#7dd3fc] font-semibold'
+                : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            Mover (G)
+          </button>
+          <button
+            type="button"
+            data-testid="btn-assembly-gizmo-rotate"
+            onClick={() => setGizmoMode('rotate')}
+            className={`px-2 py-0.5 rounded ${
+              gizmoMode === 'rotate'
+                ? 'bg-[#f97316]/25 text-[#fdba74] font-semibold'
+                : 'text-[#8b949e] hover:text-white'
+            }`}
+          >
+            Girar (R)
+          </button>
+          <span className="text-[#2d3543]">|</span>
           <button
             type="button"
             data-testid="btn-assembly-spin"

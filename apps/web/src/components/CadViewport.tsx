@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAD_MATERIAL_BY_ID } from '@lacor/cad-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
@@ -107,7 +108,10 @@ export function CadViewport() {
   const overlayGroupRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const transformRef = useRef<TransformControls | null>(null);
+  const attachedPartIdRef = useRef<string | null>(null);
   const markDirtyRef = useRef<() => void>(() => {});
+  const [gizmoMode, setGizmoMode] = useState<'translate' | 'rotate'>('translate');
 
   // Trigger initial evaluation on mount if not yet evaluated
   useEffect(() => {
@@ -223,6 +227,53 @@ export function CadViewport() {
 
     controls.addEventListener('change', () => markDirty(2));
 
+    const tc = new TransformControls(camera, renderer.domElement);
+    tc.setSize(0.75);
+    tc.setTranslationSnap(1);
+    tc.setRotationSnap(THREE.MathUtils.degToRad(5));
+    tc.setMode('translate');
+    scene.add(tc.getHelper());
+    transformRef.current = tc;
+
+    tc.addEventListener('dragging-changed', (ev) => {
+      controls.enabled = !ev.value;
+      markDirty(3);
+    });
+    tc.addEventListener('change', () => markDirty(2));
+    tc.addEventListener('mouseUp', () => {
+      const obj = tc.object;
+      const pid = attachedPartIdRef.current;
+      if (!obj || !pid) return;
+      useCadStore.getState().updateWorkbenchPartPose(pid, {
+        positionMm: [
+          Number(obj.position.x.toFixed(1)),
+          Number(obj.position.y.toFixed(1)),
+          Number(obj.position.z.toFixed(1)),
+        ],
+        rotationDeg: [
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.x)),
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.y)),
+          Math.round(THREE.MathUtils.radToDeg(obj.rotation.z)),
+        ],
+      });
+    });
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const tag = (ev.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = ev.key.toLowerCase();
+      if (k === 'g') {
+        setGizmoMode('translate');
+        tc.setMode('translate');
+        markDirty(2);
+      } else if (k === 'r') {
+        setGizmoMode('rotate');
+        tc.setMode('rotate');
+        markDirty(2);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+
     const resizeObserver = new ResizeObserver(() => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -286,7 +337,11 @@ export function CadViewport() {
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
       resizeObserver.disconnect();
+      tc.detach();
+      tc.dispose();
+      transformRef.current = null;
       controls.dispose();
       envTex.dispose();
       renderer.dispose();
@@ -296,6 +351,14 @@ export function CadViewport() {
       delete window.__LACOR_CAD_DEBUG__;
     };
   }, []);
+
+  // Keep TransformControls gizmo mode synchronized with toolbar buttons
+  useEffect(() => {
+    const tc = transformRef.current;
+    if (!tc) return;
+    tc.setMode(gizmoMode);
+    markDirtyRef.current();
+  }, [gizmoMode]);
 
   // Camera commands
   useEffect(() => {
@@ -322,7 +385,9 @@ export function CadViewport() {
     const overlayRoot = overlayGroupRef.current;
     if (!cadRoot || !overlayRoot) return;
 
-    // Dispose old geometries & materials cleanly
+    // Dispose old geometries & materials cleanly (detach TransformControls first!)
+    transformRef.current?.detach();
+    attachedPartIdRef.current = null;
     cadRoot.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
         obj.geometry.dispose();
@@ -386,6 +451,7 @@ export function CadViewport() {
       cz /= workbenchParts.length;
 
       const partCenters = new Map<string, THREE.Vector3>();
+      const partHolders = new Map<string, THREE.Group>();
 
       for (const p of workbenchParts) {
         const manifest = CATALOG_BY_ID[p.componentId];
@@ -424,11 +490,20 @@ export function CadViewport() {
         }
         holder.add(mesh);
         overlayRoot.add(holder);
+        partHolders.set(p.instanceId, holder);
 
         partCenters.set(
           p.instanceId,
           new THREE.Vector3(pos[0], pos[1] + manifest.physical.dimensionsMm.height * 0.55, pos[2]),
         );
+      }
+
+      // Attach interactive 3D TransformControls gizmo to selected workbench component
+      const activeId = selectedWorkbenchPartId ?? workbenchParts[0]?.instanceId ?? null;
+      const activeHolder = activeId ? partHolders.get(activeId) : null;
+      if (activeHolder && transformRef.current) {
+        attachedPartIdRef.current = activeId;
+        transformRef.current.attach(activeHolder);
       }
 
       // Draw translucent curved harness links showing electrical connections remain preserved!
@@ -517,28 +592,55 @@ export function CadViewport() {
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Top-left CAD kernel HUD */}
-      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
-        <span className="text-[#38bdf8] font-semibold">CAD 3D · MANIFOLD-3D WASM</span>
+      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 text-[10.5px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2 py-1 rounded">
+        <span className="text-[#38bdf8] font-semibold">MANIFOLD-3D</span>
         <span>|</span>
         {evaluating ? (
-          <span className="text-[#f59e0b]">Calculando CSG...</span>
+          <span className="text-[#f59e0b]">CSG...</span>
         ) : evalResult?.ok ? (
           <>
             <span className="text-[#86efac]">
-              {evalResult.watertight ? 'Watertight OK' : 'Malha Aberta'}
+              {evalResult.watertight ? 'OK' : 'Aberta'}
             </span>
             <span>|</span>
             <span>{totalTris.toLocaleString('pt-BR')} tris</span>
-            <span>|</span>
-            <span>{evalResult.evalMs.toFixed(1)} ms</span>
           </>
         ) : (
-          <span className="text-[#f87171]">Erro CSG</span>
+          <span className="text-[#f87171]">Erro</span>
         )}
       </div>
 
       {/* Top-right compact viewport toggles */}
       <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+        {syncWorkbenchElectronics && workbenchParts.length > 0 && (
+          <>
+            <button
+              type="button"
+              data-testid="btn-cad-gizmo-translate"
+              onClick={() => setGizmoMode('translate')}
+              className={`px-2 py-0.5 rounded ${
+                gizmoMode === 'translate'
+                  ? 'bg-[#38bdf8]/25 text-[#7dd3fc] font-semibold'
+                  : 'text-[#8b949e] hover:text-white'
+              }`}
+            >
+              Mover (G)
+            </button>
+            <button
+              type="button"
+              data-testid="btn-cad-gizmo-rotate"
+              onClick={() => setGizmoMode('rotate')}
+              className={`px-2 py-0.5 rounded ${
+                gizmoMode === 'rotate'
+                  ? 'bg-[#f97316]/25 text-[#fdba74] font-semibold'
+                  : 'text-[#8b949e] hover:text-white'
+              }`}
+            >
+              Girar (R)
+            </button>
+            <span className="text-[#2d3543]">|</span>
+          </>
+        )}
         <button
           type="button"
           onClick={() => useCadStore.getState().toggleWireframe()}
