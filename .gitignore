@@ -47,3 +47,19 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Keys, certificates & credentials
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Debug dumps & source maps
+*.dump
+*.heapdump
+*.cpuprofile
+*.js.map
+*.css.map
+
+# Local public showcase staging (never commit inside private repo)
+public-staging/

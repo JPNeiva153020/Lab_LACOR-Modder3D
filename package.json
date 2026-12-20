@@ -18,7 +18,9 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "check:licenses": "node scripts/check-licenses.mjs"
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:dlp": "node scripts/check-dlp.mjs",
+    "generate:sbom": "node scripts/check-licenses.mjs --sbom=docs/publication/sbom.cdx.json"
   },
   "devDependencies": {
     "typescript": "^5.8.2",
