@@ -20,7 +20,8 @@
     "test": "vitest run",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:dlp": "node scripts/check-dlp.mjs",
-    "generate:sbom": "node scripts/check-licenses.mjs --sbom=docs/publication/sbom.cdx.json"
+    "generate:sbom": "node scripts/check-licenses.mjs --sbom=docs/publication/sbom.cdx.json",
+    "build:masterplan": "node scripts/build-masterplan.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.2",
