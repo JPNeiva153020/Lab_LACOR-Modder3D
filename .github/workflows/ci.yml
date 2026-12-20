@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Linux lightningcss binding for Vite/Tailwind
+        run: npm install --no-save --no-audit --no-fund lightningcss-linux-x64-gnu@1.33.0
+
       - name: Check licenses (Zero GPL/LGPL/AGPL)
         run: npm run check:licenses
 
