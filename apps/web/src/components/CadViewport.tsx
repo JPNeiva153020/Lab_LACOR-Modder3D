@@ -34,6 +34,12 @@ declare global {
       setCameraPreset: (kind: 'iso' | 'front' | 'top' | 'fit') => void;
       orbitStep: (angleRad: number) => void;
       exportStlCheck: () => { ok: boolean; bytes: number; fileName: string };
+      setSyncWorkbench: (enabled: boolean) => void;
+      setWorkbenchPartPose: (
+        instanceId: string,
+        positionMm: [number, number, number],
+        rotationDeg?: [number, number, number],
+      ) => void;
     };
   }
 }
@@ -91,7 +97,10 @@ export function CadViewport() {
   const showDfmOverlay = useCadStore((s) => s.showDfmOverlay);
   const showElectronicsGhost = useCadStore((s) => s.showElectronicsGhost);
   const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
+  const workbenchPartPoses = useCadStore((s) => s.workbenchPartPoses);
+  const selectedWorkbenchPartId = useCadStore((s) => s.selectedWorkbenchPartId);
   const workbenchParts = useLabStore((s) => s.project.circuit.parts);
+  const workbenchWires = useLabStore((s) => s.project.circuit.wires);
   const cameraCommand = useCadStore((s) => s.cameraCommand);
 
   const cadGroupRef = useRef<THREE.Group | null>(null);
@@ -258,6 +267,19 @@ export function CadViewport() {
         markDirty(2);
       },
       exportStlCheck: () => useCadStore.getState().exportStlFile(),
+      setSyncWorkbench: (enabled) => {
+        const s = useCadStore.getState();
+        if (s.syncWorkbenchElectronics !== enabled) s.toggleSyncWorkbenchElectronics();
+        if (enabled) s.ensureWorkbenchPartPoses(useLabStore.getState().project.circuit.parts);
+      },
+      setWorkbenchPartPose: (instanceId, positionMm, rotationDeg) => {
+        useCadStore.getState().ensureWorkbenchPartPoses(useLabStore.getState().project.circuit.parts);
+        useCadStore.getState().selectWorkbenchPart(instanceId);
+        useCadStore.getState().updateWorkbenchPartPose(instanceId, {
+          positionMm,
+          ...(rotationDeg ? { rotationDeg } : {}),
+        });
+      },
     };
 
     markDirty(4);
@@ -352,7 +374,7 @@ export function CadViewport() {
       }
     });
 
-    // Real 3D electronic component fit-check overlay (synced full Electronics Workbench OR preset ghost)
+    // Real 3D electronic component fit-check overlay (synced full Electronics Workbench with free 3D repositioning OR preset ghost)
     if (syncWorkbenchElectronics && workbenchParts.length > 0) {
       let cx = 0;
       let cz = 0;
@@ -362,23 +384,72 @@ export function CadViewport() {
       }
       cx /= workbenchParts.length;
       cz /= workbenchParts.length;
+
+      const partCenters = new Map<string, THREE.Vector3>();
+
       for (const p of workbenchParts) {
         const manifest = CATALOG_BY_ID[p.componentId];
         if (!manifest) continue;
-        const shiftedPart = {
-          ...p,
-          positionMm: [p.positionMm[0] - cx, p.positionMm[1] - cz] as [number, number],
-        };
+        const customPose = workbenchPartPoses[p.instanceId];
         const baseY = 3.5 + getPartBaseYOffset(p, workbenchParts);
+        const pos: [number, number, number] = customPose
+          ? customPose.positionMm
+          : [p.positionMm[0] - cx, baseY, p.positionMm[1] - cz];
+        const rot: [number, number, number] = customPose
+          ? customPose.rotationDeg
+          : [0, -p.rotationDeg, 0];
+
+        const holder = new THREE.Group();
+        holder.position.set(pos[0], pos[1], pos[2]);
+        holder.rotation.set(
+          THREE.MathUtils.degToRad(rot[0]),
+          THREE.MathUtils.degToRad(rot[1]),
+          THREE.MathUtils.degToRad(rot[2]),
+        );
+
         const mesh = buildComponentMesh({
-          part: shiftedPart,
+          part: {
+            ...p,
+            positionMm: [0, 0],
+            rotationDeg: 0,
+          },
           manifest,
-          selected: false,
+          selected: p.instanceId === selectedWorkbenchPartId,
           alert: 'none',
           viewMode: '3d',
-          baseYOffsetMm: baseY,
+          baseYOffsetMm: 0,
         });
-        overlayRoot.add(mesh);
+        if (rot[0] !== 0 || rot[2] !== 0) {
+          mesh.position.y -= manifest.physical.dimensionsMm.height / 2;
+        }
+        holder.add(mesh);
+        overlayRoot.add(holder);
+
+        partCenters.set(
+          p.instanceId,
+          new THREE.Vector3(pos[0], pos[1] + manifest.physical.dimensionsMm.height * 0.55, pos[2]),
+        );
+      }
+
+      // Draw translucent curved harness links showing electrical connections remain preserved!
+      const seenPairs = new Set<string>();
+      for (const w of workbenchWires) {
+        const pairKey = [w.from.partId, w.to.partId].sort().join('::');
+        if (w.from.partId === w.to.partId || seenPairs.has(pairKey)) continue;
+        const a = partCenters.get(w.from.partId);
+        const b = partCenters.get(w.to.partId);
+        if (!a || !b) continue;
+        seenPairs.add(pairKey);
+        const mid = a.clone().lerp(b, 0.5);
+        mid.y += Math.max(12, a.distanceTo(b) * 0.22);
+        const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(16));
+        const lineMat = new THREE.LineBasicMaterial({
+          color: '#38bdf8',
+          transparent: true,
+          opacity: 0.55,
+        });
+        overlayRoot.add(new THREE.Line(lineGeo, lineMat));
       }
     } else if (showElectronicsGhost && visualDoc.previewComponentId) {
       const manifest = CATALOG_BY_ID[visualDoc.previewComponentId];
@@ -437,7 +508,7 @@ export function CadViewport() {
       controlsRef.current.update();
     }
     markDirtyRef.current();
-  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchParts]);
+  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchPartPoses, selectedWorkbenchPartId, workbenchParts, workbenchWires]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 

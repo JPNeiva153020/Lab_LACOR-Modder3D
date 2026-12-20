@@ -26,7 +26,7 @@ Nenhum valor sensível é impresso nos logs ou neste relatório.
 | Categoria | Working Tree (`95` arquivos) | Histórico Completo (`18` commits) | Status |
 | --- | :---: | :---: | --- |
 | Tokens / Chaves / Senhas (`ghp_`, `github_pat_`, `sk-`, `AIza`, `AKIA`, `BEGIN ... KEY`, atribuições hardcoded) | `0` | `0` | **PASS** |
-| Caminhos pessoais locais (`C:\Users\`, `/Users/`, `/home/`) | `0` | `0` | **PASS** |
+| Caminhos pessoais locais (caminhos de perfil de usuário Windows/macOS/Linux) | `0` | `0` | **PASS** |
 | E-mails não-placeholder no conteúdo dos arquivos | `0` | — | **PASS** |
 | E-mails em metadados de commit Git | — | `1` único (informacional, privado) | **OK (privado)** |
 | Source maps (`.map`) em `apps/web/dist/` | `0` | — | **PASS** |

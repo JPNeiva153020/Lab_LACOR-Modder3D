@@ -462,13 +462,24 @@ export class ArenaPhysicsEngine {
 
     // Rounded wheel-hull collider so robot glides smoothly onto steep ramp transitions without snagging
     const isFtc = this.config.scenario === 'ftc_modular';
-    const robotCollider = RAPIER.ColliderDesc.roundCuboid(
-      isFtc ? 0.105 : 0.054,
-      isFtc ? 0.032 : 0.011,
-      isFtc ? 0.115 : 0.07,
-      0.008,
-    )
-      .setMass(isFtc ? totalMassKg + 0.42 : totalMassKg)
+    const asm = this.config.compiledAssembly;
+    const halfW = asm
+      ? Math.max(0.045, Math.min(0.13, asm.bboxSizeMm[0] / 2000))
+      : isFtc
+        ? 0.105
+        : 0.054;
+    const halfH = asm
+      ? Math.max(0.011, Math.min(0.04, asm.bboxSizeMm[1] / 2200))
+      : isFtc
+        ? 0.032
+        : 0.011;
+    const halfD = asm
+      ? Math.max(0.045, Math.min(0.13, asm.bboxSizeMm[2] / 2000))
+      : isFtc
+        ? 0.115
+        : 0.07;
+    const robotCollider = RAPIER.ColliderDesc.roundCuboid(halfW, halfH, halfD, 0.008)
+      .setMass(isFtc && !asm ? totalMassKg + 0.42 : totalMassKg)
       .setFriction(0.02)
       .setRestitution(0.04);
     world.createCollider(robotCollider, robotBody);
@@ -686,7 +697,10 @@ export class ArenaPhysicsEngine {
 
     // Apply longitudinal drive force & yaw steering torque (degraded 35% if structural rupture detached nose!)
     const damageFactor = this.partDetached ? 0.65 : 1.0;
-    const netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor;
+    const comOffset = this.config.compiledAssembly?.comOffsetMm ?? [0, 18, 0];
+    // Weight transfer factor: low/forward CoM improves front-wedge traction; rearward/high CoM adds pitch-back torque on acceleration/ramps
+    const forwardTractionBias = 1 + Math.max(-0.18, Math.min(0.18, (-comOffset[2] / 120) - (comOffset[1] - 18) / 220));
+    const netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor * forwardTractionBias;
     const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45 * damageFactor;
 
     // Apply lateral tire grip (or Mecanum holonomic strafe force when Mecanum wheels active!)
@@ -703,8 +717,15 @@ export class ArenaPhysicsEngine {
       const fy = (fwd.y * netFwdForceN + right.y * latForceN) * dt;
       const fz = (fwd.z * netFwdForceN + right.z * latForceN) * dt;
       this.robotBody.applyImpulse({ x: fx, y: fy, z: fz }, true);
+      const pitchBackNm = this.config.compiledAssembly
+        ? (netFwdForceN * (Math.max(4, comOffset[1]) / 1000) * 0.14) * (comOffset[2] > 0 ? 1.4 : 0.7)
+        : 0;
       this.robotBody.applyTorqueImpulse(
-        { x: up.x * yawTorqueNm * dt, y: up.y * yawTorqueNm * dt, z: up.z * yawTorqueNm * dt },
+        {
+          x: (up.x * yawTorqueNm + right.x * pitchBackNm) * dt,
+          y: (up.y * yawTorqueNm + right.y * pitchBackNm) * dt,
+          z: (up.z * yawTorqueNm + right.z * pitchBackNm) * dt,
+        },
         true,
       );
     }
@@ -1007,6 +1028,8 @@ export class ArenaPhysicsEngine {
       brokenPartPosMm,
       brokenPartQuat,
       frontObstacleDistCm,
+      activeAssemblyName: this.config.compiledAssembly?.assemblyName ?? null,
+      assemblyComOffsetMm: this.config.compiledAssembly?.comOffsetMm ?? null,
       statusMessage,
     };
   }
@@ -1051,6 +1074,8 @@ export class ArenaPhysicsEngine {
       brokenPartPosMm: null,
       brokenPartQuat: null,
       frontObstacleDistCm: 100,
+      activeAssemblyName: this.config.compiledAssembly?.assemblyName ?? null,
+      assemblyComOffsetMm: this.config.compiledAssembly?.comOffsetMm ?? null,
       statusMessage: 'Inicializando Rapier3D...',
     };
   }

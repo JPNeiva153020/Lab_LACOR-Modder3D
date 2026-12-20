@@ -50,6 +50,7 @@ import { simController, simLiveState } from '../sim/simController.js';
 import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useLabStore } from '../store/useLabStore.js';
 import { useCadStore } from '../store/useCadStore.js';
+import { useAssemblyStore } from '../store/useAssemblyStore.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -65,6 +66,7 @@ declare global {
       fireBall: () => boolean;
       enableCadChassis: () => Promise<void>;
       selectCadPreset: (presetId: string) => Promise<void>;
+      loadCompiledAssembly: (presetId: string) => Promise<void>;
       getTelemetry: () => ArenaTelemetry;
       getPerfStats: () => { geometries: number; textures: number; calls: number };
     };
@@ -89,6 +91,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
+  const arenaLaunchSeq = useAssemblyStore((s) => s.arenaLaunchSeq);
+  const compiledArenaSpec = useAssemblyStore((s) => s.compiledArenaSpec);
+  const lastLaunchSeqRef = useRef(0);
   const cadEvalRef = useRef(cadEvalResult);
   cadEvalRef.current = cadEvalResult;
   const wakeRenderRef = useRef<() => void>(() => {});
@@ -505,6 +510,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
         }));
       },
+      loadCompiledAssembly: async (presetId: string) => {
+        useAssemblyStore.getState().loadAssemblyPreset(presetId);
+        const spec = useAssemblyStore.getState().sendAssemblyToArena();
+        if (spec.cadPresetId) {
+          useCadStore.getState().loadCadPreset(spec.cadPresetId);
+          await useCadStore.getState().triggerEvaluate();
+        }
+      },
       getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
       getPerfStats: () => ({
         geometries: renderer.info.memory.geometries,
@@ -559,8 +572,30 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     config.sumoBoxMassGrams,
     config.useCustomCadChassis,
     config.customCadMassGrams,
+    config.compiledAssembly,
     cadEvalResult,
   ]);
+
+  // Receive 1-click compiled Robot Assembly from Montagem 3D -> Rapier3D Arena!
+  useEffect(() => {
+    if (arenaLaunchSeq <= lastLaunchSeqRef.current || !compiledArenaSpec) return;
+    lastLaunchSeqRef.current = arenaLaunchSeq;
+    const spec = compiledArenaSpec;
+    setConfig((prev) => ({
+      ...prev,
+      scenario: spec.recommendedScenario,
+      wheelType: spec.wheelType,
+      motorId: spec.motorId,
+      batteryId: spec.batteryId,
+      showIrBar: spec.hasIrBar,
+      showUltrasonicSensor: spec.hasUltrasonic,
+      showSumoBlade: spec.hasSumoBlade,
+      chassisColorOverride: spec.chassisColorHex,
+      useCustomCadChassis: Boolean(spec.cadPresetId || useCadStore.getState().evalResult?.ok),
+      customCadMassGrams: spec.totalMassGrams,
+      compiledAssembly: spec,
+    }));
+  }, [arenaLaunchSeq, compiledArenaSpec]);
 
   // Live PID / throttle / controlMode updates without resetting world
   useEffect(() => {
@@ -601,6 +636,44 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] select-none">
       {/* Left Configuration Sidebar */}
       <aside className="w-[276px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col overflow-y-auto p-3 space-y-3 text-[11px]">
+        {config.compiledAssembly && (
+          <div
+            data-testid="arena-compiled-assembly-card"
+            className="p-2.5 rounded border border-[#f97316]/60 bg-[#f97316]/10 space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-mono-tech uppercase text-[#fdba74] font-semibold">
+                Montagem 3D Ativa
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  useAssemblyStore.getState().clearCompiledArenaSpec();
+                  setConfig((prev) => ({ ...prev, compiledAssembly: null }));
+                }}
+                className="text-[10px] text-[#94a3b8] hover:text-white underline"
+              >
+                Limpar
+              </button>
+            </div>
+            <div className="font-semibold text-[#f8fafc] leading-snug">
+              {config.compiledAssembly.assemblyName}
+            </div>
+            <div className="grid grid-cols-2 gap-1 font-mono-tech text-[10px] text-[#fed7aa]">
+              <span>Massa: {config.compiledAssembly.totalMassGrams.toFixed(1)} g</span>
+              <span>Peças: {config.compiledAssembly.partCount}</span>
+            </div>
+            <div className="font-mono-tech text-[9.5px] text-[#fde68a]">
+              CoM: X {config.compiledAssembly.comOffsetMm[0]} · Y {config.compiledAssembly.comOffsetMm[1]} · Z{' '}
+              {config.compiledAssembly.comOffsetMm[2]} mm
+            </div>
+            {config.compiledAssembly.warnings.map((w, i) => (
+              <div key={i} className="text-[9.5px] text-[#fcd34d] leading-tight">
+                ⚠ {w}
+              </div>
+            ))}
+          </div>
+        )}
         <div>
           <div className="text-[10px] font-mono-tech uppercase text-[#8b949e] mb-1.5">
             Cenário de Competição (Rapier3D)

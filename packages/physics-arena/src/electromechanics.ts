@@ -12,6 +12,9 @@ import {
 const ELECTRONICS_BASE_GRAMS = 38; // MCU PCB + 8-IR bar + brass standoffs + harness + tires
 
 export function computeRobotMassGrams(cfg: RobotArenaConfig): number {
+  if (cfg.compiledAssembly && cfg.compiledAssembly.totalMassGrams > 0) {
+    return Number((cfg.compiledAssembly.totalMassGrams + Math.max(0, cfg.extraPayloadGrams)).toFixed(1));
+  }
   const mat = CHASSIS_MATERIALS[cfg.chassisMaterial];
   const motor = MOTOR_PRESETS[cfg.motorId];
   const battery = BATTERY_PRESETS[cfg.batteryId];

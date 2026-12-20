@@ -3,6 +3,7 @@ import {
   ArenaPhysicsEngine,
   BATTERY_PRESETS,
   CHASSIS_MATERIALS,
+  compileAssemblyForArena,
   computeBatteryVoltage,
   computeImpactStressPct,
 } from '../index.js';
@@ -237,5 +238,125 @@ describe('@lacor/physics-arena (Rapier3D Apache-2.0)', () => {
     engine.dispose();
     // 123.5 (CAD) + 22 (2x N20) + 46 (LiPo 2S) + 38 (electronics) = 229.5 g
     expect(t.totalMassGrams).toBeCloseTo(229.5, 1);
+  });
+
+  it('compiles Mini-Sumô, Seguidor de Linha and Drone assemblies into Arena specs (Wave 3D)', () => {
+    const sumoSpec = compileAssemblyForArena(
+      {
+        id: 'asm-sumo-500g-v2',
+        name: 'Robô Mini-Sumô 500g V2',
+        gaugeId: 'mini_sumo_500g',
+        parts: [
+          { id: 'c', name: 'Chassi', sourceKind: 'cad_preset', refId: 'cad-sumo-wedge-v2', positionMm: [0, 4, 0], rotationDeg: [0, 0, 0], massGrams: 120, dimensionsMm: [98, 26, 98], colorHex: '#0ea5e9' },
+          { id: 'u', name: 'HC-SR04', sourceKind: 'catalog', refId: 'sensor.hcsr04', positionMm: [0, 12, -32], rotationDeg: [0, 0, 0], massGrams: 9, dimensionsMm: [45, 20, 15] },
+          { id: 'wl', name: 'Roda Esq', sourceKind: 'wheel', refId: 'wheel.offroad', positionMm: [-42, 0, 18], rotationDeg: [0, 0, 0], massGrams: 20, dimensionsMm: [16, 36, 36] },
+          { id: 'wr', name: 'Roda Dir', sourceKind: 'wheel', refId: 'wheel.offroad', positionMm: [42, 0, 18], rotationDeg: [0, 0, 0], massGrams: 20, dimensionsMm: [16, 36, 36] },
+        ],
+      },
+      {
+        partCount: 4,
+        totalMassGrams: 239,
+        centerOfMassMm: [0, 19.4, 6.3],
+        bboxMinMm: [-50, 0, -49],
+        bboxMaxMm: [50, 44.5, 49],
+        bboxSizeMm: [100, 44.5, 98],
+        droneTwr: null,
+      },
+    );
+    expect(sumoSpec.recommendedScenario).toBe('sumo_push');
+    expect(sumoSpec.wheelType).toBe('offroad');
+    expect(sumoSpec.hasUltrasonic).toBe(true);
+    expect(sumoSpec.hasSumoBlade).toBe(true);
+    expect(sumoSpec.totalMassGrams).toBe(239);
+    expect(sumoSpec.cadPresetId).toBe('cad-sumo-wedge-v2');
+
+    const lfSpec = compileAssemblyForArena(
+      {
+        id: 'asm-line-follower-v2',
+        name: 'Seguidor V2',
+        gaugeId: 'line_follower_pro',
+        parts: [
+          { id: 'ir', name: 'Barra IR', sourceKind: 'catalog', refId: 'sensor.ir.line_5ch', positionMm: [0, 5, -50], rotationDeg: [0, 0, 0], massGrams: 8, dimensionsMm: [65, 10, 18] },
+          { id: 'wl', name: 'Slick L', sourceKind: 'wheel', refId: 'wheel.slick', positionMm: [-50, 0, 15], rotationDeg: [0, 0, 0], massGrams: 16, dimensionsMm: [16, 33, 33] },
+        ],
+      },
+      {
+        partCount: 2,
+        totalMassGrams: 148,
+        centerOfMassMm: [0, 14, 0],
+        bboxMinMm: [-60, 0, -60],
+        bboxMaxMm: [60, 35, 60],
+        bboxSizeMm: [120, 35, 120],
+        droneTwr: null,
+      },
+    );
+    expect(lfSpec.recommendedScenario).toBe('line_follower');
+    expect(lfSpec.wheelType).toBe('slick');
+    expect(lfSpec.hasIrBar).toBe(true);
+
+    const droneSpec = compileAssemblyForArena(
+      {
+        id: 'asm-drone-mdf-quad',
+        name: 'Drone MDF',
+        gaugeId: 'drone_250mm',
+        parts: [
+          { id: 'p1', name: 'Hélice 1', sourceKind: 'propeller', refId: 'prop.2blade.cw', positionMm: [-96, 30, -40], rotationDeg: [0, 0, 0], massGrams: 2.5, dimensionsMm: [52, 6, 12], thrustGrams: 75, spinDirection: 'CW' },
+        ],
+      },
+      {
+        partCount: 1,
+        totalMassGrams: 178.7,
+        centerOfMassMm: [0, 18.9, 0],
+        bboxMinMm: [-115, 0, -66],
+        bboxMaxMm: [115, 37.3, 66],
+        bboxSizeMm: [231, 37.3, 132],
+        droneTwr: { totalThrustGrams: 300, twr: 1.68, torqueBalanced: true },
+      },
+    );
+    expect(droneSpec.hasPropellers).toBe(true);
+    expect(droneSpec.twr).toBe(1.68);
+    expect(droneSpec.warnings.some((w) => /sem rodas/i.test(w))).toBe(true);
+  });
+
+  it('runs Rapier3D physics using exact compiledAssembly mass, CoM offset and metadata without NaN', async () => {
+    const compiled = compileAssemblyForArena(
+      {
+        id: 'asm-sumo-test',
+        name: 'Mini-Sumô Compilado',
+        gaugeId: 'mini_sumo_500g',
+        parts: [
+          { id: 'c', name: 'Chassi', sourceKind: 'cad_preset', refId: 'cad-sumo-wedge-v2', positionMm: [0, 4, 0], rotationDeg: [0, 0, 0], massGrams: 120, dimensionsMm: [98, 26, 98] },
+        ],
+      },
+      {
+        partCount: 6,
+        totalMassGrams: 239,
+        centerOfMassMm: [0, 19.4, 6.3],
+        bboxMinMm: [-50, 0, -49],
+        bboxMaxMm: [50, 44.5, 49],
+        bboxSizeMm: [100, 44.5, 98],
+        droneTwr: null,
+      },
+    );
+    const engine = new ArenaPhysicsEngine({
+      scenario: compiled.recommendedScenario,
+      wheelType: compiled.wheelType,
+      motorId: compiled.motorId,
+      batteryId: compiled.batteryId,
+      compiledAssembly: compiled,
+      extraPayloadGrams: 0,
+    });
+    await engine.init();
+    for (let i = 0; i < 60; i++) {
+      engine.step(1 / 60);
+    }
+    const t = engine.getTelemetry();
+    engine.dispose();
+
+    expect(t.totalMassGrams).toBeCloseTo(239, 1);
+    expect(t.activeAssemblyName).toBe('Mini-Sumô Compilado');
+    expect(t.assemblyComOffsetMm).toEqual([0, 19.4, 6.3]);
+    expect(Number.isFinite(t.posMm[0])).toBe(true);
+    expect(Number.isFinite(t.posMm[2])).toBe(true);
   });
 });

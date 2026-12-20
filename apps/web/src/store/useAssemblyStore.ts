@@ -3,8 +3,13 @@ import type {
   AssemblyGaugeId,
   AssemblyJointKind,
   AssemblyPartNode,
+  CircuitPartInstance,
   RobotAssemblyDocument,
 } from '@lacor/schema';
+import {
+  compileAssemblyForArena,
+  type CompiledArenaRobotSpec,
+} from '@lacor/physics-arena';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import {
   LACOR_ASSEMBLY_PRESETS,
@@ -49,6 +54,14 @@ interface AssemblyState {
   toggleMates: () => void;
   toggleSpinPreview: () => void;
   exportAssemblyJson: () => { ok: boolean; fileName: string; bytes: number };
+  importWorkbenchElectronics: (
+    parts: CircuitPartInstance[],
+    customPoses: Record<string, { positionMm: [number, number, number]; rotationDeg: [number, number, number] }>,
+  ) => number;
+  compiledArenaSpec: CompiledArenaRobotSpec | null;
+  arenaLaunchSeq: number;
+  sendAssemblyToArena: () => CompiledArenaRobotSpec;
+  clearCompiledArenaSpec: () => void;
 }
 
 export const useAssemblyStore = create<AssemblyState>((set, get) => ({
@@ -282,6 +295,75 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
   toggleCom: () => set((s) => ({ showCom: !s.showCom })),
   toggleMates: () => set((s) => ({ showMates: !s.showMates })),
   toggleSpinPreview: () => set((s) => ({ spinPreview: !s.spinPreview })),
+  compiledArenaSpec: null,
+  arenaLaunchSeq: 0,
+
+  importWorkbenchElectronics: (parts, customPoses) => {
+    if (parts.length === 0) return 0;
+    let cx = 0;
+    let cz = 0;
+    for (const p of parts) {
+      cx += p.positionMm[0];
+      cz += p.positionMm[1];
+    }
+    cx /= parts.length;
+    cz /= parts.length;
+
+    const importedNodes: AssemblyPartNode[] = [];
+    for (const p of parts) {
+      const manifest = CATALOG_BY_ID[p.componentId];
+      if (!manifest) continue;
+      const custom = customPoses[p.instanceId];
+      const pos: [number, number, number] = custom
+        ? [...custom.positionMm]
+        : [Number((p.positionMm[0] - cx).toFixed(1)), 12, Number((p.positionMm[1] - cz).toFixed(1))];
+      const rot: [number, number, number] = custom
+        ? [...custom.rotationDeg]
+        : [0, -p.rotationDeg, 0];
+      const d = manifest.physical.dimensionsMm;
+      importedNodes.push({
+        id: `wb_${p.instanceId}`,
+        name: `${p.label} (Bancada)`,
+        sourceKind: 'catalog',
+        refId: manifest.id,
+        positionMm: pos,
+        rotationDeg: rot,
+        massGrams: manifest.physical.massGrams,
+        dimensionsMm: [d.width, d.height, d.depth],
+      });
+    }
+
+    if (importedNodes.length === 0) return 0;
+    set((s) => {
+      const keptParts = s.doc.parts.filter((p) => !p.id.startsWith('wb_'));
+      const keptMates = s.doc.mates.filter(
+        (m) => !m.childPartId.startsWith('wb_') && !m.parentPartId.startsWith('wb_'),
+      );
+      const nextDoc: RobotAssemblyDocument = {
+        ...s.doc,
+        parts: [...keptParts, ...importedNodes],
+        mates: keptMates,
+      };
+      return {
+        doc: nextDoc,
+        analysis: analyzeRobotAssembly(nextDoc),
+        selectedPartId: importedNodes[0]?.id ?? s.selectedPartId,
+      };
+    });
+    return importedNodes.length;
+  },
+
+  sendAssemblyToArena: () => {
+    const s = get();
+    const spec = compileAssemblyForArena(s.doc, s.analysis);
+    set({
+      compiledArenaSpec: spec,
+      arenaLaunchSeq: s.arenaLaunchSeq + 1,
+    });
+    return spec;
+  },
+
+  clearCompiledArenaSpec: () => set({ compiledArenaSpec: null }),
 
   exportAssemblyJson: () => {
     const s = get();

@@ -12,10 +12,12 @@ import {
   Magnet,
   Play,
   Pause,
+  Rocket,
   ShieldAlert,
   Trash2,
   Weight,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import type { AssemblyGaugeId, AssemblyPartNode } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
@@ -31,6 +33,7 @@ import { cadWorkerClient } from '../cad/cadWorkerClient.js';
 import { buildComponentMesh } from '../scene/componentBuilders.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useCadStore } from '../store/useCadStore.js';
+import { useLabStore } from '../store/useLabStore.js';
 
 declare global {
   interface Window {
@@ -207,6 +210,8 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   const addWheelPart = useAssemblyStore((s) => s.addWheelPart);
   const addPropellerPart = useAssemblyStore((s) => s.addPropellerPart);
   const addActiveCadChassis = useAssemblyStore((s) => s.addActiveCadChassis);
+  const importWorkbenchElectronics = useAssemblyStore((s) => s.importWorkbenchElectronics);
+  const sendAssemblyToArena = useAssemblyStore((s) => s.sendAssemblyToArena);
   const updatePart = useAssemblyStore((s) => s.updatePart);
   const removePart = useAssemblyStore((s) => s.removePart);
   const snapSelectedPartToChassis = useAssemblyStore((s) => s.snapSelectedPartToChassis);
@@ -638,6 +643,23 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             <Box className="w-3.5 h-3.5" />
             <span>Inserir Peça Atual do CAD 3D</span>
           </button>
+          <button
+            type="button"
+            data-testid="btn-assembly-import-workbench"
+            onClick={() => {
+              const wbParts = useLabStore.getState().project.circuit.parts;
+              const wbPoses = useCadStore.getState().workbenchPartPoses;
+              const count = importWorkbenchElectronics(wbParts, wbPoses);
+              if (count > 0) {
+                setExportMsg(`${count} peça(s) importada(s) da Bancada (conexões preservadas)`);
+                setTimeout(() => setExportMsg(null), 3500);
+              }
+            }}
+            className="w-full h-7 rounded bg-[#22c55e]/15 hover:bg-[#22c55e]/25 border border-[#22c55e]/50 text-[#86efac] font-medium flex items-center justify-center gap-1.5"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Importar Bancada Eletrônica</span>
+          </button>
           <div className="grid grid-cols-3 gap-1 text-[10px]">
             {(
               [
@@ -1009,6 +1031,22 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         </div>
 
         <div className="mt-auto space-y-1.5 pt-2 border-t border-[#262c36]">
+          <button
+            type="button"
+            data-testid="btn-send-assembly-to-arena"
+            onClick={async () => {
+              const spec = sendAssemblyToArena();
+              if (spec.cadPresetId) {
+                useCadStore.getState().loadCadPreset(spec.cadPresetId);
+                await useCadStore.getState().triggerEvaluate();
+              }
+              useLabStore.getState().setWorkspaceTab('arena');
+            }}
+            className="w-full h-8 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5"
+          >
+            <Rocket className="w-3.5 h-3.5" />
+            <span>Enviar Montagem → Arena 3D</span>
+          </button>
           <button
             type="button"
             data-testid="btn-export-assembly"

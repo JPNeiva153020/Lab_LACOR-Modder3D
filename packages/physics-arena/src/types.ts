@@ -6,6 +6,7 @@ export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
 export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla' | 'cardboard';
 export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | 'high_grip_sandpaper';
 export type ControlMode = 'auto' | 'manual' | 'firmware';
+import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
 
 export interface MotorPreset {
   id: MotorPresetId;
@@ -221,6 +222,7 @@ export interface RobotArenaConfig {
   showUltrasonicSensor?: boolean;
   useCustomCadChassis?: boolean;
   customCadMassGrams?: number | null;
+  compiledAssembly?: CompiledArenaRobotSpec | null;
 }
 
 export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
@@ -247,6 +249,7 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   showUltrasonicSensor: false,
   useCustomCadChassis: false,
   customCadMassGrams: null,
+  compiledAssembly: null,
 };
 
 export interface ManualControlInput {
@@ -312,5 +315,7 @@ export interface ArenaTelemetry {
   brokenPartPosMm: [number, number, number] | null;
   brokenPartQuat: [number, number, number, number] | null;
   frontObstacleDistCm: number;
+  activeAssemblyName: string | null;
+  assemblyComOffsetMm: [number, number, number] | null;
   statusMessage: string;
 }

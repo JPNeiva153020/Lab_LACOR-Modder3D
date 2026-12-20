@@ -32,6 +32,11 @@ const initialPreset = LACOR_CAD_PRESETS[0];
 let evalSeq = 0;
 let camSeq = 1;
 
+export interface WorkbenchPart3DPose {
+  positionMm: [number, number, number];
+  rotationDeg: [number, number, number];
+}
+
 interface CadState {
   presetId: string;
   cadMode: CadMode;
@@ -46,6 +51,8 @@ interface CadState {
   showDfmOverlay: boolean;
   showElectronicsGhost: boolean;
   syncWorkbenchElectronics: boolean;
+  workbenchPartPoses: Record<string, WorkbenchPart3DPose>;
+  selectedWorkbenchPartId: string | null;
   laserKerfMm: number;
   laserMode: 'auto_sheets' | 'top_projection';
   cameraCommand: CadCameraCommand | null;
@@ -54,6 +61,10 @@ interface CadState {
   newBlankCadProject: () => void;
   clearCadFeatures: () => void;
   toggleSyncWorkbenchElectronics: () => void;
+  selectWorkbenchPart: (instanceId: string | null) => void;
+  ensureWorkbenchPartPoses: (parts: CircuitPartInstance[]) => void;
+  updateWorkbenchPartPose: (instanceId: string, patch: Partial<WorkbenchPart3DPose>) => void;
+  resetWorkbenchPartPoses: (parts: CircuitPartInstance[]) => void;
   generateEnclosureFromWorkbench: (parts: CircuitPartInstance[]) => void;
   setCadMode: (mode: CadMode) => void;
   convertVisualToCode: () => void;
@@ -103,6 +114,8 @@ export const useCadStore = create<CadState>((set, get) => ({
   showDfmOverlay: false,
   showElectronicsGhost: true,
   syncWorkbenchElectronics: false,
+  workbenchPartPoses: {},
+  selectedWorkbenchPartId: null,
   laserKerfMm: 0.15,
   laserMode: 'auto_sheets',
   cameraCommand: null,
@@ -190,6 +203,87 @@ return cad.box(larg, alt, prof);
 
   toggleSyncWorkbenchElectronics: () =>
     set((s) => ({ syncWorkbenchElectronics: !s.syncWorkbenchElectronics })),
+
+  selectWorkbenchPart: (selectedWorkbenchPartId) => set({ selectedWorkbenchPartId }),
+
+  ensureWorkbenchPartPoses: (parts) => {
+    if (parts.length === 0) return;
+    let cx = 0;
+    let cz = 0;
+    for (const p of parts) {
+      cx += p.positionMm[0];
+      cz += p.positionMm[1];
+    }
+    cx /= parts.length;
+    cz /= parts.length;
+    set((s) => {
+      let changed = false;
+      const next = { ...s.workbenchPartPoses };
+      for (const p of parts) {
+        if (!next[p.instanceId]) {
+          changed = true;
+          next[p.instanceId] = {
+            positionMm: [
+              Number((p.positionMm[0] - cx).toFixed(1)),
+              3.5,
+              Number((p.positionMm[1] - cz).toFixed(1)),
+            ],
+            rotationDeg: [0, -p.rotationDeg, 0],
+          };
+        }
+      }
+      if (!changed) return s;
+      return {
+        workbenchPartPoses: next,
+        selectedWorkbenchPartId: s.selectedWorkbenchPartId ?? parts[0]?.instanceId ?? null,
+      };
+    });
+  },
+
+  updateWorkbenchPartPose: (instanceId, patch) => {
+    set((s) => {
+      const prev = s.workbenchPartPoses[instanceId] ?? {
+        positionMm: [0, 3.5, 0] as [number, number, number],
+        rotationDeg: [0, 0, 0] as [number, number, number],
+      };
+      return {
+        workbenchPartPoses: {
+          ...s.workbenchPartPoses,
+          [instanceId]: {
+            positionMm: patch.positionMm ?? prev.positionMm,
+            rotationDeg: patch.rotationDeg ?? prev.rotationDeg,
+          },
+        },
+      };
+    });
+  },
+
+  resetWorkbenchPartPoses: (parts) => {
+    if (parts.length === 0) return;
+    let cx = 0;
+    let cz = 0;
+    for (const p of parts) {
+      cx += p.positionMm[0];
+      cz += p.positionMm[1];
+    }
+    cx /= parts.length;
+    cz /= parts.length;
+    const next: Record<string, WorkbenchPart3DPose> = {};
+    for (const p of parts) {
+      next[p.instanceId] = {
+        positionMm: [
+          Number((p.positionMm[0] - cx).toFixed(1)),
+          3.5,
+          Number((p.positionMm[1] - cz).toFixed(1)),
+        ],
+        rotationDeg: [0, -p.rotationDeg, 0],
+      };
+    }
+    set({
+      workbenchPartPoses: next,
+      selectedWorkbenchPartId: parts[0]?.instanceId ?? null,
+    });
+  },
 
   generateEnclosureFromWorkbench: (parts) => {
     if (parts.length === 0) return;

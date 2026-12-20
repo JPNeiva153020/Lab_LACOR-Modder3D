@@ -17,7 +17,9 @@ import {
   Hexagon,
   Layers,
   Link2,
+  Lock,
   Plus,
+  RotateCcw,
   Scissors,
   SlidersHorizontal,
   Trash2,
@@ -37,6 +39,8 @@ export function CadStudio() {
   const evalResult = useCadStore((s) => s.evalResult);
   const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
   const syncWorkbenchElectronics = useCadStore((s) => s.syncWorkbenchElectronics);
+  const workbenchPartPoses = useCadStore((s) => s.workbenchPartPoses);
+  const selectedWorkbenchPartId = useCadStore((s) => s.selectedWorkbenchPartId);
   const laserKerfMm = useCadStore((s) => s.laserKerfMm);
   const laserMode = useCadStore((s) => s.laserMode);
   const workbenchParts = useLabStore((s) => s.project.circuit.parts);
@@ -45,6 +49,10 @@ export function CadStudio() {
   const newBlankCadProject = useCadStore((s) => s.newBlankCadProject);
   const clearCadFeatures = useCadStore((s) => s.clearCadFeatures);
   const toggleSyncWorkbenchElectronics = useCadStore((s) => s.toggleSyncWorkbenchElectronics);
+  const selectWorkbenchPart = useCadStore((s) => s.selectWorkbenchPart);
+  const ensureWorkbenchPartPoses = useCadStore((s) => s.ensureWorkbenchPartPoses);
+  const updateWorkbenchPartPose = useCadStore((s) => s.updateWorkbenchPartPose);
+  const resetWorkbenchPartPoses = useCadStore((s) => s.resetWorkbenchPartPoses);
   const generateEnclosureFromWorkbench = useCadStore((s) => s.generateEnclosureFromWorkbench);
   const setCadMode = useCadStore((s) => s.setCadMode);
   const convertVisualToCode = useCadStore((s) => s.convertVisualToCode);
@@ -253,7 +261,11 @@ export function CadStudio() {
               <button
                 type="button"
                 data-testid="btn-cad-sync-workbench"
-                onClick={toggleSyncWorkbenchElectronics}
+                onClick={() => {
+                  const nextOn = !syncWorkbenchElectronics;
+                  toggleSyncWorkbenchElectronics();
+                  if (nextOn) ensureWorkbenchPartPoses(workbenchParts);
+                }}
                 className={`h-6 px-1.5 rounded text-[10px] border transition-colors ${
                   syncWorkbenchElectronics
                     ? 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac] font-medium'
@@ -265,12 +277,113 @@ export function CadStudio() {
               <button
                 type="button"
                 data-testid="btn-cad-gen-enclosure"
-                onClick={() => generateEnclosureFromWorkbench(workbenchParts)}
+                onClick={() => {
+                  generateEnclosureFromWorkbench(workbenchParts);
+                  ensureWorkbenchPartPoses(workbenchParts);
+                }}
                 className="h-6 px-1.5 rounded text-[10px] bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] font-medium"
               >
                 Gerar Case
               </button>
             </div>
+            {syncWorkbenchElectronics && workbenchParts.length > 0 && (() => {
+              const selPart =
+                workbenchParts.find((p) => p.instanceId === selectedWorkbenchPartId) ??
+                workbenchParts[0];
+              const selPose = selPart
+                ? (workbenchPartPoses[selPart.instanceId] ?? {
+                    positionMm: [0, 3.5, 0] as [number, number, number],
+                    rotationDeg: [0, -selPart.rotationDeg, 0] as [number, number, number],
+                  })
+                : null;
+              return (
+                <div
+                  data-testid="cad-workbench-reposition"
+                  className="mt-1.5 pt-1.5 border-t border-[#262c36] space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-[9.5px]">
+                    <span className="flex items-center gap-1 text-[#86efac] font-mono-tech">
+                      <Lock className="w-2.5 h-2.5" /> Pinos/Fios travados
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => resetWorkbenchPartPoses(workbenchParts)}
+                      className="flex items-center gap-0.5 text-[#8b949e] hover:text-[#e6edf3]"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" /> Resetar
+                    </button>
+                  </div>
+                  <div className="max-h-20 overflow-y-auto space-y-0.5 pr-0.5">
+                    {workbenchParts.map((p) => {
+                      const active = selPart?.instanceId === p.instanceId;
+                      return (
+                        <button
+                          key={p.instanceId}
+                          type="button"
+                          onClick={() => {
+                            ensureWorkbenchPartPoses(workbenchParts);
+                            selectWorkbenchPart(p.instanceId);
+                          }}
+                          className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] truncate border ${
+                            active
+                              ? 'bg-[#38bdf8]/20 border-[#38bdf8]/70 text-[#e0f2fe]'
+                              : 'bg-[#16191f] border-[#262c36] text-[#94a3b8] hover:text-white'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selPart && selPose && (
+                    <div className="space-y-1">
+                      <div className="grid grid-cols-3 gap-1">
+                        {(['X', 'Y', 'Z'] as const).map((ax, idx) => (
+                          <label key={ax} className="flex flex-col gap-0.5">
+                            <span className="text-[9px] font-mono-tech text-[#8b949e]">
+                              Pos {ax}
+                            </span>
+                            <input
+                              type="number"
+                              step={1}
+                              data-testid={`cad-wb-pos-${ax.toLowerCase()}`}
+                              value={selPose.positionMm[idx]}
+                              onChange={(e) => {
+                                const next: [number, number, number] = [...selPose.positionMm];
+                                next[idx] = Number(e.target.value) || 0;
+                                updateWorkbenchPartPose(selPart.instanceId, { positionMm: next });
+                              }}
+                              className="h-5 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(['RX', 'RY', 'RZ'] as const).map((ax, idx) => (
+                          <label key={ax} className="flex flex-col gap-0.5">
+                            <span className="text-[9px] font-mono-tech text-[#8b949e]">
+                              {ax}°
+                            </span>
+                            <input
+                              type="number"
+                              step={15}
+                              data-testid={`cad-wb-rot-${ax.toLowerCase()}`}
+                              value={selPose.rotationDeg[idx]}
+                              onChange={(e) => {
+                                const next: [number, number, number] = [...selPose.rotationDeg];
+                                next[idx] = Number(e.target.value) || 0;
+                                updateWorkbenchPartPose(selPart.instanceId, { rotationDeg: next });
+                              }}
+                              className="h-5 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-1 bg-[#111317] border border-[#262c36] rounded p-0.5">
