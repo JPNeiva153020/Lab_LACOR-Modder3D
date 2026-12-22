@@ -588,30 +588,30 @@ export function CadViewport() {
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 
   return (
-    <div className="relative flex-1 h-full overflow-hidden bg-[#111317]">
+    <div className="relative flex-1 h-full overflow-hidden bg-input">
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Top-left CAD kernel HUD */}
-      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 text-[10.5px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2 py-1 rounded">
-        <span className="text-[#38bdf8] font-semibold">MANIFOLD-3D</span>
+      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 text-[11px] font-mono-tech text-ink-2 bg-panel/90 border border-line px-2 py-1 rounded">
+        <span className="text-accent-ink font-semibold">CAD 3D</span>
         <span>|</span>
         {evaluating ? (
-          <span className="text-[#f59e0b]">CSG...</span>
+          <span className="text-warn-ink">CSG...</span>
         ) : evalResult?.ok ? (
           <>
-            <span className="text-[#86efac]">
+            <span className="text-ok-ink">
               {evalResult.watertight ? 'OK' : 'Aberta'}
             </span>
             <span>|</span>
             <span>{totalTris.toLocaleString('pt-BR')} tris</span>
           </>
         ) : (
-          <span className="text-[#f87171]">Erro</span>
+          <span className="text-danger-ink">Erro</span>
         )}
       </div>
 
       {/* Top-right compact viewport toggles */}
-      <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+      <div className="absolute top-3 right-3 flex items-center gap-1 bg-panel/90 border border-line p-1 rounded text-[12px] font-mono-tech">
         {syncWorkbenchElectronics && workbenchParts.length > 0 && (
           <>
             <button
@@ -620,8 +620,8 @@ export function CadViewport() {
               onClick={() => setGizmoMode('translate')}
               className={`px-2 py-0.5 rounded ${
                 gizmoMode === 'translate'
-                  ? 'bg-[#38bdf8]/25 text-[#7dd3fc] font-semibold'
-                  : 'text-[#8b949e] hover:text-white'
+                  ? 'bg-accent/25 text-accent-ink font-semibold'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               Mover (G)
@@ -632,20 +632,20 @@ export function CadViewport() {
               onClick={() => setGizmoMode('rotate')}
               className={`px-2 py-0.5 rounded ${
                 gizmoMode === 'rotate'
-                  ? 'bg-[#f97316]/25 text-[#fdba74] font-semibold'
-                  : 'text-[#8b949e] hover:text-white'
+                  ? 'bg-accent/25 text-accent-ink font-semibold'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               Girar (R)
             </button>
-            <span className="text-[#2d3543]">|</span>
+            <span className="text-ink-3">|</span>
           </>
         )}
         <button
           type="button"
           onClick={() => useCadStore.getState().toggleWireframe()}
           className={`px-2 py-0.5 rounded ${
-            showWireframe ? 'bg-[#38bdf8]/20 text-[#7dd3fc]' : 'text-[#8b949e] hover:text-white'
+            showWireframe ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
           }`}
         >
           Arestas
@@ -654,7 +654,7 @@ export function CadViewport() {
           type="button"
           onClick={() => useCadStore.getState().toggleCom()}
           className={`px-2 py-0.5 rounded ${
-            showCom ? 'bg-[#facc15]/20 text-[#fde047]' : 'text-[#8b949e] hover:text-white'
+            showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
           }`}
         >
           CoM
@@ -665,7 +665,7 @@ export function CadViewport() {
           title="Destacar faces de Overhang (>45°) que exigem suporte na impressão 3D"
           onClick={() => useCadStore.getState().toggleDfmOverlay()}
           className={`px-2 py-0.5 rounded ${
-            showDfmOverlay ? 'bg-[#ef4444]/25 text-[#fca5a5]' : 'text-[#8b949e] hover:text-white'
+            showDfmOverlay ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
           }`}
         >
           DFM
@@ -676,8 +676,8 @@ export function CadViewport() {
             onClick={() => useCadStore.getState().toggleElectronicsGhost()}
             className={`px-2 py-0.5 rounded ${
               showElectronicsGhost
-                ? 'bg-[#22c55e]/20 text-[#86efac]'
-                : 'text-[#8b949e] hover:text-white'
+                ? 'bg-accent/20 text-accent-ink'
+                : 'text-ink-2 hover:text-white'
             }`}
           >
             Eletrônica
@@ -686,7 +686,7 @@ export function CadViewport() {
         <button
           type="button"
           onClick={() => useCadStore.getState().requestCamera('iso')}
-          className="px-2 py-0.5 rounded text-[#8b949e] hover:text-white"
+          className="px-2 py-0.5 rounded text-ink-2 hover:text-white"
         >
           Iso
         </button>

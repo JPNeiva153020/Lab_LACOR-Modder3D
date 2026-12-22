@@ -1,18 +1,33 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: dark;
-  --bg-canvas: #111317;
-  --bg-panel: #16191f;
-  --bg-elevated: #1c2028;
-  --border-hairline: #262c36;
-  --border-active: #38bdf8;
-  --text-primary: #e6edf3;
-  --text-muted: #8b949e;
+/*
+ * Tokens do masterplan (cap. 02): superfícies neutras, um único destaque e cores
+ * semânticas reservadas a resultado real de engenharia (ERC, colisão, DFM).
+ */
+@theme {
+  --color-canvas: #0e1116;
+  --color-panel: #151921;
+  --color-raised: #1c222d;
+  --color-input: #10141b;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-ink: #e8edf4;
+  --color-ink-2: #94a3b8;
+  --color-ink-3: #7c8ba1;
+  --color-accent: #3b82f6;
+  --color-accent-solid: #2563eb;
+  --color-accent-ink: #7fb0fb;
+  --color-ok: #10b981;
+  --color-ok-ink: #5ad8ab;
+  --color-warn: #f59e0b;
+  --color-warn-ink: #f8c15c;
+  --color-danger: #ef4444;
+  --color-danger-ink: #f99393;
+  --font-sans: 'Inter Variable', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', Consolas, monospace;
 }
 
-* {
-  box-sizing: border-box;
+:root {
+  color-scheme: dark;
 }
 
 html,
@@ -20,39 +35,36 @@ body,
 #root {
   width: 100%;
   height: 100%;
-  margin: 0;
-  padding: 0;
-  font-family:
-    'Inter',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
 .font-mono-tech {
-  font-family: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* Precision thin scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
 }
 
-::-webkit-scrollbar-track {
-  background: #14171c;
+input[type='range'],
+input[type='checkbox'] {
+  accent-color: var(--color-accent);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #2b323d;
-  border-radius: 3px;
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #3d4756;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2f3846 transparent;
 }

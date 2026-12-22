@@ -51,6 +51,7 @@ import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useLabStore } from '../store/useLabStore.js';
 import { useCadStore } from '../store/useCadStore.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
+import { useArenaStore } from '../store/useArenaStore.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -78,7 +79,8 @@ interface ArenaStudioProps {
 }
 
 export function ArenaStudio({ active }: ArenaStudioProps) {
-  const [config, setConfig] = useState<RobotArenaConfig>(DEFAULT_ARENA_CONFIG);
+  const config = useArenaStore((s) => s.config);
+  const setConfig = useArenaStore((s) => s.setConfig);
   const [running, setRunning] = useState(true);
   const [cameraMode, setCameraMode] = useState<ArenaCameraMode>('follow');
   const [ready, setReady] = useState(false);
@@ -633,16 +635,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] select-none">
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-input select-none">
       {/* Left Configuration Sidebar */}
-      <aside className="w-[276px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col overflow-y-auto p-3 space-y-3 text-[11px]">
+      <aside className="w-[276px] shrink-0 bg-panel border-r border-line flex flex-col overflow-y-auto p-3 space-y-3 text-[12px]">
         {config.compiledAssembly && (
           <div
             data-testid="arena-compiled-assembly-card"
-            className="p-2.5 rounded border border-[#f97316]/60 bg-[#f97316]/10 space-y-1.5"
+            className="p-2.5 rounded border border-accent/60 bg-accent/10 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-mono-tech uppercase text-[#fdba74] font-semibold">
+              <span className="text-[11px] font-mono-tech uppercase text-accent-ink font-semibold">
                 Montagem 3D Ativa
               </span>
               <button
@@ -651,32 +653,32 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   useAssemblyStore.getState().clearCompiledArenaSpec();
                   setConfig((prev) => ({ ...prev, compiledAssembly: null }));
                 }}
-                className="text-[10px] text-[#94a3b8] hover:text-white underline"
+                className="text-[11px] text-ink-2 hover:text-white underline"
               >
                 Limpar
               </button>
             </div>
-            <div className="font-semibold text-[#f8fafc] leading-snug">
+            <div className="font-semibold text-ink leading-snug">
               {config.compiledAssembly.assemblyName}
             </div>
-            <div className="grid grid-cols-2 gap-1 font-mono-tech text-[10px] text-[#fed7aa]">
+            <div className="grid grid-cols-2 gap-1 font-mono-tech text-[11px] text-accent-ink">
               <span>Massa: {config.compiledAssembly.totalMassGrams.toFixed(1)} g</span>
               <span>Peças: {config.compiledAssembly.partCount}</span>
             </div>
-            <div className="font-mono-tech text-[9.5px] text-[#fde68a]">
+            <div className="font-mono-tech text-[11px] text-warn-ink">
               CoM: X {config.compiledAssembly.comOffsetMm[0]} · Y {config.compiledAssembly.comOffsetMm[1]} · Z{' '}
               {config.compiledAssembly.comOffsetMm[2]} mm
             </div>
             {config.compiledAssembly.warnings.map((w, i) => (
-              <div key={i} className="text-[9.5px] text-[#fcd34d] leading-tight">
+              <div key={i} className="text-[11px] text-warn-ink leading-tight">
                 ⚠ {w}
               </div>
             ))}
           </div>
         )}
         <div>
-          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e] mb-1.5">
-            Cenário de Competição (Rapier3D)
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2 mb-1.5">
+            Cenário de Competição 
           </div>
           <div className="grid grid-cols-1 gap-1">
             {(
@@ -692,10 +694,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 type="button"
                 data-testid={`arena-scenario-${id}`}
                 onClick={() => updateCfg('scenario', id)}
-                className={`h-8 px-2.5 rounded border text-left font-medium transition-colors ${
+                className={`min-h-8 px-2.5 py-1 rounded border text-left font-medium transition-colors ${
                   config.scenario === id
-                    ? 'bg-[#38bdf8]/15 border-[#38bdf8] text-[#e6edf3]'
-                    : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                    ? 'bg-accent/15 border-accent text-ink'
+                    : 'bg-input border-line text-ink-2 hover:text-ink'
                 }`}
               >
                 {label}
@@ -705,12 +707,12 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           {/* Track Map Template Selector (Line Follower) */}
           {config.scenario === 'line_follower' && (
             <label className="block space-y-1 pt-1">
-              <span className="text-[#8b949e]">Mapa / Template da Pista</span>
+              <span className="text-ink-2">Mapa / Template da Pista</span>
               <select
                 data-testid="arena-track-template"
                 value={config.lineTrackTemplate ?? 'chicane_s'}
                 onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
-                className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+                className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
               >
                 {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
@@ -723,8 +725,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         </div>
 
         {/* Robot Hardware, Appearance & Modular Attachments */}
-        <div className="pt-2 border-t border-[#262c36] space-y-2">
-          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+        <div className="pt-2 border-t border-line space-y-2">
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
             Personalizar Robô & Hardware
           </div>
 
@@ -753,17 +755,17 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             }}
             className={`w-full px-2.5 py-1.5 rounded border text-left transition-colors flex items-center justify-between gap-2 ${
               config.useCustomCadChassis
-                ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#e0f2fe]'
-                : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                ? 'bg-accent/20 border-accent text-accent-ink'
+                : 'bg-input border-line text-ink-2 hover:text-ink'
             }`}
           >
             <span className="flex items-center gap-1.5 font-medium truncate">
-              <Box className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+              <Box className="w-3.5 h-3.5 text-accent-ink shrink-0" />
               <span className="truncate">
                 {config.useCustomCadChassis ? `CAD: ${cadDocName}` : 'Usar Meu Chassi do CAD 3D'}
               </span>
             </span>
-            <span className="font-mono-tech text-[10px] text-[#38bdf8] shrink-0">
+            <span className="font-mono-tech text-[11px] text-accent-ink shrink-0">
               {cadEvalResult?.ok ? `${cadEvalResult.cadMassGrams.toFixed(0)}g` : 'CAD'}
             </span>
           </button>
@@ -781,7 +783,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   customCadMassGrams: ev?.ok ? ev.cadMassGrams : prev.customCadMassGrams,
                 }));
               }}
-              className="w-full h-7 bg-[#111317] border border-[#38bdf8]/50 rounded px-2 text-[#e0f2fe]"
+              className="w-full h-7 bg-input border border-accent/50 rounded px-2 text-accent-ink"
             >
               {LACOR_CAD_PRESETS.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -796,7 +798,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           {/* Chassis Color Swatches */}
           <div className="space-y-1">
-            <span className="text-[#8b949e] block">Cor / Acabamento do Chassi</span>
+            <span className="text-ink-2 block">Cor / Acabamento do Chassi</span>
             <div className="flex items-center gap-1.5">
               {(
                 [
@@ -817,8 +819,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                     onClick={() => updateCfg('chassisColorOverride', hex)}
                     className={`w-6 h-5 rounded border transition-transform ${
                       activeSwatch
-                        ? 'border-[#38bdf8] scale-110 ring-1 ring-[#38bdf8]'
-                        : 'border-[#323b4a] hover:border-[#8b949e]'
+                        ? 'border-accent scale-110 ring-1 ring-accent'
+                        : 'border-line hover:border-line'
                     }`}
                     style={{ background: bg }}
                   />
@@ -829,8 +831,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           {/* Wheel Type Selector */}
           <div className="space-y-1">
-            <span className="text-[#8b949e] block">Tipo de Roda</span>
-            <div className="grid grid-cols-3 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
+            <span className="text-ink-2 block">Tipo de Roda</span>
+            <div className="grid grid-cols-3 gap-1 bg-input p-0.5 rounded border border-line">
               {(
                 [
                   ['slick', 'Slick'],
@@ -843,10 +845,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   type="button"
                   data-testid={`arena-wheel-${wt}`}
                   onClick={() => updateCfg('wheelType', wt)}
-                  className={`h-6 rounded font-mono-tech text-[10px] transition-colors ${
+                  className={`h-6 rounded font-mono-tech text-[11px] transition-colors ${
                     (config.wheelType ?? 'slick') === wt
-                      ? 'bg-[#38bdf8]/20 text-[#7dd3fc] font-semibold'
-                      : 'text-[#8b949e] hover:text-[#e6edf3]'
+                      ? 'bg-accent/20 text-accent-ink font-semibold'
+                      : 'text-ink-2 hover:text-ink'
                   }`}
                 >
                   {lbl}
@@ -857,15 +859,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           {/* Modular Snap-on Attachments */}
           <div className="space-y-1">
-            <span className="text-[#8b949e] block">Módulos Encaixáveis</span>
+            <span className="text-ink-2 block">Módulos Encaixáveis</span>
             <div className="grid grid-cols-3 gap-1">
               <button
                 type="button"
                 onClick={() => updateCfg('showIrBar', config.showIrBar === false ? true : false)}
-                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                className={`h-6 rounded border font-mono-tech text-[11px] transition-colors ${
                   config.showIrBar !== false
-                    ? 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac]'
-                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                    : 'bg-input border-line text-ink-3'
                 }`}
               >
                 Barra IR
@@ -874,10 +876,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 type="button"
                 data-testid="arena-toggle-blade"
                 onClick={() => updateCfg('showSumoBlade', !config.showSumoBlade)}
-                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                className={`h-6 rounded border font-mono-tech text-[11px] transition-colors ${
                   config.showSumoBlade
-                    ? 'bg-[#f97316]/20 border-[#f97316]/60 text-[#fed7aa]'
-                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                    : 'bg-input border-line text-ink-3'
                 }`}
               >
                 Lâmina Sumô
@@ -886,10 +888,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 type="button"
                 data-testid="arena-toggle-hcsr04"
                 onClick={() => updateCfg('showUltrasonicSensor', !config.showUltrasonicSensor)}
-                className={`h-6 rounded border font-mono-tech text-[9.5px] transition-colors ${
+                className={`h-6 rounded border font-mono-tech text-[11px] transition-colors ${
                   config.showUltrasonicSensor
-                    ? 'bg-[#38bdf8]/20 border-[#38bdf8]/60 text-[#bae6fd]'
-                    : 'bg-[#111317] border-[#262c36] text-[#6e7681]'
+                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                    : 'bg-input border-line text-ink-3'
                 }`}
               >
                 HC-SR04
@@ -898,11 +900,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </div>
 
           <label className="block space-y-1">
-            <span className="text-[#8b949e]">Par de Motores DC</span>
+            <span className="text-ink-2">Par de Motores DC</span>
             <select
               value={config.motorId}
               onChange={(e) => updateCfg('motorId', e.target.value as MotorPresetId)}
-              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+              className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
             >
               {Object.values(MOTOR_PRESETS).map((m) => (
                 <option key={m.id} value={m.id}>
@@ -913,11 +915,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[#8b949e]">Bateria (Queda de Tensão Real)</span>
+            <span className="text-ink-2">Bateria (Queda de Tensão Real)</span>
             <select
               value={config.batteryId}
               onChange={(e) => updateCfg('batteryId', e.target.value as BatteryPresetId)}
-              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+              className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
             >
               {Object.values(BATTERY_PRESETS).map((b) => (
                 <option key={b.id} value={b.id}>
@@ -928,11 +930,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </label>
 
           <label className="block space-y-1">
-            <span className="text-[#8b949e]">Material do Chassi (Fragilidade)</span>
+            <span className="text-ink-2">Material do Chassi (Fragilidade)</span>
             <select
               value={config.chassisMaterial}
               onChange={(e) => updateCfg('chassisMaterial', e.target.value as ChassisMaterialId)}
-              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+              className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
             >
               {Object.values(CHASSIS_MATERIALS).map((c) => (
                 <option key={c.id} value={c.id}>
@@ -944,8 +946,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           <div className="space-y-1">
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Espessura Chassi</span>
-              <span className="font-mono-tech text-[#38bdf8]">{config.chassisThicknessMm} mm</span>
+              <span className="text-ink-2">Espessura Chassi</span>
+              <span className="font-mono-tech text-accent-ink">{config.chassisThicknessMm} mm</span>
             </div>
             <input
               type="range"
@@ -954,14 +956,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               step={0.1}
               value={config.chassisThicknessMm}
               onChange={(e) => updateCfg('chassisThicknessMm', Number(e.target.value))}
-              className="w-full accent-[#38bdf8]"
+              className="w-full accent-accent"
             />
           </div>
 
           <div className="space-y-1">
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Carga Extra (Lastro)</span>
-              <span className="font-mono-tech text-[#38bdf8]">+{config.extraPayloadGrams} g</span>
+              <span className="text-ink-2">Carga Extra (Lastro)</span>
+              <span className="font-mono-tech text-accent-ink">+{config.extraPayloadGrams} g</span>
             </div>
             <input
               type="range"
@@ -970,16 +972,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               step={50}
               value={config.extraPayloadGrams}
               onChange={(e) => updateCfg('extraPayloadGrams', Number(e.target.value))}
-              className="w-full accent-[#38bdf8]"
+              className="w-full accent-accent"
             />
           </div>
 
           <label className="block space-y-1">
-            <span className="text-[#8b949e]">Piso / Coeficiente de Atrito</span>
+            <span className="text-ink-2">Piso / Coeficiente de Atrito</span>
             <select
               value={config.floorMaterial}
               onChange={(e) => updateCfg('floorMaterial', e.target.value as FloorMaterialId)}
-              className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 text-[#e6edf3]"
+              className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
             >
               {Object.values(FLOOR_MATERIALS).map((f) => (
                 <option key={f.id} value={f.id}>
@@ -991,19 +993,19 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         </div>
 
         {/* Scenario-Specific Controls */}
-        <div className="pt-2 border-t border-[#262c36] space-y-2">
-          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+        <div className="pt-2 border-t border-line space-y-2">
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
             Controle & Condições de Pista
           </div>
 
-          <div className="grid grid-cols-3 gap-1 bg-[#111317] p-0.5 rounded border border-[#262c36]">
+          <div className="grid grid-cols-3 gap-1 bg-input p-0.5 rounded border border-line">
             <button
               type="button"
               onClick={() => updateCfg('controlMode', 'auto')}
-              className={`h-6 rounded font-mono-tech text-[10px] ${
+              className={`h-6 rounded font-mono-tech text-[11px] ${
                 config.controlMode === 'auto'
-                  ? 'bg-[#22c55e]/20 text-[#86efac]'
-                  : 'text-[#8b949e]'
+                  ? 'bg-accent/20 text-accent-ink'
+                  : 'text-ink-2'
               }`}
             >
               Auto
@@ -1011,10 +1013,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             <button
               type="button"
               onClick={() => updateCfg('controlMode', 'manual')}
-              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-0.5 ${
+              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
                 config.controlMode === 'manual'
-                  ? 'bg-[#38bdf8]/20 text-[#7dd3fc]'
-                  : 'text-[#8b949e]'
+                  ? 'bg-accent/20 text-accent-ink'
+                  : 'text-ink-2'
               }`}
             >
               <Gamepad2 className="w-3 h-3" />
@@ -1024,10 +1026,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               type="button"
               data-testid="arena-mode-firmware"
               onClick={() => updateCfg('controlMode', 'firmware')}
-              className={`h-6 rounded font-mono-tech text-[10px] flex items-center justify-center gap-0.5 ${
+              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
                 config.controlMode === 'firmware'
-                  ? 'bg-[#a855f7]/25 text-[#d8b4fe]'
-                  : 'text-[#8b949e]'
+                  ? 'bg-accent/25 text-accent-ink'
+                  : 'text-ink-2'
               }`}
             >
               <Cpu className="w-3 h-3" />
@@ -1036,19 +1038,19 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </div>
 
           {config.controlMode === 'firmware' && (
-            <div className="bg-[#111317] border border-[#a855f7]/40 rounded p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] text-[#d8b4fe] font-mono-tech">
+            <div className="bg-input border border-accent/40 rounded p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-accent-ink font-mono-tech">
                 <span>Ponte AVR HIL</span>
-                <span className="text-[#38bdf8]">HC-SR04: {telemetry.frontObstacleDistCm} cm</span>
+                <span className="text-accent-ink">HC-SR04: {telemetry.frontObstacleDistCm} cm</span>
               </div>
               <button
                 type="button"
                 data-testid="arena-avr-toggle"
                 onClick={() => (simRunning ? stopSimulation() : startSimulation())}
-                className={`w-full h-7 rounded font-mono-tech text-[10px] font-semibold border ${
+                className={`w-full h-7 rounded font-mono-tech text-[11px] font-semibold border ${
                   simRunning
-                    ? 'bg-[#ef4444]/20 border-[#ef4444]/60 text-[#fca5a5]'
-                    : 'bg-[#a855f7]/20 border-[#a855f7]/60 text-[#e9d5ff]'
+                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                    : 'bg-accent/20 border-accent/60 text-accent-ink'
                 }`}
               >
                 {simRunning ? 'Parar Firmware ATmega328P' : 'Ligar Firmware ATmega328P'}
@@ -1064,7 +1066,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 engineRef.current?.fireFtcBall();
                 wakeRenderRef.current();
               }}
-              className="w-full h-7 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] font-mono-tech text-[10px] font-semibold flex items-center justify-center gap-1.5"
+              className="w-full h-7 rounded bg-accent/20 hover:bg-accent/30 border border-accent/60 text-accent-ink font-mono-tech text-[11px] font-semibold flex items-center justify-center gap-1.5"
             >
               <Crosshair className="w-3.5 h-3.5" />
               <span>Disparar Bolinha (Espaço · Q/E Strafe)</span>
@@ -1073,8 +1075,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           <div className="space-y-1">
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Potência Base (PWM)</span>
-              <span className="font-mono-tech text-[#38bdf8]">{config.baseThrottlePct}%</span>
+              <span className="text-ink-2">Potência Base (PWM)</span>
+              <span className="font-mono-tech text-accent-ink">{config.baseThrottlePct}%</span>
             </div>
             <input
               type="range"
@@ -1083,15 +1085,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               step={5}
               value={config.baseThrottlePct}
               onChange={(e) => updateCfg('baseThrottlePct', Number(e.target.value))}
-              className="w-full accent-[#38bdf8]"
+              className="w-full accent-accent"
             />
           </div>
 
           {config.scenario === 'line_follower' && (
             <>
-              <div className="grid grid-cols-3 gap-1.5 font-mono-tech text-[10px]">
-                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
-                  <div className="text-[#6e7681]">Kp</div>
+              <div className="grid grid-cols-3 gap-1.5 font-mono-tech text-[11px]">
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Kp</div>
                   <input
                     type="number"
                     step={0.05}
@@ -1099,11 +1101,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                     max={1}
                     value={config.pidKp}
                     onChange={(e) => updateCfg('pidKp', Number(e.target.value))}
-                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                    className="w-full bg-transparent text-ink focus:outline-none"
                   />
                 </label>
-                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
-                  <div className="text-[#6e7681]">Ki</div>
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Ki</div>
                   <input
                     type="number"
                     step={0.01}
@@ -1111,11 +1113,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                     max={0.5}
                     value={config.pidKi}
                     onChange={(e) => updateCfg('pidKi', Number(e.target.value))}
-                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                    className="w-full bg-transparent text-ink focus:outline-none"
                   />
                 </label>
-                <label className="bg-[#111317] border border-[#262c36] rounded p-1.5">
-                  <div className="text-[#6e7681]">Kd</div>
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Kd</div>
                   <input
                     type="number"
                     step={0.02}
@@ -1123,14 +1125,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                     max={0.8}
                     value={config.pidKd}
                     onChange={(e) => updateCfg('pidKd', Number(e.target.value))}
-                    className="w-full bg-transparent text-[#e6edf3] focus:outline-none"
+                    className="w-full bg-transparent text-ink focus:outline-none"
                   />
                 </label>
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-[#8b949e]">Ruído de Iluminação IR</span>
-                  <span className="font-mono-tech text-[#f59e0b]">
+                  <span className="text-ink-2">Ruído de Iluminação IR</span>
+                  <span className="font-mono-tech text-warn-ink">
                     {config.ambientLightNoisePct}%
                   </span>
                 </div>
@@ -1141,7 +1143,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   step={2}
                   value={config.ambientLightNoisePct}
                   onChange={(e) => updateCfg('ambientLightNoisePct', Number(e.target.value))}
-                  className="w-full accent-[#f59e0b]"
+                  className="w-full accent-warn"
                 />
               </div>
             </>
@@ -1150,8 +1152,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           {config.scenario === 'torque_ramp' && (
             <div className="space-y-1">
               <div className="flex justify-between">
-                <span className="text-[#8b949e]">Inclinação da Rampa</span>
-                <span className="font-mono-tech text-[#38bdf8]">{config.rampAngleDeg}°</span>
+                <span className="text-ink-2">Inclinação da Rampa</span>
+                <span className="font-mono-tech text-accent-ink">{config.rampAngleDeg}°</span>
               </div>
               <input
                 type="range"
@@ -1160,7 +1162,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 step={1}
                 value={config.rampAngleDeg}
                 onChange={(e) => updateCfg('rampAngleDeg', Number(e.target.value))}
-                className="w-full accent-[#38bdf8]"
+                className="w-full accent-accent"
               />
             </div>
           )}
@@ -1168,8 +1170,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           {config.scenario === 'sumo_push' && (
             <div className="space-y-1">
               <div className="flex justify-between">
-                <span className="text-[#8b949e]">Massa da Caixa / Oponente</span>
-                <span className="font-mono-tech text-[#f59e0b]">{config.sumoBoxMassGrams} g</span>
+                <span className="text-ink-2">Massa da Caixa / Oponente</span>
+                <span className="font-mono-tech text-warn-ink">{config.sumoBoxMassGrams} g</span>
               </div>
               <input
                 type="range"
@@ -1178,7 +1180,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 step={50}
                 value={config.sumoBoxMassGrams}
                 onChange={(e) => updateCfg('sumoBoxMassGrams', Number(e.target.value))}
-                className="w-full accent-[#f59e0b]"
+                className="w-full accent-warn"
               />
             </div>
           )}
@@ -1190,15 +1192,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         <div ref={containerRef} className="w-full h-full" />
 
         {/* Top-left Playback & Camera HUD */}
-        <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-[#16191f]/90 backdrop-blur border border-[#262c36] rounded-md px-2 py-1.5">
+        <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-panel/90 backdrop-blur border border-line rounded-md px-2 py-1.5">
           <button
             type="button"
             data-testid="arena-play-toggle"
             onClick={() => setRunning((r) => !r)}
-            className={`h-6 px-2.5 rounded text-[11px] font-medium flex items-center gap-1 border ${
+            className={`h-6 px-2.5 rounded text-[12px] font-medium flex items-center gap-1 border ${
               running
-                ? 'bg-[#ef4444]/20 border-[#ef4444]/60 text-[#fca5a5]'
-                : 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac]'
+                ? 'bg-raised border-line text-ink'
+                : 'bg-accent-solid border-accent-solid text-white'
             }`}
           >
             {running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -1208,15 +1210,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           <button
             type="button"
             onClick={handleReset}
-            className="h-6 px-2 rounded bg-[#111317] hover:bg-[#232934] border border-[#262c36] text-[11px] text-[#cbd5e1] flex items-center gap-1"
+            className="h-6 px-2 rounded bg-input hover:bg-raised border border-line text-[12px] text-ink flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset</span>
           </button>
 
-          <div className="w-px h-4 bg-[#262c36] mx-0.5" />
+          <div className="w-px h-4 bg-raised mx-0.5" />
 
-          <Camera className="w-3.5 h-3.5 text-[#8b949e]" />
+          <Camera className="w-3.5 h-3.5 text-ink-2" />
           {(
             [
               ['follow', 'Seguir'],
@@ -1228,10 +1230,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               key={m}
               type="button"
               onClick={() => setCameraMode(m)}
-              className={`h-6 px-2 rounded font-mono-tech text-[10px] ${
+              className={`h-6 px-2 rounded font-mono-tech text-[11px] ${
                 cameraMode === m
-                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
-                  : 'text-[#8b949e] hover:text-[#e6edf3]'
+                  ? 'bg-accent-solid text-white font-semibold'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               {lbl}
@@ -1241,22 +1243,22 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
         {/* Bottom-center Live 8-IR Sensor Array HUD (Line Follower) */}
         {config.scenario === 'line_follower' && (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#16191f]/92 backdrop-blur border border-[#262c36] rounded-md px-3 py-1.5 flex items-center gap-3">
-            <span className="font-mono-tech text-[10px] text-[#8b949e]">BARRA 8× IR</span>
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-panel/92 backdrop-blur border border-line rounded-md px-3 py-1.5 flex items-center gap-3">
+            <span className="font-mono-tech text-[11px] text-ink-2">BARRA 8× IR</span>
             <div className="flex items-center gap-1.5">
               {telemetry.irBinary.map((on, idx) => (
                 <div
                   key={idx}
                   className={`w-3.5 h-3.5 rounded-sm border transition-colors ${
                     on
-                      ? 'bg-[#22c55e] border-[#86efac] shadow-[0_0_8px_#22c55e]'
-                      : 'bg-[#111317] border-[#323b4a]'
+                      ? 'bg-ok border-ok shadow-[0_0_8px_#22c55e]'
+                      : 'bg-input border-line'
                   }`}
                   title={`Sensor IR ${idx + 1}: ${(telemetry.irSensors[idx] * 100).toFixed(0)}%`}
                 />
               ))}
             </div>
-            <span className="font-mono-tech text-[10px] text-[#38bdf8]">
+            <span className="font-mono-tech text-[11px] text-accent-ink">
               ERR: {telemetry.lineError >= 0 ? '+' : ''}
               {telemetry.lineError.toFixed(2)}
             </span>
@@ -1266,85 +1268,85 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         {/* Bottom-left live status pill */}
         <div
           data-testid="arena-status-pill"
-          className="absolute bottom-3 left-3 bg-[#16191f]/90 backdrop-blur border border-[#262c36] rounded px-2.5 py-1 font-mono-tech text-[10px] text-[#cbd5e1]"
+          className="absolute bottom-14 left-3 bg-panel/90 backdrop-blur border border-line rounded px-2.5 py-1 font-mono-tech text-[11px] text-ink"
         >
           {telemetry.statusMessage}
         </div>
       </div>
 
       {/* Right Live Engineering Telemetry Panel */}
-      <aside className="w-[268px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 overflow-y-auto space-y-2.5 text-[11px]">
-        <div className="flex items-center justify-between pb-1.5 border-b border-[#262c36]">
-          <span className="font-mono-tech text-[10px] uppercase text-[#8b949e] flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-[#38bdf8]" />
+      <aside className="w-[268px] shrink-0 bg-panel border-l border-line p-3 overflow-y-auto space-y-2.5 text-[12px]">
+        <div className="flex items-center justify-between pb-1.5 border-b border-line">
+          <span className="font-mono-tech text-[11px] uppercase text-ink-2 flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-accent-ink" />
             Telemetria Física 60 Hz
           </span>
-          <span className="font-mono-tech text-[10px] text-[#6e7681]">
+          <span className="font-mono-tech text-[11px] text-ink-3">
             {telemetry.simTimeSec.toFixed(1)}s
           </span>
         </div>
 
         {/* Speed & Mass */}
         <div className="grid grid-cols-2 gap-1.5 font-mono-tech">
-          <div className="bg-[#111317] border border-[#262c36] rounded p-2">
-            <div className="text-[9px] text-[#6e7681] flex items-center gap-1">
-              <Gauge className="w-3 h-3 text-[#38bdf8]" /> VELOCIDADE
+          <div className="bg-input border border-line rounded p-2">
+            <div className="text-[11px] text-ink-3 flex items-center gap-1">
+              <Gauge className="w-3 h-3 text-accent-ink" /> VELOCIDADE
             </div>
-            <div className="text-[14px] font-semibold text-[#e6edf3] mt-0.5">
-              {telemetry.speedMs.toFixed(2)} <span className="text-[10px] text-[#8b949e]">m/s</span>
+            <div className="text-[14px] font-semibold text-ink mt-0.5">
+              {telemetry.speedMs.toFixed(2)} <span className="text-[11px] text-ink-2">m/s</span>
             </div>
           </div>
-          <div className="bg-[#111317] border border-[#262c36] rounded p-2">
-            <div className="text-[9px] text-[#6e7681] flex items-center gap-1">
-              <Weight className="w-3 h-3 text-[#f59e0b]" /> MASSA TOTAL
+          <div className="bg-input border border-line rounded p-2">
+            <div className="text-[11px] text-ink-3 flex items-center gap-1">
+              <Weight className="w-3 h-3 text-warn-ink" /> MASSA TOTAL
             </div>
-            <div className="text-[14px] font-semibold text-[#e6edf3] mt-0.5">
+            <div className="text-[14px] font-semibold text-ink mt-0.5">
               {telemetry.totalMassGrams.toFixed(0)}{' '}
-              <span className="text-[10px] text-[#8b949e]">g</span>
+              <span className="text-[11px] text-ink-2">g</span>
             </div>
           </div>
         </div>
 
         {/* Motor Torque & Current */}
-        <div className="bg-[#111317] border border-[#262c36] rounded p-2.5 space-y-1.5 font-mono-tech">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#8b949e] flex items-center gap-1">
-              <Zap className="w-3 h-3 text-[#eab308]" /> TORQUE E/D
+        <div className="bg-input border border-line rounded p-2.5 space-y-1.5 font-mono-tech">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-ink-2 flex items-center gap-1">
+              <Zap className="w-3 h-3 text-accent-ink" /> TORQUE E/D
             </span>
-            <span className="text-[#e6edf3]">
+            <span className="text-ink">
               {telemetry.motorTorqueKgCm[0].toFixed(2)} / {telemetry.motorTorqueKgCm[1].toFixed(2)}{' '}
               kgf·cm
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#8b949e]">CORRENTE TOTAL</span>
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-ink-2">CORRENTE TOTAL</span>
             <span
               className={
-                telemetry.totalCurrentA > 2.2 ? 'text-[#f87171] font-semibold' : 'text-[#86efac]'
+                telemetry.totalCurrentA > 2.2 ? 'text-danger-ink font-semibold' : 'text-ok-ink'
               }
             >
               {telemetry.totalCurrentA.toFixed(2)} A
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#8b949e] flex items-center gap-1">
-              <BatteryCharging className="w-3 h-3 text-[#22c55e]" /> BATERIA SOB CARGA
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-ink-2 flex items-center gap-1">
+              <BatteryCharging className="w-3 h-3 text-ok-ink" /> BATERIA SOB CARGA
             </span>
             <span
               className={
-                telemetry.voltageSagPct > 14 ? 'text-[#f59e0b] font-semibold' : 'text-[#e6edf3]'
+                telemetry.voltageSagPct > 14 ? 'text-warn-ink font-semibold' : 'text-ink'
               }
             >
               {telemetry.batteryVoltageV.toFixed(2)} V (−{telemetry.voltageSagPct.toFixed(0)}%)
             </span>
           </div>
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="text-[#8b949e] flex items-center gap-1">
-              <Flame className="w-3 h-3 text-[#ef4444]" /> TEMP. MOTOR
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-ink-2 flex items-center gap-1">
+              <Flame className="w-3 h-3 text-danger-ink" /> TEMP. MOTOR
             </span>
             <span
               className={
-                telemetry.thermalOverload ? 'text-[#ef4444] font-semibold' : 'text-[#cbd5e1]'
+                telemetry.thermalOverload ? 'text-danger-ink font-semibold' : 'text-ink'
               }
             >
               {telemetry.motorTempC.toFixed(1)} °C
@@ -1356,79 +1358,79 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         <div
           className={`rounded border p-2.5 space-y-1.5 ${
             telemetry.structuralStatus === 'RUPTURA'
-              ? 'bg-[#ef4444]/15 border-[#ef4444]/60'
+              ? 'bg-danger/15 border-danger/60'
               : telemetry.structuralStatus === 'ATENCAO'
-                ? 'bg-[#f59e0b]/15 border-[#f59e0b]/60'
-                : 'bg-[#111317] border-[#262c36]'
+                ? 'bg-warn/15 border-warn/60'
+                : 'bg-input border-line'
           }`}
         >
-          <div className="flex items-center justify-between font-mono-tech text-[10px]">
-            <span className="flex items-center gap-1 text-[#cbd5e1]">
+          <div className="flex items-center justify-between font-mono-tech text-[11px]">
+            <span className="flex items-center gap-1 text-ink">
               {telemetry.structuralStatus === 'RUPTURA' ? (
-                <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444]" />
+                <ShieldAlert className="w-3.5 h-3.5 text-danger-ink" />
               ) : telemetry.structuralStatus === 'ATENCAO' ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b]" />
+                <AlertTriangle className="w-3.5 h-3.5 text-warn-ink" />
               ) : (
-                <ShieldCheck className="w-3.5 h-3.5 text-[#22c55e]" />
+                <ShieldCheck className="w-3.5 h-3.5 text-ok-ink" />
               )}
               ESTRUTURA ({CHASSIS_MATERIALS[config.chassisMaterial].name.split(' ')[0]})
             </span>
-            <span className="font-semibold text-[#e6edf3]">{telemetry.structuralStatus}</span>
+            <span className="font-semibold text-ink">{telemetry.structuralStatus}</span>
           </div>
-          <div className="w-full h-2 bg-[#1c2028] rounded overflow-hidden">
+          <div className="w-full h-2 bg-raised rounded overflow-hidden">
             <div
               className={`h-full transition-all ${
                 telemetry.structuralStatus === 'RUPTURA'
-                  ? 'bg-[#ef4444]'
+                  ? 'bg-danger'
                   : telemetry.structuralStatus === 'ATENCAO'
-                    ? 'bg-[#f59e0b]'
-                    : 'bg-[#22c55e]'
+                    ? 'bg-warn'
+                    : 'bg-ok'
               }`}
               style={{ width: `${Math.min(100, telemetry.stressPct)}%` }}
             />
           </div>
-          <div className="text-[10px] font-mono-tech text-[#8b949e] flex justify-between">
+          <div className="text-[11px] font-mono-tech text-ink-2 flex justify-between">
             <span>Estresse: {telemetry.stressPct.toFixed(0)}% σy</span>
             <span>Inclinação: {telemetry.pitchDeg.toFixed(1)}°</span>
           </div>
         </div>
 
         {/* Scenario Objective Card */}
-        <div className="bg-[#111317] border border-[#262c36] rounded p-2.5 font-mono-tech text-[10px] space-y-1">
-          <div className="text-[#8b949e] uppercase">Métrica do Teste</div>
+        <div className="bg-input border border-line rounded p-2.5 font-mono-tech text-[11px] space-y-1">
+          <div className="text-ink-2 uppercase">Métrica do Teste</div>
           {config.scenario === 'line_follower' && (
             <>
-              <div className="text-[#e6edf3]">
+              <div className="text-ink">
                 Estado:{' '}
-                <span className={telemetry.onLine ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+                <span className={telemetry.onLine ? 'text-ok-ink' : 'text-danger-ink'}>
                   {telemetry.onLine ? 'NA LINHA' : 'FORA DA LINHA'}
                 </span>
               </div>
-              <div className="text-[#cbd5e1]">Voltas completas: {telemetry.lapCount}</div>
+              <div className="text-ink">Voltas completas: {telemetry.lapCount}</div>
               {telemetry.wheelSlip && (
-                <div className="text-[#f59e0b]">⚠ Derrapagem detectada na curva!</div>
+                <div className="text-warn-ink">⚠ Derrapagem detectada na curva!</div>
               )}
             </>
           )}
           {config.scenario === 'torque_ramp' && (
             <>
-              <div className="text-[#e6edf3]">
-                Altura alcançada: <span className="text-[#38bdf8]">{telemetry.rampHeightReachedMm} mm</span>
+              <div className="text-ink">
+                Altura alcançada: <span className="text-accent-ink">{telemetry.rampHeightReachedMm} mm</span>
               </div>
-              <div className={telemetry.rampClimbed ? 'text-[#86efac] font-semibold' : 'text-[#8b949e]'}>
+              <div className={telemetry.rampClimbed ? 'text-ok-ink font-semibold' : 'text-ink-2'}>
                 {telemetry.rampClimbed ? '✓ TOPO DA RAMPA CONQUISTADO!' : 'Em subida / teste de torque'}
               </div>
             </>
           )}
           {config.scenario === 'sumo_push' && (
             <>
-              <div className="text-[#e6edf3]">
+              <div className="text-ink">
                 Deslocamento da caixa:{' '}
-                <span className="text-[#38bdf8]">{telemetry.sumoBoxDisplacementMm} mm</span>
+                <span className="text-accent-ink">{telemetry.sumoBoxDisplacementMm} mm</span>
               </div>
               <div
                 className={
-                  telemetry.sumoBoxPushedOut ? 'text-[#86efac] font-semibold' : 'text-[#8b949e]'
+                  telemetry.sumoBoxPushedOut ? 'text-ok-ink font-semibold' : 'text-ink-2'
                 }
               >
                 {telemetry.sumoBoxPushedOut
@@ -1439,14 +1441,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           )}
           {config.scenario === 'ftc_modular' && (
             <>
-              <div className="text-[#e6edf3]">
+              <div className="text-ink">
                 Placar FTC:{' '}
-                <span className="text-[#facc15] font-semibold">{telemetry.ftcScore} pts</span>
+                <span className="text-accent-ink font-semibold">{telemetry.ftcScore} pts</span>
               </div>
-              <div className="text-[#cbd5e1]">
+              <div className="text-ink">
                 Bolas restantes: {telemetry.ftcBallsRemaining} / 6
               </div>
-              <div className="text-[#8b949e]">
+              <div className="text-ink-2">
                 Lançador: {telemetry.launcherAngleDeg}° · Mecanum 4WD
               </div>
             </>

@@ -193,19 +193,19 @@ export function CadStudio() {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] text-[#e6edf3]">
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-input text-ink">
       {/* Left Panel: Resizable Dual Mode (Visual CSG Tree OR Code-CAD JS + Sliders) */}
       <aside
         style={{ width: `${sidebarWidth}px` }}
-        className="shrink-0 bg-[#16191f] flex flex-col min-h-0"
+        className="shrink-0 bg-panel flex flex-col min-h-0"
       >
         {/* Preset Selector + New/Clear + Workbench Sync + Mode Toggle */}
-        <div className="p-2.5 border-b border-[#262c36] space-y-2">
+        <div className="p-2.5 border-b border-line space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wide text-[#8b949e] uppercase">
+            <span className="text-[12px] font-semibold tracking-wide text-ink-2 uppercase">
               Estúdio CAD 3D Dual
             </span>
-            <span className="font-mono-tech text-[10px] text-[#38bdf8]">Apache-2.0</span>
+            
           </div>
 
           <select
@@ -215,7 +215,7 @@ export function CadStudio() {
             onChange={(e) => {
               if (e.target.value !== '__custom__') loadCadPreset(e.target.value);
             }}
-            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8]"
+            className="w-full h-7 bg-input border border-line rounded px-2 text-[12px] text-ink focus:outline-none focus:border-accent"
           >
             {!LACOR_CAD_PRESETS.some((p) => p.id === presetId) && (
               <option value="__custom__">{visualDoc.name}</option>
@@ -232,30 +232,30 @@ export function CadStudio() {
               type="button"
               data-testid="btn-cad-new"
               onClick={newBlankCadProject}
-              className="h-6 rounded bg-[#111317] hover:bg-[#1e2430] border border-[#2a313d] text-[10px] text-[#e6edf3] flex items-center justify-center gap-1"
+              className="h-6 rounded bg-input hover:bg-raised border border-line text-[11px] text-ink flex items-center justify-center gap-1"
             >
-              <FilePlus2 className="w-3 h-3 text-[#38bdf8]" />
+              <FilePlus2 className="w-3 h-3 text-accent-ink" />
               <span>+ Novo Vazio</span>
             </button>
             <button
               type="button"
               data-testid="btn-cad-clear"
               onClick={clearCadFeatures}
-              className="h-6 rounded bg-[#111317] hover:bg-[#2a181c] border border-[#2a313d] hover:border-[#ef4444]/50 text-[10px] text-[#cbd5e1] flex items-center justify-center gap-1"
+              className="h-6 rounded bg-input hover:bg-raised border border-line hover:border-danger/50 text-[11px] text-ink flex items-center justify-center gap-1"
             >
-              <Eraser className="w-3 h-3 text-[#f87171]" />
+              <Eraser className="w-3 h-3 text-danger-ink" />
               <span>Limpar Peças</span>
             </button>
           </div>
 
           {/* Electronics Workbench <-> CAD 3D Bridge (for MNR Cold Chain & Custom Robots!) */}
-          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-1.5">
-            <div className="flex items-center justify-between text-[10px] font-mono-tech">
-              <span className="text-[#8b949e] flex items-center gap-1">
-                <Link2 className="w-3 h-3 text-[#22c55e]" />
+          <div className="p-2 rounded bg-input border border-line space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-mono-tech">
+              <span className="text-ink-2 flex items-center gap-1">
+                <Link2 className="w-3 h-3 text-ok-ink" />
                 Bancada Eletrônica
               </span>
-              <span className="text-[#cbd5e1]">{workbenchParts.length} peças</span>
+              <span className="text-ink">{workbenchParts.length} peças</span>
             </div>
             <div className="grid grid-cols-2 gap-1">
               <button
@@ -266,10 +266,10 @@ export function CadStudio() {
                   toggleSyncWorkbenchElectronics();
                   if (nextOn) ensureWorkbenchPartPoses(workbenchParts);
                 }}
-                className={`h-6 px-1.5 rounded text-[10px] border transition-colors ${
+                className={`h-6 px-1.5 rounded text-[11px] border transition-colors ${
                   syncWorkbenchElectronics
-                    ? 'bg-[#22c55e]/20 border-[#22c55e]/60 text-[#86efac] font-medium'
-                    : 'bg-[#16191f] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                    ? 'bg-accent/20 border-accent/60 text-accent-ink font-medium'
+                    : 'bg-panel border-line text-ink-2 hover:text-ink'
                 }`}
               >
                 {syncWorkbenchElectronics ? '● Bancada Visível' : 'Mostrar Bancada'}
@@ -281,7 +281,7 @@ export function CadStudio() {
                   generateEnclosureFromWorkbench(workbenchParts);
                   ensureWorkbenchPartPoses(workbenchParts);
                 }}
-                className="h-6 px-1.5 rounded text-[10px] bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] font-medium"
+                className="h-6 px-1.5 rounded text-[11px] bg-accent/15 hover:bg-accent/25 border border-accent/50 text-accent-ink font-medium"
               >
                 Gerar Case
               </button>
@@ -299,16 +299,16 @@ export function CadStudio() {
               return (
                 <div
                   data-testid="cad-workbench-reposition"
-                  className="mt-1.5 pt-1.5 border-t border-[#262c36] space-y-1.5"
+                  className="mt-1.5 pt-1.5 border-t border-line space-y-1.5"
                 >
-                  <div className="flex items-center justify-between text-[9.5px]">
-                    <span className="flex items-center gap-1 text-[#86efac] font-mono-tech">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="flex items-center gap-1 text-ok-ink font-mono-tech">
                       <Lock className="w-2.5 h-2.5" /> Pinos/Fios travados
                     </span>
                     <button
                       type="button"
                       onClick={() => resetWorkbenchPartPoses(workbenchParts)}
-                      className="flex items-center gap-0.5 text-[#8b949e] hover:text-[#e6edf3]"
+                      className="flex items-center gap-0.5 text-ink-2 hover:text-ink"
                     >
                       <RotateCcw className="w-2.5 h-2.5" /> Resetar
                     </button>
@@ -324,10 +324,10 @@ export function CadStudio() {
                             ensureWorkbenchPartPoses(workbenchParts);
                             selectWorkbenchPart(p.instanceId);
                           }}
-                          className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] truncate border ${
+                          className={`w-full text-left px-1.5 py-0.5 rounded text-[11px] truncate border ${
                             active
-                              ? 'bg-[#38bdf8]/20 border-[#38bdf8]/70 text-[#e0f2fe]'
-                              : 'bg-[#16191f] border-[#262c36] text-[#94a3b8] hover:text-white'
+                              ? 'bg-accent/20 border-accent/70 text-accent-ink'
+                              : 'bg-panel border-line text-ink-2 hover:text-white'
                           }`}
                         >
                           {p.label}
@@ -340,7 +340,7 @@ export function CadStudio() {
                       <div className="grid grid-cols-3 gap-1">
                         {(['X', 'Y', 'Z'] as const).map((ax, idx) => (
                           <label key={ax} className="flex flex-col gap-0.5">
-                            <span className="text-[9px] font-mono-tech text-[#8b949e]">
+                            <span className="text-[11px] font-mono-tech text-ink-2">
                               Pos {ax}
                             </span>
                             <input
@@ -353,7 +353,7 @@ export function CadStudio() {
                                 next[idx] = Number(e.target.value) || 0;
                                 updateWorkbenchPartPose(selPart.instanceId, { positionMm: next });
                               }}
-                              className="h-5 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                              className="h-5 bg-panel border border-line rounded px-1 font-mono-tech text-[11px]"
                             />
                           </label>
                         ))}
@@ -361,7 +361,7 @@ export function CadStudio() {
                       <div className="grid grid-cols-3 gap-1">
                         {(['RX', 'RY', 'RZ'] as const).map((ax, idx) => (
                           <label key={ax} className="flex flex-col gap-0.5">
-                            <span className="text-[9px] font-mono-tech text-[#8b949e]">
+                            <span className="text-[11px] font-mono-tech text-ink-2">
                               {ax}°
                             </span>
                             <input
@@ -374,7 +374,7 @@ export function CadStudio() {
                                 next[idx] = Number(e.target.value) || 0;
                                 updateWorkbenchPartPose(selPart.instanceId, { rotationDeg: next });
                               }}
-                              className="h-5 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                              className="h-5 bg-panel border border-line rounded px-1 font-mono-tech text-[11px]"
                             />
                           </label>
                         ))}
@@ -386,15 +386,15 @@ export function CadStudio() {
             })()}
           </div>
 
-          <div className="flex items-center gap-1 bg-[#111317] border border-[#262c36] rounded p-0.5">
+          <div className="flex items-center gap-1 bg-input border border-line rounded p-0.5">
             <button
               type="button"
               data-testid="btn-cad-visual"
               onClick={() => setCadMode('visual')}
-              className={`flex-1 h-6 rounded text-[11px] flex items-center justify-center gap-1 ${
+              className={`flex-1 h-6 rounded text-[12px] flex items-center justify-center gap-1 ${
                 cadMode === 'visual'
-                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
-                  : 'text-[#8b949e] hover:text-white'
+                  ? 'bg-accent-solid text-white font-semibold'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -404,10 +404,10 @@ export function CadStudio() {
               type="button"
               data-testid="btn-cad-code"
               onClick={() => setCadMode('code')}
-              className={`flex-1 h-6 rounded text-[11px] flex items-center justify-center gap-1 ${
+              className={`flex-1 h-6 rounded text-[12px] flex items-center justify-center gap-1 ${
                 cadMode === 'code'
-                  ? 'bg-[#38bdf8] text-[#0b1117] font-semibold'
-                  : 'text-[#8b949e] hover:text-white'
+                  ? 'bg-accent-solid text-white font-semibold'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -421,13 +421,13 @@ export function CadStudio() {
             {/* Add Primitive / Electronic Cutout Toolbar */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+                <span className="text-[11px] uppercase tracking-wide text-ink-2 font-semibold">
                   Adicionar Operação
                 </span>
                 <button
                   type="button"
                   onClick={convertVisualToCode}
-                  className="text-[10px] text-[#38bdf8] hover:underline"
+                  className="text-[11px] text-accent-ink hover:underline"
                 >
                   Visual → Código
                 </button>
@@ -436,23 +436,23 @@ export function CadStudio() {
                 <button
                   type="button"
                   onClick={() => addFeature('box')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1"
                 >
-                  <Box className="w-3 h-3 text-[#38bdf8]" /> Caixa
+                  <Box className="w-3 h-3 text-accent-ink" /> Caixa
                 </button>
                 <button
                   type="button"
                   onClick={() => addFeature('cylinder')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1"
                 >
-                  <Plus className="w-3 h-3 text-[#f59e0b]" /> Furo/Cil.
+                  <Plus className="w-3 h-3 text-warn-ink" /> Furo/Cil.
                 </button>
                 <button
                   type="button"
                   onClick={() => addFeature('ramp')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1"
                 >
-                  <Triangle className="w-3 h-3 text-[#22c55e]" /> Rampa
+                  <Triangle className="w-3 h-3 text-ok-ink" /> Rampa
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-1">
@@ -460,17 +460,17 @@ export function CadStudio() {
                   type="button"
                   data-testid="btn-add-sketch"
                   onClick={() => addSketchFeature('hex')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1 text-ink"
                 >
-                  <Hexagon className="w-3 h-3 text-[#a855f7]" /> + Sketch 2D
+                  <Hexagon className="w-3 h-3 text-accent-ink" /> + Sketch 2D
                 </button>
                 <button
                   type="button"
                   data-testid="btn-import-stl"
                   onClick={() => stlInputRef.current?.click()}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1 text-ink"
                 >
-                  <Upload className="w-3 h-3 text-[#f97316]" /> Importar .STL
+                  <Upload className="w-3 h-3 text-accent-ink" /> Importar .STL
                 </button>
                 <input
                   ref={stlInputRef}
@@ -484,23 +484,23 @@ export function CadStudio() {
                 <button
                   type="button"
                   onClick={() => addFeature('mount_cutout', 'actuator.servo.mg995')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1 text-ink"
                 >
-                  <Cpu className="w-3 h-3 text-[#38bdf8]" /> Encaixe MG995
+                  <Cpu className="w-3 h-3 text-accent-ink" /> Encaixe MG995
                 </button>
                 <button
                   type="button"
                   onClick={() => addFeature('mount_cutout', 'board.arduino.uno')}
-                  className="h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[10px] flex items-center justify-center gap-1 text-[#cbd5e1]"
+                  className="h-7 rounded bg-raised hover:bg-raised border border-line text-[11px] flex items-center justify-center gap-1 text-ink"
                 >
-                  <Cpu className="w-3 h-3 text-[#22c55e]" /> Furos Uno R3
+                  <Cpu className="w-3 h-3 text-ok-ink" /> Furos Uno R3
                 </button>
               </div>
             </div>
 
             {/* CSG Feature Tree */}
             <div className="space-y-1">
-              <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+              <div className="text-[11px] uppercase tracking-wide text-ink-2 font-semibold">
                 Árvore Paramétrica ({visualDoc.features.length})
               </div>
               {visualDoc.features.map((feat) => {
@@ -509,20 +509,20 @@ export function CadStudio() {
                   <div
                     key={feat.id}
                     onClick={() => selectFeature(feat.id)}
-                    className={`px-2 py-1.5 rounded border cursor-pointer flex items-center justify-between gap-1 text-[11px] ${
+                    className={`px-2 py-1.5 rounded border cursor-pointer flex items-center justify-between gap-1 text-[12px] ${
                       isSel
-                        ? 'bg-[#1f2937] border-[#38bdf8]'
-                        : 'bg-[#111317] border-[#262c36] hover:border-[#374151]'
+                        ? 'bg-raised border-accent'
+                        : 'bg-input border-line hover:border-line'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`font-mono-tech text-[9px] px-1 py-0.5 rounded uppercase ${
+                        className={`font-mono-tech text-[11px] px-1 py-0.5 rounded uppercase ${
                           feat.op === 'subtract'
-                            ? 'bg-[#ef4444]/20 text-[#fca5a5]'
+                            ? 'bg-danger/20 text-danger-ink'
                             : feat.op === 'intersect'
-                              ? 'bg-[#a855f7]/20 text-[#d8b4fe]'
-                              : 'bg-[#22c55e]/20 text-[#86efac]'
+                              ? 'bg-accent/20 text-accent-ink'
+                              : 'bg-ok/20 text-ok-ink'
                         }`}
                       >
                         {feat.op === 'subtract' ? 'CUT' : feat.op === 'intersect' ? 'INT' : 'ADD'}
@@ -538,7 +538,7 @@ export function CadStudio() {
                           e.stopPropagation();
                           updateFeature(feat.id, { enabled: !feat.enabled });
                         }}
-                        className="p-0.5 text-[#8b949e] hover:text-white"
+                        className="p-0.5 text-ink-2 hover:text-white"
                       >
                         {feat.enabled ? (
                           <Eye className="w-3.5 h-3.5" />
@@ -552,7 +552,7 @@ export function CadStudio() {
                           e.stopPropagation();
                           removeFeature(feat.id);
                         }}
-                        className="p-0.5 text-[#8b949e] hover:text-[#f87171]"
+                        className="p-0.5 text-ink-2 hover:text-danger-ink"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -564,9 +564,9 @@ export function CadStudio() {
 
             {/* Selected Feature Dimension / Position Editor */}
             {selectedFeat && (
-              <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2 text-[11px]">
+              <div className="p-2 rounded bg-input border border-line space-y-2 text-[12px]">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[#cbd5e1] truncate">{selectedFeat.name}</span>
+                  <span className="font-semibold text-ink truncate">{selectedFeat.name}</span>
                   <select
                     value={selectedFeat.op}
                     onChange={(e) =>
@@ -574,7 +574,7 @@ export function CadStudio() {
                         op: e.target.value as 'add' | 'subtract' | 'intersect',
                       })
                     }
-                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 text-[10px]"
+                    className="h-6 bg-panel border border-line rounded px-1.5 text-[11px]"
                   >
                     <option value="add">Unir (ADD)</option>
                     <option value="subtract">Cortar (CUT)</option>
@@ -586,7 +586,7 @@ export function CadStudio() {
                 <div className="grid grid-cols-3 gap-1">
                   {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
                     <label key={axis} className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Pos {axis}</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Pos {axis}</span>
                       <input
                         type="number"
                         step={1}
@@ -596,7 +596,7 @@ export function CadStudio() {
                           nextPos[idx] = Number(e.target.value) || 0;
                           updateFeature(selectedFeat.id, { positionMm: nextPos });
                         }}
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                   ))}
@@ -606,7 +606,7 @@ export function CadStudio() {
                 {selectedFeat.kind === 'sketch' && (
                   <div className="grid grid-cols-3 gap-1">
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Alt (mm)</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Alt (mm)</span>
                       <input
                         type="number"
                         min={1}
@@ -617,11 +617,11 @@ export function CadStudio() {
                             params: { height: Math.max(0.5, Number(e.target.value) || 1) },
                           })
                         }
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Filete 2D</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Filete 2D</span>
                       <input
                         type="number"
                         min={0}
@@ -633,11 +633,11 @@ export function CadStudio() {
                             params: { fillet2dMm: Math.max(0, Number(e.target.value) || 0) },
                           })
                         }
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Esc. Topo</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Esc. Topo</span>
                       <input
                         type="number"
                         min={0.2}
@@ -649,16 +649,16 @@ export function CadStudio() {
                             params: { scaleTop: Math.max(0.2, Number(e.target.value) || 1) },
                           })
                         }
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                   </div>
                 )}
 
                 {/* Mirror & Array Pattern Modifiers */}
-                <div className="grid grid-cols-2 gap-1 pt-1 border-t border-[#262c36]">
+                <div className="grid grid-cols-2 gap-1 pt-1 border-t border-line">
                   <label className="flex flex-col gap-0.5">
-                    <span className="text-[9px] text-[#8b949e] font-mono-tech">Espelhar</span>
+                    <span className="text-[11px] text-ink-2 font-mono-tech">Espelhar</span>
                     <select
                       value={selectedFeat.mirrorAxis ?? 'none'}
                       onChange={(e) =>
@@ -666,7 +666,7 @@ export function CadStudio() {
                           mirrorAxis: e.target.value as 'none' | 'x' | 'z',
                         })
                       }
-                      className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[10px]"
+                      className="h-6 bg-panel border border-line rounded px-1 text-[11px]"
                     >
                       <option value="none">Nenhum</option>
                       <option value="x">Simetria X</option>
@@ -674,7 +674,7 @@ export function CadStudio() {
                     </select>
                   </label>
                   <label className="flex flex-col gap-0.5">
-                    <span className="text-[9px] text-[#8b949e] font-mono-tech">Padrão (Array)</span>
+                    <span className="text-[11px] text-ink-2 font-mono-tech">Padrão (Array)</span>
                     <select
                       value={selectedFeat.pattern?.kind ?? 'none'}
                       onChange={(e) => {
@@ -691,7 +691,7 @@ export function CadStudio() {
                                 },
                         });
                       }}
-                      className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[10px]"
+                      className="h-6 bg-panel border border-line rounded px-1 text-[11px]"
                     >
                       <option value="none">Nenhum</option>
                       <option value="linear">Linear (X)</option>
@@ -705,7 +705,7 @@ export function CadStudio() {
                   <div className="grid grid-cols-3 gap-1">
                     {(['width', 'height', 'depth'] as const).map((dim) => (
                       <label key={dim} className="flex flex-col gap-0.5">
-                        <span className="text-[9px] text-[#8b949e] font-mono-tech">
+                        <span className="text-[11px] text-ink-2 font-mono-tech">
                           {dim === 'width' ? 'Larg' : dim === 'height' ? 'Alt' : 'Prof'}
                         </span>
                         <input
@@ -718,7 +718,7 @@ export function CadStudio() {
                               params: { [dim]: Math.max(1, Number(e.target.value) || 1) },
                             })
                           }
-                          className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                          className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                         />
                       </label>
                     ))}
@@ -728,7 +728,7 @@ export function CadStudio() {
                 {selectedFeat.kind === 'cylinder' && (
                   <div className="grid grid-cols-2 gap-1">
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Raio (mm)</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Raio (mm)</span>
                       <input
                         type="number"
                         min={0.5}
@@ -739,11 +739,11 @@ export function CadStudio() {
                             params: { radius: Math.max(0.5, Number(e.target.value) || 0.5) },
                           })
                         }
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
-                      <span className="text-[9px] text-[#8b949e] font-mono-tech">Altura (mm)</span>
+                      <span className="text-[11px] text-ink-2 font-mono-tech">Altura (mm)</span>
                       <input
                         type="number"
                         min={1}
@@ -754,7 +754,7 @@ export function CadStudio() {
                             params: { height: Math.max(1, Number(e.target.value) || 1) },
                           })
                         }
-                        className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[10px]"
+                        className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-[11px]"
                       />
                     </label>
                   </div>
@@ -763,21 +763,21 @@ export function CadStudio() {
             )}
 
             {/* Real splitByPlane Slice Section */}
-            <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2">
+            <div className="p-2 rounded bg-input border border-line space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold flex items-center gap-1.5 text-[#cbd5e1]">
-                  <Scissors className="w-3.5 h-3.5 text-[#f59e0b]" /> Fatiar Peça (splitByPlane)
+                <span className="text-[12px] font-semibold flex items-center gap-1.5 text-ink">
+                  <Scissors className="w-3.5 h-3.5 text-warn-ink" /> Fatiar Peça (splitByPlane)
                 </span>
                 <input
                   type="checkbox"
                   data-testid="toggle-cad-slice"
                   checked={visualDoc.slice.enabled}
                   onChange={(e) => updateSlice({ enabled: e.target.checked })}
-                  className="accent-[#38bdf8]"
+                  className="accent-accent"
                 />
               </div>
               {visualDoc.slice.enabled && (
-                <div className="space-y-1.5 text-[10px] font-mono-tech">
+                <div className="space-y-1.5 text-[11px] font-mono-tech">
                   <div className="flex items-center gap-1">
                     {(['x', 'y', 'z'] as const).map((ax) => (
                       <button
@@ -786,8 +786,8 @@ export function CadStudio() {
                         onClick={() => updateSlice({ axis: ax })}
                         className={`flex-1 h-6 rounded border uppercase ${
                           visualDoc.slice.axis === ax
-                            ? 'bg-[#38bdf8]/20 border-[#38bdf8] text-[#7dd3fc]'
-                            : 'bg-[#16191f] border-[#262c36] text-[#8b949e]'
+                            ? 'bg-accent/20 border-accent text-accent-ink'
+                            : 'bg-panel border-line text-ink-2'
                         }`}
                       >
                         Plano {ax}
@@ -795,9 +795,9 @@ export function CadStudio() {
                     ))}
                   </div>
                   <label className="block">
-                    <div className="flex justify-between text-[#8b949e]">
+                    <div className="flex justify-between text-ink-2">
                       <span>Deslocamento</span>
-                      <span className="text-[#e6edf3]">{visualDoc.slice.offsetMm} mm</span>
+                      <span className="text-ink">{visualDoc.slice.offsetMm} mm</span>
                     </div>
                     <input
                       type="range"
@@ -806,13 +806,13 @@ export function CadStudio() {
                       step={1}
                       value={visualDoc.slice.offsetMm}
                       onChange={(e) => updateSlice({ offsetMm: Number(e.target.value) })}
-                      className="w-full accent-[#38bdf8]"
+                      className="w-full accent-accent"
                     />
                   </label>
                   <label className="block">
-                    <div className="flex justify-between text-[#8b949e]">
+                    <div className="flex justify-between text-ink-2">
                       <span>Explodir Metades</span>
-                      <span className="text-[#e6edf3]">{visualDoc.slice.explodeMm} mm</span>
+                      <span className="text-ink">{visualDoc.slice.explodeMm} mm</span>
                     </div>
                     <input
                       type="range"
@@ -821,7 +821,7 @@ export function CadStudio() {
                       step={1}
                       value={visualDoc.slice.explodeMm}
                       onChange={(e) => updateSlice({ explodeMm: Number(e.target.value) })}
-                      className="w-full accent-[#f59e0b]"
+                      className="w-full accent-warn"
                     />
                   </label>
                 </div>
@@ -832,15 +832,15 @@ export function CadStudio() {
           /* Code-CAD Mode: Automatic param() Sliders + CodeMirror 6 JS Editor */
           <div className="flex-1 flex flex-col min-h-0">
             {evalResult && evalResult.params.length > 0 && (
-              <div className="p-2.5 border-b border-[#262c36] space-y-2 bg-[#13161c] max-h-[210px] overflow-y-auto">
-                <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold flex items-center gap-1">
-                  <SlidersHorizontal className="w-3 h-3 text-[#38bdf8]" /> Parâmetros (`param()`)
+              <div className="p-2.5 border-b border-line space-y-2 bg-panel max-h-[210px] overflow-y-auto">
+                <div className="text-[11px] uppercase tracking-wide text-ink-2 font-semibold flex items-center gap-1">
+                  <SlidersHorizontal className="w-3 h-3 text-accent-ink" /> Parâmetros (`param()`)
                 </div>
                 {evalResult.params.map((p) => (
-                  <label key={p.name} className="block text-[10px] font-mono-tech">
-                    <div className="flex justify-between text-[#cbd5e1] mb-0.5">
+                  <label key={p.name} className="block text-[11px] font-mono-tech">
+                    <div className="flex justify-between text-ink mb-0.5">
                       <span>{p.label}</span>
-                      <span className="text-[#38bdf8] font-semibold">
+                      <span className="text-accent-ink font-semibold">
                         {p.value} {p.unit ?? 'mm'}
                       </span>
                     </div>
@@ -851,7 +851,7 @@ export function CadStudio() {
                       step={p.step}
                       value={p.value}
                       onChange={(e) => setParamOverride(p.name, Number(e.target.value))}
-                      className="w-full accent-[#38bdf8]"
+                      className="w-full accent-accent"
                     />
                   </label>
                 ))}
@@ -861,7 +861,7 @@ export function CadStudio() {
             <div ref={editorHostRef} className="flex-1 min-h-0 overflow-hidden" />
 
             {evalResult && !evalResult.ok && evalResult.error && (
-              <div className="p-2 bg-[#ef4444]/15 border-t border-[#ef4444]/60 text-[10px] font-mono-tech text-[#fca5a5]">
+              <div className="p-2 bg-danger/15 border-t border-danger/60 text-[11px] font-mono-tech text-danger-ink">
                 {evalResult.error}
               </div>
             )}
@@ -877,16 +877,16 @@ export function CadStudio() {
           resizingRef.current = true;
           document.body.style.cursor = 'col-resize';
         }}
-        className="w-1.5 shrink-0 cursor-col-resize bg-[#262c36] hover:bg-[#38bdf8] transition-colors"
+        className="w-1.5 shrink-0 cursor-col-resize bg-raised hover:bg-accent transition-colors"
       />
 
       {/* Center: 3D CAD PBR Viewport */}
       <CadViewport />
 
       {/* Right Panel: Materials, Infill, Physics Telemetry (Volume, Mass, CoM) & STL Export */}
-      <aside className="w-[272px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 flex flex-col gap-3 overflow-y-auto">
+      <aside className="w-[272px] shrink-0 bg-panel border-l border-line p-3 flex flex-col gap-3 overflow-y-auto">
         <div className="space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+          <div className="text-[11px] uppercase tracking-wide text-ink-2 font-semibold">
             Material & Densidade
           </div>
           <div className="grid grid-cols-1 gap-1">
@@ -897,10 +897,10 @@ export function CadStudio() {
                   key={mat.id}
                   type="button"
                   onClick={() => setMaterial(mat.id)}
-                  className={`px-2 py-1.5 rounded border text-left flex items-center justify-between text-[11px] ${
+                  className={`px-2 py-1.5 rounded border text-left flex items-center justify-between text-[12px] ${
                     active
-                      ? 'bg-[#1f2937] border-[#38bdf8] text-white'
-                      : 'bg-[#111317] border-[#262c36] text-[#9ca3af] hover:border-[#374151]'
+                      ? 'bg-raised border-accent text-white'
+                      : 'bg-input border-line text-ink-2 hover:border-line'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -910,7 +910,7 @@ export function CadStudio() {
                     />
                     <span>{mat.name}</span>
                   </span>
-                  <span className="font-mono-tech text-[10px] text-[#8b949e]">
+                  <span className="font-mono-tech text-[11px] text-ink-2">
                     {mat.densityGCm3.toFixed(2)} g/cm³
                   </span>
                 </button>
@@ -921,14 +921,14 @@ export function CadStudio() {
 
         {/* 3D Printing Shell & Infill controls */}
         {activeMaterial.printable && (
-          <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-2 text-[11px] font-mono-tech">
-            <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-sans font-semibold">
+          <div className="p-2.5 rounded bg-input border border-line space-y-2 text-[12px] font-mono-tech">
+            <div className="text-[11px] uppercase tracking-wide text-ink-2 font-sans font-semibold">
               Impressão 3D (Casca + Infill)
             </div>
             <label className="block">
-              <div className="flex justify-between text-[#8b949e]">
+              <div className="flex justify-between text-ink-2">
                 <span>Preenchimento (Infill)</span>
-                <span className="text-[#38bdf8] font-semibold">{visualDoc.infillPct}%</span>
+                <span className="text-accent-ink font-semibold">{visualDoc.infillPct}%</span>
               </div>
               <input
                 type="range"
@@ -937,13 +937,13 @@ export function CadStudio() {
                 step={5}
                 value={visualDoc.infillPct}
                 onChange={(e) => setInfillPct(Number(e.target.value))}
-                className="w-full accent-[#38bdf8]"
+                className="w-full accent-accent"
               />
             </label>
             <label className="block">
-              <div className="flex justify-between text-[#8b949e]">
+              <div className="flex justify-between text-ink-2">
                 <span>Parede / Perímetro</span>
-                <span className="text-[#e6edf3]">{visualDoc.wallMm.toFixed(1)} mm</span>
+                <span className="text-ink">{visualDoc.wallMm.toFixed(1)} mm</span>
               </div>
               <input
                 type="range"
@@ -952,59 +952,59 @@ export function CadStudio() {
                 step={0.4}
                 value={visualDoc.wallMm}
                 onChange={(e) => setWallMm(Number(e.target.value))}
-                className="w-full accent-[#38bdf8]"
+                className="w-full accent-accent"
               />
             </label>
           </div>
         )}
 
         {/* Live Physics Telemetry */}
-        <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-2">
-          <div className="text-[10px] uppercase tracking-wide text-[#8b949e] font-semibold">
+        <div className="p-2.5 rounded bg-input border border-line space-y-2">
+          <div className="text-[11px] uppercase tracking-wide text-ink-2 font-semibold">
             Propriedades Físicas (Tempo Real)
           </div>
-          <div className="space-y-1.5 text-[11px] font-mono-tech">
+          <div className="space-y-1.5 text-[12px] font-mono-tech">
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Volume</span>
-              <span className="text-[#e6edf3]">
+              <span className="text-ink-2">Volume</span>
+              <span className="text-ink">
                 {evalResult ? (evalResult.totalVolumeMm3 / 1000).toFixed(2) : '0.00'} cm³
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Área Sup.</span>
-              <span className="text-[#e6edf3]">
+              <span className="text-ink-2">Área Sup.</span>
+              <span className="text-ink">
                 {evalResult ? (evalResult.totalSurfaceAreaMm2 / 100).toFixed(1) : '0.0'} cm²
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#8b949e]">Dimensões</span>
-              <span className="text-[#e6edf3]">
+              <span className="text-ink-2">Dimensões</span>
+              <span className="text-ink">
                 {evalResult
                   ? `${evalResult.bboxSizeMm[0].toFixed(0)}×${evalResult.bboxSizeMm[1].toFixed(0)}×${evalResult.bboxSizeMm[2].toFixed(0)} mm`
                   : '—'}
               </span>
             </div>
-            <div className="pt-1.5 border-t border-[#262c36] flex justify-between">
-              <span className="text-[#8b949e]">Massa Peça CAD</span>
-              <span className="text-[#38bdf8] font-semibold">
+            <div className="pt-1.5 border-t border-line flex justify-between">
+              <span className="text-ink-2">Massa Peça CAD</span>
+              <span className="text-accent-ink font-semibold">
                 {evalResult ? evalResult.cadMassGrams.toFixed(2) : '0.00'} g
               </span>
             </div>
             {evalResult && evalResult.electronicsMassGrams > 0 && (
               <div className="flex justify-between">
-                <span className="text-[#8b949e]">Eletrônica Acoplada</span>
-                <span className="text-[#86efac]">+{evalResult.electronicsMassGrams.toFixed(1)} g</span>
+                <span className="text-ink-2">Eletrônica Acoplada</span>
+                <span className="text-ok-ink">+{evalResult.electronicsMassGrams.toFixed(1)} g</span>
               </div>
             )}
             <div className="flex justify-between text-[12px]">
-              <span className="text-[#cbd5e1] font-sans font-semibold">Massa Total</span>
+              <span className="text-ink font-sans font-semibold">Massa Total</span>
               <span className="text-white font-bold">
                 {evalResult ? evalResult.totalMassGrams.toFixed(2) : '0.00'} g
               </span>
             </div>
-            <div className="pt-1.5 border-t border-[#262c36]">
-              <div className="text-[#8b949e] text-[10px]">Centro de Massa (CoM)</div>
-              <div className="text-[#fde047] mt-0.5">
+            <div className="pt-1.5 border-t border-line">
+              <div className="text-ink-2 text-[11px]">Centro de Massa (CoM)</div>
+              <div className="text-accent-ink mt-0.5">
                 X:{evalResult?.centerOfMassMm[0].toFixed(1) ?? '0.0'} · Y:
                 {evalResult?.centerOfMassMm[1].toFixed(1) ?? '0.0'} · Z:
                 {evalResult?.centerOfMassMm[2].toFixed(1) ?? '0.0'} mm
@@ -1017,75 +1017,75 @@ export function CadStudio() {
         {evalResult?.ok && evalResult.dfm && (
           <div
             data-testid="cad-dfm-card"
-            className={`p-2.5 rounded border space-y-1.5 text-[10.5px] font-mono-tech ${
+            className={`p-2.5 rounded border space-y-1.5 text-[11px] font-mono-tech ${
               evalResult.dfm.needsSupports || evalResult.dfm.thinWallWarning
-                ? 'bg-[#f59e0b]/10 border-[#f59e0b]/50'
-                : 'bg-[#111317] border-[#262c36]'
+                ? 'bg-warn/10 border-warn/50'
+                : 'bg-input border-line'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] uppercase font-sans font-semibold text-[#cbd5e1] flex items-center gap-1">
+              <span className="text-[11px] uppercase font-sans font-semibold text-ink flex items-center gap-1">
                 {evalResult.dfm.needsSupports ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b]" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-warn-ink" />
                 ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-ok-ink" />
                 )}
                 DFM Fabricação
               </span>
               <span
                 className={
-                  evalResult.dfm.needsSupports ? 'text-[#fcd34d] font-semibold' : 'text-[#86efac]'
+                  evalResult.dfm.needsSupports ? 'text-warn-ink font-semibold' : 'text-ok-ink'
                 }
               >
                 {evalResult.dfm.needsSupports ? 'Requer Suporte' : 'Sem Suporte'}
               </span>
             </div>
-            <div className="flex justify-between text-[#8b949e]">
+            <div className="flex justify-between text-ink-2">
               <span>Overhang (&gt;45°)</span>
-              <span className="text-[#e6edf3]">
+              <span className="text-ink">
                 {(evalResult.dfm.overhangAreaMm2 / 100).toFixed(1)} cm² ({evalResult.dfm.overhangPct}%)
               </span>
             </div>
             {evalResult.dfm.printable && (
-              <div className="flex justify-between text-[#8b949e]">
+              <div className="flex justify-between text-ink-2">
                 <span>Filamento · Tempo</span>
-                <span className="text-[#38bdf8]">
+                <span className="text-accent-ink">
                   {evalResult.dfm.filamentMeters.toFixed(1)} m · ~{evalResult.dfm.estimatedPrintMinutes} min
                 </span>
               </div>
             )}
-            <div className="flex justify-between text-[#8b949e]">
+            <div className="flex justify-between text-ink-2">
               <span>Custo Mat. Est.</span>
-              <span className="text-[#e6edf3]">R$ {evalResult.dfm.estimatedCostBrl.toFixed(2)}</span>
+              <span className="text-ink">R$ {evalResult.dfm.estimatedCostBrl.toFixed(2)}</span>
             </div>
           </div>
         )}
 
         {/* Fabrication Exports: Binary STL + Laser DXF/SVG (with Kerf) + BOM */}
-        <div className="mt-auto space-y-2 pt-2 border-t border-[#262c36]">
+        <div className="mt-auto space-y-2 pt-2 border-t border-line">
           <button
             type="button"
             data-testid="btn-export-stl"
             disabled={!evalResult?.ok || evalResult.parts.length === 0}
             onClick={handleExportStl}
-            className="w-full h-8 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] disabled:opacity-40 text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full h-8 rounded bg-accent hover:bg-accent disabled:opacity-40 text-white font-semibold text-[12px] flex items-center justify-center gap-1.5 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exportar STL (Impressão 3D)</span>
           </button>
 
           {/* Laser Cutter Block (DXF + SVG + Kerf + Auto Sheets) */}
-          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-1.5">
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="font-semibold uppercase text-[#cbd5e1]">Corte Laser (MDF/Acrílico)</span>
-              <span className="font-mono-tech text-[#f97316]">Kerf {laserKerfMm.toFixed(2)}mm</span>
+          <div className="p-2 rounded bg-input border border-line space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold uppercase text-ink">Corte Laser (MDF/Acrílico)</span>
+              <span className="font-mono-tech text-accent-ink">Kerf {laserKerfMm.toFixed(2)}mm</span>
             </div>
-            <div className="grid grid-cols-2 gap-1 text-[10px]">
+            <div className="grid grid-cols-2 gap-1 text-[11px]">
               <select
                 data-testid="select-laser-mode"
                 value={laserMode}
                 onChange={(e) => setLaserMode(e.target.value as 'auto_sheets' | 'top_projection')}
-                className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 text-[#cbd5e1]"
+                className="h-6 bg-panel border border-line rounded px-1 text-ink"
               >
                 <option value="auto_sheets">Auto Chapas</option>
                 <option value="top_projection">Projeção Topo</option>
@@ -1099,7 +1099,7 @@ export function CadStudio() {
                 value={laserKerfMm}
                 onChange={(e) => setLaserKerfMm(Number(e.target.value) || 0)}
                 title="Compensação de Kerf do feixe laser (mm)"
-                className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1.5 font-mono-tech text-[#e6edf3]"
+                className="h-6 bg-panel border border-line rounded px-1.5 font-mono-tech text-ink"
               />
             </div>
             <div className="grid grid-cols-2 gap-1">
@@ -1108,7 +1108,7 @@ export function CadStudio() {
                 data-testid="btn-export-dxf"
                 disabled={!evalResult?.ok || evalResult.parts.length === 0}
                 onClick={() => void handleExportLaser('dxf')}
-                className="h-7 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] font-mono-tech text-[10px] font-semibold disabled:opacity-40"
+                className="h-7 rounded bg-accent/20 hover:bg-accent/30 border border-accent/60 text-accent-ink font-mono-tech text-[11px] font-semibold disabled:opacity-40"
               >
                 Exportar .DXF
               </button>
@@ -1117,7 +1117,7 @@ export function CadStudio() {
                 data-testid="btn-export-svg"
                 disabled={!evalResult?.ok || evalResult.parts.length === 0}
                 onClick={() => void handleExportLaser('svg')}
-                className="h-7 rounded bg-[#22c55e]/20 hover:bg-[#22c55e]/30 border border-[#22c55e]/60 text-[#bbf7d0] font-mono-tech text-[10px] font-semibold disabled:opacity-40"
+                className="h-7 rounded bg-raised hover:bg-raised/70 border border-line text-ink font-mono-tech text-[11px] font-semibold disabled:opacity-40"
               >
                 Exportar .SVG
               </button>
@@ -1129,14 +1129,14 @@ export function CadStudio() {
             data-testid="btn-export-bom"
             disabled={!evalResult?.ok}
             onClick={handleExportBom}
-            className="w-full h-7 rounded bg-[#1d222b] hover:bg-[#272e3a] border border-[#2d3543] text-[#cbd5e1] text-[10.5px] flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="w-full h-7 rounded bg-raised hover:bg-raised border border-line text-ink text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40"
           >
-            <FileText className="w-3.5 h-3.5 text-[#38bdf8]" />
+            <FileText className="w-3.5 h-3.5 text-accent-ink" />
             <span>Exportar BOM (.md · Peças + CAD)</span>
           </button>
 
           {exportMsg && (
-            <div className="text-[10px] font-mono-tech text-[#86efac] text-center">{exportMsg}</div>
+            <div className="text-[11px] font-mono-tech text-ok-ink text-center">{exportMsg}</div>
           )}
         </div>
       </aside>

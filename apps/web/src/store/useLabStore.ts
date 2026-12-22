@@ -1,19 +1,19 @@
 import { create } from 'zustand';
 import {
-  ProjectDocumentSchema,
   type CircuitPartInstance,
+  type ElectronicsSection,
   type PinRef,
   type ProjectDocument,
   type RotationDeg,
   type Wire,
 } from '@lacor/schema';
-import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
+import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { simController } from '../sim/simController.js';
+import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 
-const AUTOSAVE_KEY = 'lacor_modder3d_autosave_v1';
-const MAX_HISTORY = 50;
+const MAX_HISTORY = 100;
 const BREADBOARD_MOUNTABLE_CATS = new Set(['passive', 'indicator', 'sensor']);
 
 function isPartSeatedOnBreadboard(
@@ -29,28 +29,6 @@ function isPartSeatedOnBreadboard(
   const halfW = swapped ? 27.5 : 41.0;
   const halfD = swapped ? 41.0 : 27.5;
   return dx <= halfW && dz <= halfD;
-}
-
-function saveAutosaveSafe(doc: ProjectDocument): void {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(doc));
-    }
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function loadAutosaveSafe(): ProjectDocument | null {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(AUTOSAVE_KEY);
-    if (!raw) return null;
-    const parsed = ProjectDocumentSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 export type WorkspaceTab = 'electronics' | 'cad' | 'assembly' | 'arena';
@@ -150,7 +128,6 @@ interface LabState {
   drawerOpen: boolean;
 
   setWorkspaceTab: (tab: WorkspaceTab) => void;
-  loadPreset: (presetId: string) => void;
   setViewMode: (mode: ViewMode) => void;
   toggleViewMode: () => void;
   setTheme2d: (theme: Theme2d) => void;
@@ -186,8 +163,7 @@ interface LabState {
   pushHistorySnapshot: () => void;
   undo: () => void;
   redo: () => void;
-  exportProjectJson: () => string;
-  importProjectJson: (jsonText: string) => { ok: boolean; error?: string };
+  loadElectronics: (section: ElectronicsSection) => void;
 
   requestFitAll: () => void;
   requestFocusPart: (partId: string) => void;
@@ -266,7 +242,14 @@ function buildInitialFirmwareMap(
   };
 }
 
-const initialProject = loadAutosaveSafe() ?? cloneProject(LACOR_PRESETS[0]);
+/** Só um valor inicial: o projeto real chega pelo registro de estúdios. */
+const initialProject: ProjectDocument = {
+  schemaVersion: '1.0',
+  id: 'bench_0',
+  name: 'Bancada',
+  description: '',
+  circuit: { parts: [], wires: [] },
+};
 const initialErc = runErc(
   initialProject.circuit.parts,
   initialProject.circuit.wires,
@@ -339,37 +322,6 @@ export const useLabStore = create<LabState>((set, get) => {
 
     setWorkspaceTab: (workspaceTab) => set({ workspaceTab }),
 
-    loadPreset: (presetId) => {
-      simController.stop();
-      const found = LACOR_PRESETS.find((p) => p.id === presetId);
-      if (!found) return;
-      const next = cloneProject(found);
-      const ercReport = runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID);
-      saveAutosaveSafe(next);
-      const autoFw =
-        presetId === 'preset-robot-drive'
-          ? FIRMWARE_PRESETS.find((f) => f.id === 'fw-robot-patrol') ?? FIRMWARE_PRESETS[0]
-          : FIRMWARE_PRESETS[0];
-      const fwInit = buildInitialFirmwareMap(next.circuit.parts, autoFw);
-      set({
-        project: next,
-        ercReport,
-        historyPast: [],
-        historyFuture: [],
-        simRunning: false,
-        selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
-        selectedWireId: null,
-        wiringStart: null,
-        wiringWaypoints: [],
-        activeMcuPartId: fwInit.activeMcuPartId,
-        firmwareByPartId: fwInit.firmwareByPartId,
-        firmwareId: fwInit.firmwareId,
-        firmwareCode: fwInit.firmwareCode,
-        rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
-        cameraCommand: { seq: cmdSeq++, kind: 'fit' },
-      });
-    },
-
     setViewMode: (viewMode) => set({ viewMode }),
     toggleViewMode: () => set((s) => ({ viewMode: s.viewMode === '3d' ? '2d' : '3d' })),
     setTheme2d: (theme2d) => set({ theme2d }),
@@ -402,7 +354,6 @@ export const useLabStore = create<LabState>((set, get) => {
       const previous = historyPast[historyPast.length - 1];
       const nextPast = historyPast.slice(0, -1);
       const nextFuture = [cloneProject(project), ...historyFuture].slice(0, MAX_HISTORY);
-      saveAutosaveSafe(previous);
       set({
         project: previous,
         ercReport: runErc(previous.circuit.parts, previous.circuit.wires, CATALOG_BY_ID),
@@ -419,7 +370,6 @@ export const useLabStore = create<LabState>((set, get) => {
       const nextDoc = historyFuture[0];
       const nextFuture = historyFuture.slice(1);
       const nextPast = [...historyPast, cloneProject(project)].slice(-MAX_HISTORY);
-      saveAutosaveSafe(nextDoc);
       set({
         project: nextDoc,
         ercReport: runErc(nextDoc.circuit.parts, nextDoc.circuit.wires, CATALOG_BY_ID),
@@ -430,33 +380,48 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    exportProjectJson: () => JSON.stringify(get().project, null, 2),
-
-    importProjectJson: (jsonText) => {
-      try {
-        const parsed = ProjectDocumentSchema.safeParse(JSON.parse(jsonText));
-        if (!parsed.success) {
-          return { ok: false, error: 'Arquivo .lacorproj.json inválido pelo schema Zod.' };
-        }
-        get().pushHistorySnapshot();
-        const next = cloneProject(parsed.data);
-        saveAutosaveSafe(next);
-        set({
-          project: next,
-          ercReport: runErc(next.circuit.parts, next.circuit.wires, CATALOG_BY_ID),
-          selectedPartId: next.circuit.parts[0]?.instanceId ?? null,
-          selectedWireId: null,
-          wiringStart: null,
-          wiringWaypoints: [],
-          cameraCommand: { seq: cmdSeq++, kind: 'fit' },
-        });
-        return { ok: true };
-      } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : 'Erro ao interpretar JSON.',
-        };
-      }
+    loadElectronics: (section) => {
+      simController.stop();
+      const project: ProjectDocument = {
+        schemaVersion: '1.0',
+        // Id novo a cada carga: a bancada reenquadra a câmera quando ele muda.
+        id: `bench_${cmdSeq}`,
+        name: 'Bancada',
+        description: '',
+        circuit: { parts: section.parts, wires: section.wires },
+      };
+      const ercReport = runErc(section.parts, section.wires, CATALOG_BY_ID);
+      const defaults = buildInitialFirmwareMap(section.parts);
+      const firmwareByPartId = { ...defaults.firmwareByPartId, ...section.firmwaresByMcuId };
+      const activeMcuPartId =
+        section.activeMcuPartId && firmwareByPartId[section.activeMcuPartId]
+          ? section.activeMcuPartId
+          : defaults.activeMcuPartId;
+      const slot = activeMcuPartId ? firmwareByPartId[activeMcuPartId] : null;
+      const snap = simController.reset();
+      set({
+        project,
+        ercReport,
+        historyPast: [],
+        historyFuture: [],
+        simRunning: false,
+        simTimeMs: snap.simTimeMs,
+        simCycles: snap.cycles,
+        simPinStates: snap.pins,
+        simServoAngleDeg: null,
+        serialLogs: [],
+        selectedPartId: null,
+        selectedWireId: null,
+        wiringStart: null,
+        wiringWaypoints: [],
+        toolMode: 'select',
+        activeMcuPartId,
+        firmwareByPartId,
+        firmwareId: slot?.firmwareId ?? defaults.firmwareId,
+        firmwareCode: slot?.code ?? defaults.firmwareCode,
+        rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
+        cameraCommand: { seq: cmdSeq++, kind: 'fit' },
+      });
     },
 
     addPart: (componentId) => {
@@ -480,7 +445,6 @@ export const useLabStore = create<LabState>((set, get) => {
         ...project,
         circuit: { ...project.circuit, parts },
       };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -488,6 +452,10 @@ export const useLabStore = create<LabState>((set, get) => {
         selectedWireId: null,
         rightTab: 'inspector',
       });
+      // Sem isto, o código digitado antes de escolher uma placa não teria dono e se perderia.
+      if (manifest.category === 'mcu' && !get().activeMcuPartId) {
+        get().setActiveMcuPartId(instanceId);
+      }
     },
 
     duplicateSelectedPart: () => {
@@ -512,7 +480,6 @@ export const useLabStore = create<LabState>((set, get) => {
       };
       const parts = [...project.circuit.parts, copy];
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -587,7 +554,6 @@ export const useLabStore = create<LabState>((set, get) => {
         : project.circuit.wires;
 
       const next: ProjectDocument = { ...project, circuit: { parts, wires } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, wires, CATALOG_BY_ID),
@@ -635,7 +601,6 @@ export const useLabStore = create<LabState>((set, get) => {
         return p;
       });
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, parts } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -652,7 +617,6 @@ export const useLabStore = create<LabState>((set, get) => {
         ...project,
         circuit: { ...project.circuit, parts },
       };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
@@ -667,12 +631,16 @@ export const useLabStore = create<LabState>((set, get) => {
         (w) => w.from.partId !== partId && w.to.partId !== partId,
       );
       const next: ProjectDocument = { ...project, circuit: { parts, wires } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(parts, wires, CATALOG_BY_ID),
         selectedPartId: null,
       });
+      if (get().activeMcuPartId === partId) {
+        const nextMcu = parts.find((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
+        if (nextMcu) get().setActiveMcuPartId(nextMcu.instanceId);
+        else set({ activeMcuPartId: null });
+      }
     },
 
     startOrFinishWire: (ref) => {
@@ -695,7 +663,6 @@ export const useLabStore = create<LabState>((set, get) => {
       };
       const wires = [...project.circuit.wires, newWire];
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
@@ -730,7 +697,6 @@ export const useLabStore = create<LabState>((set, get) => {
       const { project } = get();
       const wires = project.circuit.wires.filter((w) => w.id !== wireId);
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({
         project: next,
         ercReport: runErc(next.circuit.parts, wires, CATALOG_BY_ID),
@@ -754,7 +720,6 @@ export const useLabStore = create<LabState>((set, get) => {
         return { ...w, waypoints: list };
       });
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({ project: next });
       return insertedIdx;
     },
@@ -774,7 +739,6 @@ export const useLabStore = create<LabState>((set, get) => {
         return { ...w, waypoints: nextWps };
       });
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({ project: next });
     },
 
@@ -787,7 +751,6 @@ export const useLabStore = create<LabState>((set, get) => {
         return { ...w, waypoints: nextWps.length > 0 ? nextWps : undefined };
       });
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({ project: next });
     },
 
@@ -796,7 +759,6 @@ export const useLabStore = create<LabState>((set, get) => {
       const { project } = get();
       const wires = project.circuit.wires.map((w) => (w.id === wireId ? { ...w, color } : w));
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({ project: next });
     },
 
@@ -807,7 +769,6 @@ export const useLabStore = create<LabState>((set, get) => {
         w.id === wireId ? { ...w, waypoints: undefined } : w,
       );
       const next: ProjectDocument = { ...project, circuit: { ...project.circuit, wires } };
-      saveAutosaveSafe(next);
       set({ project: next });
     },
 
@@ -963,4 +924,40 @@ export const useLabStore = create<LabState>((set, get) => {
 
     clearSerial: () => set({ serialLogs: [] }),
   };
+});
+
+registerStudio('electronics', {
+  capture: () => {
+    const s = useLabStore.getState();
+    const { parts, wires } = s.project.circuit;
+    const ids = new Set(parts.map((p) => p.instanceId));
+    return {
+      parts,
+      wires,
+      firmwaresByMcuId: Object.fromEntries(
+        Object.entries(s.firmwareByPartId).filter(([id]) => ids.has(id)),
+      ),
+      activeMcuPartId: s.activeMcuPartId,
+    };
+  },
+  apply: (section) => useLabStore.getState().loadElectronics(section),
+  subscribe: (onChange) => {
+    useLabStore.subscribe((s, prev) => {
+      if (
+        s.project !== prev.project ||
+        s.firmwareByPartId !== prev.firmwareByPartId ||
+        s.activeMcuPartId !== prev.activeMcuPartId
+      ) {
+        onChange();
+      }
+      if (s.historyPast !== prev.historyPast || s.historyFuture !== prev.historyFuture) {
+        setHistoryStatus('electronics', {
+          canUndo: s.historyPast.length > 0,
+          canRedo: s.historyFuture.length > 0,
+        });
+      }
+    });
+  },
+  undo: () => useLabStore.getState().undo(),
+  redo: () => useLabStore.getState().redo(),
 });

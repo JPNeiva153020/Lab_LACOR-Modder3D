@@ -16,6 +16,9 @@ import {
 import type { CircuitPartInstance } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
+import { fromCadDocument, toCadDocument } from '../project/cadSection.js';
+import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
+import { attachDocHistory } from './docHistory.js';
 
 export type CadMode = 'visual' | 'code';
 
@@ -35,6 +38,25 @@ let camSeq = 1;
 export interface WorkbenchPart3DPose {
   positionMm: [number, number, number];
   rotationDeg: [number, number, number];
+}
+
+/** Também descarta uma avaliação em andamento, que senão reapareceria sobre a cena vazia. */
+function discardPendingAndEmpty(): CadEvalResult {
+  evalSeq++;
+  return {
+    ok: true,
+    parts: [],
+    params: [],
+    totalVolumeMm3: 0,
+    totalSurfaceAreaMm2: 0,
+    cadMassGrams: 0,
+    electronicsMassGrams: 0,
+    totalMassGrams: 0,
+    centerOfMassMm: [0, 0, 0],
+    bboxSizeMm: [0, 0, 0],
+    watertight: true,
+    evalMs: 0,
+  };
 }
 
 interface CadState {
@@ -158,20 +180,8 @@ return cad.box(larg, alt, prof);
       codeSource: blankCode,
       paramOverrides: {},
       selectedFeatureId: null,
-      evalResult: {
-        ok: true,
-        parts: [],
-        params: [],
-        totalVolumeMm3: 0,
-        totalSurfaceAreaMm2: 0,
-        cadMassGrams: 0,
-        electronicsMassGrams: 0,
-        totalMassGrams: 0,
-        centerOfMassMm: [0, 0, 0],
-        bboxSizeMm: [0, 0, 0],
-        watertight: true,
-        evalMs: 0,
-      },
+      evalResult: discardPendingAndEmpty(),
+      evaluating: false,
       cameraCommand: { seq: camSeq++, kind: 'iso' },
     });
   },
@@ -184,20 +194,8 @@ return cad.box(larg, alt, prof);
         features: [],
       },
       selectedFeatureId: null,
-      evalResult: {
-        ok: true,
-        parts: [],
-        params: [],
-        totalVolumeMm3: 0,
-        totalSurfaceAreaMm2: 0,
-        cadMassGrams: 0,
-        electronicsMassGrams: 0,
-        totalMassGrams: 0,
-        centerOfMassMm: [0, 0, 0],
-        bboxSizeMm: [0, 0, 0],
-        watertight: true,
-        evalMs: 0,
-      },
+      evalResult: discardPendingAndEmpty(),
+      evaluating: false,
     }));
   },
 
@@ -216,7 +214,7 @@ return cad.box(larg, alt, prof);
     }
     cx /= parts.length;
     cz /= parts.length;
-    set((s) => {
+    cadHistory.silent(() => set((s) => {
       let changed = false;
       const next = { ...s.workbenchPartPoses };
       for (const p of parts) {
@@ -237,7 +235,7 @@ return cad.box(larg, alt, prof);
         workbenchPartPoses: next,
         selectedWorkbenchPartId: s.selectedWorkbenchPartId ?? parts[0]?.instanceId ?? null,
       };
-    });
+    }));
   },
 
   updateWorkbenchPartPose: (instanceId, patch) => {
@@ -505,20 +503,8 @@ return cad.box(larg, alt, prof);
     }));
     if (remaining.length === 0) {
       set({
-        evalResult: {
-          ok: true,
-          parts: [],
-          params: [],
-          totalVolumeMm3: 0,
-          totalSurfaceAreaMm2: 0,
-          cadMassGrams: 0,
-          electronicsMassGrams: 0,
-          totalMassGrams: 0,
-          centerOfMassMm: [0, 0, 0],
-          bboxSizeMm: [0, 0, 0],
-          watertight: true,
-          evalMs: 0,
-        },
+        evalResult: discardPendingAndEmpty(),
+        evaluating: false,
       });
       return;
     }
@@ -773,3 +759,90 @@ return cad.box(larg, alt, prof);
     return { ok: true, fileName };
   },
 }));
+
+interface CadHistoryDoc {
+  presetId: string;
+  cadMode: CadMode;
+  visualDoc: CadVisualDoc;
+  codeSource: string;
+  paramOverrides: Record<string, number>;
+  workbenchPartPoses: Record<string, WorkbenchPart3DPose>;
+}
+
+const pickCadDoc = (s: CadState): CadHistoryDoc => ({
+  presetId: s.presetId,
+  cadMode: s.cadMode,
+  visualDoc: s.visualDoc,
+  codeSource: s.codeSource,
+  paramOverrides: s.paramOverrides,
+  workbenchPartPoses: s.workbenchPartPoses,
+});
+
+function restoreCadDoc(doc: CadHistoryDoc): void {
+  const { selectedFeatureId } = useCadStore.getState();
+  const stillThere = doc.visualDoc.features.some((f) => f.id === selectedFeatureId);
+  const isEmpty = doc.cadMode === 'visual' && doc.visualDoc.features.length === 0;
+  useCadStore.setState({
+    ...doc,
+    selectedFeatureId: stillThere ? selectedFeatureId : (doc.visualDoc.features[0]?.id ?? null),
+    ...(isEmpty ? { evalResult: discardPendingAndEmpty(), evaluating: false } : {}),
+  });
+  if (!isEmpty) void useCadStore.getState().triggerEvaluate();
+}
+
+export const cadHistory = attachDocHistory(useCadStore, {
+  pick: pickCadDoc,
+  restore: restoreCadDoc,
+  onStatus: (status) => setHistoryStatus('cad', status),
+  ignoreAlone: ['cadMode'],
+});
+
+registerStudio('cad', {
+  capture: () => {
+    const s = useCadStore.getState();
+    return {
+      documents: [
+        toCadDocument(s.visualDoc, {
+          mode: s.cadMode,
+          codeSource: s.codeSource,
+          paramOverrides: s.paramOverrides,
+        }),
+      ],
+      activeDocumentId: s.visualDoc.id,
+      workbenchPoses3D: s.workbenchPartPoses,
+    };
+  },
+  apply: (section) => {
+    const saved =
+      section.documents.find((d) => d.id === section.activeDocumentId) ?? section.documents[0];
+    cadHistory.silent(() => {
+      if (saved) {
+        const visualDoc = fromCadDocument(saved);
+        restoreCadDoc({
+          presetId: visualDoc.id,
+          cadMode: saved.mode,
+          visualDoc,
+          codeSource: saved.codeSource,
+          paramOverrides: saved.paramOverrides,
+          workbenchPartPoses: section.workbenchPoses3D,
+        });
+        useCadStore.getState().requestCamera('iso');
+      } else {
+        useCadStore.setState({ cadMode: 'visual', workbenchPartPoses: section.workbenchPoses3D });
+        useCadStore.getState().newBlankCadProject();
+      }
+      useCadStore.setState({ selectedWorkbenchPartId: null, syncWorkbenchElectronics: false });
+    });
+    cadHistory.clear();
+  },
+  subscribe: (onChange) => {
+    useCadStore.subscribe((s, prev) => {
+      const before = pickCadDoc(prev);
+      const after = pickCadDoc(s);
+      const keys = Object.keys(after) as (keyof CadHistoryDoc)[];
+      if (keys.some((k) => before[k] !== after[k])) onChange();
+    });
+  },
+  undo: cadHistory.undo,
+  redo: cadHistory.redo,
+});

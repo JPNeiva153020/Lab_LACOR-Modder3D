@@ -9,9 +9,9 @@ export function StatusBar() {
   const mass = calculateTotalMassGrams(project.circuit.parts, CATALOG_BY_ID);
 
   return (
-    <footer className="h-6 shrink-0 bg-[#14171c] border-t border-[#262c36] px-3 flex items-center justify-between text-[10px] font-mono-tech text-[#8b949e] select-none">
+    <footer className="h-6 shrink-0 bg-panel border-t border-line px-3 flex items-center justify-between whitespace-nowrap overflow-hidden text-[11px] font-mono-tech text-ink-2 select-none">
       <div className="flex items-center gap-3">
-        <span className="text-[#38bdf8]">
+        <span className="text-accent-ink">
           {viewMode === '3d' ? 'MODO 3D' : 'MODO 2D PLANO'}
         </span>
         <span>
@@ -24,7 +24,7 @@ export function StatusBar() {
       </div>
       <div className="flex items-center gap-3">
         <span>MASSA BANCADA: {mass.toFixed(1)} g</span>
-        <span className="text-[#6e7681]">
+        <span className="hidden 2xl:inline text-ink-3">
           ATALHOS: [Ctrl+Z] Desfazer · [Ctrl+D] Duplicar · [R] Girar · [Del] Remover · [V] 2D/3D · [W] Fiar
         </span>
       </div>

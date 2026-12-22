@@ -53,17 +53,17 @@ export function RightInspector() {
   };
 
   return (
-    <aside className="w-[292px] shrink-0 bg-[#16191f] border-l border-[#262c36] flex flex-col select-none">
+    <aside className="w-[292px] shrink-0 bg-panel border-l border-line flex flex-col select-none">
       {/* Compact Tabs */}
-      <div className="h-9 border-b border-[#262c36] grid grid-cols-2 text-[11px] font-medium">
+      <div className="h-9 border-b border-line grid grid-cols-2 text-[12px] font-medium">
         <button
           type="button"
           data-testid="tab-inspector"
           onClick={() => setRightTab('inspector')}
           className={`border-b-2 transition-colors ${
             rightTab === 'inspector'
-              ? 'border-[#38bdf8] text-[#e6edf3] bg-[#1c2028]'
-              : 'border-transparent text-[#8b949e] hover:text-[#e6edf3]'
+              ? 'border-accent text-ink bg-raised'
+              : 'border-transparent text-ink-2 hover:text-ink'
           }`}
         >
           Inspetor
@@ -74,18 +74,18 @@ export function RightInspector() {
           onClick={() => setRightTab('erc')}
           className={`border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
             rightTab === 'erc'
-              ? 'border-[#38bdf8] text-[#e6edf3] bg-[#1c2028]'
-              : 'border-transparent text-[#8b949e] hover:text-[#e6edf3]'
+              ? 'border-accent text-ink bg-raised'
+              : 'border-transparent text-ink-2 hover:text-ink'
           }`}
         >
           <span>Motor ERC</span>
           <span
-            className={`font-mono-tech text-[10px] px-1.5 rounded ${
+            className={`font-mono-tech text-[11px] px-1.5 rounded ${
               ercReport.summary.critical > 0
-                ? 'bg-[#ef4444]/25 text-[#fca5a5]'
+                ? 'bg-danger/25 text-danger-ink'
                 : ercReport.summary.warning > 0
-                  ? 'bg-[#f59e0b]/25 text-[#fcd34d]'
-                  : 'bg-[#22c55e]/20 text-[#86efac]'
+                  ? 'bg-warn/25 text-warn-ink'
+                  : 'bg-ok/20 text-ok-ink'
             }`}
           >
             {ercReport.issues.length}
@@ -98,18 +98,18 @@ export function RightInspector() {
         {rightTab === 'inspector' ? (
           selectedPart && manifest ? (
             <div className="space-y-3 text-[12px]">
-              <div className="pb-2 border-b border-[#262c36]">
+              <div className="pb-2 border-b border-line">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-[#e6edf3]">{selectedPart.label}</div>
-                    <div className="text-[11px] text-[#8b949e]">{manifest.name}</div>
+                    <div className="font-semibold text-ink">{selectedPart.label}</div>
+                    <div className="text-[12px] text-ink-2">{manifest.name}</div>
                   </div>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => rotatePart(selectedPart.instanceId, 90)}
                       title="Rotacionar 90°"
-                      className="p-1.5 rounded bg-[#111317] border border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]"
+                      className="p-1.5 rounded bg-input border border-line text-ink-2 hover:text-ink"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
                     </button>
@@ -117,13 +117,13 @@ export function RightInspector() {
                       type="button"
                       onClick={() => removePart(selectedPart.instanceId)}
                       title="Remover componente"
-                      className="p-1.5 rounded bg-[#111317] border border-[#262c36] text-[#8b949e] hover:text-[#f87171]"
+                      className="p-1.5 rounded bg-input border border-line text-ink-2 hover:text-danger-ink"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-                <p className="mt-1.5 text-[11px] text-[#8b949e] leading-relaxed">
+                <p className="mt-1.5 text-[12px] text-ink-2 leading-relaxed">
                   {manifest.description}
                 </p>
                 {manifest.category === 'mcu' && (
@@ -134,7 +134,7 @@ export function RightInspector() {
                       setActiveMcuPartId(selectedPart.instanceId);
                       setDrawerOpen(true);
                     }}
-                    className="mt-2 w-full h-7 rounded bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#7dd3fc] text-[11px] font-medium flex items-center justify-center gap-1.5"
+                    className="mt-2 w-full h-7 rounded bg-accent/15 hover:bg-accent/25 border border-accent/50 text-accent-ink text-[12px] font-medium flex items-center justify-center gap-1.5"
                   >
                     <Code2 className="w-3.5 h-3.5" />
                     <span>Editar Código desta Placa</span>
@@ -143,27 +143,27 @@ export function RightInspector() {
               </div>
 
               {/* Physical metrics */}
-              <div className="grid grid-cols-2 gap-1.5 font-mono-tech text-[11px]">
-                <div className="bg-[#111317] border border-[#262c36] rounded p-2">
-                  <div className="text-[10px] text-[#6e7681]">DIMENSÕES</div>
-                  <div className="text-[#e6edf3] mt-0.5">
+              <div className="grid grid-cols-2 gap-1.5 font-mono-tech text-[12px]">
+                <div className="bg-input border border-line rounded p-2">
+                  <div className="text-[11px] text-ink-3">DIMENSÕES</div>
+                  <div className="text-ink mt-0.5">
                     {manifest.physical.dimensionsMm.width}×{manifest.physical.dimensionsMm.depth} mm
                   </div>
                 </div>
-                <div className="bg-[#111317] border border-[#262c36] rounded p-2">
-                  <div className="text-[10px] text-[#6e7681]">MASSA REAL</div>
-                  <div className="text-[#e6edf3] mt-0.5">{manifest.physical.massGrams} g</div>
+                <div className="bg-input border border-line rounded p-2">
+                  <div className="text-[11px] text-ink-3">MASSA REAL</div>
+                  <div className="text-ink mt-0.5">{manifest.physical.massGrams} g</div>
                 </div>
               </div>
 
               {/* Position X / Z */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+                <div className="text-[11px] font-mono-tech uppercase text-ink-2">
                   Posição na Bancada (mm · snap 2.54)
                 </div>
-                <div className="grid grid-cols-2 gap-2 font-mono-tech text-[11px]">
-                  <label className="flex items-center justify-between bg-[#111317] border border-[#262c36] rounded px-2 py-1">
-                    <span className="text-[#6e7681]">X</span>
+                <div className="grid grid-cols-2 gap-2 font-mono-tech text-[12px]">
+                  <label className="flex items-center justify-between bg-input border border-line rounded px-2 py-1">
+                    <span className="text-ink-3">X</span>
                     <input
                       type="number"
                       step={2.54}
@@ -174,11 +174,11 @@ export function RightInspector() {
                           selectedPart.positionMm[1],
                         ])
                       }
-                      className="w-16 bg-transparent text-right text-[#e6edf3] focus:outline-none"
+                      className="w-16 bg-transparent text-right text-ink focus:outline-none"
                     />
                   </label>
-                  <label className="flex items-center justify-between bg-[#111317] border border-[#262c36] rounded px-2 py-1">
-                    <span className="text-[#6e7681]">Z</span>
+                  <label className="flex items-center justify-between bg-input border border-line rounded px-2 py-1">
+                    <span className="text-ink-3">Z</span>
                     <input
                       type="number"
                       step={2.54}
@@ -189,7 +189,7 @@ export function RightInspector() {
                           Number(e.target.value),
                         ])
                       }
-                      className="w-16 bg-transparent text-right text-[#e6edf3] focus:outline-none"
+                      className="w-16 bg-transparent text-right text-ink focus:outline-none"
                     />
                   </label>
                 </div>
@@ -197,10 +197,10 @@ export function RightInspector() {
 
               {/* Dynamic Component-Specific Controls */}
               {selectedPart.componentId === 'passive.resistor.tht' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Resistência</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Resistência</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {formatResistance(Number(selectedPart.attrs.resistanceOhms ?? 220))}
                     </span>
                   </div>
@@ -209,7 +209,7 @@ export function RightInspector() {
                     onChange={(e) =>
                       updatePartAttr(selectedPart.instanceId, 'resistanceOhms', Number(e.target.value))
                     }
-                    className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3]"
+                    className="w-full h-7 bg-input border border-line rounded px-2 font-mono-tech text-[12px] text-ink"
                   >
                     {[100, 220, 330, 470, 1000, 4700, 10000, 100000].map((v) => (
                       <option key={v} value={v}>
@@ -222,7 +222,7 @@ export function RightInspector() {
                       (b, i) => (
                         <span
                           key={i}
-                          className="flex-1 h-2.5 rounded-sm border border-[#262c36]"
+                          className="flex-1 h-2.5 rounded-sm border border-line"
                           style={{ backgroundColor: b.hex }}
                           title={b.name}
                         />
@@ -233,18 +233,18 @@ export function RightInspector() {
               )}
 
               {selectedPart.componentId === 'indicator.led.5mm' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="text-[11px] text-[#8b949e]">Cor do LED</div>
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="text-[12px] text-ink-2">Cor do LED</div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {(['red', 'green', 'blue', 'yellow'] as const).map((c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => updatePartAttr(selectedPart.instanceId, 'color', c)}
-                        className={`py-1 rounded text-[10px] uppercase font-mono-tech border ${
+                        className={`py-1 rounded text-[11px] uppercase font-mono-tech border ${
                           selectedPart.attrs.color === c
-                            ? 'border-[#38bdf8] bg-[#1d2430] text-white'
-                            : 'border-[#262c36] bg-[#111317] text-[#8b949e]'
+                            ? 'border-accent bg-raised text-white'
+                            : 'border-line bg-input text-ink-2'
                         }`}
                       >
                         {c}
@@ -252,14 +252,14 @@ export function RightInspector() {
                     ))}
                   </div>
                   {ledState && (
-                    <div className="bg-[#111317] border border-[#262c36] rounded p-2 font-mono-tech text-[11px]">
+                    <div className="bg-input border border-line rounded p-2 font-mono-tech text-[12px]">
                       <div>
                         Corrente estimada:{' '}
-                        <span className={ledState.burning ? 'text-[#ef4444]' : 'text-[#22c55e]'}>
+                        <span className={ledState.burning ? 'text-danger-ink' : 'text-ok-ink'}>
                           {ledState.currentMa} mA
                         </span>
                       </div>
-                      <div className="text-[#8b949e] text-[10px] mt-0.5">
+                      <div className="text-ink-2 text-[11px] mt-0.5">
                         Resistor em série: {formatResistance(ledState.seriesResistanceOhms)}
                       </div>
                     </div>
@@ -268,9 +268,9 @@ export function RightInspector() {
               )}
 
               {selectedPart.componentId === 'actuator.motor.fa130' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Hélice 2 Pás (Drone)</span>
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Hélice 2 Pás (Drone)</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -280,10 +280,10 @@ export function RightInspector() {
                           selectedPart.attrs.propeller === false,
                         )
                       }
-                      className={`px-2 py-0.5 rounded font-mono-tech text-[10px] border ${
+                      className={`px-2 py-0.5 rounded font-mono-tech text-[11px] border ${
                         selectedPart.attrs.propeller !== false
-                          ? 'bg-[#facc15]/20 border-[#facc15]/60 text-[#fef08a]'
-                          : 'bg-[#111317] border-[#262c36] text-[#8b949e]'
+                          ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                          : 'bg-input border-line text-ink-2'
                       }`}
                     >
                       {selectedPart.attrs.propeller !== false ? 'Montada' : 'Sem Hélice'}
@@ -295,27 +295,27 @@ export function RightInspector() {
                         key={dir}
                         type="button"
                         onClick={() => updatePartAttr(selectedPart.instanceId, 'direction', dir)}
-                        className={`py-1 rounded text-[10px] font-mono-tech border ${
+                        className={`py-1 rounded text-[11px] font-mono-tech border ${
                           (selectedPart.attrs.direction ?? 'CW') === dir
-                            ? 'border-[#38bdf8] bg-[#1d2430] text-white'
-                            : 'border-[#262c36] bg-[#111317] text-[#8b949e]'
+                            ? 'border-accent bg-raised text-white'
+                            : 'border-line bg-input text-ink-2'
                         }`}
                       >
                         Sentido {dir}
                       </button>
                     ))}
                   </div>
-                  <div className="text-[10px] font-mono-tech text-[#8b949e]">
+                  <div className="text-[11px] font-mono-tech text-ink-2">
                     FA-130 · 25,3×20×15,1 mm · 1200 mA stall
                   </div>
                 </div>
               )}
 
               {selectedPart.componentId === 'passive.capacitor.ceramic' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Capacitância</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Capacitância</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {Number(selectedPart.attrs.capacitanceNf ?? 100)} nF
                     </span>
                   </div>
@@ -324,7 +324,7 @@ export function RightInspector() {
                     onChange={(e) =>
                       updatePartAttr(selectedPart.instanceId, 'capacitanceNf', Number(e.target.value))
                     }
-                    className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3]"
+                    className="w-full h-7 bg-input border border-line rounded px-2 font-mono-tech text-[12px] text-ink"
                   >
                     {[10, 100, 220, 1000].map((v) => (
                       <option key={v} value={v}>
@@ -336,10 +336,10 @@ export function RightInspector() {
               )}
 
               {selectedPart.componentId === 'passive.capacitor.electrolytic' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Capacitância Bulk</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Capacitância Bulk</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {Number(selectedPart.attrs.capacitanceUf ?? 470)} µF (16V)
                     </span>
                   </div>
@@ -348,7 +348,7 @@ export function RightInspector() {
                     onChange={(e) =>
                       updatePartAttr(selectedPart.instanceId, 'capacitanceUf', Number(e.target.value))
                     }
-                    className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3]"
+                    className="w-full h-7 bg-input border border-line rounded px-2 font-mono-tech text-[12px] text-ink"
                   >
                     {[100, 470, 1000].map((v) => (
                       <option key={v} value={v}>
@@ -360,10 +360,10 @@ export function RightInspector() {
               )}
 
               {selectedPart.componentId === 'actuator.servo.mg995' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Ângulo do Eixo (Preview)</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Ângulo do Eixo (Preview)</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {Number(selectedPart.attrs.angleDeg ?? 90)}°
                     </span>
                   </div>
@@ -376,19 +376,19 @@ export function RightInspector() {
                     onChange={(e) =>
                       updatePartAttr(selectedPart.instanceId, 'angleDeg', Number(e.target.value))
                     }
-                    className="w-full accent-[#38bdf8]"
+                    className="w-full accent-accent"
                   />
-                  <div className="text-[10px] font-mono-tech text-[#8b949e]">
+                  <div className="text-[11px] font-mono-tech text-ink-2">
                     Torque stall: 10,0 kgf·cm @ 6V · 1200 mA
                   </div>
                 </div>
               )}
 
               {selectedPart.componentId === 'sensor.hcsr04' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Distância do Obstáculo</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Distância do Obstáculo</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {Number(selectedPart.attrs.distanceCm ?? 28)} cm
                     </span>
                   </div>
@@ -403,19 +403,19 @@ export function RightInspector() {
                       updatePartAttr(selectedPart.instanceId, 'distanceCm', cm);
                       simController.setSensorInputs({ distanceCm: cm });
                     }}
-                    className="w-full accent-[#38bdf8]"
+                    className="w-full accent-accent"
                   />
-                  <div className="text-[10px] font-mono-tech text-[#8b949e]">
+                  <div className="text-[11px] font-mono-tech text-ink-2">
                     Eco estimado: {Math.round(Number(selectedPart.attrs.distanceCm ?? 28) * 58)} µs (5V)
                   </div>
                 </div>
               )}
 
               {selectedPart.componentId === 'input.potentiometer.10k' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[#8b949e]">Posição do Knob</span>
-                    <span className="font-mono-tech font-semibold text-[#38bdf8]">
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-ink-2">Posição do Knob</span>
+                    <span className="font-mono-tech font-semibold text-accent-ink">
                       {Number(selectedPart.attrs.valuePct ?? 50)}% (
                       {((Number(selectedPart.attrs.valuePct ?? 50) / 100) * 5).toFixed(2)} V)
                     </span>
@@ -431,14 +431,14 @@ export function RightInspector() {
                       updatePartAttr(selectedPart.instanceId, 'valuePct', pct);
                       simController.setSensorInputs({ analogA0: Math.round((pct / 100) * 255) });
                     }}
-                    className="w-full accent-[#38bdf8]"
+                    className="w-full accent-accent"
                   />
                 </div>
               )}
 
               {selectedPart.componentId === 'input.button.tactile' && (
-                <div className="space-y-2 pt-2 border-t border-[#262c36]">
-                  <div className="text-[11px] text-[#8b949e]">Atuação Manual (Simulador)</div>
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <div className="text-[12px] text-ink-2">Atuação Manual (Simulador)</div>
                   <button
                     type="button"
                     onMouseDown={() => {
@@ -455,10 +455,10 @@ export function RightInspector() {
                         simController.setExternalPinInput(2, false);
                       }
                     }}
-                    className={`w-full h-8 rounded font-mono-tech text-[11px] font-semibold border transition-colors ${
+                    className={`w-full h-8 rounded font-mono-tech text-[12px] font-semibold border transition-colors ${
                       selectedPart.attrs.pressed
-                        ? 'bg-[#38bdf8]/25 border-[#38bdf8] text-[#bae6fd]'
-                        : 'bg-[#111317] border-[#262c36] text-[#e6edf3] hover:border-[#38bdf8]'
+                        ? 'bg-accent/25 border-accent text-accent-ink'
+                        : 'bg-input border-line text-ink hover:border-accent'
                     }`}
                   >
                     {selectedPart.attrs.pressed ? '● PRESSIONADO (D2 = HIGH)' : 'Segurar Botão (Pressionar)'}
@@ -467,8 +467,8 @@ export function RightInspector() {
               )}
 
               {selectedPart.componentId === 'display.oled.ssd1306' && (
-                <div className="space-y-1.5 pt-2 border-t border-[#262c36]">
-                  <div className="text-[11px] text-[#8b949e]">Conteúdo OLED 128×64</div>
+                <div className="space-y-1.5 pt-2 border-t border-line">
+                  <div className="text-[12px] text-ink-2">Conteúdo OLED 128×64</div>
                   {(['line1', 'line2', 'line3'] as const).map((key, idx) => (
                     <input
                       key={key}
@@ -477,32 +477,32 @@ export function RightInspector() {
                       value={String(selectedPart.attrs[key] ?? '')}
                       onChange={(e) => updatePartAttr(selectedPart.instanceId, key, e.target.value)}
                       placeholder={`Linha ${idx + 1}`}
-                      className="w-full h-7 bg-[#111317] border border-[#262c36] rounded px-2 font-mono-tech text-[11px] text-[#e6edf3] focus:outline-none focus:border-[#38bdf8]"
+                      className="w-full h-7 bg-input border border-line rounded px-2 font-mono-tech text-[12px] text-ink focus:outline-none focus:border-accent"
                     />
                   ))}
                 </div>
               )}
             </div>
           ) : (
-            <div className="text-[11px] text-[#8b949e] py-8 text-center">
+            <div className="text-[12px] text-ink-2 py-8 text-center">
               Clique em um componente na bancada para inspecionar medidas reais, massa e parâmetros.
             </div>
           )
         ) : (
           /* ERC Tab */
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between bg-[#111317] border border-[#262c36] rounded p-2 text-[11px] font-mono-tech">
-              <span className="text-[#fca5a5]">{ercReport.summary.critical} Críticos</span>
-              <span className="text-[#fcd34d]">{ercReport.summary.warning} Avisos</span>
-              <span className="text-[#8b949e]">{ercReport.netlist.nets.length} Nets</span>
+            <div className="flex items-center justify-between bg-input border border-line rounded p-2 text-[12px] font-mono-tech">
+              <span className="text-danger-ink">{ercReport.summary.critical} Críticos</span>
+              <span className="text-warn-ink">{ercReport.summary.warning} Avisos</span>
+              <span className="text-ink-2">{ercReport.netlist.nets.length} Nets</span>
             </div>
 
             {ercReport.issues.length === 0 ? (
-              <div className="p-3 rounded bg-[#22c55e]/10 border border-[#22c55e]/40 text-[11px] text-[#bbf7d0] flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#22c55e] shrink-0 mt-0.5" />
+              <div className="p-3 rounded bg-ok/10 border border-ok/40 text-[12px] text-ok-ink flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-ok-ink shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">Circuito aprovado no ERC estático</div>
-                  <p className="text-[#86efac]/80 mt-0.5 leading-relaxed">
+                  <p className="text-ok-ink/80 mt-0.5 leading-relaxed">
                     Sem curtos, conflitos 5V↔3,3V ou sobrecargas detectadas. Confira o checklist antes de energizar o hardware físico.
                   </p>
                 </div>
@@ -513,18 +513,18 @@ export function RightInspector() {
                 return (
                   <div
                     key={issue.id}
-                    className={`p-2.5 rounded border text-[11px] ${
+                    className={`p-2.5 rounded border text-[12px] ${
                       isCrit
-                        ? 'bg-[#ef4444]/10 border-[#ef4444]/50'
-                        : 'bg-[#f59e0b]/10 border-[#f59e0b]/50'
+                        ? 'bg-danger/10 border-danger/50'
+                        : 'bg-warn/10 border-warn/50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-1.5 font-semibold text-[#e6edf3]">
+                      <div className="flex items-start gap-1.5 font-semibold text-ink">
                         {isCrit ? (
-                          <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444] shrink-0 mt-0.5" />
+                          <ShieldAlert className="w-3.5 h-3.5 text-danger-ink shrink-0 mt-0.5" />
                         ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-[#f59e0b] shrink-0 mt-0.5" />
+                          <AlertTriangle className="w-3.5 h-3.5 text-warn-ink shrink-0 mt-0.5" />
                         )}
                         <span>{issue.title}</span>
                       </div>
@@ -533,15 +533,15 @@ export function RightInspector() {
                           type="button"
                           onClick={() => requestFocusPart(issue.affectedPartIds[0])}
                           title="Focar componente"
-                          className="p-1 rounded hover:bg-white/10 text-[#8b949e] hover:text-white shrink-0"
+                          className="p-1 rounded hover:bg-white/10 text-ink-2 hover:text-white shrink-0"
                         >
                           <Crosshair className="w-3.5 h-3.5" />
                         </button>
                       )}
                     </div>
-                    <p className="mt-1 text-[#cbd5e1] leading-snug">{issue.message}</p>
-                    <div className="mt-1.5 pt-1.5 border-t border-white/10 text-[#94a3b8]">
-                      <span className="font-semibold text-[#e6edf3]">Ação:</span> {issue.suggestion}
+                    <p className="mt-1 text-ink leading-snug">{issue.message}</p>
+                    <div className="mt-1.5 pt-1.5 border-t border-white/10 text-ink-2">
+                      <span className="font-semibold text-ink">Ação:</span> {issue.suggestion}
                     </div>
                   </div>
                 );
@@ -551,9 +551,9 @@ export function RightInspector() {
             <button
               type="button"
               onClick={handleCopyChecklist}
-              className="w-full mt-2 h-8 rounded bg-[#1d222b] hover:bg-[#262d3a] border border-[#323b4a] text-[11px] font-medium text-[#e6edf3] flex items-center justify-center gap-1.5"
+              className="w-full mt-2 h-8 rounded bg-raised hover:bg-raised border border-line text-[12px] font-medium text-ink flex items-center justify-center gap-1.5"
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-[#38bdf8]" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-accent-ink" />
               <span>
                 {copiedChecklist
                   ? 'Checklist Pré-Bancada copiado!'

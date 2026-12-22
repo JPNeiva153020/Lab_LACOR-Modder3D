@@ -1,0 +1,209 @@
+import { useState } from 'react';
+import {
+  Bot,
+  Copy,
+  Fan,
+  FilePlus2,
+  FolderOpen,
+  GraduationCap,
+  Route,
+  Search,
+  Swords,
+  Thermometer,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import type { ProjectCategory } from '@lacor/schema';
+import { pickProjectFile } from '../project/openFile.js';
+import { PROJECT_TEMPLATES } from '../project/templates.js';
+import { useProjectStore } from '../project/useProjectStore.js';
+import { matches } from '../project/textSearch.js';
+
+const ICONS: Record<ProjectCategory, LucideIcon> = {
+  blank: FilePlus2,
+  training: GraduationCap,
+  iot: Thermometer,
+  line_follower: Route,
+  sumo: Swords,
+  drone: Fan,
+  robot: Bot,
+  other: FolderOpen,
+};
+
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+export function HomeHub() {
+  const projects = useProjectStore((s) => s.projects);
+  const currentId = useProjectStore((s) => s.currentId);
+  const persistent = useProjectStore((s) => s.persistent);
+  const busy = useProjectStore((s) => s.busy);
+  const { closeHome, openProject, createFromTemplate, duplicateProject, deleteProject } =
+    useProjectStore.getState();
+  const [query, setQuery] = useState('');
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const visible = projects.filter((p) => matches(p.name, query));
+
+  return (
+    <div data-testid="home" className="fixed inset-0 z-40 bg-canvas overflow-y-auto">
+      <div className="max-w-[1080px] mx-auto px-6 py-8">
+        <header className="flex items-center gap-3">
+          <h1 className="text-[20px] font-semibold tracking-tight">Lab LACOR Modder3D</h1>
+          <div className="flex-1" />
+          <button
+            type="button"
+            data-testid="btn-open-file"
+            onClick={pickProjectFile}
+            className="h-9 px-3 rounded bg-raised hover:bg-raised/70 text-[13px] flex items-center gap-2"
+          >
+            <FolderOpen className="w-4 h-4" />
+            Abrir arquivo
+          </button>
+          {currentId && (
+            <button
+              type="button"
+              aria-label="Voltar ao projeto"
+              title="Voltar ao projeto"
+              onClick={closeHome}
+              className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </header>
+
+        {!persistent && (
+          <p role="alert" className="mt-4 text-[13px] text-warn-ink">
+            Este navegador bloqueou o armazenamento local. Exporte o projeto antes de fechar a aba.
+          </p>
+        )}
+
+        <section aria-labelledby="novo" className="mt-8">
+          <h2 id="novo" className="text-[14px] font-medium">
+            Começar um projeto
+          </h2>
+          <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {PROJECT_TEMPLATES.map((template) => {
+              const Icon = ICONS[template.category];
+              return (
+                <li key={template.id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    data-testid={`template-${template.id}`}
+                    onClick={() => void createFromTemplate(template)}
+                    className="w-full h-full min-h-[116px] p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                  >
+                    <Icon className="w-5 h-5 mb-1 text-ink-2" />
+                    <span className="text-[13px] font-medium">{template.name}</span>
+                    <span className="text-[12px] leading-snug text-ink-2">{template.summary}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section aria-labelledby="meus" className="mt-10">
+          <div className="flex items-center gap-3">
+            <h2 id="meus" className="text-[14px] font-medium">
+              Meus projetos
+            </h2>
+            <div className="flex-1" />
+            {projects.length > 0 && (
+              <label className="h-9 w-56 px-2.5 rounded bg-input border border-line flex items-center gap-2">
+                <Search className="w-4 h-4 text-ink-3" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar projeto"
+                  aria-label="Buscar projeto"
+                  className="flex-1 min-w-0 bg-transparent text-[13px] outline-none placeholder:text-ink-3"
+                />
+              </label>
+            )}
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="mt-3 text-[13px] text-ink-2">
+              {projects.length === 0
+                ? 'Nada salvo ainda. O que você criar fica guardado neste navegador.'
+                : `Nenhum projeto com “${query}”.`}
+            </p>
+          ) : (
+            <ul data-testid="project-list" className="mt-3 divide-y divide-line">
+              {visible.map((p) => {
+                const Icon = ICONS[p.category];
+                return (
+                  <li key={p.projectId} className="flex items-center gap-1 py-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void openProject(p.projectId)}
+                      className="flex-1 min-w-0 h-11 px-2 rounded flex items-center gap-3 text-left hover:bg-panel"
+                    >
+                      <Icon className="w-4 h-4 shrink-0 text-ink-2" />
+                      <span className="flex-1 truncate text-[13px]">{p.name}</span>
+                      <span className="text-[12px] text-ink-2 tabular-nums">
+                        {p.partCount} {p.partCount === 1 ? 'peça' : 'peças'}
+                      </span>
+                      <time className="w-32 text-right text-[12px] text-ink-2 tabular-nums">
+                        {dateFormat.format(new Date(p.updatedAt))}
+                      </time>
+                    </button>
+                    {confirmingId === p.projectId ? (
+                      <>
+                        <button
+                          type="button"
+                          autoFocus
+                          onClick={() => setConfirmingId(null)}
+                          className="h-9 px-3 rounded text-[12px] text-ink-2 hover:bg-raised"
+                        >
+                          Manter
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="confirm-delete"
+                          onClick={() => {
+                            setConfirmingId(null);
+                            void deleteProject(p.projectId);
+                          }}
+                          className="h-9 px-3 rounded text-[12px] text-danger-ink bg-danger/15 hover:bg-danger/25"
+                        >
+                          Excluir de vez
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Duplicar ${p.name}`}
+                          title="Duplicar"
+                          disabled={busy}
+                          onClick={() => void duplicateProject(p.projectId)}
+                          className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+                        >
+                          <Copy className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Excluir ${p.name}`}
+                          title="Excluir"
+                          onClick={() => setConfirmingId(p.projectId)}
+                          className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

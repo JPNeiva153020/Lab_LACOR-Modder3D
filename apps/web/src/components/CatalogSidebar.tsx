@@ -257,33 +257,33 @@ export function CatalogSidebar() {
   if (!leftOpen) return null;
 
   return (
-    <aside className="w-[252px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col select-none">
-      <div className="px-3 py-2 border-b border-[#262c36] flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8b949e]">
+    <aside className="w-[252px] shrink-0 bg-panel border-r border-line flex flex-col select-none">
+      <div className="px-3 py-2 border-b border-line flex items-center justify-between">
+        <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-2">
           Catálogo LACOR
         </span>
-        <span className="font-mono-tech text-[10px] text-[#6e7681]">
+        <span className="font-mono-tech text-[11px] text-ink-3">
           {filtered.length}/{CATALOG_COMPONENTS.length} peças
         </span>
       </div>
 
       {/* Search Bar & Category Chips */}
-      <div className="p-2 border-b border-[#262c36] space-y-1.5">
+      <div className="p-2 border-b border-line space-y-1.5">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-[#6e7681] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             data-testid="catalog-search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Pesquisar peça (LED, ESP32, L298N...)"
-            className="w-full h-7 pl-7 pr-6 rounded bg-[#111317] border border-[#2a313d] text-[11px] text-[#e6edf3] placeholder-[#6e7681] focus:outline-none focus:border-[#38bdf8]"
+            className="w-full h-7 pl-7 pr-6 rounded bg-input border border-line text-[12px] text-ink placeholder-[#6e7681] focus:outline-none focus:border-accent"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#6e7681] hover:text-[#e6edf3]"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
               title="Limpar pesquisa"
             >
               <X className="w-3 h-3" />
@@ -296,10 +296,10 @@ export function CatalogSidebar() {
               key={cat.id}
               type="button"
               onClick={() => setCategoryFilter(cat.id)}
-              className={`px-1.5 py-0.5 rounded text-[9px] font-mono-tech border transition-colors ${
+              className={`px-1.5 py-0.5 rounded text-[11px] font-mono-tech border transition-colors ${
                 categoryFilter === cat.id
-                  ? 'bg-[#38bdf8]/20 border-[#38bdf8]/60 text-[#7dd3fc]'
-                  : 'bg-[#111317] border-[#262c36] text-[#8b949e] hover:text-[#e6edf3]'
+                  ? 'bg-accent/20 border-accent/60 text-accent-ink'
+                  : 'bg-input border-line text-ink-2 hover:text-ink'
               }`}
             >
               {cat.label}
@@ -310,7 +310,7 @@ export function CatalogSidebar() {
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
         {filtered.length === 0 ? (
-          <div className="text-[11px] text-[#6e7681] text-center py-6 px-2">
+          <div className="text-[12px] text-ink-3 text-center py-6 px-2">
             Nenhuma peça encontrada para &quot;{query}&quot;.
           </div>
         ) : (
@@ -319,21 +319,21 @@ export function CatalogSidebar() {
               key={comp.id}
               type="button"
               onClick={() => addPart(comp.id)}
-              className="w-full text-left p-2 rounded bg-[#111317] hover:bg-[#1c212b] border border-[#242a35] hover:border-[#38bdf8]/60 transition-colors group flex items-center gap-2"
+              className="w-full text-left p-2 rounded bg-input hover:bg-raised border border-line hover:border-accent/60 transition-colors group flex items-center gap-2"
             >
-              <div className="rounded bg-[#16191f] border border-[#262c36] p-1 shrink-0">
+              <div className="rounded bg-panel border border-line p-1 shrink-0">
                 <ComponentThumbSvg componentId={comp.id} />
               </div>
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11.5px] font-medium text-[#e6edf3] truncate">
+                  <span className="text-[12px] font-medium text-ink truncate">
                     {comp.name}
                   </span>
-                  <Plus className="w-3.5 h-3.5 text-[#6e7681] group-hover:text-[#38bdf8] shrink-0" />
+                  <Plus className="w-3.5 h-3.5 text-ink-3 group-hover:text-accent-ink shrink-0" />
                 </div>
 
-                <div className="mt-0.5 flex items-center justify-between text-[9.5px] font-mono-tech text-[#8b949e]">
+                <div className="mt-0.5 flex items-center justify-between text-[11px] font-mono-tech text-ink-2">
                   <span>
                     {comp.physical.dimensionsMm.width}×{comp.physical.dimensionsMm.depth}mm ·{' '}
                     {comp.physical.massGrams}g
@@ -341,8 +341,8 @@ export function CatalogSidebar() {
                   <span
                     className={`px-1 rounded uppercase ${
                       comp.tier === 'free'
-                        ? 'bg-[#22c55e]/15 text-[#86efac]'
-                        : 'bg-[#38bdf8]/15 text-[#7dd3fc]'
+                        ? 'bg-ok/15 text-ok-ink'
+                        : 'bg-accent/15 text-accent-ink'
                     }`}
                   >
                     {comp.tier === 'free' ? 'Free' : 'Pro'}

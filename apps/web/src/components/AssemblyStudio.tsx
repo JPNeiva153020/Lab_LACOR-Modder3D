@@ -202,6 +202,27 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   const showMates = useAssemblyStore((s) => s.showMates);
   const spinPreview = useAssemblyStore((s) => s.spinPreview);
   const activeCadMesh = useAssemblyStore((s) => s.activeCadMesh);
+  const needsCadMesh = useAssemblyStore(
+    (s) => !s.activeCadMesh && s.doc.parts.some((p) => p.sourceKind === 'cad_active'),
+  );
+
+  // Ao reabrir um projeto, a malha do chassi vindo do CAD é recalculada (não vai no arquivo)
+  useEffect(() => {
+    if (!needsCadMesh) return;
+    let cancelled = false;
+    void useCadStore
+      .getState()
+      .triggerEvaluate()
+      .then(() => {
+        const mesh = useCadStore.getState().evalResult;
+        if (!cancelled && mesh?.ok && mesh.parts.length > 0) {
+          useAssemblyStore.getState().setActiveCadMesh(mesh);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsCadMesh]);
 
   const loadAssemblyPreset = useAssemblyStore((s) => s.loadAssemblyPreset);
   const newBlankAssembly = useAssemblyStore((s) => s.newBlankAssembly);
@@ -668,21 +689,21 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#111317] text-[#e6edf3] select-none">
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-input text-ink select-none">
       {/* Left Sidebar: Presets, Palette, Parts Tree & Mate Snap */}
-      <aside className="w-[288px] shrink-0 bg-[#16191f] border-r border-[#262c36] flex flex-col min-h-0 overflow-y-auto p-3 space-y-3 text-[11px]">
+      <aside className="w-[288px] shrink-0 bg-panel border-r border-line flex flex-col min-h-0 overflow-y-auto p-3 space-y-3 text-[12px]">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+            <span className="text-[11px] font-mono-tech uppercase text-ink-2">
               Montador Mecânico 3D
             </span>
             <button
               type="button"
               data-testid="btn-assembly-new"
               onClick={newBlankAssembly}
-              className="px-1.5 py-0.5 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[10px] text-[#cbd5e1] flex items-center gap-1"
+              className="px-1.5 py-0.5 rounded bg-input hover:bg-raised border border-line text-[11px] text-ink flex items-center gap-1"
             >
-              <FilePlus2 className="w-3 h-3 text-[#38bdf8]" /> Nova Vazia
+              <FilePlus2 className="w-3 h-3 text-accent-ink" /> Nova Vazia
             </button>
           </div>
 
@@ -690,7 +711,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             data-testid="select-assembly-preset"
             value={presetId}
             onChange={(e) => loadAssemblyPreset(e.target.value)}
-            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[#e6edf3]"
+            className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
           >
             {LACOR_ASSEMBLY_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -704,15 +725,15 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         </div>
 
         {/* Add Parts Palette */}
-        <div className="pt-2 border-t border-[#262c36] space-y-1.5">
-          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+        <div className="pt-2 border-t border-line space-y-1.5">
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
             Adicionar Peças & Atuadores
           </div>
           <button
             type="button"
             data-testid="btn-assembly-add-cad"
             onClick={() => void handleImportActiveCad()}
-            className="w-full h-7 rounded bg-[#38bdf8]/15 hover:bg-[#38bdf8]/25 border border-[#38bdf8]/50 text-[#bae6fd] font-medium flex items-center justify-center gap-1.5"
+            className="w-full h-7 rounded bg-accent/15 hover:bg-accent/25 border border-accent/50 text-accent-ink font-medium flex items-center justify-center gap-1.5"
           >
             <Box className="w-3.5 h-3.5" />
             <span>Inserir Peça Atual do CAD 3D</span>
@@ -729,12 +750,12 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                 setTimeout(() => setExportMsg(null), 3500);
               }
             }}
-            className="w-full h-7 rounded bg-[#22c55e]/15 hover:bg-[#22c55e]/25 border border-[#22c55e]/50 text-[#86efac] font-medium flex items-center justify-center gap-1.5"
+            className="w-full h-7 rounded bg-raised hover:bg-raised/70 border border-line text-ink font-medium flex items-center justify-center gap-1.5"
           >
             <Zap className="w-3.5 h-3.5" />
             <span>Importar Bancada Eletrônica</span>
           </button>
-          <div className="grid grid-cols-3 gap-1 text-[10px]">
+          <div className="grid grid-cols-3 gap-1 text-[11px]">
             {(
               [
                 ['board.arduino.uno', 'Uno R3'],
@@ -750,7 +771,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                 key={cid}
                 type="button"
                 onClick={() => addCatalogPart(cid)}
-                className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+                className="h-6 rounded bg-input hover:bg-raised border border-line text-ink"
               >
                 + {lbl}
               </button>
@@ -758,37 +779,37 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             <button
               type="button"
               onClick={() => addWheelPart('wheel.slick')}
-              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+              className="h-6 rounded bg-input hover:bg-raised border border-line text-ink"
             >
               + Slick
             </button>
             <button
               type="button"
               onClick={() => addWheelPart('wheel.offroad')}
-              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+              className="h-6 rounded bg-input hover:bg-raised border border-line text-ink"
             >
               + OffRoad
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1 text-[10px]">
+          <div className="grid grid-cols-3 gap-1 text-[11px]">
             <button
               type="button"
               onClick={() => addWheelPart('wheel.mecanum')}
-              className="h-6 rounded bg-[#111317] hover:bg-[#1f2937] border border-[#262c36] text-[#cbd5e1]"
+              className="h-6 rounded bg-input hover:bg-raised border border-line text-ink"
             >
               + Mecanum
             </button>
             <button
               type="button"
               onClick={() => addPropellerPart('CW')}
-              className="h-6 rounded bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/40 text-[#fef08a]"
+              className="h-6 rounded bg-accent/15 hover:bg-accent/25 border border-accent/40 text-accent-ink"
             >
               + Hélice CW
             </button>
             <button
               type="button"
               onClick={() => addPropellerPart('CCW')}
-              className="h-6 rounded bg-[#facc15]/15 hover:bg-[#facc15]/25 border border-[#facc15]/40 text-[#fef08a]"
+              className="h-6 rounded bg-accent/15 hover:bg-accent/25 border border-accent/40 text-accent-ink"
             >
               + Hélice CCW
             </button>
@@ -796,8 +817,8 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         </div>
 
         {/* Assembly Parts & Mates Tree */}
-        <div className="pt-2 border-t border-[#262c36] space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-mono-tech uppercase text-[#8b949e]">
+        <div className="pt-2 border-t border-line space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-mono-tech uppercase text-ink-2">
             <span>Peças ({doc.parts.length})</span>
             <span>Juntas ({doc.mates.length})</span>
           </div>
@@ -811,13 +832,13 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                   onClick={() => selectPart(p.id)}
                   className={`px-2 py-1 rounded border cursor-pointer flex items-center justify-between gap-1 ${
                     sel
-                      ? 'bg-[#1f2937] border-[#f97316]'
-                      : 'bg-[#111317] border-[#262c36] hover:border-[#374151]'
+                      ? 'bg-raised border-accent'
+                      : 'bg-input border-line hover:border-line'
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="truncate font-medium text-[#e6edf3]">{p.name}</div>
-                    <div className="text-[9.5px] font-mono-tech text-[#8b949e]">
+                    <div className="truncate font-medium text-ink">{p.name}</div>
+                    <div className="text-[11px] font-mono-tech text-ink-2">
                       {p.massGrams}g {mate ? `· ${mate.jointKind}` : ''}
                     </div>
                   </div>
@@ -828,7 +849,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                         e.stopPropagation();
                         removePart(p.id);
                       }}
-                      className="p-0.5 text-[#6e7681] hover:text-[#f87171]"
+                      className="p-0.5 text-ink-3 hover:text-danger-ink"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -841,14 +862,14 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
         {/* Selected Part Transform & Magnetic Mate Snap */}
         {selectedPart && (
-          <div className="p-2 rounded bg-[#111317] border border-[#262c36] space-y-2">
+          <div className="p-2 rounded bg-input border border-line space-y-2">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-semibold text-[#cbd5e1] truncate">{selectedPart.name}</span>
+              <span className="font-semibold text-ink truncate">{selectedPart.name}</span>
               <button
                 type="button"
                 data-testid="btn-assembly-snap"
                 onClick={snapSelectedPartToChassis}
-                className="px-1.5 py-0.5 rounded bg-[#f97316]/20 hover:bg-[#f97316]/30 border border-[#f97316]/60 text-[#fed7aa] text-[10px] flex items-center gap-1 shrink-0"
+                className="px-1.5 py-0.5 rounded bg-accent/20 hover:bg-accent/30 border border-accent/60 text-accent-ink text-[11px] flex items-center gap-1 shrink-0"
               >
                 <Magnet className="w-3 h-3" /> Snap
               </button>
@@ -856,7 +877,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             <div className="grid grid-cols-3 gap-1">
               {(['X', 'Y', 'Z'] as const).map((ax, idx) => (
                 <label key={ax} className="flex flex-col gap-0.5">
-                  <span className="text-[9px] font-mono-tech text-[#8b949e]">Pos {ax}</span>
+                  <span className="text-[11px] font-mono-tech text-ink-2">Pos {ax}</span>
                   <input
                     type="number"
                     step={1}
@@ -866,7 +887,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                       next[idx] = Number(e.target.value) || 0;
                       updatePart(selectedPart.id, { positionMm: next });
                     }}
-                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                    className="h-6 bg-panel border border-line rounded px-1 font-mono-tech text-[11px]"
                   />
                 </label>
               ))}
@@ -874,7 +895,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             <div className="grid grid-cols-3 gap-1">
               {(['RX', 'RY', 'RZ'] as const).map((ax, idx) => (
                 <label key={ax} className="flex flex-col gap-0.5">
-                  <span className="text-[9px] font-mono-tech text-[#8b949e]">{ax}°</span>
+                  <span className="text-[11px] font-mono-tech text-ink-2">{ax}°</span>
                   <input
                     type="number"
                     step={15}
@@ -884,7 +905,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                       next[idx] = Number(e.target.value) || 0;
                       updatePart(selectedPart.id, { rotationDeg: next });
                     }}
-                    className="h-6 bg-[#16191f] border border-[#2a313d] rounded px-1 font-mono-tech text-[10px]"
+                    className="h-6 bg-panel border border-line rounded px-1 font-mono-tech text-[11px]"
                   />
                 </label>
               ))}
@@ -898,9 +919,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         <div ref={containerRef} className="w-full h-full" />
 
         {/* Top-left HUD */}
-        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
-          <Wrench className="w-3.5 h-3.5 text-[#f97316]" />
-          <span className="text-[#f97316] font-semibold">MONTAGEM 3D</span>
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2 text-[12px] font-mono-tech text-ink-2 bg-panel/90 border border-line px-2.5 py-1 rounded">
+          <Wrench className="w-3.5 h-3.5 text-accent-ink" />
+          <span className="text-accent-ink font-semibold">MONTAGEM 3D</span>
           <span>|</span>
           <span>{analysis.partCount} peças</span>
           <span>|</span>
@@ -908,15 +929,15 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         </div>
 
         {/* Top-right Overlay Toggles */}
-        <div className="absolute top-3 right-3 flex items-center gap-1 bg-[#16191f]/90 border border-[#262c36] p-1 rounded text-[11px] font-mono-tech">
+        <div className="absolute top-3 right-3 flex items-center gap-1 bg-panel/90 border border-line p-1 rounded text-[12px] font-mono-tech">
           <button
             type="button"
             data-testid="btn-assembly-gizmo-translate"
             onClick={() => setGizmoMode('translate')}
             className={`px-2 py-0.5 rounded ${
               gizmoMode === 'translate'
-                ? 'bg-[#38bdf8]/25 text-[#7dd3fc] font-semibold'
-                : 'text-[#8b949e] hover:text-white'
+                ? 'bg-accent/25 text-accent-ink font-semibold'
+                : 'text-ink-2 hover:text-white'
             }`}
           >
             Mover (G)
@@ -927,19 +948,19 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             onClick={() => setGizmoMode('rotate')}
             className={`px-2 py-0.5 rounded ${
               gizmoMode === 'rotate'
-                ? 'bg-[#f97316]/25 text-[#fdba74] font-semibold'
-                : 'text-[#8b949e] hover:text-white'
+                ? 'bg-accent/25 text-accent-ink font-semibold'
+                : 'text-ink-2 hover:text-white'
             }`}
           >
             Girar (R)
           </button>
-          <span className="text-[#2d3543]">|</span>
+          <span className="text-ink-3">|</span>
           <button
             type="button"
             data-testid="btn-assembly-spin"
             onClick={toggleSpinPreview}
             className={`px-2 py-0.5 rounded flex items-center gap-1 ${
-              spinPreview ? 'bg-[#22c55e]/20 text-[#86efac]' : 'text-[#8b949e] hover:text-white'
+              spinPreview ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
             }`}
           >
             {spinPreview ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -950,7 +971,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             data-testid="btn-assembly-gauge"
             onClick={toggleGauge}
             className={`px-2 py-0.5 rounded ${
-              showGauge ? 'bg-[#22c55e]/20 text-[#86efac]' : 'text-[#8b949e] hover:text-white'
+              showGauge ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
             }`}
           >
             Gabarito
@@ -959,7 +980,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             onClick={toggleCom}
             className={`px-2 py-0.5 rounded ${
-              showCom ? 'bg-[#facc15]/20 text-[#fde047]' : 'text-[#8b949e] hover:text-white'
+              showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
             }`}
           >
             CoM
@@ -968,7 +989,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             onClick={toggleMates}
             className={`px-2 py-0.5 rounded ${
-              showMates ? 'bg-[#38bdf8]/20 text-[#7dd3fc]' : 'text-[#8b949e] hover:text-white'
+              showMates ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
             }`}
           >
             Juntas
@@ -977,17 +998,17 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       </div>
 
       {/* Right Panel: Competition Gauge, Composite CoM, Drone TWR Calculator & Collision Check */}
-      <aside className="w-[278px] shrink-0 bg-[#16191f] border-l border-[#262c36] p-3 overflow-y-auto flex flex-col gap-3 text-[11px]">
+      <aside className="w-[278px] shrink-0 bg-panel border-l border-line p-3 overflow-y-auto flex flex-col gap-3 text-[12px]">
         {/* Official Competition Gauge */}
         <div className="space-y-1.5">
-          <div className="text-[10px] font-mono-tech uppercase text-[#8b949e]">
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
             Gabarito Oficial de Competição
           </div>
           <select
             data-testid="select-assembly-gauge"
             value={doc.gaugeId}
             onChange={(e) => setGaugeId(e.target.value as AssemblyGaugeId)}
-            className="w-full h-7 bg-[#111317] border border-[#2a313d] rounded px-2 text-[#e6edf3]"
+            className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
           >
             {Object.values(COMPETITION_GAUGES).map((g) => (
               <option key={g.id} value={g.id}>
@@ -998,34 +1019,34 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
           <div
             data-testid="assembly-gauge-card"
-            className={`p-2.5 rounded border font-mono-tech text-[10.5px] space-y-1 ${
+            className={`p-2.5 rounded border font-mono-tech text-[11px] space-y-1 ${
               analysis.gaugeCheck.passed
-                ? 'bg-[#22c55e]/10 border-[#22c55e]/50'
-                : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+                ? 'bg-ok/10 border-ok/50'
+                : 'bg-danger/15 border-danger/60'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="font-sans font-semibold text-[#e6edf3] flex items-center gap-1">
+              <span className="font-sans font-semibold text-ink flex items-center gap-1">
                 {analysis.gaugeCheck.passed ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-ok-ink" />
                 ) : (
-                  <ShieldAlert className="w-3.5 h-3.5 text-[#ef4444]" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-danger-ink" />
                 )}
                 Inspeção Gabarito
               </span>
               <span
                 className={`font-semibold ${
-                  analysis.gaugeCheck.passed ? 'text-[#86efac]' : 'text-[#fca5a5]'
+                  analysis.gaugeCheck.passed ? 'text-ok-ink' : 'text-danger-ink'
                 }`}
               >
                 {analysis.gaugeCheck.passed ? 'APROVADO' : 'REPROVADO'}
               </span>
             </div>
-            <div className="text-[#cbd5e1]">
+            <div className="text-ink">
               Dimensões: {analysis.bboxSizeMm[0]}×{analysis.bboxSizeMm[1]}×{analysis.bboxSizeMm[2]} mm
             </div>
             {analysis.gaugeCheck.violations.map((v, i) => (
-              <div key={i} className="text-[#fca5a5] text-[10px]">
+              <div key={i} className="text-danger-ink text-[11px]">
                 • {v}
               </div>
             ))}
@@ -1033,25 +1054,25 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         </div>
 
         {/* Composite Mass & 3D Center of Mass */}
-        <div className="p-2.5 rounded bg-[#111317] border border-[#262c36] space-y-1.5 font-mono-tech text-[10.5px]">
-          <div className="text-[10px] font-sans font-semibold uppercase text-[#8b949e] flex items-center gap-1">
-            <Weight className="w-3.5 h-3.5 text-[#f59e0b]" />
+        <div className="p-2.5 rounded bg-input border border-line space-y-1.5 font-mono-tech text-[11px]">
+          <div className="text-[11px] font-sans font-semibold uppercase text-ink-2 flex items-center gap-1">
+            <Weight className="w-3.5 h-3.5 text-warn-ink" />
             Massa & CoM Composto
           </div>
           <div className="flex justify-between">
-            <span className="text-[#8b949e]">Massa Total</span>
+            <span className="text-ink-2">Massa Total</span>
             <span className="text-white font-bold text-[12px]">
               {analysis.totalMassGrams.toFixed(1)} g
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#8b949e]">Centro de Massa</span>
-            <span className="text-[#fde047]">
+            <span className="text-ink-2">Centro de Massa</span>
+            <span className="text-accent-ink">
               X:{analysis.centerOfMassMm[0]} · Y:{analysis.centerOfMassMm[1]} · Z:
               {analysis.centerOfMassMm[2]}
             </span>
           </div>
-          <div className="pt-1 border-t border-[#262c36] flex justify-between text-[10px] text-[#8b949e]">
+          <div className="pt-1 border-t border-line flex justify-between text-[11px] text-ink-2">
             <span>Fixas: {analysis.jointCounts.fixed}</span>
             <span>Motores: {analysis.jointCounts.revolute_motor}</span>
             <span>Hélices: {analysis.jointCounts.thruster_prop}</span>
@@ -1062,34 +1083,34 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         {analysis.droneTwr && (
           <div
             data-testid="assembly-twr-card"
-            className={`p-2.5 rounded border space-y-1.5 font-mono-tech text-[10.5px] ${
+            className={`p-2.5 rounded border space-y-1.5 font-mono-tech text-[11px] ${
               analysis.droneTwr.status === 'VOA_BEM'
-                ? 'bg-[#22c55e]/10 border-[#22c55e]/50'
+                ? 'bg-ok/10 border-ok/50'
                 : analysis.droneTwr.status === 'NO_LIMITE'
-                  ? 'bg-[#f59e0b]/10 border-[#f59e0b]/50'
-                  : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+                  ? 'bg-warn/10 border-warn/50'
+                  : 'bg-danger/15 border-danger/60'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="font-sans font-semibold text-[#e6edf3] flex items-center gap-1">
-                <Fan className="w-3.5 h-3.5 text-[#facc15]" />
+              <span className="font-sans font-semibold text-ink flex items-center gap-1">
+                <Fan className="w-3.5 h-3.5 text-accent-ink" />
                 Calculadora Voo (TWR)
               </span>
-              <span className="font-bold text-[12px] text-[#86efac]">
+              <span className="font-bold text-[12px] text-ok-ink">
                 TWR {analysis.droneTwr.twr.toFixed(2)}
               </span>
             </div>
-            <div className="flex justify-between text-[#cbd5e1]">
+            <div className="flex justify-between text-ink">
               <span>Empuxo Total</span>
               <span>{analysis.droneTwr.totalThrustGrams.toFixed(0)} gf</span>
             </div>
-            <div className="flex justify-between text-[#cbd5e1]">
+            <div className="flex justify-between text-ink">
               <span>Balanço CW / CCW</span>
-              <span className={analysis.droneTwr.torqueBalanced ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+              <span className={analysis.droneTwr.torqueBalanced ? 'text-ok-ink' : 'text-danger-ink'}>
                 {analysis.droneTwr.cwCount} CW / {analysis.droneTwr.ccwCount} CCW
               </span>
             </div>
-            <div className="font-sans text-[10px] text-[#cbd5e1] leading-snug pt-1 border-t border-[#262c36]">
+            <div className="font-sans text-[11px] text-ink leading-snug pt-1 border-t border-line">
               {analysis.droneTwr.advice}
             </div>
           </div>
@@ -1097,39 +1118,39 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
         {/* Static Collision / Interference Detector */}
         <div
-          className={`p-2.5 rounded border font-mono-tech text-[10.5px] space-y-1 ${
+          className={`p-2.5 rounded border font-mono-tech text-[11px] space-y-1 ${
             analysis.collisions.length === 0
-              ? 'bg-[#111317] border-[#262c36]'
-              : 'bg-[#ef4444]/15 border-[#ef4444]/60'
+              ? 'bg-input border-line'
+              : 'bg-danger/15 border-danger/60'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="font-sans font-semibold text-[#cbd5e1] flex items-center gap-1">
+            <span className="font-sans font-semibold text-ink flex items-center gap-1">
               {analysis.collisions.length === 0 ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#22c55e]" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-ok-ink" />
               ) : (
-                <AlertTriangle className="w-3.5 h-3.5 text-[#ef4444]" />
+                <AlertTriangle className="w-3.5 h-3.5 text-danger-ink" />
               )}
               Colisões Estáticas
             </span>
-            <span className={analysis.collisions.length === 0 ? 'text-[#86efac]' : 'text-[#fca5a5]'}>
+            <span className={analysis.collisions.length === 0 ? 'text-ok-ink' : 'text-danger-ink'}>
               {analysis.collisions.length}
             </span>
           </div>
           {analysis.collisions.length === 0 ? (
-            <div className="font-sans text-[10px] text-[#8b949e]">
+            <div className="font-sans text-[11px] text-ink-2">
               Nenhuma interferência geométrica detectada entre peças não acopladas.
             </div>
           ) : (
             analysis.collisions.map((c, idx) => (
-              <div key={idx} className="text-[10px] text-[#fca5a5]">
+              <div key={idx} className="text-[11px] text-danger-ink">
                 • {c.partAName} ↔ {c.partBName}
               </div>
             ))
           )}
         </div>
 
-        <div className="mt-auto space-y-1.5 pt-2 border-t border-[#262c36]">
+        <div className="mt-auto space-y-1.5 pt-2 border-t border-line">
           <button
             type="button"
             data-testid="btn-send-assembly-to-arena"
@@ -1141,7 +1162,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
               }
               useLabStore.getState().setWorkspaceTab('arena');
             }}
-            className="w-full h-8 rounded bg-[#38bdf8] hover:bg-[#7dd3fc] text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5"
+            className="w-full h-8 rounded bg-accent hover:bg-accent-solid text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
           >
             <Rocket className="w-3.5 h-3.5" />
             <span>Enviar Montagem → Arena 3D</span>
@@ -1150,13 +1171,13 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             data-testid="btn-export-assembly"
             onClick={handleExport}
-            className="w-full h-8 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1117] font-semibold text-[11.5px] flex items-center justify-center gap-1.5"
+            className="w-full h-8 rounded bg-accent hover:bg-accent-solid text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exportar Montagem (.assembly.json)</span>
           </button>
           {exportMsg && (
-            <div className="text-[10px] font-mono-tech text-[#86efac] text-center">{exportMsg}</div>
+            <div className="text-[11px] font-mono-tech text-ok-ink text-center">{exportMsg}</div>
           )}
         </div>
       </aside>
