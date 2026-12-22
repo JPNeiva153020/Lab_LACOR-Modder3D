@@ -1,6 +1,6 @@
 # 11 — Status da Onda 4 e Melhorias Sugeridas
 
-**Data:** 22/12/2026 · **Branch:** `feat/onda-4a-fundacao-pro` · **Base:** `main` `d8cbe2c`
+**Data:** 22/12/2026 · **Branches:** `feat/onda-4a-fundacao-pro` e `feat/onda-4c-pecas-e-missoes` · **Base:** `main` `d8cbe2c`
 
 ## 1. Status da Onda 4
 
@@ -11,7 +11,11 @@
 | IndexedDB com vários projetos | Feito | Abrir, renomear, duplicar, excluir, importar e exportar |
 | Miniatura dos projetos | Falta | |
 | Tokens 90/8/2, Inter e JetBrains Mono, TopBar 44 px | Feito | Tokens em `apps/web/src/styles/index.css` |
-| Home com projetos e modelos, Ctrl+K | Feito | 8 modelos |
+| Home com projetos e modelos, Ctrl+K | Feito | 7 modelos e 4 missões |
+| Peças com cantos arredondados, luz de estúdio e rodas detalhadas | Feito | Mesma luz e mesmos construtores nos quatro estúdios (`apps/web/src/scene`) |
+| Missões guiadas corrigidas pelo ERC | Feito | `apps/web/src/project/missions.ts`; a correção olha o circuito, não um gabarito |
+| Peça nova nasce em espaço livre | Feito | `apps/web/src/store/freeSpot.ts` |
+| Enquadrar mostra todas as peças | Feito | Calculado pelas medidas reais, em 3D e 2D |
 | Pacote separado `@lacor/ui` | Falta | Só compensa quando existir um segundo app |
 | Tema claro | Falta | |
 | Painéis retráteis com `[Tab]` | Parcial | Há botões na Eletrônica. `Tab` conflita com a navegação por teclado; escolher outra tecla |
@@ -30,8 +34,7 @@
 | Eixo | Sugestão | Por quê | Onda |
 | --- | --- | --- | :---: |
 | Dinamismo | Levar os sensores de linha da Arena ao firmware | Hoje só a distância do ultrassom volta para o código; o seguidor de linha usa um PID interno. Com isso o aluno testa o próprio código na pista | 5 |
-| Dinamismo | Colocar a peça nova em um espaço livre da bancada | Hoje ela pode nascer em cima de outra (visto com LED sobre o Arduino) | 4C |
-| Autonomia | Missões guiadas, com o ERC e a Arena como corretores | O modelo "Encontre o erro" já tem o que é preciso para ser a primeira | 5 |
+| Autonomia | Missões que terminam na Arena | As 4 missões atuais são de Eletrônica; falta uma que use CAD, Montagem e pista | 5 |
 | Acervo | Antecipar uma versão simples do Component Forge | Cadastrar peças por formulário tira a dependência de programador para passar de 21 para 50 | 5 |
 | Acervo | Priorizar as peças que a liga realmente usa | Um inventário do armário da LACOR vale mais que uma lista genérica | 5 |
 | Acesso | Funcionar offline (PWA) | Laboratório e competição costumam ter internet ruim, e o app já roda todo no navegador | 5 |
@@ -42,7 +45,7 @@
 ## 3. Ordem recomendada
 
 1. **4C:** clique direto 3D, ViewCube e miniaturas.
-2. **5A:** sensores de linha no firmware e primeira missão guiada.
+2. **5A:** sensores de linha no firmware e uma missão que termine na pista.
 3. **5B:** formulário de peças e as próximas peças do inventário da liga.
 4. **6:** contas e nuvem.
 
