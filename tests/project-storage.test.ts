@@ -9,6 +9,7 @@ import {
   openIndexedDbRepository,
 } from '../apps/web/src/project/projectDb.js';
 import { PROJECT_TEMPLATES, buildProjectFromTemplate } from '../apps/web/src/project/templates.js';
+import { MISSIONS } from '../apps/web/src/project/missions.js';
 import { attachDocHistory } from '../apps/web/src/store/docHistory.js';
 
 const make = (projectId: string, now: string) =>
@@ -44,7 +45,7 @@ describe.each([
 });
 
 describe('modelos de projeto', () => {
-  it.each(PROJECT_TEMPLATES)('$id gera um v2 válido que sobrevive ao JSON', async (template) => {
+  it.each([...PROJECT_TEMPLATES, ...MISSIONS])('$id gera um v2 válido que sobrevive ao JSON', async (template) => {
     const project = await buildProjectFromTemplate(template, { projectId: 'p', now: 't' });
     expect(LacorProjectV2Schema.parse(JSON.parse(JSON.stringify(project)))).toEqual(project);
     expect(project.electronics.parts.length > 0).toBe(Boolean(template.circuitId));

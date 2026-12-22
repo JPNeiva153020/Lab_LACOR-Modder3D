@@ -3,6 +3,7 @@ import { TopBar } from './components/TopBar.js';
 import { CatalogSidebar } from './components/CatalogSidebar.js';
 import { WorkbenchViewport } from './components/WorkbenchViewport.js';
 import { BenchContextBar } from './components/BenchContextBar.js';
+import { MissionPanel } from './components/MissionPanel.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
@@ -130,7 +131,10 @@ export function App() {
                 <WorkbenchViewport />
                 <BenchContextBar />
               </div>
-              <RightInspector />
+              <div className="shrink-0 flex flex-col min-h-0">
+                <MissionPanel key={currentId} />
+                <RightInspector />
+              </div>
             </main>
             <FirmwareDrawer />
             <StatusBar />

@@ -53,7 +53,7 @@ export function RightInspector() {
   };
 
   return (
-    <aside className="w-[292px] shrink-0 bg-panel border-l border-line flex flex-col select-none">
+    <aside className="w-[292px] flex-1 min-h-0 bg-panel border-l border-line flex flex-col select-none">
       {/* Compact Tabs */}
       <div className="h-9 border-b border-line grid grid-cols-2 text-[12px] font-medium">
         <button
