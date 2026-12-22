@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAD_MATERIAL_BY_ID } from '@lacor/cad-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
+import { applyStudioLight } from '../scene/studioLight.js';
 import { buildComponentMesh, getPartBaseYOffset } from '../scene/componentBuilders.js';
 
 declare global {
@@ -137,17 +137,9 @@ export function CadViewport() {
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.7;
-    pmrem.dispose();
+    applyStudioLight(scene, renderer, { extent: 170 });
 
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.5, 2000);
     camera.position.set(96, 80, 114);
@@ -161,27 +153,6 @@ export function CadViewport() {
     controls.maxDistance = 420;
     controls.update();
     controlsRef.current = controls;
-
-    // Studio CAD lighting
-    scene.add(new THREE.HemisphereLight('#e2edff', '#1e2633', 0.85));
-    scene.add(new THREE.AmbientLight('#ffffff', 0.28));
-
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
-    keyLight.position.set(95, 165, 110);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.camera.left = -170;
-    keyLight.shadow.camera.right = 170;
-    keyLight.shadow.camera.top = 170;
-    keyLight.shadow.camera.bottom = -170;
-    keyLight.shadow.camera.near = 10;
-    keyLight.shadow.camera.far = 420;
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight('#93c5fd', 0.6);
-    rimLight.position.set(-120, 90, -110);
-    scene.add(rimLight);
 
     const shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
@@ -343,7 +314,7 @@ export function CadViewport() {
       tc.dispose();
       transformRef.current = null;
       controls.dispose();
-      envTex.dispose();
+      scene.environment?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);

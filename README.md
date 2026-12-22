@@ -18,6 +18,7 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
 
 4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste.
 5. **Projetos:** tela inicial com modelos, vários projetos salvos no navegador (IndexedDB), desfazer/refazer de 100 níveis e um único arquivo `.lacorproj.json` v2 para Eletrônica, CAD, Montagem e Arena. Arquivos v1 são convertidos ao abrir. Limpar os dados do site apaga os projetos: exporte os importantes.
+6. **Missões guiadas:** quatro desafios de Eletrônica com dicas. Cada passo é conferido no circuito montado, pelo ERC e pela simulação.
 
 ---
 

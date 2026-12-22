@@ -38,6 +38,7 @@ interface ProjectState {
   projects: ProjectSummary[];
   currentId: string | null;
   currentName: string;
+  currentMissionId: string | null;
   saveStatus: SaveStatus;
   notice: string | null;
 
@@ -166,6 +167,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     set({
       currentId: project.projectId,
       currentName: project.metadata.name,
+      currentMissionId: project.metadata.missionId ?? null,
       saveStatus: 'saved',
       homeOpen: false,
     });
@@ -218,6 +220,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     projects: [],
     currentId: null,
     currentName: '',
+    currentMissionId: null,
     saveStatus: 'saved',
     notice: null,
 
@@ -311,7 +314,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
           dirty = false;
           closeCurrentProject();
           rememberOpen(null);
-          set({ currentId: null, currentName: '', homeOpen: true, saveStatus: 'saved' });
+          set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved' });
         }
         await repo.remove(projectId);
         await refresh();

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Bot,
+  Check,
   Copy,
   Fan,
   FilePlus2,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { ProjectCategory } from '@lacor/schema';
 import { pickProjectFile } from '../project/openFile.js';
+import { MISSIONS, readCompletedMissions } from '../project/missions.js';
 import { PROJECT_TEMPLATES } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { matches } from '../project/textSearch.js';
@@ -42,6 +44,7 @@ export function HomeHub() {
     useProjectStore.getState();
   const [query, setQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const completed = readCompletedMissions();
   const visible = projects.filter((p) => matches(p.name, query));
 
   return (
@@ -102,6 +105,38 @@ export function HomeHub() {
               );
             })}
           </ul>
+        </section>
+
+        <section aria-labelledby="missoes" className="mt-10">
+          <h2 id="missoes" className="text-[14px] font-medium">
+            Aprender com missões
+          </h2>
+          <ol className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {MISSIONS.map((mission) => (
+              <li key={mission.id}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid={mission.id}
+                  onClick={() => void createFromTemplate(mission)}
+                  className="w-full h-full p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                >
+                  <span className="text-[13px] font-medium">{mission.name}</span>
+                  <span className="text-[12px] leading-snug text-ink-2">{mission.summary}</span>
+                  <span className="mt-auto pt-2 text-[12px] text-ink-2 flex items-center gap-1">
+                    {completed.includes(mission.missionId) ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-ok-ink" />
+                        Concluída
+                      </>
+                    ) : (
+                      `${mission.steps.length} passos`
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section aria-labelledby="meus" className="mt-10">

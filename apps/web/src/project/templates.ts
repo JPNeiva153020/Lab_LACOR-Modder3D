@@ -19,6 +19,7 @@ export interface ProjectTemplate {
   assemblyId?: string;
   firmwareId?: string;
   arenaScenario?: string;
+  missionId?: string;
 }
 
 export const PROJECT_TEMPLATES: ProjectTemplate[] = [
@@ -34,13 +35,6 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     summary: 'Arduino Uno, LED com resistor e sensor I²C, já ligados.',
     category: 'training',
     circuitId: 'preset-blink-safe',
-  },
-  {
-    id: 'training-fault',
-    name: 'Encontre o erro',
-    summary: 'LED sem resistor e servo no 5V. Corrija até o ERC aprovar.',
-    category: 'training',
-    circuitId: 'preset-led-burn',
   },
   {
     id: 'line-follower',
@@ -100,6 +94,8 @@ export async function buildProjectFromTemplate(
     description: template.summary,
     category: template.category,
   });
+
+  if (template.missionId) project.metadata.missionId = template.missionId;
 
   const circuit = LACOR_PRESETS.find((p) => p.id === template.circuitId);
   if (template.circuitId && !circuit) throw new Error(`Modelo ausente: ${template.circuitId}`);

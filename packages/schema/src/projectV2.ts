@@ -140,6 +140,8 @@ export const ProjectMetadataSchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   appVersion: z.string().default('0.5.0'),
+  /** Missão guiada que originou o projeto, para o painel de passos reabrir com ele. */
+  missionId: z.string().optional(),
 });
 
 export const LacorProjectV2Schema = z.object({

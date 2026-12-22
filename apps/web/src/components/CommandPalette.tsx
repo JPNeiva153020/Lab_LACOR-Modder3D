@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG_COMPONENTS } from '@lacor/catalog';
 import { pickProjectFile } from '../project/openFile.js';
 import { redoStudio, undoStudio } from '../project/studioRegistry.js';
+import { MISSIONS } from '../project/missions.js';
 import { PROJECT_TEMPLATES } from '../project/templates.js';
 import { matches } from '../project/textSearch.js';
 import { useProjectStore } from '../project/useProjectStore.js';
@@ -70,6 +71,13 @@ function buildCommands(tab: WorkspaceTab): Command[] {
       label: template.name,
       keywords: `${template.summary} novo criar modelo`,
       run: () => void project.createFromTemplate(template),
+    })),
+    ...MISSIONS.map((mission) => ({
+      id: mission.id,
+      group: 'Missão',
+      label: mission.name,
+      keywords: `${mission.summary} aprender aula treinamento`,
+      run: () => void project.createFromTemplate(mission),
     })),
   ];
 }

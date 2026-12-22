@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { cyl, rbox } from './partShapes.js';
+import { buildSpokedWheel } from './wheelBuilder.js';
 import type { CadEvalResult } from '@lacor/cad-kernel';
 import {
   CHASSIS_MATERIALS,
@@ -365,18 +367,18 @@ function makeMecanumWheelMesh(
   const ringMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.86, roughness: 0.22 });
   const rollerMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.62 });
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radiusMm * 0.86, radiusMm * 0.86, widthMm, 22), hubMat);
+  const hub = new THREE.Mesh(cyl(radiusMm * 0.86, radiusMm * 0.86, widthMm, 22), hubMat);
   hub.rotation.z = Math.PI / 2;
   wg.add(hub);
 
   // Side machined aluminum plates + center axle hex nut
   for (const sx of [-widthMm * 0.51, widthMm * 0.51]) {
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(radiusMm * 0.66, radiusMm * 0.66, 1.8, 18), ringMat);
+    const rim = new THREE.Mesh(cyl(radiusMm * 0.66, radiusMm * 0.66, 1.8, 18), ringMat);
     rim.rotation.z = Math.PI / 2;
     rim.position.x = sx;
     wg.add(rim);
   }
-  const nut = new THREE.Mesh(new THREE.CylinderGeometry(radiusMm * 0.24, radiusMm * 0.24, widthMm + 4, 6), ringMat);
+  const nut = new THREE.Mesh(cyl(radiusMm * 0.24, radiusMm * 0.24, widthMm + 4, 6), ringMat);
   nut.rotation.z = Math.PI / 2;
   wg.add(nut);
 
@@ -419,12 +421,12 @@ function buildFtcRobotMesh(
 
   // Perimeter perforated U-Channel chassis (200 x 36 x 220 mm)
   for (const sx of [-88, 88]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(24, 34, 210), uChannelMat);
+    const rail = new THREE.Mesh(rbox(24, 34, 210), uChannelMat);
     rail.position.set(sx, 8, 0);
     root.add(rail);
   }
   for (const sz of [-96, 96]) {
-    const cross = new THREE.Mesh(new THREE.BoxGeometry(196, 34, 24), uChannelMat);
+    const cross = new THREE.Mesh(rbox(196, 34, 24), uChannelMat);
     cross.position.set(0, 8, sz);
     root.add(cross);
   }
@@ -437,7 +439,7 @@ function buildFtcRobotMesh(
   });
   for (const sx of [-98, 98]) {
     for (const sz of [-102, 102]) {
-      const gusset = new THREE.Mesh(new THREE.BoxGeometry(10, 38, 12), gussetMat);
+      const gusset = new THREE.Mesh(rbox(10, 38, 12), gussetMat);
       gusset.position.set(sx, 8, sz);
       root.add(gusset);
     }
@@ -448,7 +450,7 @@ function buildFtcRobotMesh(
     metalness: 0.2,
   });
   for (const sx of [-101.5, 101.5]) {
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.5, 32, 168), teamPlateMat);
+    const plate = new THREE.Mesh(rbox(2.5, 32, 168), teamPlateMat);
     plate.position.set(sx, 10, 0);
     root.add(plate);
   }
@@ -465,7 +467,7 @@ function buildFtcRobotMesh(
     cadBody.group.position.set(0, 10, 0);
     root.add(cadBody.group);
   } else {
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(156, 4.5, 170), deckMat);
+    const deck = new THREE.Mesh(rbox(156, 4.5, 170), deckMat);
     deck.position.set(0, -6, 0);
     root.add(deck);
   }
@@ -480,19 +482,19 @@ function buildFtcRobotMesh(
   // Front compliant ribbed green roller intake + side brackets (grouped so physical rupture detaches it!)
   const frontAssembly = new THREE.Group();
   const intakeMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.52 });
-  const intakeCore = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 148, 18), intakeMat);
+  const intakeCore = new THREE.Mesh(cyl(12, 12, 148, 18), intakeMat);
   intakeCore.rotation.z = Math.PI / 2;
   intakeCore.position.set(0, 6, -116);
   frontAssembly.add(intakeCore);
   for (let i = -3; i <= 3; i++) {
-    const fin = new THREE.Mesh(new THREE.CylinderGeometry(17.5, 17.5, 4.5, 12), intakeMat);
+    const fin = new THREE.Mesh(cyl(17.5, 17.5, 4.5, 12), intakeMat);
     fin.rotation.z = Math.PI / 2;
     fin.position.set(i * 21, 6, -116);
     frontAssembly.add(fin);
   }
   const bracketMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.78, roughness: 0.28 });
   for (const sx of [-80, 80]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(8, 20, 34), bracketMat);
+    const arm = new THREE.Mesh(rbox(8, 20, 34), bracketMat);
     arm.position.set(sx, 8, -104);
     frontAssembly.add(arm);
   }
@@ -511,15 +513,15 @@ function buildFtcRobotMesh(
   const turretPlateMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.62, roughness: 0.32 });
   const brassGearMat = new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.85, roughness: 0.25 });
   for (const sx of [-42, 42]) {
-    const sidePlate = new THREE.Mesh(new THREE.BoxGeometry(7, 56, 86), turretPlateMat);
+    const sidePlate = new THREE.Mesh(rbox(7, 56, 86), turretPlateMat);
     sidePlate.position.set(sx, 40, -8);
     root.add(sidePlate);
-    const gear = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 5, 16), brassGearMat);
+    const gear = new THREE.Mesh(cyl(15, 15, 5, 16), brassGearMat);
     gear.rotation.z = Math.PI / 2;
     gear.position.set(sx + (sx > 0 ? 6 : -6), 54, -16);
     root.add(gear);
   }
-  const turretCore = new THREE.Mesh(new THREE.BoxGeometry(76, 40, 74), turretPlateMat);
+  const turretCore = new THREE.Mesh(rbox(76, 40, 74), turretPlateMat);
   turretCore.position.set(0, 34, -8);
   root.add(turretCore);
 
@@ -537,7 +539,7 @@ function buildFtcRobotMesh(
   );
   chute.position.set(0, 12, -26);
   launcherBarrel.add(chute);
-  const hoodTrim = new THREE.Mesh(new THREE.BoxGeometry(66, 6, 94), gussetMat);
+  const hoodTrim = new THREE.Mesh(rbox(66, 6, 94), gussetMat);
   hoodTrim.position.set(0, 34, -26);
   launcherBarrel.add(hoodTrim);
   const flywheel = new THREE.Mesh(
@@ -602,20 +604,20 @@ function buildMiniUltrasonicMesh(): THREE.Group {
   g.add(pcb);
   // Matte-black L-bracket mounting base so the HC-SR04 sits physically grounded on the chassis deck
   const bracketMat = new THREE.MeshStandardMaterial({ color: '#1e242e', roughness: 0.58, metalness: 0.2 });
-  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(45, 2.6, 8.5), bracketMat);
+  const basePlate = new THREE.Mesh(rbox(45, 2.6, 8.5), bracketMat);
   basePlate.position.set(0, -10.3, 3.2);
   g.add(basePlate);
-  const rearRib = new THREE.Mesh(new THREE.BoxGeometry(45, 5.2, 2.2), bracketMat);
+  const rearRib = new THREE.Mesh(rbox(45, 5.2, 2.2), bracketMat);
   rearRib.position.set(0, -7.8, 1.8);
   g.add(rearRib);
   const canMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.22 });
   const meshMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.5, roughness: 0.6 });
   for (const sx of [-13, 13]) {
-    const can = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 12, 18), canMat);
+    const can = new THREE.Mesh(cyl(8, 8, 12, 18), canMat);
     can.rotation.x = Math.PI / 2;
     can.position.set(sx, 0, -6.5);
     g.add(can);
-    const screen = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 0.8, 14), meshMat);
+    const screen = new THREE.Mesh(cyl(6.2, 6.2, 0.8, 14), meshMat);
     screen.rotation.x = Math.PI / 2;
     screen.position.set(sx, 0, -12.6);
     g.add(screen);
@@ -768,7 +770,7 @@ export function buildArenaRobotMesh(
   // Default tapered-chassis hardware (only rendered when NOT replaced by a custom CAD solid!)
   if (!useCad) {
     for (const sx of [-29, 29]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.5, 4.5, 36), orangeMat);
+      const rail = new THREE.Mesh(rbox(3.5, 4.5, 36), orangeMat);
       rail.position.set(sx, -2.2 + thick, -32);
       root.add(rail);
     }
@@ -791,19 +793,19 @@ export function buildArenaRobotMesh(
     }
 
     for (const side of [-1, 1]) {
-      const can = new THREE.Mesh(new THREE.BoxGeometry(16, 10, 12), steelMat);
+      const can = new THREE.Mesh(rbox(16, 10, 12), steelMat);
       can.position.set(side * 12, 1 + thick, 18);
       root.add(can);
 
-      const gearbox = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 12), brassMat);
+      const gearbox = new THREE.Mesh(rbox(10, 10, 12), brassMat);
       gearbox.position.set(side * 25, 1 + thick, 18);
       root.add(gearbox);
 
-      const clamp = new THREE.Mesh(new THREE.BoxGeometry(8, 12.5, 16), orangeMat);
+      const clamp = new THREE.Mesh(rbox(8, 12.5, 16), orangeMat);
       clamp.position.set(side * 16, 1.8 + thick, 18);
       root.add(clamp);
 
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 22, 12), steelMat);
+      const shaft = new THREE.Mesh(cyl(1.8, 1.8, 22, 12), steelMat);
       shaft.rotation.z = Math.PI / 2;
       shaft.position.set(side * 42, 1 + thick, 18);
       root.add(shaft);
@@ -826,37 +828,23 @@ export function buildArenaRobotMesh(
     const tireR = isOffroad ? 18.2 : 16.5;
     const tireW = isOffroad ? 21 : 16;
 
-    const tire = new THREE.Mesh(
-      new THREE.CylinderGeometry(tireR, tireR, tireW, 28),
-      new THREE.MeshStandardMaterial({
-        color: isOffroad ? '#1c2026' : '#16191f',
-        roughness: isOffroad ? 0.94 : 0.85,
-        metalness: 0.04,
-      }),
-    );
-    tire.rotation.z = Math.PI / 2;
-    wg.add(tire);
+    const rubberMat = new THREE.MeshStandardMaterial({
+      color: isOffroad ? '#1c2026' : '#16191f',
+      roughness: isOffroad ? 0.94 : 0.85,
+      metalness: 0.04,
+    });
+    wg.add(buildSpokedWheel(tireR, tireW, rubberMat, isOffroad ? steelMat : orangeMat));
 
     if (isOffroad) {
       const lugMat = new THREE.MeshStandardMaterial({ color: '#0f1216', roughness: 0.96 });
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
-        const lug = new THREE.Mesh(new THREE.BoxGeometry(tireW + 0.6, 2.4, 3.6), lugMat);
+        const lug = new THREE.Mesh(rbox(tireW + 0.6, 2.4, 3.6), lugMat);
         lug.position.set(0, Math.cos(a) * tireR, Math.sin(a) * tireR);
         lug.rotation.x = a;
         wg.add(lug);
       }
     }
-
-    const hub = new THREE.Mesh(
-      new THREE.CylinderGeometry(isOffroad ? 10.2 : 11.0, isOffroad ? 10.2 : 11.0, tireW + 0.8, 20),
-      isOffroad ? steelMat : orangeMat,
-    );
-    hub.rotation.z = Math.PI / 2;
-    wg.add(hub);
-
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(tireW + 1.4, 2.6, 17.5), steelMat);
-    wg.add(bar);
 
     return wg;
   };
@@ -889,7 +877,7 @@ export function buildArenaRobotMesh(
   root.add(mcu);
 
   // Central QFP MCU chip on top of PCB
-  const qfp = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 12), darkMat);
+  const qfp = new THREE.Mesh(rbox(12, 1.8, 12), darkMat);
   qfp.position.set(0, deckTopY + 1.9, mcuZ);
   root.add(qfp);
 
@@ -931,12 +919,12 @@ export function buildArenaRobotMesh(
 
   if (cfg.showIrBar !== false) {
     const irZ = cadPlacement ? frontEdgeZ - 4 : -76;
-    const irBar = new THREE.Mesh(new THREE.BoxGeometry(86, 2.4, 14), darkMat);
+    const irBar = new THREE.Mesh(rbox(86, 2.4, 14), darkMat);
     irBar.position.set(0, -3.5 + thick, irZ);
     frontAssembly.add(irBar);
 
     for (const ex of [-44, 44]) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.2, 15), orangeMat);
+      const cap = new THREE.Mesh(rbox(3.2, 5.2, 15), orangeMat);
       cap.position.set(ex, -2.5 + thick, irZ);
       frontAssembly.add(cap);
     }
@@ -994,11 +982,11 @@ export function buildArenaRobotMesh(
 
   if (cfg.showSumoBlade) {
     const bladeZ = cadPlacement ? frontEdgeZ - 8 : -88;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(96, 3.2, 24), steelMat);
+    const blade = new THREE.Mesh(rbox(96, 3.2, 24), steelMat);
     blade.position.set(0, -8.5 + thick, bladeZ);
     blade.rotation.x = 0.46;
     frontAssembly.add(blade);
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(96, 2.2, 5), orangeMat);
+    const lip = new THREE.Mesh(rbox(96, 2.2, 5), orangeMat);
     lip.position.set(0, -14.0 + thick, bladeZ - 10);
     lip.rotation.x = 0.46;
     frontAssembly.add(lip);
@@ -1023,7 +1011,7 @@ export function buildArenaRobotMesh(
       roughness: 0.35,
     });
     for (let p = 0; p < plates; p++) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(52, 4.2, 24), weightMat);
+      const plate = new THREE.Mesh(rbox(52, 4.2, 24), weightMat);
       plate.position.set(0, 18.8 + thick + p * 4.8, 30);
       root.add(plate);
     }
@@ -1082,7 +1070,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       [TRACK_BOARD_WIDTH_MM / 2 + 12, 10, 0, 24, 24, TRACK_BOARD_DEPTH_MM],
     ];
     for (const [x, y, z, w, h, d] of curbs) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), frameMat);
+      const m = new THREE.Mesh(rbox(w, h, d), frameMat);
       m.position.set(x, y, z);
       m.receiveShadow = true;
       root.add(m);
@@ -1101,13 +1089,13 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     });
 
     // Launch pad
-    const launch = new THREE.Mesh(new THREE.BoxGeometry(rampW, thick, 800), deckMat);
+    const launch = new THREE.Mesh(rbox(rampW, thick, 800), deckMat);
     launch.position.set(0, -thick / 2, startZ + 400);
     launch.receiveShadow = true;
     root.add(launch);
 
     // Inclined ramp slab
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(rampW, thick, rampLen), deckMat);
+    const ramp = new THREE.Mesh(rbox(rampW, thick, rampLen), deckMat);
     ramp.position.set(
       0,
       (rampLen / 2) * Math.sin(theta) - (thick / 2) * Math.cos(theta),
@@ -1136,7 +1124,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       roughness: 0.3,
     });
     for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(16, 45, rampLen), railMat);
+      const rail = new THREE.Mesh(rbox(16, 45, rampLen), railMat);
       rail.position.set(
         side * (rampW / 2 + 8),
         (rampLen / 2) * Math.sin(theta) + 18,
@@ -1180,7 +1168,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       roughness: 0.45,
       metalness: 0.12,
     });
-    sumoCrateMesh = new THREE.Mesh(new THREE.BoxGeometry(110, 90, 110), crateMat);
+    sumoCrateMesh = new THREE.Mesh(rbox(110, 90, 110), crateMat);
     sumoCrateMesh.castShadow = true;
     sumoCrateMesh.receiveShadow = true;
     root.add(sumoCrateMesh);
@@ -1211,7 +1199,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       [-half - 16, 0, 32, size],
       [half + 16, 0, 32, size],
     ]) {
-      const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, 120, wd), wallMat);
+      const wMesh = new THREE.Mesh(rbox(ww, 120, wd), wallMat);
       wMesh.position.set(wx, 60, wz);
       root.add(wMesh);
     }
@@ -1228,24 +1216,24 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     for (const lx of [-580, 580]) {
       // Angled A-frame front & back diagonal legs meeting at top apex
       for (const sideZ of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(36, 700, 36), alumMat);
+        const leg = new THREE.Mesh(rbox(36, 700, 36), alumMat);
         leg.position.set(lx, 330, trussZ + sideZ * 105);
         leg.rotation.x = -sideZ * 0.28;
         leg.castShadow = true;
         root.add(leg);
 
-        const foot = new THREE.Mesh(new THREE.BoxGeometry(72, 14, 72), footMat);
+        const foot = new THREE.Mesh(rbox(72, 14, 72), footMat);
         foot.position.set(lx, 7, trussZ + sideZ * 200);
         root.add(foot);
       }
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(32, 32, 340), alumMat);
+      const brace = new THREE.Mesh(rbox(32, 32, 340), alumMat);
       brace.position.set(lx, 180, trussZ);
       root.add(brace);
     }
-    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1220, 52, 44), alumMat);
+    const crossbar = new THREE.Mesh(rbox(1220, 52, 44), alumMat);
     crossbar.position.set(0, 310, trussZ);
     root.add(crossbar);
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(1220, 38, 38), alumMat);
+    const topBar = new THREE.Mesh(rbox(1220, 38, 38), alumMat);
     topBar.position.set(0, 648, trussZ);
     root.add(topBar);
 
@@ -1262,20 +1250,20 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
         opacity: 0.42,
         roughness: 0.2,
       });
-      const back = new THREE.Mesh(new THREE.BoxGeometry(360, 260, 18), frameMat);
+      const back = new THREE.Mesh(rbox(360, 260, 18), frameMat);
       back.position.set(b.x, 480, trussZ - 120);
       root.add(back);
 
-      const tray = new THREE.Mesh(new THREE.BoxGeometry(360, 18, 220), frameMat);
+      const tray = new THREE.Mesh(rbox(360, 18, 220), frameMat);
       tray.position.set(b.x, 360, trussZ - 10);
       root.add(tray);
 
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(368, 16, 16), alumMat);
+      const rim = new THREE.Mesh(rbox(368, 16, 16), alumMat);
       rim.position.set(b.x, 588, trussZ + 96);
       root.add(rim);
 
       for (const sx of [-174, 174]) {
-        const side = new THREE.Mesh(new THREE.BoxGeometry(12, 220, 220), polyMat);
+        const side = new THREE.Mesh(rbox(12, 220, 220), polyMat);
         side.position.set(b.x + sx, 470, trussZ - 10);
         root.add(side);
       }
@@ -1318,7 +1306,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       roughness: 0.35,
     });
     for (const sz of [-101.5, 101.5]) {
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(176, 32, 3), oppPlateMat);
+      const plate = new THREE.Mesh(rbox(176, 32, 3), oppPlateMat);
       plate.position.set(0, 2, sz);
       opp.add(plate);
     }
@@ -1349,7 +1337,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   detachedPartMesh.add(brokenBar);
   const brokenCapMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.4 });
   for (const ex of [-44, 44]) {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(4, 6.5, 17), brokenCapMat);
+    const cap = new THREE.Mesh(rbox(4, 6.5, 17), brokenCapMat);
     cap.position.set(ex, 0.5, 0);
     detachedPartMesh.add(cap);
   }

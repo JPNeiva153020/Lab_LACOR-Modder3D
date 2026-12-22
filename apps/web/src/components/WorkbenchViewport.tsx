@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { PinRef, PinSpec } from '@lacor/schema';
 import { CATALOG_BY_ID, formatResistance } from '@lacor/catalog';
 import { makePinKey, runErc } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh, updateGridTheme } from '../scene/gridShader.js';
+import { applyStudioLight } from '../scene/studioLight.js';
 import {
   buildComponentMesh,
   findBreadboardHoleAtWorldXZ,
@@ -162,6 +162,35 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
   },
 };
 
+const FIT_DIRECTION = new THREE.Vector3(0.06, 0.72, 0.69).normalize();
+
+/** Menor afastamento, na direção padrão da câmera, em que a caixa inteira cabe na tela. */
+function fitOffset(
+  box: THREE.Box3,
+  target: THREE.Vector3,
+  camera: THREE.PerspectiveCamera,
+): THREE.Vector3 {
+  const right = new THREE.Vector3(0, 1, 0).cross(FIT_DIRECTION).normalize();
+  const up = FIT_DIRECTION.clone().cross(right);
+  const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.84;
+  const tanH = tanV * camera.aspect;
+  let distance = 120;
+  for (let i = 0; i < 8; i++) {
+    const corner = new THREE.Vector3(
+      i & 1 ? box.max.x : box.min.x,
+      i & 2 ? box.max.y : box.min.y,
+      i & 4 ? box.max.z : box.min.z,
+    ).sub(target);
+    const depth = corner.dot(FIT_DIRECTION);
+    distance = Math.max(
+      distance,
+      depth + Math.abs(corner.dot(right)) / tanH,
+      depth + Math.abs(corner.dot(up)) / tanV,
+    );
+  }
+  return FIT_DIRECTION.clone().multiplyScalar(Math.min(distance, 740));
+}
+
 export function WorkbenchViewport() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const project = useLabStore((s) => s.project);
@@ -233,19 +262,10 @@ export function WorkbenchViewport() {
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Studio IBL environment for realistic metallic reflections & dark plastic edge highlights
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.65;
-    pmrem.dispose();
+    keyLightRef.current = applyStudioLight(scene, renderer, { extent: 220 });
 
     // 3D Perspective camera
     const persp = new THREE.PerspectiveCamera(40, aspect, 0.5, 2000);
@@ -278,31 +298,10 @@ export function WorkbenchViewport() {
     controls.update();
     controlsRef.current = controls;
 
-    // Studio technical lighting with real soft contact shadows
-    const hemi = new THREE.HemisphereLight('#e2edff', '#1e2633', 0.85);
-    scene.add(hemi);
-
-    const ambient = new THREE.AmbientLight('#ffffff', 0.28);
+    // Luz uniforme só para a vista técnica 2D
+    const ambient = new THREE.AmbientLight('#ffffff', 0);
     scene.add(ambient);
     ambientLightRef.current = ambient;
-
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.35);
-    keyLight.position.set(110, 220, 120);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.camera.left = -220;
-    keyLight.shadow.camera.right = 220;
-    keyLight.shadow.camera.top = 220;
-    keyLight.shadow.camera.bottom = -220;
-    keyLight.shadow.camera.near = 20;
-    keyLight.shadow.camera.far = 600;
-    scene.add(keyLight);
-    keyLightRef.current = keyLight;
-
-    const rimLight = new THREE.DirectionalLight('#93c5fd', 0.55);
-    rimLight.position.set(-150, 130, -140);
-    scene.add(rimLight);
 
     // Shadow-receiving workbench matte plane over infinite millimeter grid
     const shadowPlane = new THREE.Mesh(
@@ -1290,7 +1289,7 @@ export function WorkbenchViewport() {
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
-      envTex.dispose();
+      scene.environment?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
@@ -1340,10 +1339,10 @@ export function WorkbenchViewport() {
       controls.update();
 
       if (keyLight) {
-        keyLight.intensity = 0.65;
+        keyLight.intensity = 0.9;
         keyLight.castShadow = false;
       }
-      if (ambient) ambient.intensity = 1.05;
+      if (ambient) ambient.intensity = 1.5;
       if (shadowPlane) shadowPlane.visible = false;
       if (scene) {
         scene.background = new THREE.Color(theme2d === 'light' ? '#eef2f6' : '#141820');
@@ -1359,10 +1358,10 @@ export function WorkbenchViewport() {
       controls.update();
 
       if (keyLight) {
-        keyLight.intensity = 1.25;
+        keyLight.intensity = 2.1;
         keyLight.castShadow = true;
       }
-      if (ambient) ambient.intensity = 0.35;
+      if (ambient) ambient.intensity = 0;
       if (shadowPlane) shadowPlane.visible = true;
       if (scene) scene.background = new THREE.Color('#141820');
       if (gridMesh) updateGridTheme(gridMesh, 'dark');
@@ -1379,12 +1378,31 @@ export function WorkbenchViewport() {
     if (!controls || !persp || !ortho) return;
 
     if (cameraCommand.kind === 'fit') {
-      controls.target.set(8, 0, -10);
+      const box = new THREE.Box3();
+      for (const part of project.circuit.parts) {
+        const size = CATALOG_BY_ID[part.componentId]?.physical.dimensionsMm;
+        if (!size) continue;
+        const sideways = part.rotationDeg % 180 !== 0;
+        const hw = (sideways ? size.depth : size.width) / 2;
+        const hd = (sideways ? size.width : size.depth) / 2;
+        const [x, z] = part.positionMm;
+        box.expandByPoint(new THREE.Vector3(x - hw, 0, z - hd));
+        box.expandByPoint(new THREE.Vector3(x + hw, size.height, z + hd));
+      }
+      // Bancada vazia: mostra uma área do tamanho de um Arduino com folga
+      if (box.isEmpty()) box.set(new THREE.Vector3(-60, 0, -50), new THREE.Vector3(60, 20, 50));
+      const center = box.getCenter(new THREE.Vector3()).setY(0);
+      controls.target.copy(center);
       if (viewMode === '3d') {
-        persp.position.set(18, 165, 165);
+        persp.position.copy(center).add(fitOffset(box, center, persp));
       } else {
-        ortho.position.set(8, 320, -10);
-        ortho.zoom = 1.05;
+        const size = box.getSize(new THREE.Vector3());
+        ortho.position.set(center.x, 320, center.z);
+        ortho.zoom = Math.min(
+          4,
+          (0.82 * (ortho.right - ortho.left)) / Math.max(size.x, 1),
+          (0.82 * (ortho.top - ortho.bottom)) / Math.max(size.z, 1),
+        );
         ortho.updateProjectionMatrix();
       }
       controls.update();
@@ -1577,10 +1595,10 @@ export function WorkbenchViewport() {
           data-testid="wire-quick-bar"
           className="absolute top-3 right-3 flex items-center gap-2 bg-panel/95 border border-accent/70 px-2.5 py-1 rounded shadow-lg text-[11px] font-mono-tech"
         >
-          <span className="text-accent-ink font-semibold">
+          <span className="text-accent-ink font-semibold whitespace-nowrap">
             FIO {selectedWire.from.pinId}→{selectedWire.to.pinId}
           </span>
-          <span className="text-ink-3 hidden xl:inline">
+          <span className="text-ink-2 hidden 2xl:inline">
             Arraste nós azuis ou pontos verdes (+) · Botão direito remove dobra
           </span>
           <div className="flex items-center gap-1 pl-1 border-l border-line">
