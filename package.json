@@ -24,7 +24,8 @@
     "build:masterplan": "node scripts/build-masterplan.mjs"
   },
   "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.8.2",
-    "vitest": "^3.1.1"
+    "vitest": "^5.1.2"
   }
 }
