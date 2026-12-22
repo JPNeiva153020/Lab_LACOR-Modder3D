@@ -2,10 +2,16 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { TopBar } from './components/TopBar.js';
 import { CatalogSidebar } from './components/CatalogSidebar.js';
 import { WorkbenchViewport } from './components/WorkbenchViewport.js';
+import { BenchContextBar } from './components/BenchContextBar.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
+import { HomeHub } from './components/HomeHub.js';
+import { CommandPalette } from './components/CommandPalette.js';
+import { redoStudio, undoStudio } from './project/studioRegistry.js';
+import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
+import { useUiStore } from './store/useUiStore.js';
 
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
@@ -19,6 +25,12 @@ const ArenaStudio = lazy(() =>
 
 export function App() {
   const workspaceTab = useLabStore((s) => s.workspaceTab);
+  const ready = useProjectStore((s) => s.ready);
+  const currentId = useProjectStore((s) => s.currentId);
+  const homeOpen = useProjectStore((s) => s.homeOpen);
+  const notice = useProjectStore((s) => s.notice);
+  const dismissNotice = useProjectStore((s) => s.dismissNotice);
+  const paletteOpen = useUiStore((s) => s.paletteOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
   const [assemblyMounted, setAssemblyMounted] = useState(false);
@@ -37,32 +49,36 @@ export function App() {
   }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted]);
 
   useEffect(() => {
+    void useProjectStore.getState().init();
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
-      if (target?.closest('.cm-editor')) return;
-
-      const state = useLabStore.getState();
-      if (state.workspaceTab !== 'electronics') return;
-
+      const project = useProjectStore.getState();
+      const ui = useUiStore.getState();
       const key = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
 
-      // Global Undo / Redo / Duplicate shortcuts
-      if (mod && key === 'z') {
+      if (mod && key === 'k' && project.currentId && !project.homeOpen) {
         e.preventDefault();
-        if (e.shiftKey) {
-          state.redo();
-        } else {
-          state.undo();
-        }
+        ui.setPaletteOpen(!ui.paletteOpen);
         return;
       }
-      if (mod && key === 'y') {
+      if (ui.paletteOpen || project.homeOpen) return;
+
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (target?.closest('.cm-editor, .blocklySvg')) return;
+
+      const state = useLabStore.getState();
+      if (mod && (key === 'z' || key === 'y')) {
         e.preventDefault();
-        state.redo();
+        if (key === 'y' || e.shiftKey) redoStudio(state.workspaceTab);
+        else undoStudio(state.workspaceTab);
         return;
       }
+      if (state.workspaceTab !== 'electronics') return;
+
       if (mod && key === 'd') {
         e.preventDefault();
         state.duplicateSelectedPart();
@@ -97,79 +113,103 @@ export function App() {
   }, []);
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#111317] text-[#e6edf3] overflow-hidden">
-      <TopBar />
+    <div className="w-screen h-screen flex flex-col bg-canvas text-ink overflow-hidden">
+      {currentId && (
+        <>
+          <TopBar />
 
-      {/* Electronics Workspace (kept alive when hidden; on-demand render sleeps at 0% GPU) */}
-      <div
-        className={`flex-1 flex flex-col min-h-0 overflow-hidden ${
-          workspaceTab === 'electronics' ? '' : 'hidden'
-        }`}
-      >
-        <main className="flex-1 flex min-h-0 overflow-hidden">
-          <CatalogSidebar />
-          <WorkbenchViewport />
-          <RightInspector />
-        </main>
-        <FirmwareDrawer />
-        <StatusBar />
-      </div>
-
-      {/* Dual 3D CAD Studio (lazy-mounted once, then kept alive for instant tab switching) */}
-      {cadMounted && (
-        <main
-          className={`flex-1 flex min-h-0 overflow-hidden ${
-            workspaceTab === 'cad' ? '' : 'hidden'
-          }`}
-        >
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
-                Carregando Modelador CAD 3D (Manifold-3D WASM)...
-              </div>
-            }
+          {/* Electronics Workspace (kept alive when hidden; on-demand render sleeps at 0% GPU) */}
+          <div
+            className={`flex-1 flex flex-col min-h-0 overflow-hidden ${
+              workspaceTab === 'electronics' ? '' : 'hidden'
+            }`}
           >
-            <CadStudio />
-          </Suspense>
-        </main>
+            <main className="flex-1 flex min-h-0 overflow-hidden">
+              <CatalogSidebar />
+              <div className="relative flex-1 flex min-w-0">
+                <WorkbenchViewport />
+                <BenchContextBar />
+              </div>
+              <RightInspector />
+            </main>
+            <FirmwareDrawer />
+            <StatusBar />
+          </div>
+
+          {/* Dual 3D CAD Studio (lazy-mounted once, then kept alive for instant tab switching) */}
+          {cadMounted && (
+            <main
+              className={`flex-1 flex min-h-0 overflow-hidden ${
+                workspaceTab === 'cad' ? '' : 'hidden'
+              }`}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-ink-2">
+                    Carregando CAD 3D…
+                  </div>
+                }
+              >
+                <CadStudio />
+              </Suspense>
+            </main>
+          )}
+
+          {/* Free 3D Mechanical Assembly Studio (lazy-mounted once, kept alive) */}
+          {assemblyMounted && (
+            <main
+              className={`flex-1 flex min-h-0 overflow-hidden ${
+                workspaceTab === 'assembly' ? '' : 'hidden'
+              }`}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-ink-2">
+                    Carregando Montagem 3D…
+                  </div>
+                }
+              >
+                <AssemblyStudio active={workspaceTab === 'assembly' && !homeOpen} />
+              </Suspense>
+            </main>
+          )}
+
+          {/* Rapier3D Physics Arena Studio (lazy-mounted once, pauses RAF cleanly when hidden) */}
+          {arenaMounted && (
+            <main
+              className={`flex-1 flex min-h-0 overflow-hidden ${
+                workspaceTab === 'arena' ? '' : 'hidden'
+              }`}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-ink-2">
+                    Carregando Arena 3D…
+                  </div>
+                }
+              >
+                <ArenaStudio active={workspaceTab === 'arena' && !homeOpen} />
+              </Suspense>
+            </main>
+          )}
+        </>
       )}
-
-      {/* Free 3D Mechanical Assembly Studio (lazy-mounted once, kept alive) */}
-      {assemblyMounted && (
-        <main
-          className={`flex-1 flex min-h-0 overflow-hidden ${
-            workspaceTab === 'assembly' ? '' : 'hidden'
-          }`}
+      {ready && (homeOpen || !currentId) && <HomeHub />}
+      {paletteOpen && <CommandPalette />}
+      {notice && (
+        <div
+          role="alert"
+          className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 max-w-[560px] rounded-md bg-raised shadow-2xl pl-4 pr-2 py-2 flex items-center gap-3 text-[13px]"
         >
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
-                Carregando Montador Mecânico 3D (Assembly Studio)...
-              </div>
-            }
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={dismissNotice}
+            className="h-8 px-2.5 rounded text-ink-2 hover:text-ink shrink-0"
           >
-            <AssemblyStudio active={workspaceTab === 'assembly'} />
-          </Suspense>
-        </main>
-      )}
-
-      {/* Rapier3D Physics Arena Studio (lazy-mounted once, pauses RAF cleanly when hidden) */}
-      {arenaMounted && (
-        <main
-          className={`flex-1 flex min-h-0 overflow-hidden ${
-            workspaceTab === 'arena' ? '' : 'hidden'
-          }`}
-        >
-          <Suspense
-            fallback={
-              <div className="flex-1 flex items-center justify-center text-xs font-mono-tech text-[#8b949e]">
-                Carregando Arena Física Rapier3D (WASM)...
-              </div>
-            }
-          >
-            <ArenaStudio active={workspaceTab === 'arena'} />
-          </Suspense>
-        </main>
+            Fechar
+          </button>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { assemblyDocToSection } from '@lacor/schema';
 import type {
   AssemblyGaugeId,
   AssemblyJointKind,
@@ -17,6 +18,9 @@ import {
   type AssemblyAnalysisReport,
   type CadEvalResult,
 } from '@lacor/cad-kernel';
+
+import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
+import { attachDocHistory } from './docHistory.js';
 
 function cloneAssembly(doc: RobotAssemblyDocument): RobotAssemblyDocument {
   return JSON.parse(JSON.stringify(doc)) as RobotAssemblyDocument;
@@ -45,6 +49,7 @@ interface AssemblyState {
   addPropellerPart: (direction: 'CW' | 'CCW') => void;
   addActiveCadChassis: (cadResult: CadEvalResult, docName: string, colorHex: string) => void;
 
+  setActiveCadMesh: (mesh: CadEvalResult) => void;
   updatePart: (id: string, patch: Partial<AssemblyPartNode>) => void;
   removePart: (id: string) => void;
   snapSelectedPartToChassis: () => void;
@@ -205,6 +210,8 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
       };
     });
   },
+
+  setActiveCadMesh: (activeCadMesh) => set({ activeCadMesh }),
 
   updatePart: (id, patch) => {
     set((s) => {
@@ -381,3 +388,51 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
     return { ok: true, fileName, bytes: blob.size };
   },
 }));
+
+function restoreAssembly(doc: RobotAssemblyDocument): void {
+  const { selectedPartId } = useAssemblyStore.getState();
+  useAssemblyStore.setState({
+    presetId: doc.id,
+    doc,
+    analysis: analyzeRobotAssembly(doc),
+    selectedPartId: doc.parts.some((p) => p.id === selectedPartId)
+      ? selectedPartId
+      : (doc.parts[0]?.id ?? null),
+  });
+}
+
+const assemblyHistory = attachDocHistory(useAssemblyStore, {
+  pick: (s) => ({ doc: s.doc }),
+  restore: ({ doc }) => restoreAssembly(doc),
+  onStatus: (status) => setHistoryStatus('assembly', status),
+});
+
+registerStudio('assembly', {
+  capture: () => assemblyDocToSection(useAssemblyStore.getState().doc),
+  apply: (section) => {
+    assemblyHistory.silent(() => {
+      useAssemblyStore.setState({ activeCadMesh: null, compiledArenaSpec: null });
+      if (section.activeAssemblyId) {
+        restoreAssembly({
+          schemaVersion: '1.0',
+          id: section.activeAssemblyId,
+          name: section.name,
+          description: section.description,
+          gaugeId: section.gaugeId,
+          parts: section.parts,
+          mates: section.mates,
+        });
+      } else {
+        useAssemblyStore.getState().newBlankAssembly();
+      }
+    });
+    assemblyHistory.clear();
+  },
+  subscribe: (onChange) => {
+    useAssemblyStore.subscribe((s, prev) => {
+      if (s.doc !== prev.doc) onChange();
+    });
+  },
+  undo: assemblyHistory.undo,
+  redo: assemblyHistory.redo,
+});

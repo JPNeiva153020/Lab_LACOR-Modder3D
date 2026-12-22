@@ -1,0 +1,287 @@
+import { z } from 'zod';
+import {
+  AssemblyGaugeIdSchema,
+  AssemblyMateSchema,
+  AssemblyPartNodeSchema,
+  CircuitPartInstanceSchema,
+  ProjectDocumentSchema,
+  RobotAssemblyDocumentSchema,
+  Vec2Schema,
+  Vec3Schema,
+  WireSchema,
+  type ProjectDocument,
+  type RobotAssemblyDocument,
+} from './core.js';
+
+/**
+ * Teto do arquivo aceito na importação. O alvo do masterplan é 10 MB, mas até os binários
+ * irem para armazenamento por hash (Onda 6) um STL importado fica embutido no JSON; um teto
+ * menor impediria o usuário de reabrir o próprio arquivo exportado.
+ */
+export const MAX_PROJECT_JSON_CHARS = 64 * 1024 * 1024;
+export const MAX_PROJECT_PARTS = 1000;
+export const MAX_PROJECT_WIRES = 5000;
+export const MAX_CAD_FEATURES = 5000;
+
+export const ProjectCategorySchema = z.enum([
+  'blank',
+  'training',
+  'iot',
+  'line_follower',
+  'sumo',
+  'drone',
+  'robot',
+  'other',
+]);
+
+export const CadFeatureSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  kind: z.enum(['box', 'cylinder', 'sphere', 'ramp', 'mount_cutout', 'sketch', 'stl_import']),
+  enabled: z.boolean(),
+  op: z.enum(['add', 'subtract', 'intersect']),
+  positionMm: Vec3Schema,
+  rotationDeg: Vec3Schema,
+  mirrorAxis: z.enum(['none', 'x', 'z']).optional(),
+  pattern: z
+    .object({
+      kind: z.enum(['none', 'linear', 'circular']),
+      count: z.number(),
+      stepMm: z.number().optional(),
+      radiusMm: z.number().optional(),
+    })
+    .optional(),
+  params: z.object({
+    width: z.number().optional(),
+    height: z.number().optional(),
+    depth: z.number().optional(),
+    radius: z.number().optional(),
+    segments: z.number().optional(),
+    componentId: z.string().optional(),
+    toleranceMm: z.number().optional(),
+    includeHoles: z.boolean().optional(),
+    holesOnly: z.boolean().optional(),
+    cutHeightMm: z.number().optional(),
+    points2d: z.array(Vec2Schema).optional(),
+    fillet2dMm: z.number().optional(),
+    scaleTop: z.number().optional(),
+    twistDeg: z.number().optional(),
+    stlPositions: z.array(z.number()).optional(),
+    stlIndices: z.array(z.number()).optional(),
+  }),
+});
+
+export const CadDocumentV2Schema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  description: z.string().default(''),
+  mode: z.enum(['visual', 'code']).default('visual'),
+  materialId: z.enum(['pla', 'petg', 'abs', 'acrylic', 'mdf', 'aluminum', 'steel']),
+  wallMm: z.number(),
+  infillPct: z.number(),
+  previewComponentId: z.string().optional(),
+  previewOffsetMm: Vec3Schema.optional(),
+  slice: z.object({
+    enabled: z.boolean(),
+    axis: z.enum(['x', 'y', 'z']),
+    offsetMm: z.number(),
+    explodeMm: z.number(),
+  }),
+  features: z.array(CadFeatureSchema).max(MAX_CAD_FEATURES),
+  codeSource: z.string().default(''),
+  paramOverrides: z.record(z.string(), z.number()).default({}),
+});
+
+export const WorkbenchPose3DSchema = z.object({
+  positionMm: Vec3Schema,
+  rotationDeg: Vec3Schema,
+});
+
+export const FirmwareSlotSchema = z.object({
+  firmwareId: z.string(),
+  code: z.string(),
+});
+
+export const ElectronicsSectionSchema = z.object({
+  parts: z.array(CircuitPartInstanceSchema).max(MAX_PROJECT_PARTS),
+  wires: z.array(WireSchema).max(MAX_PROJECT_WIRES),
+  firmwaresByMcuId: z.record(z.string(), FirmwareSlotSchema).default({}),
+  activeMcuPartId: z.string().nullable().default(null),
+});
+
+export const CadSectionSchema = z.object({
+  documents: z.array(CadDocumentV2Schema).default([]),
+  activeDocumentId: z.string().nullable().default(null),
+  workbenchPoses3D: z.record(z.string(), WorkbenchPose3DSchema).default({}),
+});
+
+export const AssemblySectionSchema = z.object({
+  activeAssemblyId: z.string().nullable().default(null),
+  name: z.string().default(''),
+  description: z.string().default(''),
+  gaugeId: AssemblyGaugeIdSchema.default('none'),
+  parts: z.array(AssemblyPartNodeSchema).max(MAX_PROJECT_PARTS).default([]),
+  mates: z.array(AssemblyMateSchema).default([]),
+});
+
+export const ArenaSectionSchema = z.object({
+  activeArenaId: z.string().nullable().default(null),
+  /** Ajustes da Arena; o estúdio valida cada id contra os catálogos do motor físico. */
+  config: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+    .default({}),
+});
+
+export const ProjectMetadataSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().default(''),
+  category: ProjectCategorySchema.default('other'),
+  tags: z.array(z.string()).default([]),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  appVersion: z.string().default('0.5.0'),
+});
+
+export const LacorProjectV2Schema = z.object({
+  schemaVersion: z.literal('2.0'),
+  projectId: z.string().min(1),
+  metadata: ProjectMetadataSchema,
+  electronics: ElectronicsSectionSchema,
+  cad: CadSectionSchema,
+  assembly: AssemblySectionSchema,
+  arena: ArenaSectionSchema,
+});
+
+export type ProjectCategory = z.infer<typeof ProjectCategorySchema>;
+export type CadDocumentV2 = z.infer<typeof CadDocumentV2Schema>;
+export type ElectronicsSection = z.infer<typeof ElectronicsSectionSchema>;
+export type CadSection = z.infer<typeof CadSectionSchema>;
+export type AssemblySection = z.infer<typeof AssemblySectionSchema>;
+export type ArenaSection = z.infer<typeof ArenaSectionSchema>;
+export type LacorProjectV2 = z.infer<typeof LacorProjectV2Schema>;
+
+export interface ProjectStamp {
+  projectId: string;
+  /** ISO 8601. Recebido de fora para a migração continuar pura e testável. */
+  now: string;
+}
+
+export function createEmptyProjectV2(
+  stamp: ProjectStamp,
+  meta: { name: string; description?: string; category?: ProjectCategory },
+): LacorProjectV2 {
+  return {
+    schemaVersion: '2.0',
+    projectId: stamp.projectId,
+    metadata: {
+      name: meta.name,
+      description: meta.description ?? '',
+      category: meta.category ?? 'other',
+      tags: [],
+      createdAt: stamp.now,
+      updatedAt: stamp.now,
+      appVersion: '0.5.0',
+    },
+    electronics: { parts: [], wires: [], firmwaresByMcuId: {}, activeMcuPartId: null },
+    cad: { documents: [], activeDocumentId: null, workbenchPoses3D: {} },
+    assembly: {
+      activeAssemblyId: null,
+      name: '',
+      description: '',
+      gaugeId: 'none',
+      parts: [],
+      mates: [],
+    },
+    arena: { activeArenaId: null, config: {} },
+  };
+}
+
+/** Limita ao teto do schema: um v1 com nome longo não pode virar um v2 inválido. */
+function safeName(name: string): string {
+  return name.trim().slice(0, 120) || 'Projeto sem nome';
+}
+
+export function migrateCircuitV1ToV2(doc: ProjectDocument, stamp: ProjectStamp): LacorProjectV2 {
+  const base = createEmptyProjectV2(stamp, {
+    name: safeName(doc.name),
+    description: doc.description,
+  });
+  return {
+    ...base,
+    electronics: { ...base.electronics, parts: doc.circuit.parts, wires: doc.circuit.wires },
+  };
+}
+
+export function assemblyDocToSection(doc: RobotAssemblyDocument): AssemblySection {
+  return {
+    activeAssemblyId: doc.id,
+    name: doc.name,
+    description: doc.description,
+    gaugeId: doc.gaugeId,
+    parts: doc.parts,
+    mates: doc.mates,
+  };
+}
+
+export function migrateAssemblyV1ToV2(
+  doc: RobotAssemblyDocument,
+  stamp: ProjectStamp,
+): LacorProjectV2 {
+  return {
+    ...createEmptyProjectV2(stamp, { name: safeName(doc.name), description: doc.description }),
+    assembly: assemblyDocToSection(doc),
+  };
+}
+
+export type ParsedProjectFile =
+  | { ok: true; project: LacorProjectV2; migratedFrom: null | 'circuit-1.0' | 'assembly-1.0' }
+  | { ok: false; error: string };
+
+function describe(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return 'conteúdo inválido';
+  return `campo "${issue.path.join('.') || 'raiz'}": ${issue.message}`;
+}
+
+/** Lê qualquer arquivo já produzido pela plataforma e devolve sempre um projeto v2. */
+export function parseProjectFile(text: string, stamp: ProjectStamp): ParsedProjectFile {
+  if (text.length > MAX_PROJECT_JSON_CHARS) {
+    return { ok: false, error: 'Arquivo grande demais (limite de 64 MB).' };
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'O arquivo não é um JSON válido.' };
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, error: 'O arquivo não é um projeto do Lab LACOR.' };
+  }
+  const probe = raw as Record<string, unknown>;
+
+  if (probe.schemaVersion === '2.0') {
+    const v2 = LacorProjectV2Schema.safeParse(raw);
+    return v2.success
+      ? { ok: true, project: v2.data, migratedFrom: null }
+      : { ok: false, error: `Projeto v2 inválido: ${describe(v2.error)}` };
+  }
+  if (probe.schemaVersion !== undefined && probe.schemaVersion !== '1.0') {
+    return {
+      ok: false,
+      error: `Versão de projeto não suportada: ${String(probe.schemaVersion)}. Atualize a plataforma.`,
+    };
+  }
+  if ('circuit' in probe) {
+    const v1 = ProjectDocumentSchema.safeParse(raw);
+    return v1.success
+      ? { ok: true, project: migrateCircuitV1ToV2(v1.data, stamp), migratedFrom: 'circuit-1.0' }
+      : { ok: false, error: `Projeto v1 inválido: ${describe(v1.error)}` };
+  }
+  if (Array.isArray(probe.parts)) {
+    const asm = RobotAssemblyDocumentSchema.safeParse(raw);
+    return asm.success
+      ? { ok: true, project: migrateAssemblyV1ToV2(asm.data, stamp), migratedFrom: 'assembly-1.0' }
+      : { ok: false, error: `Montagem v1 inválida: ${describe(asm.error)}` };
+  }
+  return { ok: false, error: 'O arquivo não é um projeto do Lab LACOR.' };
+}

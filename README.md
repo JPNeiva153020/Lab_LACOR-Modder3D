@@ -16,6 +16,9 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
    - **Modo Code-CAD (JS/TS em Sandbox):** API fluente (`cad.box(...).add(...).cut(...).slice(...)`), sliders automáticos via `param()`, conversão **Visual → Código**, bloqueio estático de escape e timeout de segurança.
    - **Propriedades Físicas & STL:** 7 materiais (PLA, PETG, ABS, Acrílico, MDF, Alumínio, Aço), cálculo real de **casca + infill**, **Centro de Massa 3D (CoM)** combinado com eletrônica e **Exportar STL binário (*watertight*)**.
 
+4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste.
+5. **Projetos:** tela inicial com modelos, vários projetos salvos no navegador (IndexedDB), desfazer/refazer de 100 níveis e um único arquivo `.lacorproj.json` v2 para Eletrônica, CAD, Montagem e Arena. Arquivos v1 são convertidos ao abrir. Limpar os dados do site apaga os projetos: exporte os importantes.
+
 ---
 
 ## Execução Local (Node.js 22+)
@@ -33,26 +36,28 @@ npm test
 # 4. Auditar licenças (Zero GPL/AGPL em runtime)
 npm run check:licenses
 
-# 5. Typecheck nos 6 workspaces e build de produção
+# 5. Typecheck nos 7 workspaces e build de produção
 npm run typecheck
 npm run build
 ```
 
+**Atalhos gerais:** `[Ctrl+K]` buscar peças e comandos · `[Ctrl+Z]` desfazer · `[Ctrl+Y]` refazer.  
 **Atalhos na Bancada Eletrônica:** `[V]` alternar `2D ↔ 3D` · `[S]` Selecionar/Arrastar · `[W]` Fiar (clique vazio cria dobra, clique direito desfaz, `ESC` cancela) · `[F]` Enquadrar.
 
 ---
 
-## Arquitetura do Monorepo (6 Workspaces)
+## Arquitetura do Monorepo (7 Workspaces)
 
 ```text
 apps/
   web/                # React 19 + Tailwind v4 + Zustand + Three.js + CodeMirror 6 + Web Workers
 packages/
-  schema/             # Contratos Zod (.lacorproj.json, Manifestos, Wires c/ waypoints, ERC)
-  catalog/            # 7 componentes v0.1 detalhados (Uno, Heltec V3, Protoboard, LED, Resistor, SHT31, MG995) + 3 presets
+  schema/             # Contratos Zod (.lacorproj.json v1/v2 e migração, Manifestos, Wires c/ waypoints, ERC)
+  catalog/            # 21 componentes + circuitos prontos
   circuit-core/       # Union-Find, acoplamento automático de protoboard e Motor ERC (8 regras)
   sim-kernel/         # avr8js ATmega328P @ 16 MHz, assembler de subset Arduino, USART0 e Timer1 Servo
   cad-kernel/         # Manifold-3D WASM (Apache-2.0) zero-leak, sandbox Code-CAD, massa/CoM e export STL
+  physics-arena/      # Rapier3D: robô, pistas, dohyo, rampa e arena FTC
 tests/
   golden-projects.test.ts  # Suíte de regressão cross-package (Golden Projects + SecOps)
 scripts/
@@ -70,3 +75,4 @@ scripts/
 | [03 — Núcleo Eletrônico e Catálogo V1](docs/03-nucleo-eletronico-e-catalogo-v1.md) | Estudo interno Wokwi/Velxio/Tinkercad, contratos JSON unificados e os 20 componentes prioritários da V1 (Grupo E todo Free). |
 | [04 — Modelador 3D Dual e Física](docs/04-modelador-3d-dual-e-fisica.md) | Diretriz visual de engenharia, alternância 2D ↔ 3D, pipeline de assets `.glb`, Code-CAD + massa/CoM e ponte `Rapier3D`. |
 | [05 — Estratégia de QA e Protótipo v0.1](docs/05-estrategia-qa-e-escopo-prototipo-v01.md) | Pirâmide de 5 camadas de testes/retestes (Vitest + Playwright + Golden Projects) e status de entrega do Protótipo v0.1. |
+| [Masterplan](docs/masterplan/00-INDICE-E-VISAO-EXECUTIVA.md) | Plano completo por ondas. O andamento está em [11 — Status da Onda 4](docs/masterplan/11-STATUS-ONDA-4-E-MELHORIAS-SUGERIDAS.md). |

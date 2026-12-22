@@ -90,7 +90,6 @@ declare global {
         d13High: boolean;
       };
       getPerfStats: () => { geometries: number; textures: number; calls: number };
-      importJson: (json: string) => boolean;
       addWireDirect: (from: PinRef, to: PinRef, color?: string) => void;
     };
   }
@@ -1272,7 +1271,6 @@ export function WorkbenchViewport() {
         textures: renderer.info.memory.textures,
         calls: renderer.info.render.calls,
       }),
-      importJson: (json) => useLabStore.getState().importProjectJson(json).ok,
       addWireDirect: (from, to, color) => {
         const s = useLabStore.getState();
         if (color) s.setWireColor(color);
@@ -1547,12 +1545,12 @@ export function WorkbenchViewport() {
     : null;
 
   return (
-    <div className="relative flex-1 h-full overflow-hidden bg-[#111317]">
+    <div className="relative flex-1 h-full overflow-hidden bg-input">
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Subtle top-left viewport HUD badge */}
-      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[11px] font-mono-tech text-[#8b949e] bg-[#16191f]/90 border border-[#262c36] px-2.5 py-1 rounded">
-        <span className="text-[#38bdf8] font-semibold">
+      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 text-[12px] font-mono-tech text-ink-2 bg-panel/90 border border-line px-2.5 py-1 rounded">
+        <span className="text-accent-ink font-semibold">
           {viewMode === '3d'
             ? '3D · PERSPECTIVA'
             : theme2d === 'light'
@@ -1564,7 +1562,7 @@ export function WorkbenchViewport() {
         {wiringStart && (
           <>
             <span>|</span>
-            <span className="text-[#f59e0b]">
+            <span className="text-warn-ink">
               FIANDO: {wiringStart.partId}:{wiringStart.pinId}
               {wiringWaypoints.length > 0 ? ` (${wiringWaypoints.length} dobras)` : ''} → clique no
               destino ou espaço vazio p/ dobrar (ESC cancela)
@@ -1577,22 +1575,22 @@ export function WorkbenchViewport() {
       {selectedWire && (
         <div
           data-testid="wire-quick-bar"
-          className="absolute top-3 right-3 flex items-center gap-2 bg-[#16191f]/95 border border-[#38bdf8]/70 px-2.5 py-1 rounded shadow-lg text-[10px] font-mono-tech"
+          className="absolute top-3 right-3 flex items-center gap-2 bg-panel/95 border border-accent/70 px-2.5 py-1 rounded shadow-lg text-[11px] font-mono-tech"
         >
-          <span className="text-[#7dd3fc] font-semibold">
+          <span className="text-accent-ink font-semibold">
             FIO {selectedWire.from.pinId}→{selectedWire.to.pinId}
           </span>
-          <span className="text-[#64748b] hidden xl:inline">
+          <span className="text-ink-3 hidden xl:inline">
             Arraste nós azuis ou pontos verdes (+) · Botão direito remove dobra
           </span>
-          <div className="flex items-center gap-1 pl-1 border-l border-[#262c36]">
+          <div className="flex items-center gap-1 pl-1 border-l border-line">
             {WIRE_QUICK_COLORS.map((hex) => (
               <button
                 key={hex}
                 type="button"
                 onClick={() => useLabStore.getState().updateWireColor(selectedWire.id, hex)}
                 className={`w-3 h-3 rounded-full border ${
-                  selectedWire.color === hex ? 'border-white scale-110' : 'border-[#475569]'
+                  selectedWire.color === hex ? 'border-white scale-110' : 'border-line'
                 }`}
                 style={{ backgroundColor: hex }}
               />
@@ -1602,7 +1600,7 @@ export function WorkbenchViewport() {
             <button
               type="button"
               onClick={() => useLabStore.getState().clearWireWaypoints(selectedWire.id)}
-              className="px-1.5 py-0.5 rounded bg-[#1f2937] hover:bg-[#334155] text-[#cbd5e1]"
+              className="px-1.5 py-0.5 rounded bg-raised hover:bg-raised text-ink"
             >
               Limpar Dobras
             </button>
@@ -1610,7 +1608,7 @@ export function WorkbenchViewport() {
           <button
             type="button"
             onClick={() => useLabStore.getState().removeWire(selectedWire.id)}
-            className="px-1.5 py-0.5 rounded bg-[#ef4444]/20 hover:bg-[#ef4444]/35 text-[#fca5a5]"
+            className="px-1.5 py-0.5 rounded bg-danger/20 hover:bg-danger/35 text-danger-ink"
           >
             Excluir
           </button>
@@ -1620,12 +1618,12 @@ export function WorkbenchViewport() {
       {/* Ultra-compact non-obstructive floating pin pill */}
       {hoveredPin && (
         <div
-          className={`pointer-events-none fixed z-50 bg-[#141820]/90 backdrop-blur-sm border px-2 py-1 rounded shadow-lg text-[10px] max-w-[260px] ${
+          className={`pointer-events-none fixed z-50 bg-canvas/90 backdrop-blur-sm border px-2 py-1 rounded shadow-lg text-[11px] max-w-[260px] ${
             hoveredPin.ercPreview?.severity === 'CRITICAL'
-              ? 'border-[#ef4444]'
+              ? 'border-danger'
               : hoveredPin.ercPreview?.severity === 'WARNING'
-                ? 'border-[#f59e0b]'
-                : 'border-[#38bdf8]/60'
+                ? 'border-warn'
+                : 'border-accent/60'
           }`}
           style={{
             left: Math.min(window.innerWidth - 270, hoveredPin.screenX + 16),
@@ -1633,28 +1631,28 @@ export function WorkbenchViewport() {
           }}
         >
           <div className="font-mono-tech flex items-center gap-1.5 whitespace-nowrap">
-            <span className="font-semibold text-[#38bdf8]">{hoveredPin.pinName}</span>
-            <span className="text-[#64748b]">·</span>
-            <span className="text-[#cbd5e1]">{hoveredPin.voltageLabel}</span>
+            <span className="font-semibold text-accent-ink">{hoveredPin.pinName}</span>
+            <span className="text-ink-3">·</span>
+            <span className="text-ink">{hoveredPin.voltageLabel}</span>
             {hoveredPin.breadboardGroupLabel && (
               <>
-                <span className="text-[#64748b]">·</span>
-                <span className="text-[#86efac]">{hoveredPin.breadboardGroupLabel}</span>
+                <span className="text-ink-3">·</span>
+                <span className="text-ok-ink">{hoveredPin.breadboardGroupLabel}</span>
               </>
             )}
             {hoveredPin.netId && (
               <>
-                <span className="text-[#64748b]">·</span>
-                <span className="text-[#94a3b8]">{hoveredPin.netId}</span>
+                <span className="text-ink-3">·</span>
+                <span className="text-ink-2">{hoveredPin.netId}</span>
               </>
             )}
           </div>
           {hoveredPin.ercPreview && (
             <div
-              className={`mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold leading-snug ${
+              className={`mt-1 px-1.5 py-0.5 rounded text-[11px] font-semibold leading-snug ${
                 hoveredPin.ercPreview.severity === 'CRITICAL'
-                  ? 'bg-[#ef4444]/20 text-[#fca5a5] border border-[#ef4444]/50'
-                  : 'bg-[#f59e0b]/20 text-[#fcd34d] border border-[#f59e0b]/50'
+                  ? 'bg-danger/20 text-danger-ink border border-danger/50'
+                  : 'bg-warn/20 text-warn-ink border border-warn/50'
               }`}
             >
               ⚠ ERC ({hoveredPin.ercPreview.severity}): {hoveredPin.ercPreview.title}
@@ -1667,26 +1665,26 @@ export function WorkbenchViewport() {
       {(hoveredPart || hoveredPin?.reservedReason) && (
         <div
           data-testid="didactic-hover-bar"
-          className="pointer-events-none absolute bottom-2.5 left-3 right-3 max-w-[780px] bg-[#16191f]/90 backdrop-blur-sm border border-[#262c36] px-2.5 py-1 rounded text-[11px] flex items-center gap-2 truncate"
+          className="pointer-events-none absolute bottom-2.5 left-3 right-3 max-w-[780px] bg-panel/90 backdrop-blur-sm border border-line px-2.5 py-1 rounded text-[12px] flex items-center gap-2 truncate"
         >
           {hoveredPin?.reservedReason ? (
             <>
-              <span className="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-[#f59e0b]/20 text-[#fcd34d] shrink-0">
+              <span className="font-mono-tech text-[11px] px-1.5 py-0.5 rounded bg-warn/20 text-warn-ink shrink-0">
                 AVISO PINO
               </span>
-              <span className="text-[#e6edf3] truncate">{hoveredPin.reservedReason}</span>
+              <span className="text-ink truncate">{hoveredPin.reservedReason}</span>
             </>
           ) : (
             hoveredPart && (
               <>
-                <span className="font-mono-tech font-semibold text-[#38bdf8] shrink-0">
+                <span className="font-mono-tech font-semibold text-accent-ink shrink-0">
                   {hoveredPart.shortName}
                 </span>
-                <span className="font-mono-tech text-[10px] text-[#86efac] shrink-0">
+                <span className="font-mono-tech text-[11px] text-ok-ink shrink-0">
                   {hoveredPart.summary}
                 </span>
-                <span className="text-[#475569] shrink-0">—</span>
-                <span className="text-[#cbd5e1] truncate">{hoveredPart.tip}</span>
+                <span className="text-ink-3 shrink-0">—</span>
+                <span className="text-ink truncate">{hoveredPart.tip}</span>
               </>
             )
           )}
