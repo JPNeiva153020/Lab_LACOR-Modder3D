@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { applyStudioLight } from '../scene/studioLight.js';
 import {
   Activity,
   AlertTriangle,
@@ -276,32 +276,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    pmrem.dispose();
-
-    const hemi = new THREE.HemisphereLight('#f8fafc', '#1e293b', 0.85);
-    scene.add(hemi);
-
-    const key = new THREE.DirectionalLight('#ffffff', 1.45);
-    key.position.set(600, 1200, 700);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.near = 100;
-    key.shadow.camera.far = 3200;
-    key.shadow.camera.left = -1200;
-    key.shadow.camera.right = 1200;
-    key.shadow.camera.top = 1200;
-    key.shadow.camera.bottom = -1200;
-    key.shadow.bias = -0.0005;
-    scene.add(key);
+    applyStudioLight(scene, renderer, { extent: 1200, exposure: 0.9 });
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -536,7 +513,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       window.removeEventListener('keyup', onKeyUp);
       delete window.__LACOR_ARENA_DEBUG__;
       controls.dispose();
-      envTex.dispose();
+      scene.environment?.dispose();
       renderer.dispose();
       engine.dispose();
       if (renderer.domElement.parentElement === container) {

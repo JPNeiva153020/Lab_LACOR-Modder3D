@@ -1,5 +1,33 @@
 import * as THREE from 'three';
 
+/** Halo de luz no centro da mesa: dá profundidade e faz a sombra das peças aparecer. */
+function createBenchGlow(): THREE.Mesh {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, 'rgba(74, 86, 106, 0.85)');
+    g.addColorStop(0.45, 'rgba(52, 61, 77, 0.6)');
+    g.addColorStop(1, 'rgba(20, 24, 32, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const geometry = new THREE.PlaneGeometry(900, 900);
+  geometry.rotateX(-Math.PI / 2);
+  const glow = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }),
+  );
+  glow.name = 'bench-glow';
+  glow.position.y = -0.1;
+  glow.renderOrder = -2;
+  return glow;
+}
+
 export function createPrecisionGridMesh(): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(1600, 1600, 1, 1);
   geometry.rotateX(-Math.PI / 2);
@@ -9,8 +37,8 @@ export function createPrecisionGridMesh(): THREE.Mesh {
     depthWrite: false,
     uniforms: {
       uFadeDist: { value: 380.0 },
-      uMinorColor: { value: new THREE.Color('#222834') },
-      uMajorColor: { value: new THREE.Color('#303848') },
+      uMinorColor: { value: new THREE.Color('#2b3342') },
+      uMajorColor: { value: new THREE.Color('#414c60') },
       uAxisXColor: { value: new THREE.Color('#7f3038') },
       uAxisZColor: { value: new THREE.Color('#2d5480') },
     },
@@ -69,20 +97,24 @@ export function createPrecisionGridMesh(): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.y = -0.05;
   mesh.name = 'precision-grid';
+  mesh.renderOrder = -1;
+  mesh.add(createBenchGlow());
   return mesh;
 }
 
 export function updateGridTheme(gridMesh: THREE.Mesh, mode: 'dark' | 'light'): void {
   const mat = gridMesh.material as THREE.ShaderMaterial;
   if (!mat?.uniforms) return;
+  const glow = gridMesh.getObjectByName('bench-glow');
+  if (glow) glow.visible = mode === 'dark';
   if (mode === 'light') {
     mat.uniforms.uMinorColor.value.set('#cfd8e3');
     mat.uniforms.uMajorColor.value.set('#9fb0c5');
     mat.uniforms.uAxisXColor.value.set('#dc2626');
     mat.uniforms.uAxisZColor.value.set('#2563eb');
   } else {
-    mat.uniforms.uMinorColor.value.set('#222834');
-    mat.uniforms.uMajorColor.value.set('#303848');
+    mat.uniforms.uMinorColor.value.set('#2b3342');
+    mat.uniforms.uMajorColor.value.set('#414c60');
     mat.uniforms.uAxisXColor.value.set('#7f3038');
     mat.uniforms.uAxisZColor.value.set('#2d5480');
   }

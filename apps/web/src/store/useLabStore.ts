@@ -11,6 +11,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { simController } from '../sim/simController.js';
+import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 
 const MAX_HISTORY = 100;
@@ -431,12 +432,11 @@ export const useLabStore = create<LabState>((set, get) => {
       const { project } = get();
       const count = project.circuit.parts.filter((p) => p.componentId === componentId).length + 1;
       const instanceId = `${componentId.split('.').pop()}_${Date.now().toString(36).slice(-4)}`;
-      const offset = ((project.circuit.parts.length % 5) - 2) * 18;
       const newPart: CircuitPartInstance = {
         instanceId,
         componentId,
         label: `${manifest.shortName} #${count}`,
-        positionMm: [offset, 55],
+        positionMm: findFreeSpot(project.circuit.parts, componentId, [0, 55]),
         rotationDeg: 0,
         attrs: { ...manifest.defaultAttrs },
       };
@@ -472,10 +472,12 @@ export const useLabStore = create<LabState>((set, get) => {
         ...source,
         instanceId,
         label: `${manifest?.shortName ?? source.label} #${count}`,
-        positionMm: [
-          Number((source.positionMm[0] + 10.16).toFixed(2)),
-          Number((source.positionMm[1] + 5.08).toFixed(2)),
-        ],
+        positionMm: findFreeSpot(
+          project.circuit.parts,
+          source.componentId,
+          source.positionMm,
+          source.rotationDeg,
+        ),
         attrs: { ...source.attrs },
       };
       const parts = [...project.circuit.parts, copy];

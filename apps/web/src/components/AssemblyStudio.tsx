@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   AlertTriangle,
   Box,
@@ -31,6 +30,9 @@ import {
   type CadEvalResult,
 } from '@lacor/cad-kernel';
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
+import { cyl, propellerBlade } from '../scene/partShapes.js';
+import { buildSpokedWheel } from '../scene/wheelBuilder.js';
+import { applyStudioLight } from '../scene/studioLight.js';
 import { buildComponentMesh } from '../scene/componentBuilders.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useCadStore } from '../store/useCadStore.js';
@@ -94,14 +96,14 @@ function buildAssemblyWheelMesh(kind: string): THREE.Group {
     roughness: 0.32,
   });
 
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), tireMat);
-  tire.rotation.z = Math.PI / 2;
-  tire.castShadow = true;
-  pivot.add(tire);
-
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width + 1, 18), hubMat);
-  hub.rotation.z = Math.PI / 2;
-  pivot.add(hub);
+  if (isMec) {
+    const core = new THREE.Mesh(cyl(radius * 0.8, radius * 0.8, width, 32), hubMat);
+    core.rotation.z = Math.PI / 2;
+    core.castShadow = true;
+    pivot.add(core);
+  } else {
+    pivot.add(buildSpokedWheel(radius, width, tireMat, hubMat));
+  }
 
   if (isOff) {
     const lugMat = new THREE.MeshStandardMaterial({ color: '#0f1216', roughness: 0.96 });
@@ -152,12 +154,14 @@ function buildAssemblyPropellerMesh(dir: 'CW' | 'CCW', colorHex = '#facc15'): TH
   spinGroup.add(nut);
 
   const pitchSign = dir === 'CCW' ? -1 : 1;
-  for (const side of [-1, 1]) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(24.0, 1.2, 6.2), propMat);
-    blade.position.set(side * 13.5, 0, 0);
-    blade.rotation.x = side * pitchSign * 0.26;
+  for (const turn of [0, Math.PI]) {
+    const arm = new THREE.Group();
+    const blade = new THREE.Mesh(propellerBlade(25.0, pitchSign), propMat);
+    blade.rotation.z = Math.PI / 2;
     blade.castShadow = true;
-    spinGroup.add(blade);
+    arm.rotation.y = turn;
+    arm.add(blade);
+    spinGroup.add(arm);
   }
   pg.add(spinGroup);
   return pg;
@@ -304,29 +308,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
     container.appendChild(renderer.domElement);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environment = envTex;
-    scene.environmentIntensity = 0.72;
-    pmrem.dispose();
-
-    scene.add(new THREE.HemisphereLight('#f1f5f9', '#1e293b', 0.85));
-    const key = new THREE.DirectionalLight('#ffffff', 1.4);
-    key.position.set(140, 240, 160);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = -200;
-    key.shadow.camera.right = 200;
-    key.shadow.camera.top = 200;
-    key.shadow.camera.bottom = -200;
-    key.shadow.bias = -0.0004;
-    scene.add(key);
+    applyStudioLight(scene, renderer, { extent: 200 });
 
     const grid = new THREE.GridHelper(320, 32, '#38bdf8', '#1e293b');
     (grid.material as THREE.Material).opacity = 0.28;
@@ -486,7 +470,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       tc.dispose();
       transformRef.current = null;
       controls.dispose();
-      envTex.dispose();
+      scene.environment?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
         container.removeChild(renderer.domElement);
