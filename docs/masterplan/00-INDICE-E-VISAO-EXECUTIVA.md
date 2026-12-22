@@ -102,6 +102,7 @@ flowchart LR
 | **08** | `08-REQUISITOS-FUNCIONAIS-E-NAO-FUNCIONAIS.md` | 65 Requisitos Funcionais (`RF-001..065`) e 36 Não Funcionais (`RNF-001..036`) com SLAs |
 | **09** | `09-PROTOCOLO-CONFERENCIA-VISUAL-E-QUALIDADE-IA.md` | Protocolo completo de inspeção visual, scorecard de 100 pontos, anti-padrões e harness para IAs |
 | **10** | `10-PLANO-DE-ACAO-POR-ONDAS-RISCOS-E-KPIS.md` | Roadmap executável (Ondas 4–9), matriz de riscos, KPIs e critérios de início da Onda 4A |
+| **11** | `11-STATUS-ONDA-4-E-MELHORIAS-SUGERIDAS.md` | O que da Onda 4 está feito, o que falta e melhorias sugeridas |
 
 ---
 
