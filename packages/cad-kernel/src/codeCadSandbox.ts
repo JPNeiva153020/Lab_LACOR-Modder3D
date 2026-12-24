@@ -37,17 +37,26 @@ const FORBIDDEN_IDENTIFIERS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\bpostMessage\b/, label: 'postMessage' },
   { pattern: /\blocalStorage\b/, label: 'localStorage' },
   { pattern: /\bindexedDB\b/, label: 'indexedDB' },
-  { pattern: /\bimport\s*\(/, label: 'dynamic import()' },
 ];
 
-function stripCommentsAndStrings(code: string): string {
-  return code
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, ' ');
+/** Guardado antes do isolamento do worker, que desliga a compilação de texto para o script. */
+const CompileFunction = Function;
+
+/** Remove comentários sem se confundir com "//" dentro de textos. */
+function stripComments(code: string): string {
+  return code.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (_match, text?: string) => text ?? ' ',
+  );
 }
 
 export function validateCodeCadSecurity(code: string): { ok: true } | { ok: false; error: string } {
-  const cleaned = stripCommentsAndStrings(code);
+  // import() é sintaxe, não um objeto que o isolamento do worker possa remover:
+  // vale para o texto inteiro, até em comentário.
+  if (/\bimport\b/.test(code)) {
+    return { ok: false, error: 'Sandbox Code-CAD bloqueou identificador não permitido: "import".' };
+  }
+  const cleaned = stripComments(code);
   for (const rule of FORBIDDEN_IDENTIFIERS) {
     if (rule.pattern.test(cleaned)) {
       return {
@@ -185,6 +194,8 @@ export interface EvaluateCodeCadOptions {
 export async function evaluateCodeCad(
   code: string,
   opts: EvaluateCodeCadOptions,
+  /** Recebe os sólidos exatos antes de a memória deles ser liberada. */
+  onSolids?: (tracker: ManifoldTracker, wasm: ManifoldToplevel, solids: Manifold[]) => void,
 ): Promise<CadEvalResult> {
   const startMs = performance.now();
   const sec = validateCodeCadSecurity(code);
@@ -264,7 +275,7 @@ export async function evaluateCodeCad(
 
     // Execute user script with strict mode and shadowed unsafe globals
     // Note: `eval` is already blocked statically by validateCodeCadSecurity (cannot be a strict param name)
-    const runner = new Function(
+    const runner = new CompileFunction(
       'cad',
       'param',
       'Math',
@@ -300,6 +311,7 @@ export async function evaluateCodeCad(
     }
 
     const solids = returned.slicedParts ?? [{ name: 'Peça Code-CAD', manifold: returned.manifold }];
+    onSolids?.(tracker, wasm, solids.map((part) => part.manifold));
     return finalizeCadEvalResult(tracker, solids, {
       materialId: opts.materialId,
       wallMm: opts.wallMm,

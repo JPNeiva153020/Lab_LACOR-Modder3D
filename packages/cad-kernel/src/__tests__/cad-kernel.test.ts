@@ -3,6 +3,7 @@ import {
   LACOR_CAD_PRESETS,
   calculatePrintedMassGrams,
   evaluateCodeCad,
+  evaluateLaserExportFromCodeCad,
   evaluateLaserExportFromVisualDoc,
   evaluateVisualDoc,
   exportCadResultToBinaryStl,
@@ -310,5 +311,18 @@ return base
       expect(res.ok).toBe(false);
       expect(res.error).toContain('Sandbox Code-CAD bloqueou');
     }
+  });
+
+  it('exporta para corte a laser uma peça feita em código', async () => {
+    const res = await evaluateLaserExportFromCodeCad(
+      'return cad.box(30, 3, 20).cut(cad.cylinder(3, 30));',
+      { materialId: 'mdf', wallMm: 1.6, infillPct: 100 },
+      { mode: 'top_projection', kerfMm: 0, docName: 'chapa' },
+    );
+    expect(res.error).toBeUndefined();
+    expect(res.ok).toBe(true);
+    expect(res.sheets[0].contours).toHaveLength(2);
+    expect([res.totalWidthMm, res.totalHeightMm].map(Math.round).sort()).toEqual([20, 30]);
+    expect(res.dxfContent).toContain('POLYLINE');
   });
 });

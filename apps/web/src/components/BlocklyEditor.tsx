@@ -493,6 +493,8 @@ export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
       zoom: { controls: true, wheel: true, startScale: 0.84, maxScale: 1.4, minScale: 0.5 },
       trashcan: true,
       sounds: false,
+      // Sem isto os ícones vêm de um site externo.
+      media: `${import.meta.env.BASE_URL}blockly/`,
     });
 
     Blockly.serialization.workspaces.load(STARTER_STATE, workspace);

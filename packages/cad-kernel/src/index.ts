@@ -10,3 +10,4 @@ export * from './bomExporter.js';
 export * from './assemblyAnalyzer.js';
 export * from './assemblyPresets.js';
 export * from './cadPresets.js';
+export { lockdownWorkerScope } from './workerLockdown.js';

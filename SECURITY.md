@@ -10,6 +10,15 @@ Se você encontrar uma vulnerabilidade de segurança neste repositório:
 2. Utilize o canal privado do GitHub: **Security → Report a vulnerability** (*Private Vulnerability Reporting* está habilitado neste repositório).
 3. Descreva o problema, passos de reprodução e impacto percebido, sem expor credenciais ou dados pessoais de terceiros.
 
+## Como a plataforma se protege
+
+- **Código CAD:** um projeto pode vir de outra pessoa. O script roda em um Web Worker sem rede, sem banco de dados e sem compilação de texto (`workerLockdown.ts`), com limite de 4,5 s.
+- **Página:** o build leva uma Content-Security-Policy que só aceita recursos do próprio site.
+- **Arquivos:** projetos passam por validação de esquema e limites de tamanho; HEX passa pela conferência de cada linha.
+- **Dependências:** o CI barra vulnerabilidades altas no que vai para o navegador, e o Dependabot abre atualizações por mês.
+
+Quem hospedar o site deve enviar também o cabeçalho `Content-Security-Policy: frame-ancestors 'self'`, que não funciona dentro do HTML.
+
 ## Aviso Técnico
 
 O projeto está em fase de protótipo funcional (`v0.1.x`) executado localmente no navegador e **não substitui testes físicos nem homologação real de hardware**.

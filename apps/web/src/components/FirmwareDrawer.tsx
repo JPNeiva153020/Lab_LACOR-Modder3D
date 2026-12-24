@@ -109,8 +109,8 @@ export function FirmwareDrawer() {
   const handleHexUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    loadExternalHex(file.name, text);
+    // Um HEX de ATmega328P tem menos de 100 KB; acima de 1 MB não é um programa.
+    loadExternalHex(file.name, file.size > 1_000_000 ? '' : await file.text());
     ev.target.value = '';
   };
 
