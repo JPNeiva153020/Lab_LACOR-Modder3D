@@ -11,6 +11,9 @@ const BRANCH = {
 } as const;
 export type Branch = keyof typeof BRANCH;
 
+/** O desvio contrário, para pular por cima de um jmp. */
+export const INVERSE: Record<Branch, Branch> = { eq: 'ne', ne: 'eq', lo: 'sh', sh: 'lo', lt: 'ge', ge: 'lt' };
+
 export class AvrAssembler {
   private readonly words: number[] = [];
   private readonly fixups: Array<{ at: number; label: Label; kind: 'abs' | 'branch' | 'lo' | 'hi' }> = [];
@@ -63,8 +66,8 @@ export class AvrAssembler {
   dec = (d: number) => this.emit(0x940a | (d << 4));
   push = (r: number) => this.emit(0x920f | (r << 4));
   pop = (d: number) => this.emit(0x900f | (d << 4));
-  ldZ = (d: number, offset: 0 | 1) => this.emit(0x8000 | (d << 4) | offset);
-  stZ = (r: number, offset: 0 | 1) => this.emit(0x8200 | (r << 4) | offset);
+  ldZ = (d: number, offset: number) => this.emit(0x8000 | (d << 4) | offset);
+  stZ = (r: number, offset: number) => this.emit(0x8200 | (r << 4) | offset);
   lpmZInc = (d: number) => this.emit(0x9005 | (d << 4));
   sbi = (io: number, bit: number) => this.emit(0x9a00 | (io << 3) | bit);
   cbi = (io: number, bit: number) => this.emit(0x9800 | (io << 3) | bit);
@@ -72,7 +75,19 @@ export class AvrAssembler {
   sbrs = (r: number, bit: number) => this.emit(0xfe00 | (r << 4) | bit);
   /** Pula a próxima instrução (de 1 palavra) se o bit estiver em 0. */
   sbrc = (r: number, bit: number) => this.emit(0xfc00 | (r << 4) | bit);
+  /** Desloca para a direita; o bit que sai fica no carry. */
+  lsr = (d: number) => this.emit(0x9406 | (d << 4));
+  /** Como lsr, mas o carry entra pela esquerda. */
+  ror = (d: number) => this.emit(0x9407 | (d << 4));
+  nop = () => this.emit(0);
+  /** Lê e escreve registradores de E/S de 0 a 63 (0x3f = SREG). */
+  in = (d: number, io: number) => this.emit(0xb000 | ((io & 0x30) << 5) | (d << 4) | (io & 0x0f));
+  out = (io: number, r: number) => this.emit(0xb800 | ((io & 0x30) << 5) | (r << 4) | (io & 0x0f));
+  /** Liga e desliga as interrupções. */
+  sei = () => this.emit(0x9478);
+  cli = () => this.emit(0x94f8);
   ret = () => this.emit(0x9508);
+  reti = () => this.emit(0x9518);
 
   lds(d: number, address: number): void {
     this.emit(0x9000 | (d << 4));
@@ -100,6 +115,19 @@ export class AvrAssembler {
   br(cond: Branch, label: Label): void {
     this.fixups.push({ at: this.pc, label, kind: 'branch' });
     this.emit(BRANCH[cond]);
+  }
+
+  /** Desvio sem limite de distância. */
+  brFar(cond: Branch, label: Label): void {
+    const skip = this.label();
+    this.br(INVERSE[cond], skip);
+    this.jmp(label);
+    this.place(skip);
+  }
+
+  /** Preenche com nop até o endereço de um vetor de interrupção. */
+  padTo(pc: number): void {
+    while (this.pc < pc) this.nop();
   }
 
   /** Z (r30:r31) = endereço em bytes de um dado gravado na flash. */

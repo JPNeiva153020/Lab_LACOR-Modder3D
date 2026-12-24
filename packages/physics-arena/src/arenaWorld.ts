@@ -18,7 +18,8 @@ import {
   computeMotorOutput,
   computeRobotMassGrams,
 } from './electromechanics.js';
-import { getTrackStartPose, sampleIrSensorArray, sampleLineBar } from './lineTrack.js';
+import { LapTracker } from './lapTracker.js';
+import { getTrackStartPose, lineBarPositions, sampleIrSensorArray, sampleLineBar, type TrackRef } from './lineTrack.js';
 
 let rapierInitPromise: Promise<void> | null = null;
 
@@ -55,6 +56,8 @@ export const RAMP_LENGTH_M = 1.1;
 export const RAMP_WIDTH_M = 0.65;
 export const SUMO_DOHYO_RADIUS_M = 0.48;
 export const SUMO_DOHYO_HEIGHT_M = 0.04;
+/** Faixa branca pintada na borda do dojô: raio de dentro e de fora. */
+const SUMO_EDGE_M = [0.434, 0.468] as const;
 export const FTC_ARENA_SIZE_M = 2.2;
 export const FTC_BALL_RADIUS_M = 0.032;
 export const FTC_TRUSS_Z_M = -0.78;
@@ -96,10 +99,7 @@ export class ArenaPhysicsEngine {
   private pidIntegral = 0;
   private pidPrevError = 0;
   private lastKnownError = 0;
-  private lapCount = 0;
-  private lapStartSec = 0;
-  private bestLapSec: number | null = null;
-  private crossedTopHalf = false;
+  private laps = new LapTracker('chicane_s');
 
   // Scenario metrics
   private rampMaxHeightMm = 0;
@@ -114,6 +114,11 @@ export class ArenaPhysicsEngine {
   async init(): Promise<void> {
     await initRapier();
     this.rebuildWorld();
+  }
+
+  private track(): TrackRef {
+    const { lineTrackTemplate = 'chicane_s', customTrack } = this.config;
+    return lineTrackTemplate === 'custom' ? (customTrack ?? 'chicane_s') : lineTrackTemplate;
   }
 
   getConfig(): RobotArenaConfig {
@@ -134,6 +139,7 @@ export class ArenaPhysicsEngine {
         prev.useCustomCadChassis !== this.config.useCustomCadChassis ||
         prev.customCadMassGrams !== this.config.customCadMassGrams ||
         prev.lineTrackTemplate !== this.config.lineTrackTemplate ||
+        prev.customTrack !== this.config.customTrack ||
         prev.wheelType !== this.config.wheelType ||
         prev.showSumoBlade !== this.config.showSumoBlade ||
         prev.showUltrasonicSensor !== this.config.showUltrasonicSensor ||
@@ -239,10 +245,7 @@ export class ArenaPhysicsEngine {
     this.lineBar = [0, 0, 0, 0, 0];
     this.firmwareRunning = false;
     this.lastKnownError = 0;
-    this.lapCount = 0;
-    this.lapStartSec = 0;
-    this.bestLapSec = null;
-    this.crossedTopHalf = false;
+    this.laps = new LapTracker(this.track());
     this.rampMaxHeightMm = 0;
 
     const floor = FLOOR_MATERIALS[this.config.floorMaterial];
@@ -272,7 +275,7 @@ export class ArenaPhysicsEngine {
         world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
       }
 
-      const start = getTrackStartPose(this.config.lineTrackTemplate ?? 'chicane_s');
+      const start = getTrackStartPose(this.track());
       spawnX = start.xMm / 1000;
       spawnY = 0.022;
       spawnZ = start.zMm / 1000;
@@ -508,7 +511,7 @@ export class ArenaPhysicsEngine {
             spawnYaw,
             0,
             0,
-            this.config.lineTrackTemplate ?? 'chicane_s',
+            this.track(),
           )
         : null,
     );
@@ -579,7 +582,7 @@ export class ArenaPhysicsEngine {
         yawRad,
         this.config.ambientLightNoisePct,
         this.stepCount,
-        this.config.lineTrackTemplate ?? 'chicane_s',
+        this.track(),
       );
       this.lineBar = this.partDetached
         ? [0, 0, 0, 0, 0]
@@ -589,19 +592,20 @@ export class ArenaPhysicsEngine {
             yawRad,
             this.config.ambientLightNoisePct,
             this.stepCount,
-            this.config.lineTrackTemplate ?? 'chicane_s',
+            this.track(),
           );
       if (irSample.onLine) {
         this.lastKnownError = irSample.lineError;
       }
       // Track lap completion
-      if (pos.x > 0.35) this.crossedTopHalf = true;
-      if (this.crossedTopHalf && pos.x < -0.52 && pos.z > 0.08 && pos.z < 0.24) {
-        this.lapCount += 1;
-        this.bestLapSec = Math.min(this.bestLapSec ?? Infinity, this.simTimeSec - this.lapStartSec);
-        this.lapStartSec = this.simTimeSec;
-        this.crossedTopHalf = false;
-      }
+      this.laps.update(pos.x * 1000, pos.z * 1000, this.simTimeSec);
+    }
+
+    if (this.config.scenario === 'sumo_push') {
+      this.lineBar = lineBarPositions(pos.x * 1000, pos.z * 1000, yawRad).map(({ x, z }) => {
+        const r = Math.hypot(x, z) / 1000;
+        return r >= SUMO_EDGE_M[0] && r <= SUMO_EDGE_M[1] ? 0 : 1;
+      });
     }
 
     // Compute left/right motor throttles (-1..+1) + optional Mecanum strafe (-1..+1)
@@ -929,6 +933,10 @@ export class ArenaPhysicsEngine {
     } else if (this.config.scenario === 'line_follower') {
       if (this.config.controlMode === 'firmware' && !this.firmwareRunning) {
         statusMessage = 'Código parado: ligue o código para o robô andar';
+      } else if (this.laps.backwards) {
+        statusMessage = 'Andando no sentido contrário';
+      } else if (this.laps.skipped) {
+        statusMessage = 'Cortou caminho: esta volta não vale';
       } else if (this.config.controlMode === 'firmware') {
         statusMessage = irSample?.onLine ? 'Seu código está na linha' : 'Seu código saiu da linha';
       } else statusMessage = irSample?.onLine
@@ -997,7 +1005,8 @@ export class ArenaPhysicsEngine {
       const dz = bp.z - pos.z;
       const along = dx * fwd.x + dz * fwd.z;
       const lat = Math.abs(dx * -fwd.z + dz * fwd.x);
-      if (along > 0 && lat < 0.14) {
+      const onDohyo = Math.hypot(bp.x, bp.z) <= SUMO_DOHYO_RADIUS_M + 0.02;
+      if (onDohyo && along > 0 && lat < 0.14) {
         frontObstacleDistCm = Math.max(2, Math.min(200, Math.round((along - 0.13) * 100)));
       }
     } else if (this.config.scenario === 'ftc_modular') {
@@ -1051,8 +1060,12 @@ export class ArenaPhysicsEngine {
         : (irSample?.irBinary ?? [false, false, false, false, false, false, false, false]),
       lineError: this.partDetached ? 0 : (irSample?.lineError ?? 0),
       onLine: this.partDetached ? false : (irSample?.onLine ?? false),
-      lapCount: this.lapCount,
-      bestLapSec: this.bestLapSec,
+      lapCount: this.laps.lapTimesSec.length,
+      bestLapSec: this.laps.lapTimesSec.length > 0 ? Math.min(...this.laps.lapTimesSec) : null,
+      lapTimesSec: [...this.laps.lapTimesSec],
+      lapTimeSec: this.laps.lapTimeSec(this.simTimeSec),
+      lapProgress: this.laps.progress,
+      invalidLaps: this.laps.invalidLaps,
       sumoBoxPosMm,
       sumoBoxQuat,
       sumoBoxPushedOut,
@@ -1102,6 +1115,10 @@ export class ArenaPhysicsEngine {
       onLine: false,
       lapCount: 0,
       bestLapSec: null,
+      lapTimesSec: [],
+      lapTimeSec: 0,
+      lapProgress: 0,
+      invalidLaps: 0,
       sumoBoxPosMm: null,
       sumoBoxQuat: null,
       sumoBoxPushedOut: false,

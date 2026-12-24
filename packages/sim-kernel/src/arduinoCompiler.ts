@@ -1,4 +1,6 @@
-import { AvrAssembler, type Branch, type Label } from './avrAssembler.js';
+import { AvrAssembler, INVERSE, type Branch, type Label } from './avrAssembler.js';
+import { LIBRARY_CALLS, libraryFunction } from './arduinoLibrary.js';
+import { emitMathRoutine, negate32, type MathRoutine } from './avrMath.js';
 import {
   SketchError,
   parseSketch,
@@ -14,8 +16,8 @@ import { encodeIntelHex } from './intelHex.js';
 /*
  * Compila um subconjunto do C++ do Arduino para código de máquina do ATmega328P.
  *
- * Todo valor é um int de 16 bits em r24:r25; o operando da esquerda espera na pilha.
- * Variáveis locais e parâmetros têm endereço fixo na SRAM, por isso não há recursão.
+ * Um int fica em r24:r25; long e float usam também r26:r27. O operando da esquerda espera
+ * na pilha. As regras de conversão entre tipos são as do C++. Variáveis locais e parâmetros têm endereço fixo na SRAM, por isso não há recursão.
  */
 
 export interface CompileResultOk {
@@ -50,6 +52,10 @@ const ADCL = 0x78;
 const ADCH = 0x79;
 const ADCSRA = 0x7a;
 const ADMUX = 0x7c;
+const TIFR0 = 0x35;
+const TCNT0 = 0x46;
+const TIMSK0 = 0x6e;
+const SREG_IO = 0x3f;
 const UCSR0A = 0xc0;
 const UCSR0B = 0xc1;
 const UBRR0L = 0xc4;
@@ -90,16 +96,39 @@ const CONSTANTS: Record<string, number> = {
   A5: 19,
 };
 
-const NOT_YET: Record<string, string> = {
-  millis: 'millis() ainda não funciona aqui. Use delay().',
-  micros: 'micros() ainda não funciona aqui. Use delayMicroseconds().',
-  map: 'map() ainda não funciona aqui. Faça a conta com * e /.',
-  pulseIn: 'pulseIn() ainda não funciona aqui. Use readDistanceCm() para o HC-SR04.',
-  random: 'random() ainda não funciona aqui.',
+const FLOAT_CONSTANTS: Record<string, number> = { PI: Math.fround(Math.PI) };
+
+/** Como o valor é calculado. byte e bool viram int; unsigned int cabe em long. */
+type Kind = 'int' | 'long' | 'ulong' | 'float';
+
+const KIND_OF: Record<VarType, Kind> = {
+  int: 'int',
+  byte: 'int',
+  bool: 'int',
+  uint: 'long',
+  long: 'long',
+  ulong: 'ulong',
+  float: 'float',
+};
+const sizeOf = (type: VarType): 2 | 4 => (type === 'long' || type === 'ulong' || type === 'float' ? 4 : 2);
+const wider = (...kinds: Kind[]): Kind =>
+  (['float', 'ulong', 'long'] as const).find((k) => kinds.includes(k)) ?? 'int';
+
+const RANGE: Record<VarType, [number, number, string] | null> = {
+  int: [-32768, 32767, 'um int'],
+  byte: null,
+  bool: null,
+  uint: [0, 65535, 'um unsigned int'],
+  long: [-(2 ** 31), 2 ** 31 - 1, 'um long'],
+  ulong: [0, 2 ** 32 - 1, 'um unsigned long'],
+  float: null,
 };
 
+/** Rotina que conta o tempo pelo Timer0, como no Arduino. */
+const TIMER0_OVERFLOW_VECTOR = 0x20;
+
 type Sym =
-  | { kind: 'const'; value: number }
+  | { kind: 'const'; value: number; as: Kind }
   | { kind: 'var'; address: number; type: VarType; readonly: boolean }
   | { kind: 'array'; address: number; type: VarType; length: number };
 
@@ -111,6 +140,9 @@ interface FunctionInfo {
 }
 
 type Routine =
+  | MathRoutine
+  | 'millis'
+  | 'micros'
   | 'mul'
   | 'udiv'
   | 'sdiv'
@@ -134,28 +166,28 @@ class Compiler {
   private readonly functions = new Map<string, FunctionInfo>();
   private readonly assigned = new Set<string>();
   private readonly scopes: Array<Map<string, Sym>> = [new Map()];
-  private readonly loops: Array<{ breakTo: Label; continueTo: Label }> = [];
+  private readonly loops: Array<{ breakTo: Label; continueTo: Label | null }> = [];
   private current: FunctionInfo | null = null;
   private nextAddress = SRAM_START;
   private readonly usesPwm: boolean;
+  /** Endereços do relógio (millis, fração, estouros), quando o código usa o tempo. */
+  private readonly clock: { ms: number; fraction: number; overflows: number } | null;
+  private readonly staticInits: Array<() => void> = [];
   private readonly sketch;
 
   constructor(source: string) {
     this.sketch = parseSketch(source);
     this.usesPwm = /\banalogWrite\b/.test(source);
+    this.clock = /\b(millis|micros|pulseIn)\b/.test(source)
+      ? { ms: this.allocate(4, 1), fraction: this.allocate(1, 1), overflows: this.allocate(4, 1) }
+      : null;
   }
 
   compile(): { words: Uint16Array; features: string[] } {
     const { asm, sketch } = this;
     for (const fn of sketch.functions) {
       if (this.functions.has(fn.name)) throw new SketchError(`a função "${fn.name}" aparece duas vezes.`, fn.line);
-      this.functions.set(fn.name, {
-        decl: fn,
-        label: asm.label(),
-        params: fn.params.map((p) => ({ address: this.allocate(2, fn.line), type: p.type })),
-        calls: new Map(),
-      });
-      fn.body.forEach((s) => this.collectAssigned(s));
+      this.register(fn);
     }
     const setup = this.functions.get('setup');
     const loop = this.functions.get('loop');
@@ -166,12 +198,21 @@ class Compiler {
       if (fn?.params.length) throw new SketchError(`${fn.decl.name}() não recebe valores.`, fn.decl.line);
     }
 
+    const start = asm.label();
+    if (this.clock) {
+      asm.jmp(start);
+      asm.padTo(TIMER0_OVERFLOW_VECTOR);
+      this.emitClockInterrupt(this.clock);
+      asm.place(start);
+    }
     // A pilha começa no fim da SRAM (0x08FF)
     asm.ldi(16, 0xff);
     asm.sts(SPL, 16);
     asm.ldi(16, 0x08);
     asm.sts(SPH, 16);
-    if (this.usesPwm) this.startPwmTimers();
+    this.startTimers();
+    const staticInit = asm.label();
+    asm.call(staticInit);
     sketch.globals.forEach((v) => this.declare(v));
     if (setup) asm.call(setup.label);
     const again = asm.label();
@@ -181,6 +222,9 @@ class Compiler {
 
     for (const fn of this.functions.values()) this.emitFunction(fn);
     this.rejectRecursion();
+    asm.place(staticInit);
+    this.staticInits.forEach((init) => init());
+    asm.ret();
     this.emitRoutines();
     for (const [text, label] of this.strings) {
       asm.place(label);
@@ -194,6 +238,35 @@ class Compiler {
   }
 
   // ---------- nomes e memória ----------
+
+  private register(fn: FunctionDecl): FunctionInfo {
+    const info: FunctionInfo = {
+      decl: fn,
+      label: this.asm.label(),
+      params: fn.params.map((p) => ({ address: this.allocate(sizeOf(p.type), fn.line), type: p.type })),
+      calls: new Map(),
+    };
+    this.functions.set(fn.name, info);
+    fn.body.forEach((s) => this.collectAssigned(s));
+    return info;
+  }
+
+  /** Função do aluno ou da biblioteca. As da biblioteca só entram no programa quando chamadas. */
+  private findFunction(name: string): FunctionInfo | null {
+    const own = this.functions.get(name);
+    if (own) return own;
+    const decl = name.startsWith('__') ? libraryFunction(name) : undefined;
+    if (!decl) return null;
+    if (name.startsWith('__random') && !this.scopes[0].has('__seed')) {
+      const address = this.allocate(4, 1);
+      this.scopes[0].set('__seed', { kind: 'var', address, type: 'ulong', readonly: false });
+      this.staticInits.push(() => {
+        this.load(1, 'ulong');
+        this.store(address, 'ulong');
+      });
+    }
+    return this.register(decl);
+  }
 
   private allocate(bytes: number, line: number): number {
     const address = this.nextAddress;
@@ -221,6 +294,9 @@ class Compiler {
       case 'block':
         s.body.forEach((b) => this.collectAssigned(b));
         break;
+      case 'switch':
+        s.cases.forEach((c) => c.body.forEach((b) => this.collectAssigned(b)));
+        break;
     }
   }
 
@@ -229,7 +305,8 @@ class Compiler {
       const found = this.scopes[i].get(name);
       if (found) return found;
     }
-    if (Object.hasOwn(CONSTANTS, name)) return { kind: 'const', value: CONSTANTS[name] };
+    if (Object.hasOwn(CONSTANTS, name)) return { kind: 'const', value: CONSTANTS[name], as: 'int' };
+    if (Object.hasOwn(FLOAT_CONSTANTS, name)) return { kind: 'const', value: FLOAT_CONSTANTS[name], as: 'float' };
     throw new SketchError(`"${name}" não foi declarado.`, line);
   }
 
@@ -237,34 +314,93 @@ class Compiler {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(v.name)) throw new SketchError(`"${v.name}" já foi declarado.`, v.line);
 
+    /** Valor inicial: na hora, ou uma única vez antes do setup() quando é static. */
+    const initialize = (address: number, init: Expr | null | undefined) => {
+      if (!v.isStatic) {
+        if (init) this.valueFor(init, v.type);
+        else this.load(0, KIND_OF[v.type]);
+        this.store(address, v.type);
+        return;
+      }
+      const known = init ? this.constant(init) : 0;
+      if (known === null) {
+        throw new SketchError(`"${v.name}" é static: comece com um número fixo e mude o valor depois.`, v.line);
+      }
+      const value = this.coerce(known, v.type, v.line);
+      this.staticInits.push(() => {
+        this.load(value, KIND_OF[v.type]);
+        this.store(address, v.type);
+      });
+    };
+
     if (v.array) {
-      const length = v.array.size ? this.constant(v.array.size) : v.array.init.length;
-      if (length === null || length < 1 || length < v.array.init.length) {
+      const { init, size } = v.array;
+      const length = size ? this.constant(size) : init.length;
+      if (length === null || !Number.isInteger(length) || length < 1 || length < init.length) {
         throw new SketchError(`o tamanho da lista "${v.name}" não está certo.`, v.line);
       }
-      const address = this.allocate(length * 2, v.line);
-      for (let i = 0; i < length; i++) {
-        const init = v.array.init[i];
-        if (init) this.value(init);
-        else this.loadInt(0, v.line);
-        this.store(address + i * 2, v.type);
-      }
+      const address = this.allocate(length * sizeOf(v.type), v.line);
+      for (let i = 0; i < length; i++) initialize(address + i * sizeOf(v.type), init[i]);
       scope.set(v.name, { kind: 'array', address, type: v.type, length });
       return;
     }
 
     const known = v.init ? this.constant(v.init) : null;
-    if (known !== null && !this.assigned.has(v.name) && v.type === 'int') {
-      this.checkRange(known, v.line);
-      scope.set(v.name, { kind: 'const', value: known });
+    if (known !== null && !this.assigned.has(v.name) && v.type !== 'byte' && v.type !== 'bool') {
+      scope.set(v.name, { kind: 'const', value: this.coerce(known, v.type, v.line), as: KIND_OF[v.type] });
       return;
     }
     if (v.isConst && !v.init) throw new SketchError(`falta o valor da constante "${v.name}".`, v.line);
-    const address = this.allocate(2, v.line);
-    if (v.init) this.value(v.init);
-    else this.loadInt(0, v.line);
-    this.store(address, v.type);
+    const address = this.allocate(sizeOf(v.type), v.line);
+    initialize(address, v.init);
     scope.set(v.name, { kind: 'var', address, type: v.type, readonly: v.isConst });
+  }
+
+  /** Ajusta um valor conhecido ao tipo, avisando quando ele não cabe. */
+  private coerce(value: number, type: VarType, line: number): number {
+    if (type === 'float') return Math.fround(value);
+    if (type === 'bool') return value === 0 ? 0 : 1;
+    const whole = Math.trunc(value) + 0;
+    if (type === 'byte') return whole & 0xff;
+    const range = RANGE[type];
+    if (range && !(whole >= range[0] && whole <= range[1])) {
+      const tip = type === 'int' ? ' Use long, ou escreva L depois do número (60000L).' : '';
+      throw new SketchError(`${whole} não cabe em ${range[2]} (vai de ${range[0]} a ${range[1]}).${tip}`, line);
+    }
+    return whole;
+  }
+
+  /** Tipo do resultado, pelas regras do C++, sem gerar código. */
+  private kindOf(e: Expr): Kind {
+    switch (e.kind) {
+      case 'num':
+        return e.type ?? (e.value > 2 ** 31 - 1 ? 'ulong' : e.value > 32767 ? 'long' : 'int');
+      case 'var': {
+        const sym = this.lookup(e.name, e.line);
+        return sym.kind === 'const' ? sym.as : KIND_OF[sym.type];
+      }
+      case 'index': {
+        const sym = this.lookup(e.name, e.line);
+        return sym.kind === 'array' ? KIND_OF[sym.type] : 'int';
+      }
+      case 'cast':
+        return KIND_OF[e.type];
+      case 'unary':
+        return e.op === '!' ? 'int' : this.kindOf(e.arg);
+      case 'ternary':
+        return wider(this.kindOf(e.then), this.kindOf(e.else));
+      case 'binary':
+        return ['+', '-', '*', '/', '%'].includes(e.op) ? wider(this.kindOf(e.left), this.kindOf(e.right)) : 'int';
+      case 'call': {
+        const own = this.functions.get(e.name) ?? null;
+        if (own) return own.decl.returns ? KIND_OF[own.decl.returns] : 'int';
+        if (['min', 'max', 'constrain', 'abs'].includes(e.name)) return wider(...e.args.map((a) => this.kindOf(a)));
+        if (['millis', 'micros', 'pulseIn'].includes(e.name)) return 'ulong';
+        return ['map', 'random', 'round'].includes(e.name) ? 'long' : 'int';
+      }
+      default:
+        return 'int';
+    }
   }
 
   /** Valor conhecido já na compilação, ou null. */
@@ -274,61 +410,134 @@ class Compiler {
       const sym = this.lookup(e.name, e.line);
       return sym.kind === 'const' ? sym.value : null;
     }
+    if (e.kind === 'cast') {
+      const arg = this.constant(e.arg);
+      if (arg === null) return null;
+      if (e.type === 'float') return Math.fround(arg);
+      if (e.type === 'bool') return arg === 0 ? 0 : 1;
+      const whole = BigInt(Math.trunc(Number.isFinite(arg) ? arg : 0));
+      const bits = e.type === 'byte' ? 8 : sizeOf(e.type) * 8;
+      return Number(['byte', 'uint', 'ulong'].includes(e.type) ? BigInt.asUintN(bits, whole) : BigInt.asIntN(bits, whole));
+    }
     if (e.kind === 'unary') {
       const arg = this.constant(e.arg);
       if (arg === null) return null;
-      return e.op === '-' ? -arg : arg === 0 ? 1 : 0;
+      if (e.op === '!') return arg === 0 ? 1 : 0;
+      return this.kindOf(e.arg) === 'ulong' ? Number(BigInt.asUintN(32, -BigInt(arg))) : 0 - arg;
     }
     if (e.kind !== 'binary') return null;
     const a = this.constant(e.left);
     const b = this.constant(e.right);
     if (a === null || b === null) return null;
-    switch (e.op) {
-      case '+':
-        return a + b;
-      case '-':
-        return a - b;
-      case '*':
-        return a * b;
-      case '/':
-      case '%':
-        if (b === 0) throw new SketchError('divisão por zero.', e.line);
-        return e.op === '/' ? Math.trunc(a / b) : a % b;
-      default:
-        return null;
+    const kind = wider(this.kindOf(e.left), this.kindOf(e.right));
+    if ((e.op === '/' || e.op === '%') && b === 0) throw new SketchError('divisão por zero.', e.line);
+    if (kind === 'float') {
+      const [x, y] = [Math.fround(a), Math.fround(b)];
+      if (e.op === '+') return Math.fround(x + y);
+      if (e.op === '-') return Math.fround(x - y);
+      if (e.op === '*') return Math.fround(x * y);
+      return e.op === '/' ? Math.fround(x / y) : null;
     }
-  }
-
-  private checkRange(value: number, line: number): void {
-    if (value < -32768 || value > 32767) {
-      throw new SketchError(`${value} não cabe em um int (vai de -32768 a 32767).`, line);
-    }
+    const [x, y] = [BigInt(a), BigInt(b)];
+    const result =
+      e.op === '+' ? x + y : e.op === '-' ? x - y : e.op === '*' ? x * y : e.op === '/' ? x / y : e.op === '%' ? x % y : null;
+    if (result === null) return null;
+    if (kind === 'ulong') return Number(BigInt.asUintN(32, result));
+    if (kind === 'long') return Number(BigInt.asIntN(32, result));
+    return this.coerce(Number(result), 'int', e.line);
   }
 
   // ---------- valores ----------
 
-  private loadInt(value: number, line: number): void {
-    this.checkRange(value, line);
-    this.asm.ldi(24, value & 0xff);
-    this.asm.ldi(25, (value >> 8) & 0xff);
+  /** Põe um valor já ajustado em r24:r25 (e r26:r27). */
+  private load(value: number, kind: Kind): void {
+    const bits = kind === 'float' ? new Uint32Array(Float32Array.of(value).buffer)[0] : value >>> 0;
+    for (let i = 0; i < (kind === 'int' ? 2 : 4); i++) this.asm.ldi(24 + i, (bits >>> (8 * i)) & 0xff);
   }
 
-  /** Grava r24:r25 em um endereço fixo, ajustando ao tipo. */
   private store(address: number, type: VarType): void {
-    this.fitTo(type);
-    this.asm.sts(address, 24);
-    this.asm.sts(address + 1, 25);
+    for (let i = 0; i < sizeOf(type); i++) this.asm.sts(address + i, 24 + i);
   }
 
-  private fitTo(type: VarType): void {
+  private fetch(address: number, type: VarType): Kind {
+    for (let i = 0; i < sizeOf(type); i++) this.asm.lds(24 + i, address + i);
+    this.fit(type);
+    return KIND_OF[type];
+  }
+
+  private push(size: 2 | 4): void {
+    for (let i = 0; i < size; i++) this.asm.push(24 + i);
+  }
+
+  private pop(size: 2 | 4): void {
+    for (let i = size - 1; i >= 0; i--) this.asm.pop(24 + i);
+  }
+
+  /** Corta o que não cabe em byte e unsigned int. */
+  private fit(type: VarType): void {
     if (type === 'byte') this.asm.ldi(25, 0);
-    if (type === 'bool') this.toBool(false);
+    if (type === 'uint') {
+      this.asm.ldi(26, 0);
+      this.asm.ldi(27, 0);
+    }
   }
 
-  /** r24:r25 vira 1 se era diferente de zero (ou o contrário, se negate). */
-  private toBool(negate: boolean): void {
-    this.asm.or(24, 25);
-    this.boolFrom(negate ? 'eq' : 'ne');
+  /** Avalia e deixa o valor pronto para guardar em uma variável desse tipo. */
+  private valueFor(e: Expr, type: VarType): void {
+    const known = this.constant(e);
+    if (known !== null) {
+      this.load(this.coerce(known, type, e.line), KIND_OF[type]);
+      return;
+    }
+    if (type === 'bool') {
+      this.truth(e);
+      this.boolFrom('ne');
+      return;
+    }
+    this.value(e, KIND_OF[type]);
+    this.fit(type);
+  }
+
+  /** Avalia e no tipo pedido. */
+  private value(e: Expr, to: Kind = 'int'): void {
+    const known = this.constant(e);
+    if (known !== null) this.load(this.coerce(known, to, e.line), to);
+    else this.convert(this.emit(e), to);
+  }
+
+  private convert(from: Kind, to: Kind): void {
+    const { asm } = this;
+    if (from === to) return;
+    if (from === 'float') {
+      asm.call(this.routine('ftol'));
+      return;
+    }
+    if (to === 'int') return;
+    if (from === 'int') {
+      asm.ldi(26, 0);
+      asm.sbrc(25, 7);
+      asm.com(26);
+      asm.mov(27, 26);
+    }
+    if (to === 'float') asm.call(this.routine(from === 'ulong' ? 'ultof' : 'ltof'));
+  }
+
+  /** Avalia e; a flag Z fica ligada quando o valor é zero. */
+  private truth(e: Expr): void {
+    const { asm } = this;
+    const known = this.constant(e);
+    if (known !== null) {
+      asm.ldi(24, known === 0 ? 0 : 1);
+      asm.cpi(24, 0);
+      return;
+    }
+    const kind = this.emit(e);
+    if (kind === 'float') asm.add(27, 27); // o sinal não conta: -0 também é zero
+    if (kind !== 'int') {
+      asm.or(24, 26);
+      asm.or(24, 27);
+    }
+    asm.or(24, 25);
   }
 
   /** r24:r25 = 1 se a condição das flags vale, senão 0. */
@@ -337,7 +546,7 @@ class Compiler {
     const end = this.asm.label();
     this.asm.br(cond, yes);
     this.asm.ldi(24, 0);
-    this.asm.br(cond === 'eq' ? 'ne' : cond === 'ne' ? 'eq' : cond === 'lt' ? 'ge' : 'lt', end);
+    this.asm.br(INVERSE[cond], end);
     this.asm.place(yes);
     this.asm.ldi(24, 1);
     this.asm.place(end);
@@ -350,141 +559,195 @@ class Compiler {
     return label;
   }
 
-  /** Avalia a e b; termina com a em r22:r23 e b em r24:r25. */
-  private pair(a: Expr, b: Expr): void {
-    this.value(a);
-    this.asm.push(24);
-    this.asm.push(25);
-    this.value(b);
-    this.asm.pop(23);
-    this.asm.pop(22);
+  /** Avalia a e b; termina com a em r22 r23 (r20 r21) e b em r24 r25 (r26 r27). */
+  private pair(a: Expr, b: Expr, kind: Kind = 'int'): void {
+    const wide = kind !== 'int';
+    this.value(a, kind);
+    this.push(wide ? 4 : 2);
+    this.value(b, kind);
+    this.popLeft(wide);
   }
 
-  private value(e: Expr): void {
+  private popLeft(wide: boolean): void {
+    for (const r of wide ? [21, 20, 23, 22] : [23, 22]) this.asm.pop(r);
+  }
+
+  /** Gera o código de e no tipo natural dela, que é o de kindOf(e). */
+  private emit(e: Expr): Kind {
     const { asm } = this;
+    const kind = this.kindOf(e);
     const known = this.constant(e);
     if (known !== null) {
-      this.loadInt(known, e.line);
-      return;
+      this.load(this.coerce(known, kind, e.line), kind);
+      return kind;
     }
     switch (e.kind) {
+      case 'num':
+        break;
       case 'str':
         throw new SketchError('texto só funciona dentro de Serial.print ou Serial.println.', e.line);
       case 'var': {
         const sym = this.lookup(e.name, e.line);
         if (sym.kind !== 'var') throw new SketchError(`"${e.name}" é uma lista: use ${e.name}[posição].`, e.line);
-        asm.lds(24, sym.address);
-        asm.lds(25, sym.address + 1);
-        return;
+        this.fetch(sym.address, sym.type);
+        break;
       }
-      case 'index':
-        this.elementAddress(e);
-        asm.ldZ(24, 0);
-        asm.ldZ(25, 1);
-        return;
+      case 'index': {
+        const type = this.elementAddress(e);
+        for (let i = 0; i < sizeOf(type); i++) asm.ldZ(24 + i, i);
+        this.fit(type);
+        break;
+      }
+      case 'cast':
+        this.valueFor(e.arg, e.type);
+        break;
       case 'unary':
-        this.value(e.arg);
-        if (e.op === '!') this.toBool(true);
-        else this.negate();
-        return;
+        if (e.op === '!') {
+          this.truth(e.arg);
+          this.boolFrom('eq');
+        } else {
+          this.emit(e.arg);
+          this.negate(kind);
+        }
+        break;
       case 'ternary': {
         const otherwise = asm.label();
         const end = asm.label();
         this.jumpIfFalse(e.cond, otherwise);
-        this.value(e.then);
+        this.value(e.then, kind);
         asm.jmp(end);
         asm.place(otherwise);
-        this.value(e.else);
+        this.value(e.else, kind);
         asm.place(end);
-        return;
+        break;
       }
       case 'binary':
         this.binary(e.op, e.left, e.right);
-        return;
+        break;
       case 'call':
         if (!this.call(e)) throw new SketchError(`${e.name}() não devolve um valor.`, e.line);
-        return;
+        break;
       case 'method':
         throw new SketchError(`${e.object}.${e.name}() não devolve um valor aqui.`, e.line);
     }
+    return kind;
   }
 
-  private negate(): void {
-    this.asm.com(25);
-    this.asm.neg(24);
-    this.asm.sbci(25, 0xff);
+  private negate(kind: Kind = 'int'): void {
+    const { asm } = this;
+    if (kind === 'float') {
+      asm.ldi(18, 0x80);
+      asm.eor(27, 18);
+    } else if (kind === 'int') {
+      asm.com(25);
+      asm.neg(24);
+      asm.sbci(25, 0xff);
+    } else negate32(asm, [24, 25, 26, 27]);
   }
 
   private binary(op: BinaryOp, left: Expr, right: Expr): void {
     const { asm } = this;
     if (op === '&&' || op === '||') {
-      const shortcut = asm.label();
       const end = asm.label();
-      this.value(left);
-      this.toBool(false);
+      this.truth(left);
+      this.boolFrom('ne');
       asm.cpi(24, 0);
-      const go = asm.label();
-      asm.br(op === '&&' ? 'ne' : 'eq', go);
-      asm.jmp(shortcut);
-      asm.place(go);
-      this.value(right);
-      this.toBool(false);
-      asm.jmp(end);
-      asm.place(shortcut);
+      asm.brFar(op === '&&' ? 'eq' : 'ne', end);
+      this.truth(right);
+      this.boolFrom('ne');
       asm.place(end);
       return;
     }
-    this.pair(left, right);
-    this.operate(op);
+    const kind = wider(this.kindOf(left), this.kindOf(right));
+    if (op === '%' && kind === 'float') {
+      throw new SketchError('% só funciona com números inteiros.', left.line);
+    }
+    this.pair(left, right, kind);
+    this.operate(op, kind);
   }
 
-  /** r24:r25 = r22:r23 op r24:r25 */
-  private operate(op: BinaryOp): void {
+  /** Compara o par (ou o par trocado) e deixa o resultado nas flags. Devolve a condição de "menor". */
+  private compare(kind: Kind, swapped = false): Branch {
     const { asm } = this;
+    let a = [22, 23, 20, 21];
+    let b = [24, 25, 26, 27];
+    if (kind === 'float') {
+      asm.call(this.routine('fkeys'));
+      a = [8, 9, 10, 11];
+      b = [12, 13, 14, 15];
+    }
+    if (swapped) [a, b] = [b, a];
+    asm.cp(a[0], b[0]);
+    for (let i = 1; i < (kind === 'int' ? 2 : 4); i++) asm.cpc(a[i], b[i]);
+    return kind === 'int' || kind === 'long' ? 'lt' : 'lo';
+  }
+
+  /** Resultado de A op B, com A e B onde pair() deixou. */
+  private operate(op: BinaryOp, kind: Kind): void {
+    const { asm } = this;
+    const wide = kind !== 'int';
+    switch (op) {
+      case '==':
+      case '!=':
+        this.compare(kind);
+        this.boolFrom(op === '==' ? 'eq' : 'ne');
+        return;
+      case '<':
+      case '>=': {
+        const less = this.compare(kind);
+        this.boolFrom(op === '<' ? less : INVERSE[less]);
+        return;
+      }
+      case '>':
+      case '<=': {
+        const less = this.compare(kind, true);
+        this.boolFrom(op === '>' ? less : INVERSE[less]);
+        return;
+      }
+    }
+    if (kind === 'float') {
+      asm.call(this.routine(op === '+' ? 'fadd' : op === '-' ? 'fsub' : op === '*' ? 'fmul' : 'fdiv'));
+      return;
+    }
     switch (op) {
       case '+':
         asm.add(24, 22);
         asm.adc(25, 23);
+        if (wide) {
+          asm.adc(26, 20);
+          asm.adc(27, 21);
+        }
         return;
       case '-':
         asm.sub(22, 24);
         asm.sbc(23, 25);
+        if (wide) {
+          asm.sbc(20, 26);
+          asm.sbc(21, 27);
+          asm.movw(26, 20);
+        }
         asm.movw(24, 22);
         return;
       case '*':
-        asm.call(this.routine('mul'));
+        asm.call(this.routine(wide ? 'mul32' : 'mul'));
         return;
       case '/':
       case '%':
+        if (wide) {
+          const signed = kind === 'long';
+          asm.call(this.routine(op === '/' ? (signed ? 'sdiv32' : 'udiv32') : signed ? 'smod32' : 'umod32'));
+          return;
+        }
         asm.movw(18, 24);
         asm.movw(24, 22);
         asm.movw(22, 18);
         asm.call(this.routine('sdiv'));
         if (op === '%') asm.movw(24, 26);
-        return;
-      case '==':
-      case '!=':
-        asm.cp(22, 24);
-        asm.cpc(23, 25);
-        this.boolFrom(op === '==' ? 'eq' : 'ne');
-        return;
-      case '<':
-      case '>=':
-        asm.cp(22, 24);
-        asm.cpc(23, 25);
-        this.boolFrom(op === '<' ? 'lt' : 'ge');
-        return;
-      case '>':
-      case '<=':
-        asm.cp(24, 22);
-        asm.cpc(25, 23);
-        this.boolFrom(op === '>' ? 'lt' : 'ge');
-        return;
     }
   }
 
   /** Z = endereço do elemento da lista. */
-  private elementAddress(e: Extract<Expr, { kind: 'index' }>): void {
+  private elementAddress(e: Extract<Expr, { kind: 'index' }>): VarType {
     const { asm } = this;
     const sym = this.lookup(e.name, e.line);
     if (sym.kind !== 'array') throw new SketchError(`"${e.name}" não é uma lista.`, e.line);
@@ -493,20 +756,19 @@ class Compiler {
       throw new SketchError(`a lista "${e.name}" vai de 0 a ${sym.length - 1}.`, e.line);
     }
     this.value(e.index);
-    asm.add(24, 24);
-    asm.adc(25, 25);
+    for (let size = sizeOf(sym.type); size > 1; size /= 2) {
+      asm.add(24, 24);
+      asm.adc(25, 25);
+    }
     asm.subi(24, -sym.address & 0xff);
     asm.sbci(25, (-sym.address >> 8) & 0xff);
     asm.movw(30, 24);
+    return sym.type;
   }
 
   private jumpIfFalse(cond: Expr, target: Label): void {
-    this.value(cond);
-    this.asm.or(24, 25);
-    const go = this.asm.label();
-    this.asm.br('ne', go);
-    this.asm.jmp(target);
-    this.asm.place(go);
+    this.truth(cond);
+    this.asm.brFar('eq', target);
   }
 
   // ---------- chamadas ----------
@@ -535,24 +797,28 @@ class Compiler {
   /** Emite a chamada. Devolve true quando deixa um valor em r24:r25. */
   private call(e: Extract<Expr, { kind: 'call' }>): boolean {
     const { asm } = this;
-    const own = this.functions.get(e.name);
+    const own = this.findFunction(e.name);
     if (own) {
       this.arity(e, own.params.length);
       this.current?.calls.set(e.name, e.line);
-      e.args.forEach((arg) => {
-        this.value(arg);
-        asm.push(24);
-        asm.push(25);
+      e.args.forEach((arg, i) => {
+        this.valueFor(arg, own.params[i].type);
+        this.push(sizeOf(own.params[i].type));
       });
       [...own.params].reverse().forEach((p) => {
-        asm.pop(25);
-        asm.pop(24);
+        this.pop(sizeOf(p.type));
         this.store(p.address, p.type);
       });
       asm.call(own.label);
-      return own.decl.returnsValue;
+      return own.decl.returns !== null;
     }
-    if (Object.hasOwn(NOT_YET, e.name)) throw new SketchError(NOT_YET[e.name], e.line);
+    const constant = (value: number): Expr => ({ kind: 'num', value, line: e.line });
+    if (Object.hasOwn(LIBRARY_CALLS, e.name)) {
+      const { name, params, defaults = [] } = LIBRARY_CALLS[e.name];
+      this.arity(e, ...Array.from({ length: defaults.length + 1 }, (_, i) => params - defaults.length + i));
+      const filled = defaults.slice(defaults.length - (params - e.args.length)).map(constant);
+      return this.call({ ...e, name, args: e.args.length === params ? e.args : [...e.args, ...filled] });
+    }
 
     switch (e.name) {
       case 'pinMode': {
@@ -615,9 +881,18 @@ class Compiler {
         asm.call(this.routine('digitalWrite'));
         return false;
       }
+      case 'random':
+        this.arity(e, 1, 2);
+        return this.call({ ...e, name: '__random', args: e.args.length === 1 ? [constant(0), ...e.args] : e.args });
+      case 'millis':
+      case 'micros':
+        this.arity(e, 0);
+        asm.call(this.routine(e.name));
+        return true;
       case 'delay':
       case 'delayMicroseconds':
         this.arity(e, 1);
+        if (e.name === 'delay' && this.kindOf(e.args[0]) !== 'int') return this.call({ ...e, name: '__delay' });
         this.value(e.args[0]);
         asm.call(this.routine(e.name === 'delay' ? 'delayMs' : 'delayUs'));
         return false;
@@ -630,29 +905,28 @@ class Compiler {
       case 'min':
       case 'max':
         this.arity(e, 2);
-        this.pair(e.args[0], e.args[1]);
-        this.pickExtreme(e.name);
+        this.pair(e.args[0], e.args[1], this.kindOf(e));
+        this.pickExtreme(e.name, this.kindOf(e));
         return true;
       case 'constrain': {
         this.arity(e, 3);
         const [value, low, high] = e.args;
-        this.pair(value, low);
-        this.pickExtreme('max');
-        asm.push(24);
-        asm.push(25);
-        this.value(high);
-        asm.pop(23);
-        asm.pop(22);
-        this.pickExtreme('min');
+        const kind = this.kindOf(e);
+        this.pair(value, low, kind);
+        this.pickExtreme('max', kind);
+        this.push(kind === 'int' ? 2 : 4);
+        this.value(high, kind);
+        this.popLeft(kind !== 'int');
+        this.pickExtreme('min', kind);
         return true;
       }
       case 'abs': {
         this.arity(e, 1);
-        this.value(e.args[0]);
+        const kind = this.emit(e.args[0]);
         const positive = asm.label();
-        asm.cpi(25, 0);
+        asm.cpi(kind === 'int' ? 25 : 27, 0);
         asm.br('ge', positive);
-        this.negate();
+        this.negate(kind);
         asm.place(positive);
         return true;
       }
@@ -660,14 +934,14 @@ class Compiler {
     throw new SketchError(`não conheço a função ${e.name}().`, e.line);
   }
 
-  /** r24:r25 = menor ou maior entre r22:r23 e r24:r25 */
-  private pickExtreme(which: 'min' | 'max'): void {
+  /** O menor ou o maior dos dois valores de pair(). */
+  private pickExtreme(which: 'min' | 'max', kind: Kind): void {
     const { asm } = this;
     const keep = asm.label();
-    asm.cp(22, 24);
-    asm.cpc(23, 25);
-    asm.br(which === 'min' ? 'ge' : 'lt', keep);
+    const less = this.compare(kind);
+    asm.br(which === 'min' ? INVERSE[less] : less, keep);
     asm.movw(24, 22);
+    if (kind !== 'int') asm.movw(26, 20);
     asm.place(keep);
   }
 
@@ -691,16 +965,13 @@ class Compiler {
         return;
       }
       if (e.name === 'print' || e.name === 'println') {
-        if (e.name === 'print') this.arity(e, 1);
-        else this.arity(e, 0, 1);
+        if (e.name === 'print') this.arity(e, 1, 2);
+        else this.arity(e, 0, 1, 2);
         this.features.add('Serial Monitor');
-        const [arg] = e.args;
+        const [arg, format] = e.args;
         if (arg?.kind === 'str') this.printText(arg.value + (e.name === 'println' ? '\n' : ''));
         else {
-          if (arg) {
-            this.value(arg);
-            asm.call(this.routine('printInt'));
-          }
+          if (arg) this.printNumber(arg, format);
           if (e.name === 'println') this.printText('\n');
         }
         return;
@@ -728,6 +999,22 @@ class Compiler {
     throw new SketchError(`${e.object}.${e.name}() ainda não funciona aqui.`, e.line);
   }
 
+  private printNumber(arg: Expr, format: Expr | undefined): void {
+    const kind = this.kindOf(arg);
+    if (format && kind !== 'float') {
+      throw new SketchError('o segundo valor do print só funciona com float: é o número de casas depois da vírgula.', format.line);
+    }
+    if (kind === 'int') {
+      this.value(arg);
+      this.asm.call(this.routine('printInt'));
+      return;
+    }
+    const { line } = arg;
+    const name = kind === 'float' ? '__printFloat' : kind === 'long' ? '__printLong' : '__printULong';
+    const digits: Expr = format ?? { kind: 'num', value: 2, line };
+    this.call({ kind: 'call', name, args: kind === 'float' ? [arg, digits] : [arg], line });
+  }
+
   private printText(text: string): void {
     if (!text) return;
     let label = this.strings.get(text);
@@ -751,7 +1038,7 @@ class Compiler {
     );
     this.block(fn.decl.body);
     this.scopes.pop();
-    if (fn.decl.returnsValue) this.loadInt(0, fn.decl.line);
+    if (fn.decl.returns) this.load(0, KIND_OF[fn.decl.returns]);
     this.asm.ret();
     this.current = null;
   }
@@ -796,12 +1083,13 @@ class Compiler {
         this.scopes.push(new Map());
         if (s.init) this.statement(s.init);
         asm.place(top);
-        if (s.cond) this.jumpIfFalse(s.cond, breakTo);
+        if (s.cond && !s.testAfter) this.jumpIfFalse(s.cond, breakTo);
         this.loops.push({ breakTo, continueTo });
         this.block([s.body]);
         this.loops.pop();
         asm.place(continueTo);
         if (s.step) this.statement(s.step);
+        if (s.cond && s.testAfter) this.jumpIfFalse(s.cond, breakTo);
         asm.jmp(top);
         asm.place(breakTo);
         this.scopes.pop();
@@ -809,20 +1097,23 @@ class Compiler {
       }
       case 'break':
       case 'continue': {
-        const loop = this.loops.at(-1);
+        const loop = [...this.loops].reverse().find((l) => s.kind === 'break' || l.continueTo);
         if (!loop) throw new SketchError(`"${s.kind}" só funciona dentro de for ou while.`, s.line);
-        asm.jmp(s.kind === 'break' ? loop.breakTo : loop.continueTo);
+        asm.jmp(s.kind === 'break' ? loop.breakTo : loop.continueTo!);
         return;
       }
+      case 'switch':
+        this.switchStatement(s);
+        return;
       case 'return': {
-        const returnsValue = this.current?.decl.returnsValue ?? false;
-        if (returnsValue !== (s.value !== null)) {
+        const returns = this.current?.decl.returns ?? null;
+        if ((returns !== null) !== (s.value !== null)) {
           throw new SketchError(
-            returnsValue ? 'esta função precisa devolver um valor.' : 'uma função void não devolve valor.',
+            returns ? 'esta função precisa devolver um valor.' : 'uma função void não devolve valor.',
             s.line,
           );
         }
-        if (s.value) this.value(s.value);
+        if (s.value && returns) this.valueFor(s.value, returns);
         asm.ret();
       }
     }
@@ -835,23 +1126,59 @@ class Compiler {
     if (sym.kind === 'const' || (sym.kind === 'var' && sym.readonly)) {
       throw new SketchError(`"${target.name}" é constante e não pode mudar.`, s.line);
     }
+    if ((target.kind === 'var') !== (sym.kind === 'var')) {
+      throw new SketchError(
+        sym.kind === 'array'
+          ? `"${target.name}" é uma lista: use ${target.name}[posição].`
+          : `"${target.name}" não é uma lista.`,
+        s.line,
+      );
+    }
+    const value: Expr = s.op
+      ? { kind: 'binary', op: s.op, left: target, right: s.value, line: s.line }
+      : s.value;
+    this.valueFor(value, sym.type);
     if (target.kind === 'var') {
-      if (sym.kind !== 'var') throw new SketchError(`"${target.name}" é uma lista: use ${target.name}[posição].`, s.line);
-      if (s.op) this.binary(s.op, target, s.value);
-      else this.value(s.value);
       this.store(sym.address, sym.type);
       return;
     }
-    if (s.op) this.binary(s.op, target, s.value);
-    else this.value(s.value);
-    this.fitTo(sym.type);
-    asm.push(24);
-    asm.push(25);
+    this.push(sizeOf(sym.type));
     this.elementAddress(target);
-    asm.pop(25);
-    asm.pop(24);
-    asm.stZ(24, 0);
-    asm.stZ(25, 1);
+    this.pop(sizeOf(sym.type));
+    for (let i = 0; i < sizeOf(sym.type); i++) asm.stZ(24 + i, i);
+  }
+
+  private switchStatement(s: Extract<Stmt, { kind: 'switch' }>): void {
+    const { asm } = this;
+    const type: VarType = this.kindOf(s.value) === 'int' ? 'int' : 'long';
+    const chosen = this.allocate(sizeOf(type), s.line);
+    this.valueFor(s.value, type);
+    this.store(chosen, type);
+    const end = asm.label();
+    const labels = s.cases.map(() => asm.label());
+    s.cases.forEach(({ match }, i) => {
+      if (!match) return;
+      const value = this.constant(match);
+      if (value === null) throw new SketchError('depois de case vai um número fixo.', match.line);
+      this.load(this.coerce(value, type, match.line), KIND_OF[type]);
+      for (let b = 0; b < sizeOf(type); b++) {
+        asm.lds(18, chosen + b);
+        if (b === 0) asm.cp(24, 18);
+        else asm.cpc(24 + b, 18);
+      }
+      asm.brFar('eq', labels[i]);
+    });
+    const fallback = s.cases.findIndex((c) => !c.match);
+    asm.jmp(fallback < 0 ? end : labels[fallback]);
+    this.loops.push({ breakTo: end, continueTo: null });
+    this.scopes.push(new Map());
+    s.cases.forEach((c, i) => {
+      asm.place(labels[i]);
+      c.body.forEach((b) => this.statement(b));
+    });
+    this.scopes.pop();
+    this.loops.pop();
+    asm.place(end);
   }
 
   private rejectRecursion(): void {
@@ -871,20 +1198,69 @@ class Compiler {
 
   // ---------- rotinas fixas ----------
 
-  private startPwmTimers(): void {
+  private startTimers(): void {
     const { asm } = this;
-    // Fast PWM de 8 bits com divisor 64: 976 Hz em todos os pinos
-    for (const [address, value] of [
-      [0x44, 0x03],
-      [0x45, 0x03],
-      [0x80, 0x01],
-      [0x81, 0x0b],
-      [0xb0, 0x03],
-      [0xb1, 0x04],
-    ]) {
+    const write = (address: number, value: number) => {
       asm.ldi(16, value);
       asm.sts(address, 16);
+    };
+    if (this.clock) {
+      // A SRAM do chip real liga com lixo
+      asm.ldi(16, 0);
+      for (let i = 0; i < 9; i++) asm.sts(this.clock.ms + i, 16);
     }
+    // Fast PWM de 8 bits com divisor 64: 976 Hz em todos os pinos
+    if (this.usesPwm || this.clock) {
+      write(0x44, 0x03);
+      write(0x45, 0x03);
+    }
+    if (this.usesPwm) {
+      write(0x80, 0x01);
+      write(0x81, 0x0b);
+      write(0xb0, 0x03);
+      write(0xb1, 0x04);
+    }
+    if (this.clock) {
+      write(TIMSK0, 0x01);
+      asm.sei();
+    }
+  }
+
+  /** A cada 1.024 µs: soma 1 ms e guarda os 24 µs que sobram até juntar mais 1 ms. */
+  private emitClockInterrupt({ ms, fraction, overflows }: NonNullable<Compiler['clock']>): void {
+    const { asm } = this;
+    const saved = [18, 24, 25, 26, 27];
+    const counter = [24, 25, 26, 27];
+    const increment = () => {
+      asm.subi(24, 0xff);
+      [25, 26, 27].forEach((r) => asm.sbci(r, 0xff));
+    };
+    const read = (address: number) => counter.forEach((r, i) => asm.lds(r, address + i));
+    const write = (address: number) => counter.forEach((r, i) => asm.sts(address + i, r));
+    saved.forEach((r) => asm.push(r));
+    asm.in(18, SREG_IO);
+    asm.push(18);
+
+    read(overflows);
+    increment();
+    write(overflows);
+    read(ms);
+    increment();
+    const whole = asm.label();
+    asm.lds(18, fraction);
+    asm.subi(18, -3 & 0xff);
+    asm.cpi(18, 125);
+    asm.br('lo', whole);
+    asm.subi(18, 125);
+    increment();
+    asm.place(whole);
+    asm.sts(fraction, 18);
+    write(ms);
+
+    asm.pop(18);
+    asm.out(SREG_IO, 18);
+    saved.reverse().forEach((r) => asm.pop(r));
+    asm.reti();
   }
 
   private emitRoutines(): void {
@@ -927,6 +1303,39 @@ class Compiler {
     };
 
     switch (name) {
+      case 'millis':
+        asm.cli();
+        [24, 25, 26, 27].forEach((r, i) => asm.lds(r, this.clock!.ms + i));
+        asm.sei();
+        asm.ret();
+        return;
+
+      // (estouros × 256 + contador do Timer0) × 4 µs
+      case 'micros': {
+        const counted = asm.label();
+        asm.cli();
+        asm.lds(18, TCNT0);
+        [25, 26, 27].forEach((r, i) => asm.lds(r, this.clock!.overflows + i));
+        asm.lds(19, TIFR0);
+        asm.sei();
+        // Estourou agora e a interrupção ainda não contou
+        asm.andi(19, 0x01);
+        asm.br('eq', counted);
+        asm.cpi(18, 255);
+        asm.br('eq', counted);
+        asm.subi(25, 0xff);
+        asm.sbci(26, 0xff);
+        asm.sbci(27, 0xff);
+        asm.place(counted);
+        asm.mov(24, 18);
+        for (let i = 0; i < 2; i++) {
+          asm.add(24, 24);
+          [25, 26, 27].forEach((r) => asm.adc(r, r));
+        }
+        asm.ret();
+        return;
+      }
+
       case 'mul':
         asm.mul(24, 22);
         asm.movw(18, 0);
@@ -1064,7 +1473,7 @@ class Compiler {
           asm.subi(26, 1);
           asm.sbci(27, 0);
           asm.br('ne', inner);
-        }
+        } else for (let i = 0; i < 6; i++) asm.nop(); // com o laço, 16 ciclos por µs
         asm.subi(24, 1);
         asm.sbci(25, 0);
         asm.jmp(again);
@@ -1197,7 +1606,11 @@ class Compiler {
         asm.ldi(24, 0xa5);
         asm.sts(GPIOR2_SERVO_ON, 24);
         asm.ret();
+        return;
       }
+
+      default:
+        emitMathRoutine(asm, name, (other) => this.routine(other));
     }
   }
 }

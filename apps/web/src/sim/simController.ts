@@ -1,8 +1,8 @@
 import {
   AvrSimulationRunner,
   compileArduinoSubsetToAvr,
-  type AnalogVolts,
   type AvrRuntimeSnapshot,
+  type SensorInputs,
 } from '@lacor/sim-kernel';
 import { audioEngine } from './audioEngine.js';
 
@@ -135,7 +135,7 @@ class SimController {
     simLiveState.pins[`D${arduinoPin}`] = high;
   }
 
-  setSensorInputs(inputs: { distanceCm?: number; analogVolts?: AnalogVolts }): void {
+  setSensorInputs(inputs: SensorInputs): void {
     this.runner.setSensorInputs(inputs);
   }
 

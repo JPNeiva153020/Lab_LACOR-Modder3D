@@ -28,6 +28,32 @@ const DATA_GPIOR2 = 0x4b;
 /** Tensões de A0..A5, em volts. Canais omitidos ficam como estão. */
 export type AnalogVolts = Partial<Record<number, number>>;
 
+/** HC-SR04 ligado a dois pinos do Arduino (14..19 = A0..A5). */
+export interface SonarInput {
+  trig: number;
+  echo: number;
+  distanceCm: number;
+}
+
+/** O que o código do aluno enxerga do lado de fora da placa. */
+export interface SensorInputs {
+  /** Vale para todos os sensores ultrassônicos. */
+  distanceCm?: number;
+  analogVolts?: AnalogVolts;
+  /** Troca a lista de sensores ultrassônicos ligados. */
+  sonars?: SonarInput[];
+}
+
+const CYCLES_PER_US = ATMEGA328P_FREQ_HZ / 1_000_000;
+/** O sensor espera 10 µs em nível alto no TRIG; aceita um pouco menos. */
+const SONAR_TRIGGER_US = 8;
+/** Tempo dos 8 pulsos de 40 kHz e do circuito até o ECHO subir. */
+const SONAR_BURST_US = 460;
+const SONAR_US_PER_CM = 58.3;
+const SONAR_MAX_CM = 400;
+/** Sem eco, o ECHO fica alto por cerca de 38 ms. */
+const SONAR_NO_ECHO_US = 38_000;
+
 export interface AvrRuntimeSnapshot {
   cycles: number;
   simTimeMs: number;
@@ -64,6 +90,7 @@ export class AvrSimulationRunner {
 
   private servoAngleD9: number | null = null;
   private distanceCm = 50;
+  private sonars: Array<SonarInput & { highSince: number | null; busy: boolean }> = [];
   private readonly analogVolts: number[] = [0, 0, 0, 0, 0, 0];
   private readonly highSince: Record<string, number> = {};
   private readonly highCycles: Record<string, number> = {};
@@ -92,13 +119,17 @@ export class AvrSimulationRunner {
       for (let bit = 0; bit <= 5; bit++) {
         this.trackPin(`D${8 + bit}`, this.portB.pinState(bit) === PinState.High);
       }
+      this.watchSonars();
     });
 
     this.portD.addListener(() => {
       for (let bit = 2; bit <= 7; bit++) {
         this.trackPin(`D${bit}`, this.portD.pinState(bit) === PinState.High);
       }
+      this.watchSonars();
     });
+    this.portC.addListener(() => this.watchSonars());
+    for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
 
     this.usart.onByteTransmit = (byte: number) => {
       this.serialCallback?.(byte);
@@ -118,6 +149,36 @@ export class AvrSimulationRunner {
     if (high) this.highSince[key] = this.cpu.cycles;
     else this.highCycles[key] += this.cpu.cycles - this.highSince[key];
     this.pins[key] = high;
+  }
+
+  /** Um pulso no TRIG faz o ECHO ficar alto pelo tempo que o som leva para ir e voltar. */
+  private watchSonars(): void {
+    for (const sonar of this.sonars) {
+      const high = this.readPin(sonar.trig);
+      if (high) {
+        sonar.highSince ??= this.cpu.cycles;
+        continue;
+      }
+      const width = sonar.highSince === null ? 0 : this.cpu.cycles - sonar.highSince;
+      sonar.highSince = null;
+      if (sonar.busy || width < SONAR_TRIGGER_US * CYCLES_PER_US) continue;
+      sonar.busy = true;
+      const { cpu } = this;
+      cpu.addClockEvent(() => {
+        const inRange = sonar.distanceCm <= SONAR_MAX_CM;
+        const us = inRange ? Math.max(2, sonar.distanceCm) * SONAR_US_PER_CM : SONAR_NO_ECHO_US;
+        this.setExternalPinInput(sonar.echo, true);
+        cpu.addClockEvent(() => {
+          this.setExternalPinInput(sonar.echo, false);
+          sonar.busy = false;
+        }, Math.round(us * CYCLES_PER_US));
+      }, SONAR_BURST_US * CYCLES_PER_US);
+    }
+  }
+
+  private readPin(pin: number): boolean {
+    const [port, bit] = pin < 8 ? [this.portD, pin] : pin < 14 ? [this.portB, pin - 8] : [this.portC, pin - 14];
+    return port.pinState(bit) === PinState.High;
   }
 
   onSerialByte(cb: (byte: number) => void): void {
@@ -154,10 +215,14 @@ export class AvrSimulationRunner {
     }
   }
 
-  setSensorInputs(inputs: { distanceCm?: number; analogVolts?: AnalogVolts }): void {
+  setSensorInputs(inputs: SensorInputs): void {
+    if (inputs.sonars) {
+      this.sonars = inputs.sonars.map((s) => ({ ...s, highSince: null, busy: false }));
+    }
     if (inputs.distanceCm !== undefined) {
       this.distanceCm = Math.max(0, Math.min(255, Math.round(inputs.distanceCm)));
       this.cpu.data[DATA_GPIOR0] = this.distanceCm;
+      for (const sonar of this.sonars) sonar.distanceCm = inputs.distanceCm;
     }
     for (const [channel, volts] of Object.entries(inputs.analogVolts ?? {})) {
       const index = Number(channel);

@@ -16,7 +16,7 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
    - **Modo Code-CAD (JS/TS em Sandbox):** API fluente (`cad.box(...).add(...).cut(...).slice(...)`), sliders automáticos via `param()`, conversão **Visual → Código**, execução isolada sem rede nem armazenamento e timeout de segurança.
    - **Propriedades Físicas & STL:** 7 materiais (PLA, PETG, ABS, Acrílico, MDF, Alumínio, Aço), cálculo real de **casca + infill**, **Centro de Massa 3D (CoM)** combinado com eletrônica e **Exportar STL binário (*watertight*)**.
 
-4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste.
+4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste. No seguidor de linha dá para desenhar a própria pista, comparar voltas e baixar a telemetria em CSV.
 5. **Projetos:** tela inicial com modelos, vários projetos salvos no navegador (IndexedDB), desfazer/refazer de 100 níveis e um único arquivo `.lacorproj.json` v2 para Eletrônica, CAD, Montagem e Arena. Arquivos v1 são convertidos ao abrir. Limpar os dados do site apaga os projetos: exporte os importantes.
 6. **Missões guiadas:** cinco desafios com dicas, do primeiro LED a um robô que segue a linha com o código do aluno. Cada passo é conferido no circuito, no ERC, na simulação ou na pista.
 7. **Sem internet:** depois da primeira visita ao site publicado, tudo abre e simula sem rede.

@@ -1,5 +1,5 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
-export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'custom';
 export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
@@ -7,6 +7,7 @@ export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla
 export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | 'high_grip_sandpaper';
 export type ControlMode = 'auto' | 'manual' | 'firmware';
 import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
+import type { CustomTrack } from './lineTrack.js';
 
 export interface MotorPreset {
   id: MotorPresetId;
@@ -215,6 +216,8 @@ export interface RobotArenaConfig {
   baseThrottlePct: number;
   ambientLightNoisePct: number;
   lineTrackTemplate?: LineTrackTemplateId;
+  /** Pista desenhada pelo usuário; vale quando lineTrackTemplate é "custom". */
+  customTrack?: CustomTrack | null;
   chassisColorOverride?: string | null;
   wheelType?: WheelTypeId;
   showIrBar?: boolean;
@@ -242,6 +245,7 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   baseThrottlePct: 68,
   ambientLightNoisePct: 4,
   lineTrackTemplate: 'chicane_s',
+  customTrack: null,
   chassisColorOverride: null,
   wheelType: 'slick',
   showIrBar: true,
@@ -272,7 +276,7 @@ export interface FirmwarePinBridgeInput {
 
 /** O que o robô enxerga antes de cada passo de física. */
 export interface FirmwareSensors {
-  /** S1..S5 da barra, da esquerda para a direita: 0 = branco, 1 = preto. */
+  /** S1..S5 da barra, da esquerda para a direita: 0 = branco, 1 = preto. No sumô, o branco é a borda do dojô. */
   line: number[];
   distanceCm: number;
 }
@@ -316,6 +320,14 @@ export interface ArenaTelemetry {
   onLine: boolean;
   lapCount: number;
   bestLapSec: number | null;
+  /** Tempo de cada volta válida, na ordem. */
+  lapTimesSec: number[];
+  /** Tempo da volta em andamento. */
+  lapTimeSec: number;
+  /** Quanto da volta em andamento já foi percorrido, de 0 a 1. */
+  lapProgress: number;
+  /** Chegadas à largada sem passar por todos os trechos. */
+  invalidLaps: number;
   sumoBoxPosMm: [number, number, number] | null;
   sumoBoxQuat: [number, number, number, number] | null;
   sumoBoxPushedOut: boolean;

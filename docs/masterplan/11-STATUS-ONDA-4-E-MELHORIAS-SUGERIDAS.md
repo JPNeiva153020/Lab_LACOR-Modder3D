@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 24/12/2026 · Onda 4 já está na `main`; Onda 5 está em `feat/onda-5a-firmware-na-pista` e `feat/onda-5b-seguranca-visual-offline`
+**Atualizado em:** 24/12/2026 · Onda 4 já está na `main`; Onda 5 está nas branches `feat/onda-5a-…`, `feat/onda-5b-…` e `feat/onda-5c-estudo-e-competicao` (a 5C contém as outras duas)
 
 ## 1. Status da Onda 4
 
@@ -40,26 +40,67 @@
 | Código CAD isolado | Sem rede, sem banco de dados e sem compilar texto. Ver `SECURITY.md` |
 | Funciona sem internet | Abre e simula sem rede depois da primeira visita; pode ser instalado como aplicativo |
 
-### Limites do compilador
+### 5C — para quem estuda e para quem compete
 
-`float`, `long`, `unsigned`, `String`, `switch`, `millis()`, `map()`, `pulseIn()` e recursão ainda não funcionam. A mensagem de erro diz isso. Para esses casos, compile na IDE do Arduino e importe o `.hex`.
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Exemplos da internet compilam | Estudo | `float`, `long`, `unsigned`, `millis()`, `micros()`, `map()`, `switch`, `do…while`, `static`, `random()` e `pulseIn()`. As contas de `float` e de 32 bits são comparadas bit a bit com o padrão nos testes |
+| HC-SR04 de verdade | Estudo | O código manda o pulso em TRIG e mede o ECHO, como na placa real. Sem fio ou sem alimentação não há leitura |
+| Desenhar a pista | Competição | Arrastar pontos, cantos vivos, falhas na linha, ponto de largada. A pista vira um texto curto para mandar à equipe |
+| Pista de 90° com falhas | Competição | Treino no estilo da OBR. Não é a pista oficial |
+| Volta só vale completa | Competição | Cortar caminho ou andar na contramão não conta |
+| Lista e gráfico de voltas | Os dois | Última volta contra a melhor, no mesmo ponto da pista; até 50 voltas |
+| Telemetria em CSV | Os dois | Abre direto no Excel em português |
+| Mini-sumô pelo código do aluno | Competição | O robô acha a caixa pelo ultrassom, empurra e recua na borda branca. Sem lastro ele patina, como na vida real |
 
-## 3. Melhorias sugeridas (além do que já está no plano)
+### Limites conhecidos da 5C
 
-| Eixo | Sugestão | Por quê | Onda |
-| --- | --- | --- | :---: |
-| Autonomia | Missão que use CAD, Montagem e pista | As 5 missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5 |
-| Autonomia | `float`, `millis()` e `map()` no compilador | São os três que mais aparecem em exemplos da internet | 5 |
-| Acervo | Antecipar uma versão simples do Component Forge | Cadastrar peças por formulário tira a dependência de programador para passar de 21 para 50 | 5 |
-| Acervo | Priorizar as peças que a liga realmente usa | Um inventário do armário da LACOR vale mais que uma lista genérica | 5 |
-| Acesso | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
-| Assinatura | Cobrar por nuvem, turmas, compilação e colaboração, não por peça básica | Os selos Free/Pro do catálogo hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
+- O compilador ainda não aceita `String`, `char`, `struct`, operadores de bits, recursão e `Serial.print(x, HEX)`. A mensagem de erro diz isso; para esses casos, compile na IDE do Arduino e importe o `.hex`.
+- As voltas ficam na memória: fechar a página ou trocar de pista apaga a lista. Baixe o CSV para guardar.
+- A pista desenhada precisa ser fechada e não tem cruzamento confiável: onde a linha cruza, a contagem usa o trecho mais próximo.
+- Os blocos ainda geram `readDistanceCm()`, que só existe no Lab LACOR. Esse código não compila na IDE do Arduino.
+
+## 3. O que falta para ser um bom sistema
+
+Ordenado pelo que mais muda o uso em cada grupo.
+
+### Para quem estuda
+
+| Sugestão | Por quê | Onda |
+| --- | --- | :---: |
+| Blocos geram código que roda na placa real | O aluno passa de blocos para C++ e o `readDistanceCm()` não existe fora daqui | 5D |
+| Executar o código passo a passo, com o valor das variáveis | É a maior dúvida de quem começa: "o que meu código está fazendo agora?" | 5D |
+| Missão que use CAD, Montagem e pista | As missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5D |
+| Osciloscópio e gráfico da Serial | Ver PWM, ECHO e sensores ao longo do tempo | 5D |
+| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5E |
+| Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
+
+### Para quem compete
+
+| Sugestão | Por quê | Onda |
+| --- | --- | :---: |
+| Elementos da OBR: cruzamento, marca verde, obstáculo, rampa | A pista desenhada só tem linha, canto e falha | 5D |
+| Ruído de sensor, luz ambiente e bateria caindo | Um PID ajustado em pista perfeita falha no dia da prova | 5D |
+| Salvar voltas no projeto e comparar versões do código | Saber qual ajuste melhorou o tempo | 5D |
+| Sumô contra outro robô | Hoje o oponente é uma caixa parada | 5E |
+| Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5E |
+| Equipe no mesmo projeto e ranking | Depende de contas | 6 |
+
+### Para os dois
+
+| Sugestão | Por quê | Onda |
+| --- | --- | :---: |
+| Clique direto no 3D e ViewCube no CAD e na Montagem | É onde o Tinkercad ainda é mais fácil de usar | 5D |
+| Cadastro de peças por formulário | Tira a dependência de programador para crescer o catálogo | 5E |
+| Priorizar as peças do armário da LACOR | Vale mais que uma lista genérica | 5E |
+| Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
+| Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **5C:** `float`, `millis()` e `map()` no compilador; clique direto 3D e ViewCube no CAD e na Montagem.
-2. **5D:** formulário de peças e as próximas peças do inventário da liga.
-3. **6:** contas e nuvem.
+1. **5D:** blocos com código real, passo a passo, elementos da OBR, ruído de sensor, clique direto 3D.
+2. **5E:** formulário de peças, inventário da liga, sumô contra outro robô.
+3. **6:** contas, nuvem, turmas e equipes.
 
 ## 5. Decisões que dependem da LACOR
 

@@ -1,12 +1,20 @@
-import type { AnalogVolts, AvrRuntimeSnapshot } from '@lacor/sim-kernel';
-import type { FirmwarePinBridgeInput, FirmwareSensors } from '@lacor/physics-arena';
+import type { AnalogVolts, AvrRuntimeSnapshot, SensorInputs } from '@lacor/sim-kernel';
+import type { ArenaScenarioId, FirmwarePinBridgeInput, FirmwareSensors } from '@lacor/physics-arena';
 import { lineVolts, type RobotWiring } from './robotWiring.js';
 
 /** O que a ponte precisa do simulador do Arduino. */
 export interface FirmwareRunner {
-  setSensorInputs: (inputs: { distanceCm?: number; analogVolts?: AnalogVolts }) => void;
+  setSensorInputs: (inputs: SensorInputs) => void;
   setExternalPinInput: (arduinoPin: number, high: boolean) => void;
   step: (dtSec: number) => AvrRuntimeSnapshot;
+}
+
+/** Na linha a fiação manda sempre; nos outros testes, só com os dois motores ligados. Senão valem D5, D6 e D7. */
+export function followsWiring(wiring: RobotWiring, scenario: ArenaScenarioId): boolean {
+  if (scenario === 'line_follower') return true;
+  if (scenario === 'ftc_modular' || !wiring.motors) return false;
+  const { left, right } = wiring.motors;
+  return Boolean(left.forward && left.reverse && right.forward && right.reverse);
 }
 
 /** Um passo do robô: sensores → fios → código → fios → rodas. */
@@ -15,7 +23,7 @@ export function stepFirmwareRobot(
   wiring: RobotWiring,
   sensors: FirmwareSensors,
   dtSec: number,
-  /** Só a pista de linha segue a fiação; os outros cenários usam D5, D6 e D7. */
+  /** Ver followsWiring. */
   followWiring: boolean,
 ): FirmwarePinBridgeInput {
   const analogVolts: AnalogVolts = {};

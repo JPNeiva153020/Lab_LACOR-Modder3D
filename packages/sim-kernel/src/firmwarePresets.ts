@@ -248,4 +248,180 @@ void loop() {
 }
 `,
   },
+  {
+    id: 'fw-sonar-cm',
+    name: 'Medir distância (HC-SR04)',
+    description: 'Mede com pulseIn() e mostra em centímetros. É o mesmo código que se usa na placa real.',
+    code: `// Mude os pinos para os que você ligou
+const int TRIG = 2;
+const int ECHO = 3;
+
+float medirCm() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+
+  // Tempo de ida e volta do som; 0 quando não houve eco
+  unsigned long duracao = pulseIn(ECHO, HIGH, 30000);
+  return duracao * 0.0343 / 2;
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+}
+
+void loop() {
+  float cm = medirCm();
+  if (cm == 0) {
+    Serial.println("Sem eco: confira os fios");
+  } else {
+    Serial.print("Distancia: ");
+    Serial.print(cm, 1);
+    Serial.println(" cm");
+  }
+  delay(250);
+}
+`,
+  },
+  {
+    id: 'fw-blink-millis',
+    name: 'Piscar sem travar (millis)',
+    description: 'Pisca o LED sem delay(), para o programa poder fazer outra coisa ao mesmo tempo.',
+    code: `const unsigned long INTERVALO = 500;  // em milissegundos
+
+unsigned long ultimaTroca = 0;
+bool aceso = false;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  unsigned long agora = millis();
+  if (agora - ultimaTroca >= INTERVALO) {
+    ultimaTroca = agora;
+    aceso = !aceso;
+    digitalWrite(LED_BUILTIN, aceso);
+    Serial.println(agora);
+  }
+  // Aqui o programa continua livre para ler botões e sensores
+}
+`,
+  },
+  {
+    id: 'fw-line-pid',
+    name: 'Seguidor de linha com PID (competição)',
+    description: 'PID com ganhos decimais e tempo medido. Ajuste KP, KI e KD olhando o gráfico da Arena.',
+    code: `// PID: a correção depende do erro, da soma dos erros e da velocidade com que ele muda
+const float KP = 70.0;
+const float KI = 10.0;
+const float KD = 3.0;
+const int BASE = 150;   // 0 a 255
+
+float ultimoErro = 0;
+float soma = 0;
+unsigned long antes = 0;
+
+void setup() {
+  pinMode(5, OUTPUT);
+  pinMode(6, OUTPUT);
+  pinMode(9, OUTPUT);
+  pinMode(10, OUTPUT);
+  antes = micros();
+}
+
+// -2.0 = linha na ponta esquerda, 0 = no centro, 2.0 = na ponta direita
+float lerErro() {
+  long pesos = 0;
+  long total = 0;
+  for (int i = 0; i < 5; i++) {
+    int preto = map(analogRead(A0 + i), 80, 900, 0, 1000);
+    if (preto < 200) continue;
+    pesos += (long)preto * (i - 2);
+    total += preto;
+  }
+  if (total == 0) return ultimoErro < 0 ? -2.6 : 2.6;  // perdeu a linha
+  return (float)pesos / total;
+}
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  analogWrite(frente, max(forca, 0));
+  analogWrite(re, max(-forca, 0));
+}
+
+void loop() {
+  float erro = lerErro();
+  unsigned long agora = micros();
+  float dt = (agora - antes) / 1000000.0;
+  antes = agora;
+
+  soma = constrain(soma + erro * dt, -1.0, 1.0);
+  float correcao = KP * erro + KI * soma + KD * (erro - ultimoErro) / dt;
+  ultimoErro = erro;
+
+  roda(5, 6, BASE + correcao);
+  roda(9, 10, BASE - correcao);
+  delay(4);
+}
+`,
+  },
+  {
+    id: 'fw-sumo',
+    name: 'Mini-Sumô: procurar e empurrar',
+    description: 'Gira até achar o oponente com o ultrassom, avança e volta quando vê a borda branca do dojô.',
+    code: `const int ESQ_FRENTE = 5;
+const int ESQ_RE     = 6;
+const int DIR_FRENTE = 7;
+const int DIR_RE     = 8;
+const int TRIG = 9;
+const int ECHO = 10;
+const int ALCANCE_CM = 60;
+
+void setup() {
+  Serial.begin(9600);
+  for (int pino = 5; pino <= 9; pino++) pinMode(pino, OUTPUT);
+  // Na competição, espere os 5 segundos da regra aqui: delay(5000);
+}
+
+int distancia() {
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  unsigned long us = pulseIn(ECHO, HIGH, 12000);
+  if (us == 0) return 999;
+  return us / 58;
+}
+
+// 1 = frente, -1 = ré, 0 = parada
+void rodas(int esquerda, int direita) {
+  digitalWrite(ESQ_FRENTE, esquerda > 0);
+  digitalWrite(ESQ_RE, esquerda < 0);
+  digitalWrite(DIR_FRENTE, direita > 0);
+  digitalWrite(DIR_RE, direita < 0);
+}
+
+// Branco lê baixo: é a borda do dojô
+bool naBorda() {
+  return analogRead(A0) < 500 || analogRead(A1) < 500;
+}
+
+void loop() {
+  if (naBorda()) {
+    Serial.println("Borda! Voltando");
+    rodas(-1, -1);
+    delay(350);
+  } else if (distancia() < ALCANCE_CM) {
+    rodas(1, 1);
+  } else {
+    rodas(1, -1);  // gira procurando
+  }
+}
+`,
+  },
 ];

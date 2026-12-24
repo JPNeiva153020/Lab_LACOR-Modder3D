@@ -155,7 +155,7 @@ export const MISSIONS: Mission[] = [
     missionId: 'sonar',
     name: 'Meça distâncias',
     summary: 'Ligue um sensor ultrassônico para o robô enxergar obstáculos.',
-    goal: 'Conecte os quatro pinos do HC-SR04 ao Arduino.',
+    goal: 'Conecte o HC-SR04 ao Arduino e leia a distância na Serial.',
     category: 'training',
     steps: [
       {
@@ -185,6 +185,12 @@ export const MISSIONS: Mission[] = [
         title: 'Confira: nenhum erro crítico no ERC',
         hint: 'Se aparecer algo em vermelho, abra a aba Motor ERC para ver a correção.',
         done: (ctx) => has(ctx, SONAR) && ctx.erc.summary.critical === 0,
+      },
+      {
+        id: 'measure',
+        title: 'Escolha o exemplo “Medir distância (HC-SR04)” e simule',
+        hint: 'Os números de TRIG e ECHO no código precisam ser os pinos que você ligou. Mude a distância no Inspetor e veja a Serial acompanhar.',
+        done: (ctx) => has(ctx, SONAR) && /\bpulseIn\s*\(/.test(withoutComments(ctx.code)) && simulated(ctx),
       },
     ],
   },

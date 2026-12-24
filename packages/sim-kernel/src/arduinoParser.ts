@@ -11,23 +11,26 @@ export class SketchError extends Error {
 export type BinaryOp = '+' | '-' | '*' | '/' | '%' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||';
 
 export type Expr = { line: number } & (
-  | { kind: 'num'; value: number }
+  | { kind: 'num'; value: number; type?: 'long' | 'ulong' | 'float' }
   | { kind: 'str'; value: string }
   | { kind: 'var'; name: string }
   | { kind: 'index'; name: string; index: Expr }
   | { kind: 'call'; name: string; args: Expr[] }
   | { kind: 'method'; object: string; name: string; args: Expr[] }
+  | { kind: 'cast'; type: VarType; arg: Expr }
   | { kind: 'unary'; op: '-' | '!'; arg: Expr }
   | { kind: 'binary'; op: BinaryOp; left: Expr; right: Expr }
   | { kind: 'ternary'; cond: Expr; then: Expr; else: Expr }
 );
 
-export type VarType = 'int' | 'byte' | 'bool';
+export type VarType = 'int' | 'byte' | 'bool' | 'uint' | 'long' | 'ulong' | 'float';
 
 export interface VarDecl {
   name: string;
   type: VarType;
   isConst: boolean;
+  /** "static" dentro de função: guarda o valor entre uma chamada e outra. */
+  isStatic: boolean;
   init: Expr | null;
   array: { size: Expr | null; init: Expr[] } | null;
   line: number;
@@ -38,7 +41,8 @@ export type Stmt = { line: number } & (
   | { kind: 'assign'; target: Extract<Expr, { kind: 'var' | 'index' }>; op: BinaryOp | null; value: Expr }
   | { kind: 'expr'; expr: Expr }
   | { kind: 'if'; cond: Expr; then: Stmt; else: Stmt | null }
-  | { kind: 'loop'; init: Stmt | null; cond: Expr | null; step: Stmt | null; body: Stmt }
+  | { kind: 'loop'; init: Stmt | null; cond: Expr | null; step: Stmt | null; body: Stmt; testAfter?: boolean }
+  | { kind: 'switch'; value: Expr; cases: Array<{ match: Expr | null; body: Stmt[] }> }
   | { kind: 'block'; body: Stmt[] }
   | { kind: 'break' }
   | { kind: 'continue' }
@@ -47,7 +51,8 @@ export type Stmt = { line: number } & (
 
 export interface FunctionDecl {
   name: string;
-  returnsValue: boolean;
+  /** null = void */
+  returns: VarType | null;
   params: Array<{ name: string; type: VarType }>;
   body: Stmt[];
   line: number;
@@ -73,17 +78,19 @@ const TYPES: Record<string, VarType> = {
   uint8_t: 'byte',
   bool: 'bool',
   boolean: 'bool',
+  long: 'long',
+  int32_t: 'long',
+  uint16_t: 'uint',
+  word: 'uint',
+  uint32_t: 'ulong',
+  size_t: 'uint',
+  float: 'float',
+  double: 'float',
 };
 
 const UNSUPPORTED: Record<string, string> = {
-  float: '"float" ainda não funciona aqui. Use int e trabalhe com números inteiros.',
-  double: '"double" ainda não funciona aqui. Use int e trabalhe com números inteiros.',
-  long: '"long" ainda não funciona aqui. Use int (de -32768 a 32767).',
-  unsigned: '"unsigned" ainda não funciona aqui. Use int (de -32768 a 32767).',
   String: '"String" ainda não funciona aqui. Escreva o texto direto no Serial.print("...").',
   char: '"char" ainda não funciona aqui. Escreva o texto direto no Serial.print("...").',
-  switch: '"switch" ainda não funciona aqui. Use if / else if.',
-  do: '"do" ainda não funciona aqui. Use while.',
   struct: '"struct" ainda não funciona aqui.',
 };
 
@@ -93,19 +100,15 @@ function tokenize(source: string): { tokens: Token[]; defines: Map<string, Token
   const scan = (text: string, firstLine: number): Token[] => {
     const out: Token[] = [];
     const re =
-      /(\n)|([ \t\r]+)|(0[xX][0-9a-fA-F]+|\d+)|"((?:[^"\\\n]|\\.)*)"|([A-Za-z_]\w*)|(\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||[-+*/%<>=!?:;,.(){}[\]])/y;
+      /(\n)|([ \t\r]+)|(0[xX][0-9a-fA-F]+[uUlL]*|(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?|\d+[eE][-+]?\d+[fF]?|\d+[uUlL]*)|"((?:[^"\\\n]|\\.)*)"|([A-Za-z_]\w*)|(\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||[-+*/%<>=!?:;,.(){}[\]])/y;
     let line = firstLine;
     while (re.lastIndex < text.length) {
       const at = re.lastIndex;
       const m = re.exec(text);
       if (!m) throw new SketchError(`não entendi "${text[at]}" aqui.`, line);
       if (m[1]) line++;
-      else if (m[3]) {
-        if (text[re.lastIndex] === '.') {
-          throw new SketchError('números com vírgula ainda não funcionam aqui. Use inteiros.', line);
-        }
-        out.push({ kind: 'num', text: m[3], line });
-      } else if (m[4] !== undefined) out.push({ kind: 'str', text: m[4], line });
+      else if (m[3]) out.push({ kind: 'num', text: m[3], line });
+      else if (m[4] !== undefined) out.push({ kind: 'str', text: m[4], line });
       else if (m[5]) out.push({ kind: 'id', text: m[5], line });
       else if (m[6]) out.push({ kind: 'op', text: m[6], line });
     }
@@ -156,6 +159,16 @@ const PRECEDENCE: Record<string, number> = {
   '%': 6,
 };
 
+function numberLiteral(text: string): Pick<Extract<Expr, { kind: 'num' }>, 'value' | 'type'> {
+  if (!/^0[xX]/.test(text) && /[.eEfF]/.test(text)) {
+    return { value: Math.fround(Number(text.replace(/[fF]$/, ''))), type: 'float' };
+  }
+  const suffix = /[uUlL]+$/.exec(text)?.[0].toLowerCase() ?? '';
+  const value = Number(text.slice(0, text.length - suffix.length));
+  if (suffix.includes('u')) return { value, type: 'ulong' };
+  return suffix ? { value, type: 'long' } : { value };
+}
+
 export function parseSketch(source: string): Sketch {
   const { tokens: raw, defines } = tokenize(source);
   const tokens = expandDefines(raw, defines);
@@ -188,6 +201,25 @@ export function parseSketch(source: string): Sketch {
     }
   };
 
+  /** Há um tipo aqui? ("unsigned" sozinho vale como "unsigned int") */
+  const atType = () => {
+    const t = peek();
+    return t.kind === 'id' && (t.text === 'unsigned' || Object.hasOwn(TYPES, t.text));
+  };
+  const typeWords = (): VarType => {
+    const unsigned = peek().text === 'unsigned';
+    if (unsigned) {
+      pos++;
+      if (!atType()) return 'uint';
+    }
+    const t = identifier();
+    if (!Object.hasOwn(TYPES, t.text)) throw new SketchError(`não conheço o tipo "${t.text}".`, t.line);
+    const type = TYPES[t.text];
+    if (type === 'long' && peek().text === 'int') pos++;
+    if (!unsigned) return type;
+    return type === 'int' ? 'uint' : type === 'long' ? 'ulong' : type;
+  };
+
   const args = (): Expr[] => {
     const list: Expr[] = [];
     expect('(');
@@ -202,12 +234,17 @@ export function parseSketch(source: string): Sketch {
     rejectUnsupported();
     const t = next();
     const { line } = t;
-    if (t.kind === 'num') return { kind: 'num', value: Number(t.text), line };
+    if (t.kind === 'num') return { kind: 'num', ...numberLiteral(t.text), line };
     if (t.kind === 'str') {
       const value = t.text.replace(/\\(.)/g, (_, c: string) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c);
       return { kind: 'str', value, line };
     }
     if (t.kind === 'op' && t.text === '(') {
+      if (atType()) {
+        const type = typeWords();
+        expect(')');
+        return { kind: 'cast', type, arg: primary(), line };
+      }
       const inner = expression();
       expect(')');
       return inner;
@@ -217,6 +254,12 @@ export function parseSketch(source: string): Sketch {
     }
     if (t.kind === 'op' && t.text === '+') return primary();
     if (t.kind === 'id') {
+      if (Object.hasOwn(TYPES, t.text)) {
+        expect('(');
+        const arg = expression();
+        expect(')');
+        return { kind: 'cast', type: TYPES[t.text], arg, line };
+      }
       if (isOp('(')) return { kind: 'call', name: t.text, args: args(), line };
       if (accept('.')) return { kind: 'method', object: t.text, name: identifier().text, args: args(), line };
       if (accept('[')) {
@@ -251,24 +294,24 @@ export function parseSketch(source: string): Sketch {
 
   const startsDeclaration = () => {
     rejectUnsupported();
-    const t = peek();
-    return t.kind === 'id' && (t.text === 'const' || t.text === 'static' || Object.hasOwn(TYPES, t.text));
+    // int(x) é conversão, não declaração
+    return ['const', 'static', 'volatile'].includes(peek().text) || (atType() && !isOp('(', 1));
   };
 
-  const typeName = (): { type: VarType; isConst: boolean } => {
-    let isConst = false;
-    while (peek().text === 'const' || peek().text === 'static') {
-      if (next().text === 'const') isConst = true;
-      else if (depth > 0) throw new SketchError('"static" só funciona fora das funções.', peek().line);
-    }
+  interface Declared {
+    type: VarType;
+    isConst: boolean;
+    isStatic: boolean;
+  }
+  const typeName = (): Declared => {
+    const words = new Set<string>();
+    while (['const', 'static', 'volatile'].includes(peek().text)) words.add(next().text);
     rejectUnsupported();
-    const t = identifier();
-    if (!Object.hasOwn(TYPES, t.text)) throw new SketchError(`não conheço o tipo "${t.text}".`, t.line);
-    return { type: TYPES[t.text], isConst };
+    return { type: typeWords(), isConst: words.has('const'), isStatic: words.has('static') && depth > 0 };
   };
 
   /** Continua uma declaração depois do tipo e consome o ";" final. */
-  const declarators = (type: VarType, isConst: boolean): VarDecl[] => {
+  const declarators = ({ type, isConst, isStatic }: Declared): VarDecl[] => {
     const vars: VarDecl[] = [];
     do {
       const { text: name, line } = identifier();
@@ -290,7 +333,7 @@ export function parseSketch(source: string): Sketch {
       } else if (accept('=')) {
         init = expression();
       }
-      vars.push({ name, type, isConst, init, array, line });
+      vars.push({ name, type, isConst, isStatic, init, array, line });
     } while (accept(','));
     expect(';');
     return vars;
@@ -336,14 +379,36 @@ export function parseSketch(source: string): Sketch {
     return body;
   };
 
+  function switchStatement(): Stmt {
+    const { line } = next();
+    expect('(');
+    const value = expression();
+    expect(')');
+    expect('{');
+    depth++;
+    const cases: Extract<Stmt, { kind: 'switch' }>['cases'] = [];
+    while (!accept('}')) {
+      const t = next();
+      if (t.text === 'case') cases.push({ match: expression(), body: [] });
+      else if (t.text === 'default') cases.push({ match: null, body: [] });
+      else throw new SketchError(`esperava "case" ou "default", mas encontrei "${t.text}".`, t.line);
+      expect(':');
+      while (!isOp('}') && peek().text !== 'case' && peek().text !== 'default') {
+        if (peek().kind === 'eof') throw new SketchError('este switch não foi fechado com "}".', line);
+        cases[cases.length - 1].body.push(statement());
+      }
+    }
+    depth--;
+    return { kind: 'switch', value, cases, line };
+  }
+
   function statement(): Stmt {
     const t = peek();
     const { line } = t;
     if (isOp('{')) return { kind: 'block', body: block(), line };
     if (accept(';')) return { kind: 'block', body: [], line };
     if (startsDeclaration()) {
-      const { type, isConst } = typeName();
-      return { kind: 'decl', vars: declarators(type, isConst), line };
+      return { kind: 'decl', vars: declarators(typeName()), line };
     }
     if (t.kind === 'id') {
       switch (t.text) {
@@ -364,13 +429,24 @@ export function parseSketch(source: string): Sketch {
           expect(')');
           return { kind: 'loop', init: null, cond, step: null, body: statement(), line };
         }
+        case 'do': {
+          pos++;
+          const body = statement();
+          if (next().text !== 'while') throw new SketchError('faltou o while depois do do { }.', line);
+          expect('(');
+          const cond = expression();
+          expect(')');
+          expect(';');
+          return { kind: 'loop', init: null, cond, step: null, body, testAfter: true, line };
+        }
+        case 'switch':
+          return switchStatement();
         case 'for': {
           pos++;
           expect('(');
           let init: Stmt | null = null;
           if (startsDeclaration()) {
-            const { type, isConst } = typeName();
-            init = { kind: 'decl', vars: declarators(type, isConst), line };
+            init = { kind: 'decl', vars: declarators(typeName()), line };
           } else if (!accept(';')) {
             init = simple();
             expect(';');
@@ -401,7 +477,7 @@ export function parseSketch(source: string): Sketch {
 
   const sketch: Sketch = { globals: [], functions: [], servos: new Set() };
 
-  const functionRest = (name: Token, returnsValue: boolean): FunctionDecl => {
+  const functionRest = (name: Token, returns: VarType | null): FunctionDecl => {
     const params: FunctionDecl['params'] = [];
     expect('(');
     if (peek().text === 'void') pos++;
@@ -410,7 +486,7 @@ export function parseSketch(source: string): Sketch {
       params.push({ name: identifier().text, type });
       if (!isOp(')')) expect(',');
     }
-    return { name: name.text, returnsValue, params, body: block(), line: name.line };
+    return { name: name.text, returns, params, body: block(), line: name.line };
   };
 
   while (peek().kind !== 'eof') {
@@ -423,11 +499,11 @@ export function parseSketch(source: string): Sketch {
       expect(';');
     } else if (t.text === 'void') {
       pos++;
-      sketch.functions.push(functionRest(identifier(), false));
+      sketch.functions.push(functionRest(identifier(), null));
     } else if (startsDeclaration()) {
-      const { type, isConst } = typeName();
-      if (isOp('(', 1)) sketch.functions.push(functionRest(identifier(), true));
-      else sketch.globals.push(...declarators(type, isConst));
+      const declared = typeName();
+      if (isOp('(', 1)) sketch.functions.push(functionRest(identifier(), declared.type));
+      else sketch.globals.push(...declarators(declared));
     } else {
       throw new SketchError(`não esperava "${t.text}" fora de uma função.`, t.line);
     }

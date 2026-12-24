@@ -29,6 +29,7 @@ import {
   FLOOR_MATERIALS,
   LINE_TRACK_TEMPLATES,
   MOTOR_PRESETS,
+  toCustomTrack,
   type ArenaScenarioId,
   type ArenaTelemetry,
   type BatteryPresetId,
@@ -47,15 +48,19 @@ import {
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
-import { stepFirmwareRobot } from '../sim/firmwareRobot.js';
+import { followsWiring, stepFirmwareRobot } from '../sim/firmwareRobot.js';
 import { lineVolts, resolveRobotWiring } from '../sim/robotWiring.js';
 import { simController, simLiveState } from '../sim/simController.js';
 import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
+import { useProjectStore } from '../project/useProjectStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useCadStore } from '../store/useCadStore.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useArenaStore } from '../store/useArenaStore.js';
+import { TrackLog } from '../sim/trackLog.js';
+import { LapPanel } from './LapPanel.js';
 import { MissionPanel } from './MissionPanel.js';
+import { TrackEditor } from './TrackEditor.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -101,6 +106,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const wiringRef = useRef(wiring);
   wiringRef.current = wiring;
   const recordProgress = useArenaStore((s) => s.recordProgress);
+  const [trackLog] = useState(() => new TrackLog());
+  const [laps, setLaps] = useState(trackLog.laps);
+  const [editingTrack, setEditingTrack] = useState(false);
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
@@ -316,13 +324,19 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             wiringRef.current,
             sensors,
             dtSec,
-            configRef.current.scenario === 'line_follower',
+            followsWiring(wiringRef.current, configRef.current.scenario),
           )
         : { running: false, d5: false, d6: false, d7: false, d8: false, servoAngleD9: null };
 
-    /** Voltas só contam para o aluno quando é o código dele que dirige. */
+    const logTrack = (t: ArenaTelemetry) => {
+      const { scenario, controlMode } = configRef.current;
+      if (scenario === 'line_follower' && trackLog.push(t, controlMode)) setLaps([...trackLog.laps]);
+    };
+
+    /** Voltas só contam para a missão quando é o código do aluno que dirige, e em pista pronta. */
     const noteProgress = (t: ArenaTelemetry) => {
-      const { controlMode, scenario } = configRef.current;
+      const { controlMode, scenario, lineTrackTemplate } = configRef.current;
+      if (lineTrackTemplate === 'custom') return;
       if (controlMode === 'firmware' && scenario === 'line_follower' && simLiveState.running) recordProgress(t);
     };
 
@@ -348,6 +362,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         const strafe = (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0);
         const fireBall = keys.has(' ');
         snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, firmwareStep);
+        logTrack(snap);
         syncVisualsFromTelemetry(snap, dtSec);
       }
 
@@ -450,6 +465,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         let t = eng.getTelemetry();
         for (let i = 0; i < count; i++) {
           t = eng.step(1 / 60, undefined, firmwareStep);
+          logTrack(t);
         }
         syncVisualsFromTelemetry(t, 1 / 60);
         if (cameraModeRef.current === 'follow') {
@@ -551,6 +567,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     ready,
     config.scenario,
     config.lineTrackTemplate,
+    config.customTrack,
     config.motorId,
     config.batteryId,
     config.chassisMaterial,
@@ -622,14 +639,31 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     wakeRenderRef.current();
   };
 
+  const clearLaps = () => {
+    trackLog.clear();
+    setLaps([]);
+  };
+  // Tempos de pistas ou projetos diferentes não se comparam
+  const projectId = useProjectStore((s) => s.currentId);
+  useEffect(clearLaps, [projectId, config.lineTrackTemplate, config.customTrack]);
+
+  const exportTelemetry = () => {
+    const url = URL.createObjectURL(new Blob([trackLog.toCsv()], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'telemetria-lacor.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   // Código novo é tentativa nova: o robô volta para a largada.
   const firmwareCode = useLabStore((s) => s.firmwareCode);
   useEffect(() => {
     if (configRef.current.controlMode === 'firmware') handleReset();
   }, [firmwareCode]);
 
-  const codeDrivesWheels =
-    config.controlMode === 'firmware' && config.scenario === 'line_follower' && wiring.motors !== null;
+  const wired = followsWiring(wiring, config.scenario);
+  const codeDrivesWheels = config.controlMode === 'firmware' && wired && wiring.motors !== null;
 
   const updateCfg = <K extends keyof RobotArenaConfig>(key: K, value: RobotArenaConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -707,21 +741,32 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </div>
           {/* Track Map Template Selector (Line Follower) */}
           {config.scenario === 'line_follower' && (
-            <label className="block space-y-1 pt-1">
-              <span className="text-ink-2">Mapa / Template da Pista</span>
-              <select
-                data-testid="arena-track-template"
-                value={config.lineTrackTemplate ?? 'chicane_s'}
-                onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
-                className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
+            <>
+              <label className="block space-y-1 pt-1">
+                <span className="text-ink-2">Pista</span>
+                <select
+                  data-testid="arena-track-template"
+                  value={config.lineTrackTemplate ?? 'chicane_s'}
+                  onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
+                  className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
+                >
+                  {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}
+                    </option>
+                  ))}
+                  {config.customTrack && <option value="custom">Minha pista</option>}
+                </select>
+              </label>
+              <button
+                type="button"
+                data-testid="arena-draw-track"
+                onClick={() => setEditingTrack(true)}
+                className="mt-1 w-full h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
               >
-                {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {config.customTrack ? 'Editar minha pista' : 'Desenhar minha pista'}
+              </button>
+            </>
           )}
         </div>
 
@@ -806,8 +851,13 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   {compileError}
                 </p>
               )}
-              {config.scenario === 'line_follower' ? (
+              {wired && config.scenario !== 'torque_ramp' ? (
                 <>
+                  {config.scenario === 'sumo_push' && (
+                    <p className="text-ink-2 leading-snug">
+                      Os sensores de linha enxergam a borda branca do dojô. Caixa a {telemetry.frontObstacleDistCm} cm.
+                    </p>
+                  )}
                   <LineReadings line={telemetry.lineBar} pins={wiring.line} />
                   <div className="flex justify-between text-ink-2">
                     <span>Rodas (esq. / dir.)</span>
@@ -815,7 +865,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                       {telemetry.wheelThrottle.map((v) => `${Math.round(v * 100)}%`).join(' / ')}
                     </span>
                   </div>
-                  {wiring.missing.length > 0 && (
+                  {config.scenario === 'line_follower' && wiring.missing.length > 0 && (
                     <div data-testid="arena-wiring-missing" className="text-warn-ink leading-snug">
                       Falta na bancada:
                       <ul className="mt-1 space-y-1 list-disc pl-4">
@@ -1234,6 +1284,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       {/* Center 3D Physics Viewport */}
       <div className="flex-1 relative min-w-0 min-h-0">
         <div ref={containerRef} className="w-full h-full" />
+        {editingTrack && active && (
+          <TrackEditor
+            initial={config.customTrack ?? toCustomTrack(config.lineTrackTemplate ?? 'chicane_s')}
+            onClose={() => setEditingTrack(false)}
+            onApply={(customTrack) => {
+              setConfig((prev) => ({ ...prev, customTrack, lineTrackTemplate: 'custom' }));
+              setEditingTrack(false);
+            }}
+          />
+        )}
 
         {/* Top-left Playback & Camera HUD */}
         <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-panel/90 backdrop-blur border border-line rounded-md px-2 py-1.5">
@@ -1331,6 +1391,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             {telemetry.simTimeSec.toFixed(1)}s
           </span>
         </div>
+
+        {config.scenario === 'line_follower' && <LapPanel laps={laps} onExport={exportTelemetry} onClear={clearLaps} />}
 
         {/* Speed & Mass */}
         <div className="grid grid-cols-2 gap-1.5 font-mono-tech">
@@ -1453,6 +1515,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 </span>
               </div>
               <div className="text-ink">Voltas completas: {telemetry.lapCount}</div>
+              {telemetry.invalidLaps > 0 && (
+                <div className="text-warn-ink">Voltas que não valeram: {telemetry.invalidLaps}</div>
+              )}
               {telemetry.bestLapSec !== null && (
                 <div className="text-ink">Melhor volta: {telemetry.bestLapSec.toFixed(1).replace('.', ',')} s</div>
               )}

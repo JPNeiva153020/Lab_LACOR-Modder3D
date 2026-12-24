@@ -21,6 +21,7 @@ export interface ProjectTemplate {
   arenaScenario?: string;
   /** Quem dirige o robô ao abrir a Arena. */
   arenaControl?: 'auto' | 'firmware';
+  arenaConfig?: Record<string, string | number>;
   missionId?: string;
 }
 
@@ -58,7 +59,11 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     circuitId: 'preset-sumo-500g-v2',
     cadId: 'cad-sumo-wedge-v2',
     assemblyId: 'asm-sumo-500g-v2',
+    firmwareId: 'fw-sumo',
     arenaScenario: 'sumo_push',
+    arenaControl: 'firmware',
+    // Sem peso e torque o robô patina e não move a caixa
+    arenaConfig: { motorId: 'n20_200rpm', extraPayloadGrams: 300 },
   },
   {
     id: 'drone',
@@ -140,6 +145,7 @@ export async function buildProjectFromTemplate(
     project.arena.config = {
       scenario: template.arenaScenario,
       controlMode: template.arenaControl ?? 'auto',
+      ...template.arenaConfig,
     };
   }
   return project;

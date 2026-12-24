@@ -28,8 +28,9 @@ const progress = (
   parts: CircuitPartInstance[],
   wires: Wire[] = [],
   simTimeMs = 0,
+  code = '',
 ) => {
-  const ctx = { parts, erc: runErc(parts, wires, CATALOG_BY_ID), simTimeMs, code: '', track: NO_TRACK };
+  const ctx = { parts, erc: runErc(parts, wires, CATALOG_BY_ID), simTimeMs, code, track: NO_TRACK };
   return findMission(missionId)!.steps.map((s) => s.done(ctx));
 };
 
@@ -71,7 +72,9 @@ describe('missões guiadas', () => {
     const parts = [uno, part('s', 'sensor.hcsr04', 200)];
     const power = [wire('u:5V', 's:VCC'), wire('u:GND_1', 's:GND'), wire('u:D2', 's:TRIG')];
     expect(progress('sonar', parts, [...power, wire('u:D2', 's:ECHO')])[2]).toBe(false);
-    expect(progress('sonar', parts, [...power, wire('u:D3', 's:ECHO')])).not.toContain(false);
+    const right = [...power, wire('u:D3', 's:ECHO')];
+    expect(progress('sonar', parts, right, 900)).toEqual([true, true, true, true, false]);
+    expect(progress('sonar', parts, right, 900, 'long t = pulseIn(3, HIGH);')).not.toContain(false);
   });
 
   it('motor: conclui com ponte H, bateria e GND comum', () => {

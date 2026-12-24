@@ -1,5 +1,6 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
+import type { SonarInput } from '@lacor/sim-kernel';
 import type { FirmwareRunner } from './firmwareRobot.js';
 
 /** Número do Arduino para um pino do catálogo: D7 → 7, A0 → 14. */
@@ -24,9 +25,15 @@ export function feedBenchInputs(
       return number === null ? [] : [number];
     });
 
+  const sonars: SonarInput[] = [];
   for (const part of parts) {
     if (part.componentId === 'sensor.hcsr04') {
-      runner.setSensorInputs({ distanceCm: Number(part.attrs.distanceCm ?? 28) });
+      const distanceCm = Number(part.attrs.distanceCm ?? 28);
+      runner.setSensorInputs({ distanceCm });
+      const [trig] = unoPins(net(part, 'TRIG'));
+      const [echo] = unoPins(net(part, 'ECHO'));
+      const powered = net(part, 'VCC')?.hasPower && net(part, 'GND')?.hasGround;
+      if (powered && trig !== undefined && echo !== undefined && trig !== echo) sonars.push({ trig, echo, distanceCm });
     } else if (part.componentId === 'input.potentiometer.10k') {
       if (!net(part, 'VCC')?.hasPower || !net(part, 'GND')?.hasGround) continue;
       const volts = (Number(part.attrs.valuePct ?? 50) / 100) * Math.min(5, net(part, 'VCC')!.maxSupplyVoltageV);
@@ -49,4 +56,5 @@ export function feedBenchInputs(
       });
     }
   }
+  runner.setSensorInputs({ sonars });
 }

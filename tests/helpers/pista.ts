@@ -1,6 +1,6 @@
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
-import { ArenaPhysicsEngine, type LineTrackTemplateId } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, type TrackRef } from '@lacor/physics-arena';
 import { AvrSimulationRunner, FIRMWARE_PRESETS, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import { stepFirmwareRobot } from '../../apps/web/src/sim/firmwareRobot.js';
 import { resolveRobotWiring } from '../../apps/web/src/sim/robotWiring.js';
@@ -16,7 +16,7 @@ export const wiringOf = (parts = circuit.parts, wires = circuit.wires) =>
 export async function drive(
   code: string,
   seconds: number,
-  { wires = circuit.wires, track = 'chicane_s' as LineTrackTemplateId } = {},
+  { wires = circuit.wires, track = 'chicane_s' as TrackRef } = {},
 ) {
   const compiled = compileArduinoSubsetToAvr(code);
   if (!compiled.ok) throw new Error(compiled.error);
@@ -26,7 +26,7 @@ export async function drive(
   const engine = new ArenaPhysicsEngine({
     scenario: 'line_follower',
     controlMode: 'firmware',
-    lineTrackTemplate: track,
+    ...(typeof track === 'string' ? { lineTrackTemplate: track } : { lineTrackTemplate: 'custom', customTrack: track }),
   });
   await engine.init();
   const start = engine.getTelemetry();
