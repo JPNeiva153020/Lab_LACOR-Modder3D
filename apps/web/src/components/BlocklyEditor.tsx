@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
 
 interface BlocklyEditorProps {
-  onCodeGenerated: (cppCode: string) => void;
+  /** Blocos salvos no projeto, em JSON. */
+  savedBlocks?: string;
+  currentCode: string;
+  onCodeGenerated: (code: string, blocks: string) => void;
 }
 
 let blocksRegistered = false;
@@ -460,7 +463,27 @@ const STARTER_STATE = {
   },
 };
 
-export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
+function loadBlocks(workspace: Blockly.WorkspaceSvg, saved: string | undefined): void {
+  if (saved) {
+    try {
+      Blockly.serialization.workspaces.load(JSON.parse(saved) as object, workspace);
+      return;
+    } catch {
+      // Blocos de outra versão ou arquivo alterado: começa do exemplo.
+      workspace.clear();
+    }
+  }
+  Blockly.serialization.workspaces.load(STARTER_STATE, workspace);
+}
+
+export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: BlocklyEditorProps) {
+  /** Código escrito à mão só dá lugar ao dos blocos quando a pessoa pede. */
+  const [handWritten, setHandWritten] = useState(false);
+  const handWrittenRef = useRef(false);
+  const emitRef = useRef<() => void>(() => {});
+  const initialBlocks = useRef(savedBlocks);
+  /** Último código que saiu dos blocos; se o atual é outro, ele foi escrito à mão. */
+  const generatedRef = useRef('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onCodeRef = useRef(onCodeGenerated);
   onCodeRef.current = onCodeGenerated;
@@ -497,20 +520,23 @@ export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
       media: `${import.meta.env.BASE_URL}blockly/`,
     });
 
-    Blockly.serialization.workspaces.load(STARTER_STATE, workspace);
+    loadBlocks(workspace, initialBlocks.current);
     requestAnimationFrame(() => {
       Blockly.svgResize(workspace);
       workspace.zoomToFit();
     });
 
     const emitCode = () => {
-      const code = generateLacorCpp(workspace);
-      onCodeRef.current(code);
+      if (handWrittenRef.current) return;
+      const blocks = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
+      generatedRef.current = generateLacorCpp(workspace);
+      onCodeRef.current(generatedRef.current, blocks);
     };
-
-    emitCode();
+    emitRef.current = emitCode;
+    generatedRef.current = generateLacorCpp(workspace);
     const changeListener = (ev: Blockly.Events.Abstract) => {
-      if (ev.isUiEvent) return;
+      // O próprio carregamento também gera eventos; só mudança da pessoa conta.
+      if (ev.isUiEvent || ev.type === Blockly.Events.FINISHED_LOADING) return;
       emitCode();
     };
     workspace.addChangeListener(changeListener);
@@ -527,11 +553,35 @@ export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
     };
   }, []);
 
+  useEffect(() => {
+    handWrittenRef.current = currentCode !== generatedRef.current;
+    setHandWritten(handWrittenRef.current);
+  }, [currentCode]);
+
   return (
-    <div
-      ref={containerRef}
-      data-testid="blockly-workspace"
-      className="w-full h-full min-h-0 overflow-hidden"
-    />
+    <div className="w-full h-full flex flex-col min-h-0">
+      {handWritten && (
+        <div className="shrink-0 px-3 py-1.5 bg-raised flex items-center gap-3 text-[12px] text-ink">
+          <span className="flex-1">Seu código C++ continua valendo. Os blocos abaixo ainda não estão em uso.</span>
+          <button
+            type="button"
+            data-testid="blocks-take-over"
+            onClick={() => {
+              handWrittenRef.current = false;
+              setHandWritten(false);
+              emitRef.current();
+            }}
+            className="h-7 px-2.5 rounded bg-accent-solid text-white hover:bg-accent-solid/85"
+          >
+            Trocar pelos blocos
+          </button>
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        data-testid="blockly-workspace"
+        className="w-full flex-1 min-h-0 overflow-hidden"
+      />
+    </div>
   );
 }

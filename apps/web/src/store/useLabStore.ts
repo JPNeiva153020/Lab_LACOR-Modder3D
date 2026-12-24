@@ -93,6 +93,12 @@ export interface CompileStatus {
   error?: string;
 }
 
+interface FirmwareSlot {
+  firmwareId: string;
+  code: string;
+  blocks?: string;
+}
+
 interface LabState {
   workspaceTab: WorkspaceTab;
   project: ProjectDocument;
@@ -123,7 +129,7 @@ interface LabState {
   simServoAngleDeg: number | null;
   serialLogs: SerialLogEntry[];
   activeMcuPartId: string | null;
-  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
+  firmwareByPartId: Record<string, FirmwareSlot>;
   firmwareId: string;
   firmwareCode: string;
   compileStatus: CompileStatus;
@@ -185,7 +191,8 @@ interface LabState {
   setDrawerOpen: (open: boolean) => void;
   setActiveMcuPartId: (partId: string) => void;
   selectFirmwarePreset: (firmwareId: string) => void;
-  setFirmwareCode: (code: string) => void;
+  /** blocks acompanha o código quando ele veio dos blocos. */
+  setFirmwareCode: (code: string, blocks?: string) => void;
   startSimulation: () => void;
   stopSimulation: () => void;
   resetSimulation: () => void;
@@ -221,12 +228,12 @@ function buildInitialFirmwareMap(
   defaultUnoFw = FIRMWARE_PRESETS[0],
 ): {
   activeMcuPartId: string | null;
-  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
+  firmwareByPartId: Record<string, FirmwareSlot>;
   firmwareId: string;
   firmwareCode: string;
 } {
   const mcus = parts.filter((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
-  const map: Record<string, { firmwareId: string; code: string }> = {};
+  const map: Record<string, FirmwareSlot> = {};
   for (const mcu of mcus) {
     if (mcu.componentId === 'board.heltec.lora32_v3') {
       map[mcu.instanceId] = { firmwareId: 'heltec-mnr-lora', code: HELTEC_MNR_STARTER_CODE };
@@ -812,7 +819,7 @@ export const useLabStore = create<LabState>((set, get) => {
       simController.stop();
       const s = get();
       const nextMap = s.activeMcuPartId
-        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { firmwareId: found.id, code: found.code } }
+        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { ...s.firmwareByPartId[s.activeMcuPartId], firmwareId: found.id, code: found.code } }
         : s.firmwareByPartId;
       set({
         firmwareByPartId: nextMap,
@@ -832,7 +839,7 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    setFirmwareCode: (firmwareCode) => {
+    setFirmwareCode: (firmwareCode, blocks) => {
       // A placa roda o que foi gravado: código editado só vale ao ligar de novo.
       if (get().simRunning && firmwareCode !== get().firmwareCode) get().stopSimulation();
       set((s) => ({
@@ -843,6 +850,7 @@ export const useLabStore = create<LabState>((set, get) => {
               [s.activeMcuPartId]: {
                 firmwareId: s.firmwareId,
                 code: firmwareCode,
+                blocks: blocks ?? s.firmwareByPartId[s.activeMcuPartId]?.blocks,
               },
             }
           : s.firmwareByPartId,

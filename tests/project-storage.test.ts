@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import { DEFAULT_ARENA_CONFIG, sanitizeArenaConfig, serializeArenaConfig } from '@lacor/physics-arena';
-import { LacorProjectV2Schema, createEmptyProjectV2 } from '@lacor/schema';
+import { LacorProjectV2Schema, createEmptyProjectV2, parseProjectFile } from '@lacor/schema';
 import {
   ProjectConflictError,
   createMemoryRepository,
@@ -55,6 +55,17 @@ describe('modelos de projeto', () => {
       template.firmwareId ? 1 : 0,
     );
   });
+});
+
+it('os blocos voltam junto com o código no arquivo do projeto', async () => {
+  const template = PROJECT_TEMPLATES.find((t) => t.id === 'line-follower')!;
+  const stamp = { projectId: 'p1', now: '2026-12-24T00:00:00.000Z' };
+  const project = await buildProjectFromTemplate(template, stamp);
+  const [slot] = Object.values(project.electronics.firmwaresByMcuId);
+  slot.blocks = '{"blocks":{}}';
+  const parsed = parseProjectFile(JSON.stringify(project), stamp);
+  if (!parsed.ok) throw new Error(parsed.error);
+  expect(Object.values(parsed.project.electronics.firmwaresByMcuId)).toEqual([slot]);
 });
 
 describe('ajustes da arena vindos de arquivo', () => {

@@ -1,6 +1,6 @@
-# 11 — Status da Onda 4 e Melhorias Sugeridas
+# 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Data:** 22/12/2026 · **Branches:** `feat/onda-4a-fundacao-pro` e `feat/onda-4c-pecas-e-missoes` · **Base:** `main` `d8cbe2c`
+**Atualizado em:** 24/12/2026 · Onda 4 já está na `main`; Onda 5 está em `feat/onda-5a-firmware-na-pista` e `feat/onda-5b-seguranca-visual-offline`
 
 ## 1. Status da Onda 4
 
@@ -9,9 +9,9 @@
 | `zod` 4 e `vitest` 5 | Feito | `npm audit` passou de 4 alertas para 0 |
 | `.lacorproj.json` v2 e migração v1 → v2 | Feito | Um arquivo guarda Eletrônica, CAD, Montagem e Arena |
 | IndexedDB com vários projetos | Feito | Abrir, renomear, duplicar, excluir, importar e exportar |
-| Miniatura dos projetos | Falta | |
+| Miniatura dos projetos | Feito | 3D, também no catálogo, nos modelos e nas missões (`apps/web/src/scene/thumbnails.ts`) |
 | Tokens 90/8/2, Inter e JetBrains Mono, TopBar 44 px | Feito | Tokens em `apps/web/src/styles/index.css` |
-| Home com projetos e modelos, Ctrl+K | Feito | 7 modelos e 4 missões |
+| Home com projetos e modelos, Ctrl+K | Feito | 7 modelos e 5 missões |
 | Peças com cantos arredondados, luz de estúdio e rodas detalhadas | Feito | Mesma luz e mesmos construtores nos quatro estúdios (`apps/web/src/scene`) |
 | Missões guiadas corrigidas pelo ERC | Feito | `apps/web/src/project/missions.ts`; a correção olha o circuito, não um gabarito |
 | Peça nova nasce em espaço livre | Feito | `apps/web/src/store/freeSpot.ts` |
@@ -29,27 +29,39 @@
 - Chassi do CAD e montagem enviados à Arena não são restaurados ao reabrir; é preciso enviá-los de novo.
 - Os projetos ficam só no navegador. Limpar os dados do site apaga tudo; exportar é a cópia de segurança até a Onda 6.
 
-## 2. Melhorias sugeridas (além do que já está no plano)
+## 2. O que entrou na Onda 5
+
+| Item | Observação |
+| --- | --- |
+| O código do aluno dirige o robô | Sensores de linha, ponte H e motores seguem os fios da bancada. A Arena lista o que falta ligar |
+| Compilador Arduino | Variáveis, vetores, funções, laços, PWM e servo, com erro em português e número da linha |
+| Missão que termina na pista | Começa com um código que só anda reto e pede uma volta em menos de 8 s |
+| Blocos de sensor de linha e rodas | Os blocos agora ficam salvos no projeto e não apagam o C++ escrito à mão |
+| Código CAD isolado | Sem rede, sem banco de dados e sem compilar texto. Ver `SECURITY.md` |
+| Funciona sem internet | Abre e simula sem rede depois da primeira visita; pode ser instalado como aplicativo |
+
+### Limites do compilador
+
+`float`, `long`, `unsigned`, `String`, `switch`, `millis()`, `map()`, `pulseIn()` e recursão ainda não funcionam. A mensagem de erro diz isso. Para esses casos, compile na IDE do Arduino e importe o `.hex`.
+
+## 3. Melhorias sugeridas (além do que já está no plano)
 
 | Eixo | Sugestão | Por quê | Onda |
 | --- | --- | --- | :---: |
-| Dinamismo | Levar os sensores de linha da Arena ao firmware | Hoje só a distância do ultrassom volta para o código; o seguidor de linha usa um PID interno. Com isso o aluno testa o próprio código na pista | 5 |
-| Autonomia | Missões que terminam na Arena | As 4 missões atuais são de Eletrônica; falta uma que use CAD, Montagem e pista | 5 |
+| Autonomia | Missão que use CAD, Montagem e pista | As 5 missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5 |
+| Autonomia | `float`, `millis()` e `map()` no compilador | São os três que mais aparecem em exemplos da internet | 5 |
 | Acervo | Antecipar uma versão simples do Component Forge | Cadastrar peças por formulário tira a dependência de programador para passar de 21 para 50 | 5 |
 | Acervo | Priorizar as peças que a liga realmente usa | Um inventário do armário da LACOR vale mais que uma lista genérica | 5 |
-| Acesso | Funcionar offline (PWA) | Laboratório e competição costumam ter internet ruim, e o app já roda todo no navegador | 5 |
 | Acesso | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Assinatura | Cobrar por nuvem, turmas, compilação e colaboração, não por peça básica | Os selos Free/Pro do catálogo hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
-| Estética | Miniatura 3D no projeto e no catálogo | Dá identidade à Home e facilita achar projetos | 4C |
 
-## 3. Ordem recomendada
+## 4. Ordem recomendada
 
-1. **4C:** clique direto 3D, ViewCube e miniaturas.
-2. **5A:** sensores de linha no firmware e uma missão que termine na pista.
-3. **5B:** formulário de peças e as próximas peças do inventário da liga.
-4. **6:** contas e nuvem.
+1. **5C:** `float`, `millis()` e `map()` no compilador; clique direto 3D e ViewCube no CAD e na Montagem.
+2. **5D:** formulário de peças e as próximas peças do inventário da liga.
+3. **6:** contas e nuvem.
 
-## 4. Decisões que dependem da LACOR
+## 5. Decisões que dependem da LACOR
 
 - `docs/publication/LACOR_AUTHORIZATION_CHECKLIST.md` está em 0 de 6 e diz que não pode haver publicação antes disso, mas o repositório está público. Recomenda-se torná-lo privado até resolver.
 - Titularidade do código e uso da marca precisam estar por escrito antes de vender assinatura.
