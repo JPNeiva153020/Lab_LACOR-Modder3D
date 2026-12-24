@@ -31,6 +31,9 @@ jobs:
       - name: Check licenses (Zero GPL/LGPL/AGPL)
         run: npm run check:licenses
 
+      - name: Check known vulnerabilities in what ships to the browser
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Run DLP check
         run: npm run check:dlp
 

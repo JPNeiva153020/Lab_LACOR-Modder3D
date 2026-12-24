@@ -19,6 +19,9 @@ export interface ProjectTemplate {
   assemblyId?: string;
   firmwareId?: string;
   arenaScenario?: string;
+  /** Quem dirige o robô ao abrir a Arena. */
+  arenaControl?: 'auto' | 'firmware';
+  arenaConfig?: Record<string, string | number>;
   missionId?: string;
 }
 
@@ -44,7 +47,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     circuitId: 'preset-line-follower-v2',
     cadId: 'cad-line-follower-v2',
     assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-line-follower',
     arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
   },
   {
     id: 'mini-sumo',
@@ -54,7 +59,11 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     circuitId: 'preset-sumo-500g-v2',
     cadId: 'cad-sumo-wedge-v2',
     assemblyId: 'asm-sumo-500g-v2',
+    firmwareId: 'fw-sumo',
     arenaScenario: 'sumo_push',
+    arenaControl: 'firmware',
+    // Sem peso e torque o robô patina e não move a caixa
+    arenaConfig: { motorId: 'n20_200rpm', extraPayloadGrams: 300 },
   },
   {
     id: 'drone',
@@ -132,6 +141,12 @@ export async function buildProjectFromTemplate(
     if (assembly) project.assembly = assemblyDocToSection(clone(assembly));
   }
 
-  if (template.arenaScenario) project.arena.config = { scenario: template.arenaScenario };
+  if (template.arenaScenario) {
+    project.arena.config = {
+      scenario: template.arenaScenario,
+      controlMode: template.arenaControl ?? 'auto',
+      ...template.arenaConfig,
+    };
+  }
   return project;
 }

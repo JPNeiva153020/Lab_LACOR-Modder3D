@@ -100,6 +100,8 @@ export const WorkbenchPose3DSchema = z.object({
 export const FirmwareSlotSchema = z.object({
   firmwareId: z.string(),
   code: z.string(),
+  /** Blocos do Blockly em JSON, para voltar a eles depois. */
+  blocks: z.string().max(1_000_000).optional(),
 });
 
 export const ElectronicsSectionSchema = z.object({

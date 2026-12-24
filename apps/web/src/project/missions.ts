@@ -1,5 +1,6 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import type { ErcReport } from '@lacor/circuit-core';
+import type { TrackProgress } from '../store/useArenaStore.js';
 import type { ProjectTemplate } from './templates.js';
 
 /** O que uma missão pode observar. A correção é feita só com isso, sem gabarito fixo. */
@@ -7,6 +8,10 @@ export interface MissionContext {
   parts: CircuitPartInstance[];
   erc: ErcReport;
   simTimeMs: number;
+  /** Código da placa em uso. */
+  code: string;
+  /** Só conta quando o código do aluno dirige o robô. */
+  track: TrackProgress;
 }
 
 export interface MissionStep {
@@ -61,6 +66,9 @@ const litSafely = (ctx: MissionContext) =>
 /** Baixo de propósito: em computador lento, o tempo simulado anda bem mais devagar que o relógio. */
 export const MIN_SIM_MS = 60;
 const simulated = (ctx: MissionContext) => ctx.simTimeMs >= MIN_SIM_MS;
+
+const FAST_LAP_SEC = 8;
+const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
 
 export const MISSIONS: Mission[] = [
   {
@@ -147,7 +155,7 @@ export const MISSIONS: Mission[] = [
     missionId: 'sonar',
     name: 'Meça distâncias',
     summary: 'Ligue um sensor ultrassônico para o robô enxergar obstáculos.',
-    goal: 'Conecte os quatro pinos do HC-SR04 ao Arduino.',
+    goal: 'Conecte o HC-SR04 ao Arduino e leia a distância na Serial.',
     category: 'training',
     steps: [
       {
@@ -177,6 +185,12 @@ export const MISSIONS: Mission[] = [
         title: 'Confira: nenhum erro crítico no ERC',
         hint: 'Se aparecer algo em vermelho, abra a aba Motor ERC para ver a correção.',
         done: (ctx) => has(ctx, SONAR) && ctx.erc.summary.critical === 0,
+      },
+      {
+        id: 'measure',
+        title: 'Escolha o exemplo “Medir distância (HC-SR04)” e simule',
+        hint: 'Os números de TRIG e ECHO no código precisam ser os pinos que você ligou. Mude a distância no Inspetor e veja a Serial acompanhar.',
+        done: (ctx) => has(ctx, SONAR) && /\bpulseIn\s*\(/.test(withoutComments(ctx.code)) && simulated(ctx),
       },
     ],
   },
@@ -223,6 +237,46 @@ export const MISSIONS: Mission[] = [
           linked(ctx, [UNO, DIGITAL], [DRIVER, /^IN1$/]) &&
           linked(ctx, [UNO, DIGITAL], [DRIVER, /^IN2$/]) &&
           ctx.erc.summary.critical === 0,
+      },
+    ],
+  },
+  {
+    id: 'mission-line',
+    missionId: 'line',
+    name: 'Ensine o robô a seguir a linha',
+    summary: 'O robô está montado, mas o código só anda reto. Complete-o e corra na pista.',
+    goal: 'Leia os sensores, corrija o rumo e complete uma volta com o seu código.',
+    category: 'line_follower',
+    circuitId: 'preset-line-follower-v2',
+    cadId: 'cad-line-follower-v2',
+    assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-line-start',
+    arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
+    steps: [
+      {
+        id: 'try',
+        title: 'Na Arena 3D, ligue o código e veja o robô sair da pista',
+        hint: 'Abra a aba Arena 3D e clique em “Ligar o código”.',
+        done: ({ track }) => track.leftLine || track.laps > 0,
+      },
+      {
+        id: 'read',
+        title: 'Leia os sensores do lado esquerdo e do direito',
+        hint: 'Em “Editar o código”, dentro do loop: int esquerda = analogRead(A1); int direita = analogRead(A3);',
+        done: ({ code }) => /\banalogRead\s*\(/.test(withoutComments(code)),
+      },
+      {
+        id: 'lap',
+        title: 'Vire para o lado que vê a linha e complete uma volta',
+        hint: 'O preto lê perto de 900 e o branco perto de 80. Se esquerda > 500, deixe a roda esquerda mais lenta que a direita. Se direita > 500, faça o contrário.',
+        done: ({ track }) => track.laps > 0,
+      },
+      {
+        id: 'fast',
+        title: `Faça uma volta em menos de ${FAST_LAP_SEC} segundos`,
+        hint: 'Corrija na medida do erro: quanto mais longe do centro, mais forte a curva. O exemplo “Seguidor de linha” mostra como.',
+        done: ({ track }) => track.bestLapSec !== null && track.bestLapSec < FAST_LAP_SEC,
       },
     ],
   },

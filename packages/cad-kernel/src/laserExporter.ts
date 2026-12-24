@@ -390,50 +390,22 @@ export async function evaluateLaserExportFromCodeCad(
   evalOpts: EvaluateCodeCadOptions,
   laserOpts: LaserExportOptions,
 ): Promise<LaserExportResult> {
-  const evalRes = await evaluateCodeCad(code, evalOpts);
-  if (!evalRes.ok || evalRes.parts.length === 0) {
-    return {
-      ok: false,
-      mode: laserOpts.mode,
-      kerfMm: laserOpts.kerfMm,
-      sheets: [],
-      totalWidthMm: 0,
-      totalHeightMm: 0,
-      dxfContent: '',
-      svgContent: '',
-      error: evalRes.error ?? 'Peça Code-CAD vazia.',
-    };
-  }
-
-  const tracker = new ManifoldTracker();
-  try {
-    const wasm = await initManifold(evalOpts.wasmUrl);
-    const manifolds: Manifold[] = [];
-    for (const part of evalRes.parts) {
-      const mesh = new wasm.Mesh({
-        numProp: 3,
-        vertProperties: part.positions,
-        triVerts: part.indices,
-      });
-      mesh.merge();
-      manifolds.push(tracker.track(new wasm.Manifold(mesh)));
-    }
-    const combined =
-      manifolds.length === 1 ? manifolds[0] : tracker.track(wasm.Manifold.union(manifolds));
-    return extractAndExportLaser(tracker, combined, laserOpts);
-  } catch (err) {
-    return {
-      ok: false,
-      mode: laserOpts.mode,
-      kerfMm: laserOpts.kerfMm,
-      sheets: [],
-      totalWidthMm: 0,
-      totalHeightMm: 0,
-      dxfContent: '',
-      svgContent: '',
-      error: err instanceof Error ? err.message : String(err),
-    };
-  } finally {
-    tracker.disposeAll();
-  }
+  let exported: LaserExportResult | undefined;
+  // Usa os sólidos originais: remontar a peça a partir da malha de tela perde as arestas.
+  const evalRes = await evaluateCodeCad(code, evalOpts, (tracker, wasm, solids) => {
+    const combined = solids.length === 1 ? solids[0] : tracker.track(wasm.Manifold.union(solids));
+    exported = extractAndExportLaser(tracker, combined, laserOpts);
+  });
+  if (evalRes.ok && exported) return exported;
+  return {
+    ok: false,
+    mode: laserOpts.mode,
+    kerfMm: laserOpts.kerfMm,
+    sheets: [],
+    totalWidthMm: 0,
+    totalHeightMm: 0,
+    dxfContent: '',
+    svgContent: '',
+    error: evalRes.error ?? 'Peça Code-CAD vazia.',
+  };
 }

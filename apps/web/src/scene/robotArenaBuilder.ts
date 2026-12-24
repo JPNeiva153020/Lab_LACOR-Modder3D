@@ -17,8 +17,10 @@ import {
   TRACK_BOARD_DEPTH_MM,
   TRACK_BOARD_WIDTH_MM,
   TRACK_LINE_WIDTH_MM,
-  getTrackCenterlinePoints,
-  type LineTrackTemplateId,
+  encodeTrack,
+  getTrackLayout,
+  getTrackStartPose,
+  type TrackRef,
   type RobotArenaConfig,
 } from '@lacor/physics-arena';
 
@@ -119,12 +121,22 @@ function getLipoLabelTexture(shortName: string): THREE.CanvasTexture {
   });
 }
 
+let lastCustomTrackKey = '';
+
 function getLineTrackTexture(
   floorHex: string,
-  templateId: LineTrackTemplateId = 'chicane_s',
+  track: TrackRef = 'chicane_s',
 ): THREE.CanvasTexture {
-  const tpl = LINE_TRACK_TEMPLATES[templateId] ?? LINE_TRACK_TEMPLATES.chicane_s;
-  return makeTex(`arena_track_v2_${templateId}_${floorHex}`, 2048, 1400, (ctx, w, h) => {
+  const custom = typeof track !== 'string';
+  const name = custom || track === 'custom' ? 'Minha pista' : LINE_TRACK_TEMPLATES[track].name;
+  const key = `arena_track_${custom ? encodeTrack(track) : track}_${floorHex}`;
+  if (custom && key !== lastCustomTrackKey) {
+    // Cada ajuste no desenho gera uma textura de 11 MB: só a atual fica na memória
+    texCache.get(lastCustomTrackKey)?.dispose();
+    texCache.delete(lastCustomTrackKey);
+    lastCustomTrackKey = key;
+  }
+  return makeTex(key, 2048, 1400, (ctx, w, h) => {
     ctx.fillStyle = floorHex;
     ctx.fillRect(0, 0, w, h);
 
@@ -159,29 +171,33 @@ function getLineTrackTexture(
 
     // Start/Finish checkered marker across the left straight (x = -620, z = +140)
     ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(mmToX(-690), mmToY(134), mmToX(-550) - mmToX(-690), 12);
+    const start = getTrackStartPose(track);
+    ctx.save();
+    ctx.translate(mmToX(start.xMm), mmToY(start.zMm));
+    ctx.rotate(-start.yawRad);
+    ctx.fillRect(mmToX(-70) - mmToX(0), -6, mmToX(140) - mmToX(0), 12);
+    ctx.restore();
 
     // Exact closed black track line matching lineTrack.ts centerline for this template!
-    const pts = getTrackCenterlinePoints(16, templateId);
+    const { points, visible } = getTrackLayout(track);
     ctx.strokeStyle = '#14171c';
     ctx.lineWidth = (TRACK_LINE_WIDTH_MM / TRACK_BOARD_WIDTH_MM) * w;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    pts.forEach((p, idx) => {
-      const px = mmToX(p.x);
-      const py = mmToY(p.z);
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    points.forEach((p, i) => {
+      if (!visible[i]) return;
+      const next = points[(i + 1) % points.length];
+      if (i === 0 || !visible[i - 1]) ctx.moveTo(mmToX(p.x), mmToY(p.z));
+      ctx.lineTo(mmToX(next.x), mmToY(next.z));
     });
-    ctx.closePath();
     ctx.stroke();
 
     // Subtle LACOR watermark + active template label in track center
     ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
     ctx.font = 'bold 40px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`LAB LACOR · ${tpl.name.toUpperCase()}`, mmToX(-40), mmToY(0));
+    ctx.fillText(`LAB LACOR · ${name.toUpperCase()}`, mmToX(-40), mmToY(0));
   });
 }
 
@@ -1052,7 +1068,10 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(TRACK_BOARD_WIDTH_MM, 20, TRACK_BOARD_DEPTH_MM),
       new THREE.MeshStandardMaterial({
-        map: getLineTrackTexture(floor.colorHex, cfg.lineTrackTemplate ?? 'chicane_s'),
+        map: getLineTrackTexture(
+          floor.colorHex,
+          cfg.lineTrackTemplate === 'custom' ? (cfg.customTrack ?? 'chicane_s') : cfg.lineTrackTemplate,
+        ),
         roughness: 0.32,
         metalness: 0.04,
       }),

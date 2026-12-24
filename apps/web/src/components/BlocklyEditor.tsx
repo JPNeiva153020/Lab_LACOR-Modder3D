@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
 
 interface BlocklyEditorProps {
-  onCodeGenerated: (cppCode: string) => void;
+  /** Blocos salvos no projeto, em JSON. */
+  savedBlocks?: string;
+  currentCode: string;
+  onCodeGenerated: (code: string, blocks: string) => void;
 }
 
 let blocksRegistered = false;
@@ -169,6 +172,51 @@ function registerLacorBlocks(): void {
       tooltip: 'Decisão reativa usando a distância real do HC-SR04 (ou obstáculo na Arena 3D)',
     },
     {
+      type: 'lacor_if_line',
+      message0: 'Se sensor de linha %1 vê %2 %3 %4 senão %5 %6',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'SENSOR',
+          options: [
+            ['S2 esquerda (A1)', 'A1'],
+            ['S4 direita (A3)', 'A3'],
+            ['S3 centro (A2)', 'A2'],
+            ['S1 ponta esquerda (A0)', 'A0'],
+            ['S5 ponta direita (A4)', 'A4'],
+          ],
+        },
+        {
+          type: 'field_dropdown',
+          name: 'COLOR',
+          options: [
+            ['preto', '>'],
+            ['branco', '<'],
+          ],
+        },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'DO' },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'ELSE' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#9333ea',
+      tooltip: 'Decide pela barra de 5 sensores. Na Arena 3D, lê a pista de verdade.',
+    },
+    {
+      type: 'lacor_wheels',
+      message0: 'Rodas: esquerda %1 %% direita %2 %%',
+      args0: [
+        { type: 'field_number', name: 'LEFT', value: 45, min: -100, max: 100, precision: 5 },
+        { type: 'field_number', name: 'RIGHT', value: 45, min: -100, max: 100, precision: 5 },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#16a34a',
+      tooltip: 'Força de cada roda pela ponte H (D5, D6, D9 e D10). Negativo anda para trás.',
+    },
+    {
       type: 'lacor_repeat',
       message0: 'Repetir %1 vezes %2 %3',
       args0: [
@@ -199,6 +247,7 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
   const outputPins = new Set<string>();
   let usesSerial = false;
   let usesServo = false;
+  let usesWheels = false;
 
   const emitChain = (firstBlock: Blockly.Block | null): string[] => {
     const lines: string[] = [];
@@ -254,6 +303,23 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
           lines.push('  }');
           break;
         }
+        case 'lacor_if_line': {
+          const sensor = cur.getFieldValue('SENSOR') || 'A1';
+          const op = cur.getFieldValue('COLOR') === '<' ? '<' : '>';
+          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
+          lines.push(`  if (analogRead(${sensor}) ${op} 500) {`);
+          lines.push(...emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`));
+          if (elseLines.length > 0) lines.push('  } else {', ...elseLines);
+          lines.push('  }');
+          break;
+        }
+        case 'lacor_wheels': {
+          const force = (field: string) =>
+            Math.round((Math.max(-100, Math.min(100, Number(cur?.getFieldValue(field) ?? 0))) * 255) / 100);
+          usesWheels = true;
+          lines.push(`  rodas(${force('LEFT')}, ${force('RIGHT')});`);
+          break;
+        }
         case 'lacor_repeat': {
           const times = Math.max(1, Math.min(20, Math.round(Number(cur.getFieldValue('TIMES') ?? 3))));
           const inner = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
@@ -276,6 +342,22 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
   const header: string[] = ['// Gerado via Blocos LACOR (Google Blockly Apache-2.0)'];
   if (usesServo) {
     header.push('#include <Servo.h>', 'Servo lacorServo;', '');
+  }
+
+  if (usesWheels) {
+    header.push(
+      '',
+      'void roda(int frente, int re, int forca) {',
+      '  analogWrite(re, forca < 0 ? -forca : 0);',
+      '  analogWrite(frente, forca > 0 ? forca : 0);',
+      '}',
+      '',
+      'void rodas(int esquerda, int direita) {',
+      '  roda(5, 6, esquerda);',
+      '  roda(9, 10, direita);',
+      '}',
+      '',
+    );
   }
 
   const autoSetup: string[] = [];
@@ -306,6 +388,8 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
 const LACOR_TOOLBOX = {
   kind: 'flyoutToolbox',
   contents: [
+    { kind: 'block', type: 'lacor_if_line' },
+    { kind: 'block', type: 'lacor_wheels' },
     { kind: 'block', type: 'lacor_if_distance' },
     { kind: 'block', type: 'lacor_repeat' },
     { kind: 'block', type: 'lacor_digital_write' },
@@ -379,7 +463,27 @@ const STARTER_STATE = {
   },
 };
 
-export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
+function loadBlocks(workspace: Blockly.WorkspaceSvg, saved: string | undefined): void {
+  if (saved) {
+    try {
+      Blockly.serialization.workspaces.load(JSON.parse(saved) as object, workspace);
+      return;
+    } catch {
+      // Blocos de outra versão ou arquivo alterado: começa do exemplo.
+      workspace.clear();
+    }
+  }
+  Blockly.serialization.workspaces.load(STARTER_STATE, workspace);
+}
+
+export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: BlocklyEditorProps) {
+  /** Código escrito à mão só dá lugar ao dos blocos quando a pessoa pede. */
+  const [handWritten, setHandWritten] = useState(false);
+  const handWrittenRef = useRef(false);
+  const emitRef = useRef<() => void>(() => {});
+  const initialBlocks = useRef(savedBlocks);
+  /** Último código que saiu dos blocos; se o atual é outro, ele foi escrito à mão. */
+  const generatedRef = useRef('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onCodeRef = useRef(onCodeGenerated);
   onCodeRef.current = onCodeGenerated;
@@ -412,22 +516,27 @@ export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
       zoom: { controls: true, wheel: true, startScale: 0.84, maxScale: 1.4, minScale: 0.5 },
       trashcan: true,
       sounds: false,
+      // Sem isto os ícones vêm de um site externo.
+      media: `${import.meta.env.BASE_URL}blockly/`,
     });
 
-    Blockly.serialization.workspaces.load(STARTER_STATE, workspace);
+    loadBlocks(workspace, initialBlocks.current);
     requestAnimationFrame(() => {
       Blockly.svgResize(workspace);
       workspace.zoomToFit();
     });
 
     const emitCode = () => {
-      const code = generateLacorCpp(workspace);
-      onCodeRef.current(code);
+      if (handWrittenRef.current) return;
+      const blocks = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
+      generatedRef.current = generateLacorCpp(workspace);
+      onCodeRef.current(generatedRef.current, blocks);
     };
-
-    emitCode();
+    emitRef.current = emitCode;
+    generatedRef.current = generateLacorCpp(workspace);
     const changeListener = (ev: Blockly.Events.Abstract) => {
-      if (ev.isUiEvent) return;
+      // O próprio carregamento também gera eventos; só mudança da pessoa conta.
+      if (ev.isUiEvent || ev.type === Blockly.Events.FINISHED_LOADING) return;
       emitCode();
     };
     workspace.addChangeListener(changeListener);
@@ -444,11 +553,35 @@ export function BlocklyEditor({ onCodeGenerated }: BlocklyEditorProps) {
     };
   }, []);
 
+  useEffect(() => {
+    handWrittenRef.current = currentCode !== generatedRef.current;
+    setHandWritten(handWrittenRef.current);
+  }, [currentCode]);
+
   return (
-    <div
-      ref={containerRef}
-      data-testid="blockly-workspace"
-      className="w-full h-full min-h-0 overflow-hidden"
-    />
+    <div className="w-full h-full flex flex-col min-h-0">
+      {handWritten && (
+        <div className="shrink-0 px-3 py-1.5 bg-raised flex items-center gap-3 text-[12px] text-ink">
+          <span className="flex-1">Seu código C++ continua valendo. Os blocos abaixo ainda não estão em uso.</span>
+          <button
+            type="button"
+            data-testid="blocks-take-over"
+            onClick={() => {
+              handWrittenRef.current = false;
+              setHandWritten(false);
+              emitRef.current();
+            }}
+            className="h-7 px-2.5 rounded bg-accent-solid text-white hover:bg-accent-solid/85"
+          >
+            Trocar pelos blocos
+          </button>
+        </div>
+      )}
+      <div
+        ref={containerRef}
+        data-testid="blockly-workspace"
+        className="w-full flex-1 min-h-0 overflow-hidden"
+      />
+    </div>
   );
 }

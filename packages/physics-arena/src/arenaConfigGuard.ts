@@ -1,4 +1,4 @@
-import { LINE_TRACK_TEMPLATES } from './lineTrack.js';
+import { LINE_TRACK_TEMPLATES, decodeTrack, encodeTrack } from './lineTrack.js';
 import {
   BATTERY_PRESETS,
   CHASSIS_MATERIALS,
@@ -15,7 +15,7 @@ const ENUMS: Partial<Record<keyof RobotArenaConfig, readonly string[]>> = {
   chassisMaterial: Object.keys(CHASSIS_MATERIALS),
   floorMaterial: Object.keys(FLOOR_MATERIALS),
   controlMode: ['auto', 'manual', 'firmware'],
-  lineTrackTemplate: Object.keys(LINE_TRACK_TEMPLATES),
+  lineTrackTemplate: [...Object.keys(LINE_TRACK_TEMPLATES), 'custom'],
   wheelType: ['slick', 'offroad', 'mecanum'],
 };
 
@@ -51,8 +51,12 @@ export function sanitizeArenaConfig(raw: Record<string, unknown>): RobotArenaCon
   for (const key of FLAGS) {
     if (typeof raw[key] === 'boolean') next[key] = raw[key];
   }
+  if (typeof raw.customTrack === 'string') next.customTrack = decodeTrack(raw.customTrack);
   const color = raw.chassisColorOverride;
   if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) next.chassisColorOverride = color;
+  if (next.lineTrackTemplate === 'custom' && !next.customTrack) {
+    next.lineTrackTemplate = DEFAULT_ARENA_CONFIG.lineTrackTemplate;
+  }
   return next as unknown as RobotArenaConfig;
 }
 
@@ -67,6 +71,7 @@ export function serializeArenaConfig(
       out[key] = value as string | number | boolean;
     }
   }
+  out.customTrack = config.customTrack ? encodeTrack(config.customTrack) : null;
   out.chassisColorOverride = config.chassisColorOverride ?? null;
   return out;
 }

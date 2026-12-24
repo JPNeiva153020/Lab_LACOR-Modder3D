@@ -1,5 +1,5 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
-export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'custom';
 export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
@@ -7,6 +7,7 @@ export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla
 export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | 'high_grip_sandpaper';
 export type ControlMode = 'auto' | 'manual' | 'firmware';
 import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
+import type { CustomTrack } from './lineTrack.js';
 
 export interface MotorPreset {
   id: MotorPresetId;
@@ -215,6 +216,8 @@ export interface RobotArenaConfig {
   baseThrottlePct: number;
   ambientLightNoisePct: number;
   lineTrackTemplate?: LineTrackTemplateId;
+  /** Pista desenhada pelo usuário; vale quando lineTrackTemplate é "custom". */
+  customTrack?: CustomTrack | null;
   chassisColorOverride?: string | null;
   wheelType?: WheelTypeId;
   showIrBar?: boolean;
@@ -242,6 +245,7 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   baseThrottlePct: 68,
   ambientLightNoisePct: 4,
   lineTrackTemplate: 'chicane_s',
+  customTrack: null,
   chassisColorOverride: null,
   wheelType: 'slick',
   showIrBar: true,
@@ -265,8 +269,20 @@ export interface FirmwarePinBridgeInput {
   d6: boolean; // Reverse / Motor A-
   d7: boolean; // Turn right
   d8: boolean; // Buzzer / FTC Launcher trigger (rising edge)
+  /** Potência de cada roda (-1..1) resolvida pela fiação da ponte H. Sem ela valem D5, D6 e D7. */
+  wheels?: { left: number; right: number };
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
+
+/** O que o robô enxerga antes de cada passo de física. */
+export interface FirmwareSensors {
+  /** S1..S5 da barra, da esquerda para a direita: 0 = branco, 1 = preto. No sumô, o branco é a borda do dojô. */
+  line: number[];
+  distanceCm: number;
+}
+
+/** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */
+export type FirmwareStep = (sensors: FirmwareSensors, dtSec: number) => FirmwarePinBridgeInput;
 
 export interface FtcBallTelemetry {
   id: number;
@@ -294,11 +310,24 @@ export interface ArenaTelemetry {
   totalMassGrams: number;
   stressPct: number;
   structuralStatus: StructuralStatus;
+  /** Potência aplicada em cada roda, de -1 a 1. */
+  wheelThrottle: [number, number];
+  /** S1..S5 da barra de linha: 0 = branco, 1 = preto. */
+  lineBar: number[];
   irSensors: number[];
   irBinary: boolean[];
   lineError: number;
   onLine: boolean;
   lapCount: number;
+  bestLapSec: number | null;
+  /** Tempo de cada volta válida, na ordem. */
+  lapTimesSec: number[];
+  /** Tempo da volta em andamento. */
+  lapTimeSec: number;
+  /** Quanto da volta em andamento já foi percorrido, de 0 a 1. */
+  lapProgress: number;
+  /** Chegadas à largada sem passar por todos os trechos. */
+  invalidLaps: number;
   sumoBoxPosMm: [number, number, number] | null;
   sumoBoxQuat: [number, number, number, number] | null;
   sumoBoxPushedOut: boolean;

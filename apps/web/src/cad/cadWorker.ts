@@ -5,6 +5,8 @@ import {
   evaluateLaserExportFromCodeCad,
   evaluateLaserExportFromVisualDoc,
   evaluateVisualDoc,
+  initManifold,
+  lockdownWorkerScope,
   type CadEvalResult,
   type CadMaterialId,
   type CadVisualDoc,
@@ -52,8 +54,21 @@ export type CadWorkerResponse =
   | { seq: number; kind: 'eval'; result: CadEvalResult }
   | { seq: number; kind: 'laser'; result: LaserExportResult };
 
+const send = self.postMessage.bind(self) as (msg: CadWorkerResponse, transfer?: Transferable[]) => void;
+let locked = false;
+
+/** O motor de geometria precisa da rede uma única vez; depois dela nada mais precisa. */
+async function isolate(): Promise<void> {
+  if (locked) return;
+  await initManifold(manifoldWasmUrl);
+  if (locked) return;
+  lockdownWorkerScope(self);
+  locked = true;
+}
+
 self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
   const req = ev.data;
+  await isolate();
 
   if (req.kind === 'export_laser_visual') {
     const result = await evaluateLaserExportFromVisualDoc(
@@ -61,7 +76,7 @@ self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
       { mode: req.mode, kerfMm: req.kerfMm, docName: req.doc.name },
       manifoldWasmUrl,
     );
-    self.postMessage({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
+    send({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
     return;
   }
 
@@ -77,7 +92,7 @@ self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
       },
       { mode: req.mode, kerfMm: req.kerfMm, docName: req.docName },
     );
-    self.postMessage({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
+    send({ seq: req.seq, kind: 'laser', result } satisfies CadWorkerResponse);
     return;
   }
 
@@ -103,5 +118,5 @@ self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
   }
 
   const response: CadWorkerResponse = { seq: req.seq, kind: 'eval', result };
-  self.postMessage(response, transferables);
+  send(response, transferables);
 };

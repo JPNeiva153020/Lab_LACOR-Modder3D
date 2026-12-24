@@ -773,6 +773,8 @@ export const CATALOG_COMPONENTS: ComponentManifest[] = rawCatalog.map((item) =>
   ComponentManifestSchema.parse(item),
 );
 
-export const CATALOG_BY_ID: Record<string, ComponentManifest> = Object.fromEntries(
-  CATALOG_COMPONENTS.map((c) => [c.id, c]),
+/** Sem prototype: um componentId "constructor" vindo de um arquivo não encontra nada. */
+export const CATALOG_BY_ID: Record<string, ComponentManifest> = Object.assign(
+  Object.create(null) as Record<string, ComponentManifest>,
+  Object.fromEntries(CATALOG_COMPONENTS.map((c) => [c.id, c])),
 );

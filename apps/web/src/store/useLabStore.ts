@@ -10,6 +10,7 @@ import {
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { feedBenchInputs } from '../sim/benchInputs.js';
 import { simController } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
@@ -92,6 +93,12 @@ export interface CompileStatus {
   error?: string;
 }
 
+interface FirmwareSlot {
+  firmwareId: string;
+  code: string;
+  blocks?: string;
+}
+
 interface LabState {
   workspaceTab: WorkspaceTab;
   project: ProjectDocument;
@@ -122,7 +129,7 @@ interface LabState {
   simServoAngleDeg: number | null;
   serialLogs: SerialLogEntry[];
   activeMcuPartId: string | null;
-  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
+  firmwareByPartId: Record<string, FirmwareSlot>;
   firmwareId: string;
   firmwareCode: string;
   compileStatus: CompileStatus;
@@ -184,7 +191,8 @@ interface LabState {
   setDrawerOpen: (open: boolean) => void;
   setActiveMcuPartId: (partId: string) => void;
   selectFirmwarePreset: (firmwareId: string) => void;
-  setFirmwareCode: (code: string) => void;
+  /** blocks acompanha o código quando ele veio dos blocos. */
+  setFirmwareCode: (code: string, blocks?: string) => void;
   startSimulation: () => void;
   stopSimulation: () => void;
   resetSimulation: () => void;
@@ -220,12 +228,12 @@ function buildInitialFirmwareMap(
   defaultUnoFw = FIRMWARE_PRESETS[0],
 ): {
   activeMcuPartId: string | null;
-  firmwareByPartId: Record<string, { firmwareId: string; code: string }>;
+  firmwareByPartId: Record<string, FirmwareSlot>;
   firmwareId: string;
   firmwareCode: string;
 } {
   const mcus = parts.filter((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
-  const map: Record<string, { firmwareId: string; code: string }> = {};
+  const map: Record<string, FirmwareSlot> = {};
   for (const mcu of mcus) {
     if (mcu.componentId === 'board.heltec.lora32_v3') {
       map[mcu.instanceId] = { firmwareId: 'heltec-mnr-lora', code: HELTEC_MNR_STARTER_CODE };
@@ -623,6 +631,7 @@ export const useLabStore = create<LabState>((set, get) => {
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
       });
+      feedBenchInputs(simController, parts, get().ercReport.netlist);
     },
 
     removePart: (partId) => {
@@ -810,7 +819,7 @@ export const useLabStore = create<LabState>((set, get) => {
       simController.stop();
       const s = get();
       const nextMap = s.activeMcuPartId
-        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { firmwareId: found.id, code: found.code } }
+        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { ...s.firmwareByPartId[s.activeMcuPartId], firmwareId: found.id, code: found.code } }
         : s.firmwareByPartId;
       set({
         firmwareByPartId: nextMap,
@@ -830,7 +839,9 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    setFirmwareCode: (firmwareCode) =>
+    setFirmwareCode: (firmwareCode, blocks) => {
+      // A placa roda o que foi gravado: código editado só vale ao ligar de novo.
+      if (get().simRunning && firmwareCode !== get().firmwareCode) get().stopSimulation();
       set((s) => ({
         firmwareCode,
         firmwareByPartId: s.activeMcuPartId
@@ -839,10 +850,12 @@ export const useLabStore = create<LabState>((set, get) => {
               [s.activeMcuPartId]: {
                 firmwareId: s.firmwareId,
                 code: firmwareCode,
+                blocks: blocks ?? s.firmwareByPartId[s.activeMcuPartId]?.blocks,
               },
             }
           : s.firmwareByPartId,
-      })),
+      }));
+    },
 
     startSimulation: () => {
       const { firmwareCode, simRunning } = get();
@@ -874,6 +887,7 @@ export const useLabStore = create<LabState>((set, get) => {
           sourceLabel: `ATmega328P · ${res.byteLength} B · ${res.instructionCount} instr`,
         },
       });
+      feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
       simController.start();
     },
 
@@ -921,6 +935,7 @@ export const useLabStore = create<LabState>((set, get) => {
           sourceLabel: `HEX externo (${fileName}) · ${res.byteLength} B`,
         },
       });
+      feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
       simController.start();
     },
 

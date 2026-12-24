@@ -15,7 +15,12 @@ export function parseIntelHex(source: string, target: Uint8Array): number {
     const recordType = parseInt(line.slice(7, 9), 16);
 
     if (Number.isNaN(byteCount) || Number.isNaN(addr) || Number.isNaN(recordType)) {
-      throw new Error(`Linha Intel HEX inválida: ${line}`);
+      throw new Error(`Linha Intel HEX inválida: ${line.slice(0, 60)}`);
+    }
+    // Todos os bytes da linha, com o de conferência, somam zero.
+    const bytes = line.slice(1).match(/../g)?.map((b) => parseInt(b, 16)) ?? [];
+    if (bytes.length !== byteCount + 5 || bytes.reduce((a, b) => a + b, 0) % 256 !== 0) {
+      throw new Error('O arquivo HEX está incompleto ou corrompido.');
     }
 
     if (recordType === 0x01) {

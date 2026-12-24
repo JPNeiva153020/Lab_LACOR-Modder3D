@@ -5,13 +5,29 @@ export interface TrackPoint2D {
   z: number; // mm
 }
 
+export interface TrackControlPoint extends TrackPoint2D {
+  /** Canto vivo, como as curvas de 90° da OBR. */
+  sharp?: boolean;
+  /** A linha some por uns 6 cm no meio do trecho que sai deste ponto. */
+  gap?: boolean;
+}
+
+export interface CustomTrack {
+  points: TrackControlPoint[];
+}
+
+/** Uma pista pronta ou uma desenhada. */
+export type TrackRef = LineTrackTemplateId | CustomTrack;
+
 export const TRACK_BOARD_WIDTH_MM = 2200;
 export const TRACK_BOARD_DEPTH_MM = 1500;
 export const TRACK_LINE_WIDTH_MM = 24;
 
+type ReadyTrackId = Exclude<LineTrackTemplateId, 'custom'>;
+
 export const LINE_TRACK_TEMPLATES: Record<
-  LineTrackTemplateId,
-  { id: LineTrackTemplateId; name: string; controlPoints: TrackPoint2D[] }
+  ReadyTrackId,
+  { id: ReadyTrackId; name: string; controlPoints: TrackControlPoint[] }
 > = {
   chicane_s: {
     id: 'chicane_s',
@@ -73,6 +89,21 @@ export const LINE_TRACK_TEMPLATES: Record<
       { x: -560, z: 440 },
     ],
   },
+  obr_90: {
+    id: 'obr_90',
+    name: 'Curvas de 90° e falhas na linha (estilo OBR)',
+    controlPoints: [
+      { x: -620, z: 240, sharp: true },
+      { x: -620, z: -440, sharp: true, gap: true },
+      { x: -60, z: -440, sharp: true },
+      { x: -60, z: -60, sharp: true },
+      { x: 320, z: -60, sharp: true },
+      { x: 320, z: -440, sharp: true },
+      { x: 720, z: -440, sharp: true, gap: true },
+      { x: 720, z: 440, sharp: true },
+      { x: -620, z: 440, sharp: true },
+    ],
+  },
 };
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -87,43 +118,102 @@ function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): 
   );
 }
 
-const cachedCenterlines = new Map<string, TrackPoint2D[]>();
-
-export function getTrackCenterlinePoints(
-  samplesPerSegment = 16,
-  templateId: LineTrackTemplateId = 'chicane_s',
-): TrackPoint2D[] {
-  const key = `${templateId}_${samplesPerSegment}`;
-  const cached = cachedCenterlines.get(key);
-  if (cached) return cached;
-
-  const ctrl = (LINE_TRACK_TEMPLATES[templateId] ?? LINE_TRACK_TEMPLATES.chicane_s).controlPoints;
-  const pts: TrackPoint2D[] = [];
-  const n = ctrl.length;
-  for (let i = 0; i < n; i++) {
-    const p0 = ctrl[(i - 1 + n) % n];
-    const p1 = ctrl[i];
-    const p2 = ctrl[(i + 1) % n];
-    const p3 = ctrl[(i + 2) % n];
-    for (let s = 0; s < samplesPerSegment; s++) {
-      const t = s / samplesPerSegment;
-      pts.push({
-        x: catmullRom(p0.x, p1.x, p2.x, p3.x, t),
-        z: catmullRom(p0.z, p1.z, p2.z, p3.z, t),
-      });
-    }
-  }
-  cachedCenterlines.set(key, pts);
-  return pts;
+export interface TrackLayout {
+  /** Centro da linha, em ordem de percurso. A pista é fechada. */
+  points: TrackPoint2D[];
+  /** false no trecho i → i+1 onde a linha some. */
+  visible: boolean[];
 }
 
-export function getTrackStartPose(_templateId: LineTrackTemplateId = 'chicane_s'): {
+const SAMPLES_PER_SEGMENT = 16;
+/** Metade do trecho apagado; as pontas arredondadas da linha comem 12 mm de cada lado. */
+const GAP_HALF_MM = 42;
+
+const layouts = new Map<LineTrackTemplateId, TrackLayout>();
+const customLayouts = new WeakMap<CustomTrack, TrackLayout>();
+
+const controlPointsOf = (track: TrackRef): TrackControlPoint[] => {
+  if (typeof track !== 'string') return track.points;
+  return (track === 'custom' ? LINE_TRACK_TEMPLATES.chicane_s : LINE_TRACK_TEMPLATES[track]).controlPoints;
+};
+
+export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
+  const cached = typeof track === 'string' ? layouts.get(track) : customLayouts.get(track);
+  if (cached) return cached;
+
+  const control = controlPointsOf(track);
+  const n = control.length;
+  const points: TrackPoint2D[] = [];
+  const visible: boolean[] = [];
+  /** Vizinho espelhado: a curva sai do canto vivo em linha reta. */
+  const mirror = (corner: TrackPoint2D, other: TrackPoint2D) => ({
+    x: 2 * corner.x - other.x,
+    z: 2 * corner.z - other.z,
+  });
+  for (let i = 0; i < n; i++) {
+    const p1 = control[i];
+    const p2 = control[(i + 1) % n];
+    const p0 = p1.sharp ? mirror(p1, p2) : control[(i - 1 + n) % n];
+    const p3 = p2.sharp ? mirror(p2, p1) : control[(i + 2) % n];
+    const segment = Array.from({ length: SAMPLES_PER_SEGMENT + 1 }, (_, s) => {
+      const t = s / SAMPLES_PER_SEGMENT;
+      return { x: catmullRom(p0.x, p1.x, p2.x, p3.x, t), z: catmullRom(p0.z, p1.z, p2.z, p3.z, t) };
+    });
+    const reach = [0];
+    for (let s = 1; s < segment.length; s++) {
+      reach.push(reach[s - 1] + Math.hypot(segment[s].x - segment[s - 1].x, segment[s].z - segment[s - 1].z));
+    }
+    const middle = reach[SAMPLES_PER_SEGMENT] / 2;
+    for (let s = 0; s < SAMPLES_PER_SEGMENT; s++) {
+      points.push(segment[s]);
+      visible.push(!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM);
+    }
+  }
+  const layout = { points, visible };
+  if (typeof track === 'string') layouts.set(track, layout);
+  else customLayouts.set(track, layout);
+  return layout;
+}
+
+export function getTrackStartPose(track: TrackRef = 'chicane_s'): {
   xMm: number;
   zMm: number;
   yawRad: number;
 } {
-  // All 3 templates share a clean left straight aligned along -Z at x = -620, z = +140
-  return { xMm: -620, zMm: 140, yawRad: 0 };
+  // As pistas prontas têm a mesma reta à esquerda; a desenhada larga no primeiro ponto.
+  if (typeof track === 'string') return { xMm: -620, zMm: 140, yawRad: 0 };
+  const { points } = getTrackLayout(track);
+  const [from, to] = [points[0], points[3]];
+  return { xMm: from.x, zMm: from.z, yawRad: Math.atan2(from.x - to.x, from.z - to.z) };
+}
+
+export const MIN_TRACK_POINTS = 4;
+export const MAX_TRACK_POINTS = 40;
+/** Até onde a linha pode ir, para o robô não bater na borda da mesa. */
+export const TRACK_LIMIT_MM = { x: 960, z: 620 } as const;
+
+/** Cópia editável de qualquer pista. */
+export const toCustomTrack = (track: TrackRef): CustomTrack => ({
+  points: controlPointsOf(track).map((p) => ({ ...p })),
+});
+
+/** Pista em texto curto, para salvar no projeto ou mandar para a equipe: "-620,240 0,100c 300,0g". */
+export const encodeTrack = ({ points }: CustomTrack): string =>
+  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}`).join(' ');
+
+export function decodeTrack(text: string): CustomTrack | null {
+  if (text.length > 1000) return null;
+  const items = text.trim().split(/\s+/);
+  if (items.length < MIN_TRACK_POINTS || items.length > MAX_TRACK_POINTS) return null;
+  const points: TrackControlPoint[] = [];
+  for (const item of items) {
+    const m = /^(-?\d{1,4}),(-?\d{1,4})(c?)(g?)$/.exec(item);
+    if (!m) return null;
+    const [x, z] = [Number(m[1]), Number(m[2])];
+    if (Math.abs(x) > TRACK_LIMIT_MM.x || Math.abs(z) > TRACK_LIMIT_MM.z) return null;
+    points.push({ x, z, ...(m[3] && { sharp: true }), ...(m[4] && { gap: true }) });
+  }
+  return { points };
 }
 
 function pointToSegmentDistSq(
@@ -153,12 +243,13 @@ function pointToSegmentDistSq(
 export function sampleTrackReflectance(
   xMm: number,
   zMm: number,
-  templateId: LineTrackTemplateId = 'chicane_s',
+  track: TrackRef = 'chicane_s',
 ): { onBlack: number; distToLineMm: number } {
-  const pts = getTrackCenterlinePoints(16, templateId);
+  const { points: pts, visible } = getTrackLayout(track);
   let minSq = Infinity;
   const n = pts.length;
   for (let i = 0; i < n; i++) {
+    if (!visible[i]) continue;
     const a = pts[i];
     const b = pts[(i + 1) % n];
     const dSq = pointToSegmentDistSq(xMm, zMm, a.x, a.z, b.x, b.z);
@@ -179,41 +270,74 @@ export interface IrArraySample {
   onLine: boolean;
 }
 
+const NOSE_DIST_MM = 76;
+/** Distância entre os sensores da barra de 5 canais. */
+const LINE_BAR_PITCH_MM = 14;
+
+/** Onde fica cada sensor de uma barra à frente do robô, da esquerda para a direita. */
+function rowPositions(count: number, pitchMm: number, xMm: number, zMm: number, yawRad: number): TrackPoint2D[] {
+  const sinY = Math.sin(yawRad);
+  const cosY = Math.cos(yawRad);
+  return Array.from({ length: count }, (_, i) => {
+    const lateralMm = (i - (count - 1) / 2) * pitchMm;
+    return {
+      x: xMm - sinY * NOSE_DIST_MM + cosY * lateralMm,
+      z: zMm - cosY * NOSE_DIST_MM - sinY * lateralMm,
+    };
+  });
+}
+
+export const lineBarPositions = (xMm: number, zMm: number, yawRad: number): TrackPoint2D[] =>
+  rowPositions(5, LINE_BAR_PITCH_MM, xMm, zMm, yawRad);
+
+/** Lê count sensores alinhados à frente do robô, da esquerda para a direita. */
+function sampleRow(
+  count: number,
+  pitchMm: number,
+  robotXMm: number,
+  robotZMm: number,
+  yawRad: number,
+  noisePct: number,
+  seed: number,
+  track: TrackRef,
+): number[] {
+  return rowPositions(count, pitchMm, robotXMm, robotZMm, yawRad).map(({ x, z }, i) => {
+    const { onBlack } = sampleTrackReflectance(x, z, track);
+    if (noisePct <= 0) return onBlack;
+    const n = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    const frac = n - Math.floor(n) - 0.5;
+    return Math.max(0, Math.min(1, onBlack + frac * (noisePct / 100) * 0.9));
+  });
+}
+
+/** Barra de 5 canais (S1..S5) que o código do aluno lê. */
+export function sampleLineBar(
+  robotXMm: number,
+  robotZMm: number,
+  yawRad: number,
+  noisePct: number,
+  seed = 0,
+  track: TrackRef = 'chicane_s',
+): number[] {
+  return sampleRow(5, LINE_BAR_PITCH_MM, robotXMm, robotZMm, yawRad, noisePct, seed, track);
+}
+
 export function sampleIrSensorArray(
   robotXMm: number,
   robotZMm: number,
   yawRad: number,
   noisePct: number,
   deterministicSeed = 0,
-  templateId: LineTrackTemplateId = 'chicane_s',
+  track: TrackRef = 'chicane_s',
 ): IrArraySample {
-  const sinY = Math.sin(yawRad);
-  const cosY = Math.cos(yawRad);
-  const fwdX = -sinY;
-  const fwdZ = -cosY;
-  const rightX = cosY;
-  const rightZ = -sinY;
-
-  const noseDistMm = 76;
-  const spacingMm = 9.5;
+  const values = sampleRow(8, 9.5, robotXMm, robotZMm, yawRad, noisePct, deterministicSeed, track);
   const irSensors: number[] = [];
   const irBinary: boolean[] = [];
 
   let weightedSum = 0;
   let totalWeight = 0;
 
-  for (let i = 0; i < 8; i++) {
-    const lateralMm = (i - 3.5) * spacingMm;
-    const sx = robotXMm + fwdX * noseDistMm + rightX * lateralMm;
-    const sz = robotZMm + fwdZ * noseDistMm + rightZ * lateralMm;
-    let val = sampleTrackReflectance(sx, sz, templateId).onBlack;
-
-    if (noisePct > 0) {
-      const n = Math.sin(deterministicSeed * 12.9898 + i * 78.233) * 43758.5453;
-      const frac = n - Math.floor(n) - 0.5;
-      val = Math.max(0, Math.min(1, val + frac * (noisePct / 100) * 0.9));
-    }
-
+  values.forEach((val, i) => {
     irSensors.push(Number(val.toFixed(2)));
     const active = val >= 0.42;
     irBinary.push(active);
@@ -221,7 +345,7 @@ export function sampleIrSensorArray(
       weightedSum += (i - 3.5) * val;
       totalWeight += val;
     }
-  }
+  });
 
   const onLine = totalWeight > 0.35;
   const lineError = onLine ? Number((weightedSum / totalWeight).toFixed(3)) : 0;

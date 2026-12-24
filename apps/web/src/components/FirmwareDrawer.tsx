@@ -6,6 +6,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { Blocks, Code2, Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
+import { useProjectStore } from '../project/useProjectStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 
 const BlocklyEditor = lazy(() =>
@@ -46,6 +47,8 @@ export function FirmwareDrawer() {
   const loadExternalHex = useLabStore((s) => s.loadExternalHex);
   const clearSerial = useLabStore((s) => s.clearSerial);
 
+  const savedBlocks = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.blocks);
+  const projectId = useProjectStore((s) => s.currentId);
   const [editorMode, setEditorMode] = useState<'code' | 'blocks'>('code');
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
@@ -109,8 +112,8 @@ export function FirmwareDrawer() {
   const handleHexUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    loadExternalHex(file.name, text);
+    // Um HEX de ATmega328P tem menos de 100 KB; acima de 1 MB não é um programa.
+    loadExternalHex(file.name, file.size > 1_000_000 ? '' : await file.text());
     ev.target.value = '';
   };
 
@@ -250,7 +253,12 @@ export function FirmwareDrawer() {
                   </div>
                 }
               >
-                <BlocklyEditor onCodeGenerated={(code) => setFirmwareCode(code)} />
+                <BlocklyEditor
+                  key={`${projectId}:${activeMcuPartId}`}
+                  savedBlocks={savedBlocks}
+                  currentCode={firmwareCode}
+                  onCodeGenerated={setFirmwareCode}
+                />
               </Suspense>
             </div>
           )}

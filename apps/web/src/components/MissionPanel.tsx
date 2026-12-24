@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Lightbulb } from 'lucide-react';
 import { MIN_SIM_MS, MISSIONS, findMission, markMissionCompleted } from '../project/missions.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import { useArenaStore } from '../store/useArenaStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 
 export function MissionPanel() {
@@ -10,10 +11,12 @@ export function MissionPanel() {
   const parts = useLabStore((s) => s.project.circuit.parts);
   const erc = useLabStore((s) => s.ercReport);
   const ran = useLabStore((s) => s.simTimeMs >= MIN_SIM_MS);
+  const code = useLabStore((s) => s.firmwareCode);
+  const track = useArenaStore((s) => s.progress);
   const [open, setOpen] = useState(true);
   const [hintFor, setHintFor] = useState<string | null>(null);
 
-  const ctx = { parts, erc, simTimeMs: ran ? MIN_SIM_MS : 0 };
+  const ctx = { parts, erc, simTimeMs: ran ? MIN_SIM_MS : 0, code, track };
   const done = mission ? mission.steps.map((step) => step.done(ctx)) : [];
   const current = done.indexOf(false);
   const finished = mission !== undefined && current === -1;
@@ -29,7 +32,7 @@ export function MissionPanel() {
     <section
       aria-label="Missão"
       data-testid="mission-panel"
-      className="w-[292px] max-h-[60%] shrink-0 overflow-y-auto bg-panel border-l border-b border-line text-[12px]"
+      className="w-full max-h-[60%] shrink-0 overflow-y-auto bg-panel border-l border-b border-line text-[12px]"
     >
       <button
         type="button"

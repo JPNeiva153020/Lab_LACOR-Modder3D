@@ -47,6 +47,8 @@ interface ProjectState {
   closeHome: () => void;
   dismissNotice: () => void;
   openProject: (projectId: string) => Promise<void>;
+  /** Peças e fios de um projeto salvo, para a miniatura. */
+  loadCircuit: (projectId: string) => Promise<LacorProjectV2['electronics'] | null>;
   createFromTemplate: (template: ProjectTemplate) => Promise<void>;
   renameCurrent: (name: string) => void;
   duplicateProject: (projectId: string) => Promise<void>;
@@ -267,6 +269,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         if (!(await leaveCurrent())) return;
         activate(await readProject(projectId));
       }),
+
+    loadCircuit: async (projectId) => (await repo.get(projectId))?.electronics ?? null,
 
     createFromTemplate: (template) =>
       run(async () => {
