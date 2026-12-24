@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -28,8 +31,44 @@ const contentSecurityPolicy: Plugin = {
   ],
 };
 
+/** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
+const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
+
+/** Monta o sw.js com a lista exata de arquivos deste build. */
+const offline: Plugin = {
+  name: 'lacor-offline',
+  apply: 'build',
+  enforce: 'post',
+  generateBundle(_options, bundle) {
+    const publicDir = join(import.meta.dirname, 'public');
+    const publicFiles = readdirSync(publicDir, { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile())
+      .map((f) => join(f.parentPath, f.name));
+    const hash = createHash('sha256');
+    const names = Object.keys(bundle).filter((name) => !SKIP_OFFLINE.test(name)).sort();
+    for (const name of names) {
+      const file = bundle[name];
+      hash.update(name).update(file.type === 'chunk' ? file.code : file.source);
+    }
+    for (const file of publicFiles) hash.update(readFileSync(file));
+    const files = [
+      './',
+      ...names.filter((name) => name !== 'index.html'),
+      ...publicFiles.map((file) => file.slice(publicDir.length + 1).replaceAll('\\', '/')),
+    ];
+    this.emitFile({
+      type: 'asset',
+      fileName: 'sw.js',
+      source:
+        `const VERSION = ${JSON.stringify(hash.digest('hex').slice(0, 12))};\n` +
+        `const FILES = ${JSON.stringify(files)};\n` +
+        readFileSync(join(import.meta.dirname, 'src/sw.js'), 'utf8'),
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy, offline],
   optimizeDeps: {
     exclude: ['manifold-3d'],
   },
