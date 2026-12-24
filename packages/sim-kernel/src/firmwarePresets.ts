@@ -130,8 +130,24 @@ void loop() {
     name: 'Robô Autônomo Desvia-Obstáculo (HC-SR04 + if/else)',
     description:
       'Lê a distância em tempo real do sensor HC-SR04 (ou da Arena 3D em HIL): se < 30 cm recua, gira e aciona o buzzer; senão avança.',
-    code: `// Lab LACOR Modder3D — Firmware Reativo Closed-Loop HIL (HC-SR04)
+    code: `// Desvia de obstáculos com o HC-SR04. Confira se os pinos são os que você ligou.
+const int TRIG = 9;
+const int ECHO = 10;
+
+int distanciaCm() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long tempo = pulseIn(ECHO, HIGH, 30000);
+  if (tempo == 0) return 400;  // sem eco: caminho livre
+  return tempo / 58;
+}
+
 void setup() {
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
   Serial.begin(9600);
   pinMode(5, OUTPUT);
   pinMode(6, OUTPUT);
@@ -141,7 +157,7 @@ void setup() {
 }
 
 void loop() {
-  if (readDistanceCm() < 30) {
+  if (distanciaCm() < 30) {
     tone(8, 2400);
     digitalWrite(5, LOW);
     digitalWrite(6, HIGH);
@@ -368,6 +384,122 @@ void loop() {
   roda(5, 6, BASE + correcao);
   roda(9, 10, BASE - correcao);
   delay(4);
+}
+`,
+  },
+  {
+    id: 'fw-obr',
+    name: 'Resgate estilo OBR: falhas, cruzamento e obstáculo',
+    description:
+      'Segue a linha, passa reto nas falhas e nos cruzamentos e contorna a caixa que o ultrassom encontra.',
+    code: `const int ESQ_FRENTE = 5;
+const int ESQ_RE     = 6;
+const int DIR_FRENTE = 9;
+const int DIR_RE     = 10;
+const int TRIG = 2;
+const int ECHO = 3;
+
+const int BASE = 120;        // 0 a 255
+const int KP = 60;
+const int KD = 90;
+const int PERTO_CM = 9;      // distância para começar o desvio
+
+int ultimoErro = 0;
+unsigned long viuLinha = 0;  // última vez em que viu a linha
+int ladoQuina = 0;           // -1 ou 1: só uma ponta da barra viu preto
+unsigned long viuQuina = 0;
+unsigned long mediu = 0;     // última medida do ultrassom
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+}
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  analogWrite(frente, max(forca, 0));
+  analogWrite(re, max(-forca, 0));
+}
+
+void andar(int esquerda, int direita) {
+  roda(ESQ_FRENTE, ESQ_RE, esquerda);
+  roda(DIR_FRENTE, DIR_RE, direita);
+}
+
+bool preto(int sensor) {
+  return analogRead(A0 + sensor) > 450;
+}
+
+int distanciaCm() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long tempo = pulseIn(ECHO, HIGH, 6000);
+  if (tempo == 0) return 400;  // sem eco: caminho livre
+  return tempo / 58;
+}
+
+// Sai pela direita, dá a volta na caixa e reencontra a linha.
+// Os tempos valem para este robô: com outro motor ou peso, ajuste os delays.
+void desviar() {
+  Serial.println("Obstaculo: desviando");
+  andar(130, -130);
+  delay(130);
+  andar(120, 120);
+  delay(120);
+  andar(80, 150);
+  delay(500);
+  while (!preto(1) && !preto(2) && !preto(3)) {
+    delay(2);
+  }
+  // Chegou de lado: avança até o eixo das rodas ficar na linha e gira para a direita
+  andar(110, 110);
+  delay(130);
+  andar(90, -90);
+  while (!preto(2)) {
+    delay(1);
+  }
+  ultimoErro = 0;
+}
+
+void loop() {
+  if (millis() - mediu > 60) {
+    mediu = millis();
+    if (distanciaCm() < PERTO_CM) desviar();
+  }
+
+  int soma = 0;
+  int total = 0;
+  for (int i = 0; i < 5; i++) {
+    if (preto(i)) {
+      soma += i - 2;
+      total++;
+    }
+  }
+
+  // Quina: só uma ponta vê preto. No cruzamento, as duas veem.
+  if (preto(0) != preto(4)) {
+    ladoQuina = preto(4) ? 1 : -1;
+    viuQuina = millis();
+  }
+
+  if (total > 0) {
+    int erro = soma * 10 / total;  // -20 a 20
+    int correcao = (erro * KP + (erro - ultimoErro) * KD) / 10;
+    andar(BASE + correcao, BASE - correcao);
+    ultimoErro = erro;
+    viuLinha = millis();
+  } else if (viuLinha - viuQuina > 150 && millis() - viuLinha < 500) {
+    andar(BASE, BASE);             // sumiu sem quina: é uma falha, siga reto
+  } else if (ladoQuina < 0) {
+    andar(-110, 130);              // quina à esquerda
+  } else {
+    andar(130, -110);
+  }
+  delay(5);
 }
 `,
   },

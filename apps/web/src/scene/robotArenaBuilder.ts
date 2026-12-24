@@ -20,6 +20,7 @@ import {
   encodeTrack,
   getTrackLayout,
   getTrackStartPose,
+  TRACK_OBSTACLE_MM,
   type TrackRef,
   type RobotArenaConfig,
 } from '@lacor/physics-arena';
@@ -1057,6 +1058,9 @@ export interface ArenaStageVisual {
 /**
  * Builds the 3D arena floor/ramp/dohyo/FTC stage matching Rapier3D's exact geometry in mm (1 unit = 1 mm).
  */
+const lineTrackOf = ({ lineTrackTemplate = 'chicane_s', customTrack }: RobotArenaConfig): TrackRef =>
+  lineTrackTemplate === 'custom' ? (customTrack ?? 'chicane_s') : lineTrackTemplate;
+
 export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   const root = new THREE.Group();
   const floor = FLOOR_MATERIALS[cfg.floorMaterial];
@@ -1068,10 +1072,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(TRACK_BOARD_WIDTH_MM, 20, TRACK_BOARD_DEPTH_MM),
       new THREE.MeshStandardMaterial({
-        map: getLineTrackTexture(
-          floor.colorHex,
-          cfg.lineTrackTemplate === 'custom' ? (cfg.customTrack ?? 'chicane_s') : cfg.lineTrackTemplate,
-        ),
+        map: getLineTrackTexture(floor.colorHex, lineTrackOf(cfg)),
         roughness: 0.32,
         metalness: 0.04,
       }),
@@ -1079,6 +1080,19 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     board.position.y = -10;
     board.receiveShadow = true;
     root.add(board);
+
+    const { side, height } = TRACK_OBSTACLE_MM;
+    for (const { x, z, yawRad } of getTrackLayout(lineTrackOf(cfg)).obstacles) {
+      const box = new THREE.Mesh(
+        rbox(side, height, side),
+        new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.7 }),
+      );
+      box.position.set(x, height / 2, z);
+      box.rotation.y = yawRad;
+      box.castShadow = true;
+      box.receiveShadow = true;
+      root.add(box);
+    }
 
     // Subtle dark competition border frame
     const frameMat = new THREE.MeshStandardMaterial({ color: '#1e242e', roughness: 0.6 });

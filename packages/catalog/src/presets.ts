@@ -1137,6 +1137,42 @@ const rawPresets: ProjectDocument[] = [
   },
 ];
 
-export const LACOR_PRESETS: ProjectDocument[] = rawPresets.map((p) =>
+const follower = rawPresets.find((p) => p.id === 'preset-line-follower-v2')!;
+const sonarWire = (id: string, uno: string, sonar: string, color: string) => ({
+  id,
+  from: { partId: 'uno_1', pinId: uno },
+  to: { partId: 'us_front', pinId: sonar },
+  color,
+});
+
+/** O seguidor de linha com um ultrassom na frente, para as pistas com obstáculo. */
+const followerWithSonar = {
+  ...follower,
+  id: 'preset-line-follower-sonar',
+  name: 'Seguidor de Linha com Ultrassom — Resgate estilo OBR',
+  description: 'O seguidor de linha com um HC-SR04 em D2 (TRIG) e D3 (ECHO) para enxergar obstáculos.',
+  circuit: {
+    parts: [
+      ...follower.circuit.parts,
+      {
+        instanceId: 'us_front',
+        componentId: 'sensor.hcsr04',
+        label: 'US1 · HC-SR04 (Obstáculo)',
+        positionMm: [62, 40],
+        rotationDeg: 0,
+        attrs: { distanceCm: 80 },
+      },
+    ],
+    wires: [
+      ...follower.circuit.wires,
+      sonarWire('wl_us_vcc', '5V', 'VCC', '#ef4444'),
+      sonarWire('wl_us_gnd', 'GND_1', 'GND', '#1f2937'),
+      sonarWire('wl_us_trig', 'D2', 'TRIG', '#22c55e'),
+      sonarWire('wl_us_echo', 'D3', 'ECHO', '#eab308'),
+    ],
+  },
+};
+
+export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar].map((p) =>
   ProjectDocumentSchema.parse(p),
 );

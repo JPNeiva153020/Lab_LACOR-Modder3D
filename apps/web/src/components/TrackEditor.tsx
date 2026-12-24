@@ -7,6 +7,7 @@ import {
   TRACK_BOARD_WIDTH_MM,
   TRACK_LIMIT_MM,
   TRACK_LINE_WIDTH_MM,
+  TRACK_OBSTACLE_MM,
   decodeTrack,
   encodeTrack,
   getTrackLayout,
@@ -177,6 +178,19 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
           className="cursor-copy"
           onPointerDown={addAt}
         />
+        {layout.obstacles.map((o) => (
+          <rect
+            key={`${o.x},${o.z}`}
+            data-testid="track-obstacle"
+            x={-TRACK_OBSTACLE_MM.side / 2}
+            y={-TRACK_OBSTACLE_MM.side / 2}
+            width={TRACK_OBSTACLE_MM.side}
+            height={TRACK_OBSTACLE_MM.side}
+            transform={`translate(${o.x} ${o.z}) rotate(${(-o.yawRad * 180) / Math.PI})`}
+            fill="#ea580c"
+            pointerEvents="none"
+          />
+        ))}
         <g transform={`translate(${start.xMm} ${start.zMm}) rotate(${(-start.yawRad * 180) / Math.PI})`} pointerEvents="none">
           <path d="M-70 0H70" stroke="#0284c7" strokeWidth={12} />
           <path d="M0 -110L-26 -64H26Z" fill="#0284c7" />
@@ -229,6 +243,14 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
         <label className="flex items-center gap-1.5 min-h-8">
           <input type="checkbox" checked={Boolean(point?.gap)} onChange={(e) => change(selected, { gap: e.target.checked })} />
           Falha na linha depois dele
+        </label>
+        <label className="flex items-center gap-1.5 min-h-8">
+          <input
+            type="checkbox"
+            checked={Boolean(point?.obstacle)}
+            onChange={(e) => change(selected, { obstacle: e.target.checked })}
+          />
+          Obstáculo depois dele
         </label>
         <button
           type="button"

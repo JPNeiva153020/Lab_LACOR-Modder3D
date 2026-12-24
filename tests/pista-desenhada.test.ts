@@ -14,7 +14,7 @@ import {
 import { TrackLog, bestLap } from '../apps/web/src/sim/trackLog.js';
 import { CODE, drive } from './helpers/pista.js';
 
-const TEXT = '-600,300 -600,-300cg 500,-300c 500,300';
+const TEXT = '-600,300 -600,-300cg 500,-300co 500,300';
 
 describe('pista desenhada', () => {
   it('vai e volta pelo texto e pelo arquivo do projeto', () => {
@@ -64,6 +64,29 @@ describe('pista desenhada', () => {
     // Corta a parte de cima, depois faz uma volta certa
     expect(walk([...points.slice(0, 12), ...points.slice(40), ...lap])).toEqual({ valid: 1, invalid: 1, backwards: false });
     expect(walk([...points].reverse())).toEqual({ valid: 0, invalid: 0, backwards: true });
+  });
+
+  it('no cruzamento continua no trecho em que vinha, e entrar no outro é atalho', () => {
+    const { points } = getTrackLayout('obr_completa');
+    const start = getTrackStartPose('obr_completa');
+    const first = points.findIndex((p) => p.z <= start.zMm);
+    const lap = [...points.slice(first), ...points.slice(0, first + 1)];
+    const walk = (path: typeof points) => {
+      const laps = new LapTracker('obr_completa');
+      path.forEach((p, i) => laps.update(p.x, p.z, i * 0.1));
+      return [laps.lapTimesSec.length, laps.invalidLaps];
+    };
+    expect(walk(lap)).toEqual([1, 0]);
+    // A linha se cruza em (-100, -200): na primeira passagem, vira e segue pela outra
+    const near = lap.flatMap((p, i) => (Math.hypot(p.x + 100, p.z + 200) < 40 ? [i] : []));
+    expect(walk([...lap.slice(0, near[0]), ...lap.slice(near[near.length - 1])])).toEqual([0, 1]);
+  });
+
+  it('o obstáculo fica no meio do trecho', () => {
+    const { obstacles } = getTrackLayout(decodeTrack('-600,300c -600,-300co 600,-300c 600,300c')!);
+    expect(obstacles).toHaveLength(1);
+    expect(obstacles[0].x).toBeCloseTo(0);
+    expect(obstacles[0].z).toBe(-300);
   });
 
   it('o robô corre na pista desenhada', async () => {

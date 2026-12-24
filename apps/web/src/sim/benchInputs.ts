@@ -9,31 +9,44 @@ const pinNumber = (pinId: string): number | null => {
   return m ? Number(m[2]) + (m[1] === 'A' ? 14 : 0) : null;
 };
 
+/** Pinos do Uno ligados a um pino de uma peça da bancada. */
+function unoFinder(parts: CircuitPartInstance[], netlist: NetlistResult) {
+  const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
+  const net = (part: CircuitPartInstance, pin: string): ElectricalNet | undefined =>
+    netlist.netById[netlist.pinToNetId[makePinKey(part.instanceId, pin)]];
+  const unoPins = (n: ElectricalNet | undefined) =>
+    (n?.pins ?? []).flatMap((p) => {
+      const number = uno && p.partId === uno.instanceId ? pinNumber(p.pinId) : null;
+      return number === null ? [] : [number];
+    });
+  return { net, unoPins };
+}
+
+/** Sensores ultrassônicos com alimentação, TRIG e ECHO ligados ao Uno. */
+export function wiredSonars(parts: CircuitPartInstance[], netlist: NetlistResult): SonarInput[] {
+  const { net, unoPins } = unoFinder(parts, netlist);
+  return parts.flatMap((part) => {
+    if (part.componentId !== 'sensor.hcsr04') return [];
+    const [trig] = unoPins(net(part, 'TRIG'));
+    const [echo] = unoPins(net(part, 'ECHO'));
+    const powered = net(part, 'VCC')?.hasPower && net(part, 'GND')?.hasGround;
+    if (!powered || trig === undefined || echo === undefined || trig === echo) return [];
+    return [{ trig, echo, distanceCm: Number(part.attrs.distanceCm ?? 28) }];
+  });
+}
+
 /** Leva ao código os sensores da bancada pelos fios que o aluno ligou. */
 export function feedBenchInputs(
   runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput'>,
   parts: CircuitPartInstance[],
   netlist: NetlistResult,
 ): void {
-  const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
-  if (!uno) return;
-  const net = (part: CircuitPartInstance, pin: string): ElectricalNet | undefined =>
-    netlist.netById[netlist.pinToNetId[makePinKey(part.instanceId, pin)]];
-  const unoPins = (n: ElectricalNet | undefined) =>
-    (n?.pins ?? []).flatMap((p) => {
-      const number = p.partId === uno.instanceId ? pinNumber(p.pinId) : null;
-      return number === null ? [] : [number];
-    });
+  if (!parts.some((p) => p.componentId === 'board.arduino.uno')) return;
+  const { net, unoPins } = unoFinder(parts, netlist);
 
-  const sonars: SonarInput[] = [];
   for (const part of parts) {
     if (part.componentId === 'sensor.hcsr04') {
-      const distanceCm = Number(part.attrs.distanceCm ?? 28);
-      runner.setSensorInputs({ distanceCm });
-      const [trig] = unoPins(net(part, 'TRIG'));
-      const [echo] = unoPins(net(part, 'ECHO'));
-      const powered = net(part, 'VCC')?.hasPower && net(part, 'GND')?.hasGround;
-      if (powered && trig !== undefined && echo !== undefined && trig !== echo) sonars.push({ trig, echo, distanceCm });
+      runner.setSensorInputs({ distanceCm: Number(part.attrs.distanceCm ?? 28) });
     } else if (part.componentId === 'input.potentiometer.10k') {
       if (!net(part, 'VCC')?.hasPower || !net(part, 'GND')?.hasGround) continue;
       const volts = (Number(part.attrs.valuePct ?? 50) / 100) * Math.min(5, net(part, 'VCC')!.maxSupplyVoltageV);
@@ -56,5 +69,5 @@ export function feedBenchInputs(
       });
     }
   }
-  runner.setSensorInputs({ sonars });
+  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist) });
 }

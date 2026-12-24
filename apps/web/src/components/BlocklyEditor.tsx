@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
+import { DEFAULT_SONAR_PINS, generateLacorCpp, type WheelPins } from '../blocks/generateCpp.js';
+
+const SONAR_PIN_OPTIONS = Array.from({ length: 12 }, (_, i) => [`D${i + 2}`, String(i + 2)]);
 
 interface BlocklyEditorProps {
+  /** Pinos ligados na bancada: os blocos novos já saem com eles. */
+  sonarPins?: { trig: string; echo: string };
+  wheelPins?: WheelPins;
   /** Blocos salvos no projeto, em JSON. */
   savedBlocks?: string;
   currentCode: string;
@@ -143,8 +149,10 @@ function registerLacorBlocks(): void {
     },
     {
       type: 'lacor_if_distance',
-      message0: 'Se distância HC-SR04 %1 %2 cm %3 %4 senão %5 %6',
+      message0: 'Se HC-SR04 (TRIG %1 ECHO %2) %3 %4 cm %5 %6 senão %7 %8',
       args0: [
+        { type: 'field_dropdown', name: 'TRIG', options: SONAR_PIN_OPTIONS },
+        { type: 'field_dropdown', name: 'ECHO', options: SONAR_PIN_OPTIONS },
         {
           type: 'field_dropdown',
           name: 'OP',
@@ -169,7 +177,7 @@ function registerLacorBlocks(): void {
       previousStatement: null,
       nextStatement: null,
       colour: '#9333ea',
-      tooltip: 'Decisão reativa usando a distância real do HC-SR04 (ou obstáculo na Arena 3D)',
+      tooltip: 'Decide pela distância. TRIG e ECHO precisam ser os pinos ligados na bancada.',
     },
     {
       type: 'lacor_if_line',
@@ -214,7 +222,7 @@ function registerLacorBlocks(): void {
       previousStatement: null,
       nextStatement: null,
       colour: '#16a34a',
-      tooltip: 'Força de cada roda pela ponte H (D5, D6, D9 e D10). Negativo anda para trás.',
+      tooltip: 'Força de cada roda pela ponte H. Usa os pinos ligados na bancada; sem ponte H, D5, D6, D9 e D10. Negativo anda para trás.',
     },
     {
       type: 'lacor_repeat',
@@ -239,158 +247,12 @@ function registerLacorBlocks(): void {
   ]);
 }
 
-function sanitizeSerialText(raw: string): string {
-  return raw.replace(/["\\\r\n]/g, ' ').slice(0, 60);
-}
-
-function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
-  const outputPins = new Set<string>();
-  let usesSerial = false;
-  let usesServo = false;
-  let usesWheels = false;
-
-  const emitChain = (firstBlock: Blockly.Block | null): string[] => {
-    const lines: string[] = [];
-    let cur = firstBlock;
-    while (cur) {
-      switch (cur.type) {
-        case 'lacor_digital_write': {
-          const pin = cur.getFieldValue('PIN') || '13';
-          const state = cur.getFieldValue('STATE') || 'HIGH';
-          outputPins.add(pin);
-          lines.push(`  digitalWrite(${pin}, ${state});`);
-          break;
-        }
-        case 'lacor_delay': {
-          const ms = Math.max(10, Math.min(5000, Number(cur.getFieldValue('MS') ?? 450)));
-          lines.push(`  delay(${Math.round(ms)});`);
-          break;
-        }
-        case 'lacor_servo_write': {
-          const angle = Math.max(0, Math.min(180, Number(cur.getFieldValue('ANGLE') ?? 90)));
-          usesServo = true;
-          lines.push(`  lacorServo.write(${Math.round(angle)});`);
-          break;
-        }
-        case 'lacor_serial_println': {
-          const text = sanitizeSerialText(String(cur.getFieldValue('TEXT') ?? ''));
-          usesSerial = true;
-          lines.push(`  Serial.println("${text}");`);
-          break;
-        }
-        case 'lacor_tone': {
-          const pin = cur.getFieldValue('PIN') || '8';
-          const mode = cur.getFieldValue('MODE') || 'ON';
-          outputPins.add(pin);
-          if (mode === 'ON') {
-            lines.push(`  tone(${pin}, 2400);`);
-          } else {
-            lines.push(`  noTone(${pin});`);
-          }
-          break;
-        }
-        case 'lacor_if_distance': {
-          const op = cur.getFieldValue('OP') === '>' ? '>' : '<';
-          const cm = Math.max(2, Math.min(250, Math.round(Number(cur.getFieldValue('CM') ?? 30))));
-          const thenLines = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
-          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
-          lines.push(`  if (readDistanceCm() ${op} ${cm}) {`);
-          lines.push(...(thenLines.length > 0 ? thenLines : ['    delay(50);']));
-          if (elseLines.length > 0) {
-            lines.push('  } else {');
-            lines.push(...elseLines);
-          }
-          lines.push('  }');
-          break;
-        }
-        case 'lacor_if_line': {
-          const sensor = cur.getFieldValue('SENSOR') || 'A1';
-          const op = cur.getFieldValue('COLOR') === '<' ? '<' : '>';
-          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
-          lines.push(`  if (analogRead(${sensor}) ${op} 500) {`);
-          lines.push(...emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`));
-          if (elseLines.length > 0) lines.push('  } else {', ...elseLines);
-          lines.push('  }');
-          break;
-        }
-        case 'lacor_wheels': {
-          const force = (field: string) =>
-            Math.round((Math.max(-100, Math.min(100, Number(cur?.getFieldValue(field) ?? 0))) * 255) / 100);
-          usesWheels = true;
-          lines.push(`  rodas(${force('LEFT')}, ${force('RIGHT')});`);
-          break;
-        }
-        case 'lacor_repeat': {
-          const times = Math.max(1, Math.min(20, Math.round(Number(cur.getFieldValue('TIMES') ?? 3))));
-          const inner = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
-          lines.push(`  for (int i = 0; i < ${times}; i++) {`);
-          lines.push(...(inner.length > 0 ? inner : ['    delay(50);']));
-          lines.push('  }');
-          break;
-        }
-      }
-      cur = cur.getNextBlock();
-    }
-    return lines;
-  };
-
-  const topBlocks = workspace.getTopBlocks(true);
-  const root = topBlocks.find((b) => b.type === 'lacor_setup_loop');
-  const setupLines = root ? emitChain(root.getInputTargetBlock('SETUP')) : [];
-  const loopLines = root ? emitChain(root.getInputTargetBlock('LOOP')) : [];
-
-  const header: string[] = ['// Gerado via Blocos LACOR (Google Blockly Apache-2.0)'];
-  if (usesServo) {
-    header.push('#include <Servo.h>', 'Servo lacorServo;', '');
-  }
-
-  if (usesWheels) {
-    header.push(
-      '',
-      'void roda(int frente, int re, int forca) {',
-      '  analogWrite(re, forca < 0 ? -forca : 0);',
-      '  analogWrite(frente, forca > 0 ? forca : 0);',
-      '}',
-      '',
-      'void rodas(int esquerda, int direita) {',
-      '  roda(5, 6, esquerda);',
-      '  roda(9, 10, direita);',
-      '}',
-      '',
-    );
-  }
-
-  const autoSetup: string[] = [];
-  if (usesSerial) {
-    autoSetup.push('  Serial.begin(9600);');
-  }
-  for (const pin of [...outputPins].sort((a, b) => Number(a) - Number(b))) {
-    autoSetup.push(`  pinMode(${pin}, OUTPUT);`);
-  }
-  if (usesServo) {
-    autoSetup.push('  lacorServo.attach(9);');
-  }
-
-  return [
-    ...header,
-    'void setup() {',
-    ...autoSetup,
-    ...setupLines,
-    '}',
-    '',
-    'void loop() {',
-    ...(loopLines.length > 0 ? loopLines : ['  delay(250);']),
-    '}',
-    '',
-  ].join('\n');
-}
-
-const LACOR_TOOLBOX = {
+const toolbox = (sonar: { trig: string; echo: string }) => ({
   kind: 'flyoutToolbox',
   contents: [
     { kind: 'block', type: 'lacor_if_line' },
     { kind: 'block', type: 'lacor_wheels' },
-    { kind: 'block', type: 'lacor_if_distance' },
+    { kind: 'block', type: 'lacor_if_distance', fields: { TRIG: sonar.trig, ECHO: sonar.echo } },
     { kind: 'block', type: 'lacor_repeat' },
     { kind: 'block', type: 'lacor_digital_write' },
     { kind: 'block', type: 'lacor_delay' },
@@ -398,7 +260,7 @@ const LACOR_TOOLBOX = {
     { kind: 'block', type: 'lacor_serial_println' },
     { kind: 'block', type: 'lacor_tone' },
   ],
-};
+});
 
 const STARTER_STATE = {
   blocks: {
@@ -463,10 +325,21 @@ const STARTER_STATE = {
   },
 };
 
-function loadBlocks(workspace: Blockly.WorkspaceSvg, saved: string | undefined): void {
+/** Projetos antigos têm o bloco de distância sem os pinos: entram os que estão ligados. */
+const withSonarPins = (sonar: { trig: string; echo: string }) => (_key: string, value: unknown) => {
+  const block = value as { type?: string; fields?: Record<string, unknown> } | null;
+  if (block?.type !== 'lacor_if_distance') return value;
+  return { ...block, fields: { TRIG: sonar.trig, ECHO: sonar.echo, ...block.fields } };
+};
+
+function loadBlocks(
+  workspace: Blockly.WorkspaceSvg,
+  saved: string | undefined,
+  sonar: { trig: string; echo: string },
+): void {
   if (saved) {
     try {
-      Blockly.serialization.workspaces.load(JSON.parse(saved) as object, workspace);
+      Blockly.serialization.workspaces.load(JSON.parse(saved, withSonarPins(sonar)) as object, workspace);
       return;
     } catch {
       // Blocos de outra versão ou arquivo alterado: começa do exemplo.
@@ -476,7 +349,14 @@ function loadBlocks(workspace: Blockly.WorkspaceSvg, saved: string | undefined):
   Blockly.serialization.workspaces.load(STARTER_STATE, workspace);
 }
 
-export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: BlocklyEditorProps) {
+export function BlocklyEditor({
+  savedBlocks,
+  currentCode,
+  onCodeGenerated,
+  sonarPins = DEFAULT_SONAR_PINS,
+  wheelPins,
+}: BlocklyEditorProps) {
+  const pinsRef = useRef({ sonarPins, wheelPins });
   /** Código escrito à mão só dá lugar ao dos blocos quando a pessoa pede. */
   const [handWritten, setHandWritten] = useState(false);
   const handWrittenRef = useRef(false);
@@ -510,7 +390,7 @@ export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: Blo
     });
 
     const workspace = Blockly.inject(el, {
-      toolbox: LACOR_TOOLBOX,
+      toolbox: toolbox(pinsRef.current.sonarPins),
       theme: darkTheme,
       grid: { spacing: 20, length: 3, colour: '#262c36', snap: true },
       zoom: { controls: true, wheel: true, startScale: 0.84, maxScale: 1.4, minScale: 0.5 },
@@ -520,7 +400,12 @@ export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: Blo
       media: `${import.meta.env.BASE_URL}blockly/`,
     });
 
-    loadBlocks(workspace, initialBlocks.current);
+    loadBlocks(workspace, initialBlocks.current, pinsRef.current.sonarPins);
+    const generate = () =>
+      generateLacorCpp(
+        workspace.getTopBlocks(true).find((b) => b.type === 'lacor_setup_loop') ?? null,
+        pinsRef.current.wheelPins,
+      );
     requestAnimationFrame(() => {
       Blockly.svgResize(workspace);
       workspace.zoomToFit();
@@ -529,11 +414,11 @@ export function BlocklyEditor({ savedBlocks, currentCode, onCodeGenerated }: Blo
     const emitCode = () => {
       if (handWrittenRef.current) return;
       const blocks = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
-      generatedRef.current = generateLacorCpp(workspace);
+      generatedRef.current = generate();
       onCodeRef.current(generatedRef.current, blocks);
     };
     emitRef.current = emitCode;
-    generatedRef.current = generateLacorCpp(workspace);
+    generatedRef.current = generate();
     const changeListener = (ev: Blockly.Events.Abstract) => {
       // O próprio carregamento também gera eventos; só mudança da pessoa conta.
       if (ev.isUiEvent || ev.type === Blockly.Events.FINISHED_LOADING) return;

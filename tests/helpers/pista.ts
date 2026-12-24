@@ -1,7 +1,8 @@
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
-import { ArenaPhysicsEngine, type TrackRef } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, type ArenaTelemetry, type TrackRef } from '@lacor/physics-arena';
 import { AvrSimulationRunner, FIRMWARE_PRESETS, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
+import { wiredSonars } from '../../apps/web/src/sim/benchInputs.js';
 import { stepFirmwareRobot } from '../../apps/web/src/sim/firmwareRobot.js';
 import { resolveRobotWiring } from '../../apps/web/src/sim/robotWiring.js';
 
@@ -16,16 +17,25 @@ export const wiringOf = (parts = circuit.parts, wires = circuit.wires) =>
 export async function drive(
   code: string,
   seconds: number,
-  { wires = circuit.wires, track = 'chicane_s' as TrackRef } = {},
+  {
+    wires = circuit.wires,
+    parts = circuit.parts,
+    track = 'chicane_s' as TrackRef,
+    noisePct = DEFAULT_ARENA_CONFIG.ambientLightNoisePct,
+    onStep = (_t: ArenaTelemetry) => {},
+  } = {},
 ) {
   const compiled = compileArduinoSubsetToAvr(code);
   if (!compiled.ok) throw new Error(compiled.error);
   const runner = new AvrSimulationRunner();
   runner.loadWords(compiled.flashWords);
-  const wiring = wiringOf(circuit.parts, wires);
+  const wiring = wiringOf(parts, wires);
+  const { netlist } = runErc(parts, wires, CATALOG_BY_ID);
+  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist) });
   const engine = new ArenaPhysicsEngine({
     scenario: 'line_follower',
     controlMode: 'firmware',
+    ambientLightNoisePct: noisePct,
     ...(typeof track === 'string' ? { lineTrackTemplate: track } : { lineTrackTemplate: 'custom', customTrack: track }),
   });
   await engine.init();
@@ -42,6 +52,7 @@ export async function drive(
     steps++;
     t = engine.step(1 / 60, undefined, (s, dt) => stepFirmwareRobot(bridge, wiring, s, dt, true));
     if (t.onLine) onLine++;
+    onStep(t);
   }
   return { start, end: t, onLine: onLine / steps };
 }

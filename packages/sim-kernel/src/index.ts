@@ -4,6 +4,8 @@ export {
   type CompileResult,
   type CompileResultOk,
   type CompileResultErr,
+  type DebugVariable,
+  type SketchDebugInfo,
 } from './arduinoCompiler.js';
 export {
   AvrSimulationRunner,

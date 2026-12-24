@@ -1,13 +1,37 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
-import { EditorState } from '@codemirror/state';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, type DecorationSet } from '@codemirror/view';
 import { cpp } from '@codemirror/lang-cpp';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { Blocks, Code2, Cpu, FileCode2, Terminal, Trash2, Upload, X } from 'lucide-react';
+import { Blocks, Code2, Cpu, FileCode2, Play, Snail, StepForward, Terminal, Trash2, Upload, X } from 'lucide-react';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
+import type { WheelPins } from '../blocks/generateCpp.js';
+import { wiredSonars } from '../sim/benchInputs.js';
+import { resolveRobotWiring } from '../sim/robotWiring.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import type { DebugStop } from '../sim/simController.js';
 import { useLabStore } from '../store/useLabStore.js';
+
+/** Pinos que a bancada ligou ao sensor de distância e à ponte H, para os blocos usarem. */
+function blockPins(): { sonarPins?: { trig: string; echo: string }; wheelPins?: WheelPins } {
+  const { project, ercReport } = useLabStore.getState();
+  const { parts } = project.circuit;
+  const [sonar] = wiredSonars(parts, ercReport.netlist).filter((s) => s.trig <= 13 && s.echo <= 13);
+  const { motors } = resolveRobotWiring(parts, ercReport.netlist);
+  const wheels = motors
+    ? [motors.left.forward, motors.left.reverse, motors.right.forward, motors.right.reverse].map((pin) =>
+        Number(pin?.slice(1)),
+      )
+    : [];
+  // Sem PWM nos quatro pinos não há controle de força
+  const usable = wheels.length === 4 && wheels.every((pin) => [3, 5, 6, 9, 10, 11].includes(pin));
+  return {
+    sonarPins: sonar && { trig: String(sonar.trig), echo: String(sonar.echo) },
+    wheelPins: usable ? (wheels as unknown as WheelPins) : undefined,
+  };
+}
 
 const BlocklyEditor = lazy(() =>
   import('./BlocklyEditor.js').then((m) => ({ default: m.BlocklyEditor })),
@@ -23,11 +47,34 @@ const lacorEditorTheme = EditorView.theme({
     fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
     overflow: 'auto',
   },
+  '.cm-stopped-line, .cm-stopped-line.cm-activeLine': {
+    backgroundColor: 'rgb(245 158 11 / 0.22)',
+    boxShadow: 'inset 3px 0 0 #f59e0b',
+  },
   '.cm-gutters': {
     backgroundColor: '#14171c',
     borderRight: '1px solid #262c36',
     color: '#6e7681',
   },
+});
+
+/** Destaca a linha em que o passo a passo parou. */
+const setStoppedLine = StateEffect.define<number | null>();
+const stoppedLine = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    let next = marks.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (!effect.is(setStoppedLine)) continue;
+      const line = effect.value;
+      next =
+        line !== null && line <= tr.state.doc.lines
+          ? Decoration.set([Decoration.line({ class: 'cm-stopped-line' }).range(tr.state.doc.line(line).from)])
+          : Decoration.none;
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
 });
 
 export function FirmwareDrawer() {
@@ -46,6 +93,17 @@ export function FirmwareDrawer() {
   const setFirmwareCode = useLabStore((s) => s.setFirmwareCode);
   const loadExternalHex = useLabStore((s) => s.loadExternalHex);
   const clearSerial = useLabStore((s) => s.clearSerial);
+
+  const debug = useLabStore((s) => s.debug);
+  const slowMotion = useLabStore((s) => s.slowMotion);
+  const stepSimulation = useLabStore((s) => s.stepSimulation);
+  const toggleSlowMotion = useLabStore((s) => s.toggleSlowMotion);
+  const continueSimulation = useLabStore((s) => s.continueSimulation);
+  /** Continua na tela enquanto um delay não termina, para não piscar. */
+  const lastStop = useRef<DebugStop | null>(null);
+  if (!debug) lastStop.current = null;
+  else if (debug.stop) lastStop.current = debug.stop;
+  const stop = lastStop.current;
 
   const savedBlocks = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.blocks);
   const projectId = useProjectStore((s) => s.currentId);
@@ -66,6 +124,7 @@ export function FirmwareDrawer() {
         cpp(),
         oneDark,
         lacorEditorTheme,
+        stoppedLine,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             setFirmwareCode(update.state.doc.toString());
@@ -97,6 +156,17 @@ export function FirmwareDrawer() {
       });
     }
   }, [firmwareId, firmwareCode]);
+
+  useEffect(() => {
+    const view = editorViewRef.current;
+    if (!view) return;
+    const line = stop?.line ?? null;
+    const effects: StateEffect<unknown>[] = [setStoppedLine.of(line)];
+    if (line !== null && line <= view.state.doc.lines) {
+      effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from, { y: 'center' }));
+    }
+    view.dispatch({ effects });
+  }, [stop, editorMode, drawerOpen]);
 
   // Auto-scroll Serial Monitor
   useEffect(() => {
@@ -184,6 +254,47 @@ export function FirmwareDrawer() {
             </button>
           </div>
 
+          {editorMode === 'code' && (
+            <div className="flex items-center gap-1 text-[11px]">
+              <button
+                type="button"
+                data-testid="fw-step"
+                title="Roda um comando e para"
+                disabled={debug !== null && !debug.stop}
+                onClick={stepSimulation}
+                className="h-6 px-2 rounded bg-input hover:bg-raised border border-line text-ink flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+              >
+                <StepForward className="w-3 h-3 text-accent-ink" />
+                Passo
+              </button>
+              <button
+                type="button"
+                data-testid="fw-slow"
+                title="Dá um passo sozinho a cada meio segundo"
+                aria-pressed={slowMotion}
+                onClick={toggleSlowMotion}
+                className={`h-6 px-2 rounded border flex items-center gap-1 whitespace-nowrap ${
+                  slowMotion ? 'bg-accent/20 border-accent text-accent-ink' : 'bg-input hover:bg-raised border-line text-ink'
+                }`}
+              >
+                <Snail className="w-3 h-3" />
+                Devagar
+              </button>
+              {debug && (
+                <button
+                  type="button"
+                  data-testid="fw-continue"
+                  title="Segue na velocidade normal"
+                  onClick={continueSimulation}
+                  className="h-6 px-2 rounded bg-input hover:bg-raised border border-line text-ink flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Play className="w-3 h-3 text-ok-ink" />
+                  Continuar
+                </button>
+              )}
+            </div>
+          )}
+
           <select
             aria-label="Selecionar firmware demo"
             data-testid="select-firmware"
@@ -255,6 +366,7 @@ export function FirmwareDrawer() {
               >
                 <BlocklyEditor
                   key={`${projectId}:${activeMcuPartId}`}
+                  {...blockPins()}
                   savedBlocks={savedBlocks}
                   currentCode={firmwareCode}
                   onCodeGenerated={setFirmwareCode}
@@ -275,6 +387,29 @@ export function FirmwareDrawer() {
         </div>
 
         <div className="w-[40%] h-full flex flex-col bg-input min-w-0">
+          {stop && (
+            <div data-testid="debug-variables" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-line text-[12px]">
+              <div className="h-6 px-2.5 bg-panel flex items-center text-ink-2">
+                Variáveis na linha {stop.line}
+                {debug && !debug.stop && <span className="ml-auto">esperando o comando terminar</span>}
+              </div>
+              {stop.variables.length === 0 ? (
+                <p className="px-2.5 py-1.5 text-ink-2">Este código ainda não tem variáveis aqui.</p>
+              ) : (
+                <dl className="px-2.5 py-1 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 select-text">
+                  {stop.variables.map((v, i) => (
+                    <div key={`${v.name}-${i}`} className="contents">
+                      <dt className="text-ink-2">{v.name}</dt>
+                      <dd className="text-ink tabular-nums break-all">
+                        {v.text}
+                        {v.fixed && <span className="text-ink-2"> (fixo)</span>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </div>
+          )}
           <div className="h-6 px-2.5 bg-panel border-b border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-2">
             <div className="flex items-center gap-1.5">
               <Terminal className="w-3 h-3 text-ok-ink" />

@@ -957,7 +957,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               </div>}
               <div className="space-y-1">
                 <div className="flex justify-between">
-                  <span className="text-ink-2">Ruído de Iluminação IR</span>
+                  <span className="text-ink-2">Ruído dos sensores</span>
                   <span className="font-mono-tech text-warn-ink">
                     {config.ambientLightNoisePct}%
                   </span>
@@ -968,9 +968,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   max={60}
                   step={2}
                   value={config.ambientLightNoisePct}
+                  aria-label="Ruído dos sensores"
+                  data-testid="arena-sensor-noise"
                   onChange={(e) => updateCfg('ambientLightNoisePct', Number(e.target.value))}
                   className="w-full accent-warn"
                 />
+                <p className="text-ink-2 leading-snug">
+                  Luz do ambiente, diferença entre sensores e falhas de eco. Teste com 20% ou mais antes da prova.
+                </p>
               </div>
             </>
           )}
