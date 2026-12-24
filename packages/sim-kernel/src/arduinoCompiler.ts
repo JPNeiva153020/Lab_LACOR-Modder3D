@@ -27,6 +27,26 @@ export interface CompileResultOk {
   instructionCount: number;
   intelHex: string;
   detectedFeatures: string[];
+  debug: SketchDebugInfo;
+}
+
+/** Uma variável do código e o trecho do programa em que ela existe. */
+export interface DebugVariable {
+  name: string;
+  type: VarType;
+  address: number;
+  /** Tamanho da lista, ou null quando é um valor só. */
+  length: number | null;
+  /** Valor fixo: o compilador não reservou memória para ele. */
+  constant: number | null;
+  from: number;
+  to: number;
+}
+
+export interface SketchDebugInfo {
+  /** Endereço de máquina → linha do código, no início de cada comando. */
+  lines: Map<number, number>;
+  variables: DebugVariable[];
 }
 
 export interface CompileResultErr {
@@ -172,6 +192,8 @@ class Compiler {
   private readonly usesPwm: boolean;
   /** Endereços do relógio (millis, fração, estouros), quando o código usa o tempo. */
   private readonly clock: { ms: number; fraction: number; overflows: number } | null;
+  private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [] };
+  private readonly debugBySymbol = new Map<Sym, DebugVariable>();
   private readonly staticInits: Array<() => void> = [];
   private readonly sketch;
 
@@ -183,7 +205,7 @@ class Compiler {
       : null;
   }
 
-  compile(): { words: Uint16Array; features: string[] } {
+  compile(): { words: Uint16Array; features: string[]; debug: SketchDebugInfo } {
     const { asm, sketch } = this;
     for (const fn of sketch.functions) {
       if (this.functions.has(fn.name)) throw new SketchError(`a função "${fn.name}" aparece duas vezes.`, fn.line);
@@ -234,7 +256,7 @@ class Compiler {
     if (words.length > FLASH_WORDS) {
       throw new SketchError('o programa ficou maior que a memória do Arduino Uno (32 KB).', 1);
     }
-    return { words, features: [...this.features] };
+    return { words, features: [...this.features], debug: this.debug };
   }
 
   // ---------- nomes e memória ----------
@@ -310,6 +332,38 @@ class Compiler {
     throw new SketchError(`"${name}" não foi declarado.`, line);
   }
 
+  /** Dá nome a um valor no bloco atual e anota onde ele vive, para o passo a passo. */
+  private define(name: string, sym: Sym, type: VarType): void {
+    this.scopes[this.scopes.length - 1].set(name, sym);
+    if (this.inLibrary) return;
+    const variable: DebugVariable = {
+      name,
+      type,
+      address: sym.kind === 'const' ? 0 : sym.address,
+      length: sym.kind === 'array' ? sym.length : null,
+      constant: sym.kind === 'const' ? sym.value : null,
+      from: this.scopes.length === 1 ? 0 : this.asm.pc,
+      to: Infinity,
+    };
+    this.debug.variables.push(variable);
+    this.debugBySymbol.set(sym, variable);
+  }
+
+  private closeScope(): void {
+    for (const sym of this.scopes.pop()?.values() ?? []) {
+      const variable = this.debugBySymbol.get(sym);
+      if (variable) variable.to = this.asm.pc;
+    }
+  }
+
+  private get inLibrary(): boolean {
+    return this.current?.decl.name.startsWith('__') ?? false;
+  }
+
+  private markLine(line: number): void {
+    if (!this.inLibrary) this.debug.lines.set(this.asm.pc, line);
+  }
+
   private declare(v: VarDecl): void {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(v.name)) throw new SketchError(`"${v.name}" já foi declarado.`, v.line);
@@ -341,19 +395,19 @@ class Compiler {
       }
       const address = this.allocate(length * sizeOf(v.type), v.line);
       for (let i = 0; i < length; i++) initialize(address + i * sizeOf(v.type), init[i]);
-      scope.set(v.name, { kind: 'array', address, type: v.type, length });
+      this.define(v.name, { kind: 'array', address, type: v.type, length }, v.type);
       return;
     }
 
     const known = v.init ? this.constant(v.init) : null;
     if (known !== null && !this.assigned.has(v.name) && v.type !== 'byte' && v.type !== 'bool') {
-      scope.set(v.name, { kind: 'const', value: this.coerce(known, v.type, v.line), as: KIND_OF[v.type] });
+      this.define(v.name, { kind: 'const', value: this.coerce(known, v.type, v.line), as: KIND_OF[v.type] }, v.type);
       return;
     }
     if (v.isConst && !v.init) throw new SketchError(`falta o valor da constante "${v.name}".`, v.line);
     const address = this.allocate(sizeOf(v.type), v.line);
     initialize(address, v.init);
-    scope.set(v.name, { kind: 'var', address, type: v.type, readonly: v.isConst });
+    this.define(v.name, { kind: 'var', address, type: v.type, readonly: v.isConst }, v.type);
   }
 
   /** Ajusta um valor conhecido ao tipo, avisando quando ele não cabe. */
@@ -1028,16 +1082,14 @@ class Compiler {
   private emitFunction(fn: FunctionInfo): void {
     this.current = fn;
     this.asm.place(fn.label);
-    this.scopes.push(
-      new Map(
-        fn.decl.params.map((p, i): [string, Sym] => [
-          p.name,
-          { kind: 'var', address: fn.params[i].address, type: p.type, readonly: false },
-        ]),
-      ),
+    this.scopes.push(new Map());
+    // Assim o passo a passo também para em um loop() vazio
+    if (fn.decl.name === 'loop') this.markLine(fn.decl.line);
+    fn.params.forEach(({ address, type }, i) =>
+      this.define(fn.decl.params[i].name, { kind: 'var', address, type, readonly: false }, type),
     );
     this.block(fn.decl.body);
-    this.scopes.pop();
+    this.closeScope();
     if (fn.decl.returns) this.load(0, KIND_OF[fn.decl.returns]);
     this.asm.ret();
     this.current = null;
@@ -1046,11 +1098,13 @@ class Compiler {
   private block(body: Stmt[]): void {
     this.scopes.push(new Map());
     body.forEach((s) => this.statement(s));
-    this.scopes.pop();
+    this.closeScope();
   }
 
-  private statement(s: Stmt): void {
+  /** O começo e o avanço de um for ficam na linha do próprio for, que já é marcada. */
+  private statement(s: Stmt, marked = true): void {
     const { asm } = this;
+    if (marked && s.kind !== 'block' && s.kind !== 'loop') this.markLine(s.line);
     switch (s.kind) {
       case 'decl':
         s.vars.forEach((v) => this.declare(v));
@@ -1081,18 +1135,19 @@ class Compiler {
         const breakTo = asm.label();
         const continueTo = asm.label();
         this.scopes.push(new Map());
-        if (s.init) this.statement(s.init);
+        if (s.init) this.statement(s.init, false);
         asm.place(top);
+        this.markLine(s.line);
         if (s.cond && !s.testAfter) this.jumpIfFalse(s.cond, breakTo);
         this.loops.push({ breakTo, continueTo });
         this.block([s.body]);
         this.loops.pop();
         asm.place(continueTo);
-        if (s.step) this.statement(s.step);
+        if (s.step) this.statement(s.step, false);
         if (s.cond && s.testAfter) this.jumpIfFalse(s.cond, breakTo);
         asm.jmp(top);
         asm.place(breakTo);
-        this.scopes.pop();
+        this.closeScope();
         return;
       }
       case 'break':
@@ -1176,7 +1231,7 @@ class Compiler {
       asm.place(labels[i]);
       c.body.forEach((b) => this.statement(b));
     });
-    this.scopes.pop();
+    this.closeScope();
     this.loops.pop();
     asm.place(end);
   }
@@ -1617,7 +1672,7 @@ class Compiler {
 
 export function compileArduinoSubsetToAvr(sourceCode: string): CompileResult {
   try {
-    const { words, features } = new Compiler(sourceCode).compile();
+    const { words, features, debug } = new Compiler(sourceCode).compile();
     return {
       ok: true,
       flashWords: words,
@@ -1625,6 +1680,7 @@ export function compileArduinoSubsetToAvr(sourceCode: string): CompileResult {
       instructionCount: words.length,
       intelHex: encodeIntelHex(words),
       detectedFeatures: features,
+      debug,
     };
   } catch (err) {
     if (err instanceof SketchError) return { ok: false, error: err.message, line: err.line };

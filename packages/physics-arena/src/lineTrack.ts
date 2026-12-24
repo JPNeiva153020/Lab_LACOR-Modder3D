@@ -10,6 +10,8 @@ export interface TrackControlPoint extends TrackPoint2D {
   sharp?: boolean;
   /** A linha some por uns 6 cm no meio do trecho que sai deste ponto. */
   gap?: boolean;
+  /** Uma caixa em cima da linha, no meio do trecho que sai deste ponto. */
+  obstacle?: boolean;
 }
 
 export interface CustomTrack {
@@ -104,6 +106,21 @@ export const LINE_TRACK_TEMPLATES: Record<
       { x: -620, z: 440, sharp: true },
     ],
   },
+  obr_completa: {
+    id: 'obr_completa',
+    name: 'Cruzamento, falhas e obstáculo (estilo OBR)',
+    controlPoints: [
+      { x: -620, z: 240, sharp: true },
+      { x: -620, z: -440, sharp: true, gap: true },
+      { x: -100, z: -440, sharp: true },
+      { x: -100, z: 440, sharp: true },
+      { x: 700, z: 440, sharp: true, obstacle: true },
+      { x: 700, z: -200, sharp: true },
+      { x: -360, z: -200, sharp: true, gap: true },
+      { x: -360, z: 440, sharp: true },
+      { x: -620, z: 440, sharp: true },
+    ],
+  },
 };
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -123,7 +140,12 @@ export interface TrackLayout {
   points: TrackPoint2D[];
   /** false no trecho i → i+1 onde a linha some. */
   visible: boolean[];
+  /** Caixas no caminho; yawRad acompanha a direção da linha. */
+  obstacles: Array<TrackPoint2D & { yawRad: number }>;
 }
+
+/** Lado e altura da caixa que serve de obstáculo. */
+export const TRACK_OBSTACLE_MM = { side: 100, height: 150 } as const;
 
 const SAMPLES_PER_SEGMENT = 16;
 /** Metade do trecho apagado; as pontas arredondadas da linha comem 12 mm de cada lado. */
@@ -145,6 +167,7 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
   const n = control.length;
   const points: TrackPoint2D[] = [];
   const visible: boolean[] = [];
+  const obstacles: TrackLayout['obstacles'] = [];
   /** Vizinho espelhado: a curva sai do canto vivo em linha reta. */
   const mirror = (corner: TrackPoint2D, other: TrackPoint2D) => ({
     x: 2 * corner.x - other.x,
@@ -164,12 +187,17 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
       reach.push(reach[s - 1] + Math.hypot(segment[s].x - segment[s - 1].x, segment[s].z - segment[s - 1].z));
     }
     const middle = reach[SAMPLES_PER_SEGMENT] / 2;
+    if (p1.obstacle) {
+      const s = reach.findIndex((r) => r >= middle);
+      const [a, b] = [segment[s - 1] ?? segment[0], segment[s]];
+      obstacles.push({ ...b, yawRad: Math.atan2(a.x - b.x, a.z - b.z) });
+    }
     for (let s = 0; s < SAMPLES_PER_SEGMENT; s++) {
       points.push(segment[s]);
       visible.push(!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM);
     }
   }
-  const layout = { points, visible };
+  const layout = { points, visible, obstacles };
   if (typeof track === 'string') layouts.set(track, layout);
   else customLayouts.set(track, layout);
   return layout;
@@ -199,7 +227,7 @@ export const toCustomTrack = (track: TrackRef): CustomTrack => ({
 
 /** Pista em texto curto, para salvar no projeto ou mandar para a equipe: "-620,240 0,100c 300,0g". */
 export const encodeTrack = ({ points }: CustomTrack): string =>
-  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}`).join(' ');
+  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}`).join(' ');
 
 export function decodeTrack(text: string): CustomTrack | null {
   if (text.length > 1000) return null;
@@ -207,11 +235,11 @@ export function decodeTrack(text: string): CustomTrack | null {
   if (items.length < MIN_TRACK_POINTS || items.length > MAX_TRACK_POINTS) return null;
   const points: TrackControlPoint[] = [];
   for (const item of items) {
-    const m = /^(-?\d{1,4}),(-?\d{1,4})(c?)(g?)$/.exec(item);
+    const m = /^(-?\d{1,4}),(-?\d{1,4})(c?)(g?)(o?)$/.exec(item);
     if (!m) return null;
     const [x, z] = [Number(m[1]), Number(m[2])];
     if (Math.abs(x) > TRACK_LIMIT_MM.x || Math.abs(z) > TRACK_LIMIT_MM.z) return null;
-    points.push({ x, z, ...(m[3] && { sharp: true }), ...(m[4] && { gap: true }) });
+    points.push({ x, z, ...(m[3] && { sharp: true }), ...(m[4] && { gap: true }), ...(m[5] && { obstacle: true }) });
   }
   return { points };
 }
@@ -290,6 +318,21 @@ function rowPositions(count: number, pitchMm: number, xMm: number, zMm: number, 
 export const lineBarPositions = (xMm: number, zMm: number, yawRad: number): TrackPoint2D[] =>
   rowPositions(5, LINE_BAR_PITCH_MM, xMm, zMm, yawRad);
 
+/** Ruído repetível entre -0,5 e 0,5. */
+const noiseAt = (seed: number): number => {
+  const n = Math.sin(seed) * 43758.5453;
+  return n - Math.floor(n) - 0.5;
+};
+
+/** Leitura do ultrassom: treme alguns centímetros e, com muito ruído, às vezes o eco não volta. */
+export function sampleSonarCm(distanceCm: number, noisePct: number, seed: number): number {
+  const strength = Math.max(0, noisePct) / 100;
+  if (noiseAt(seed * 7.13) + 0.5 < (strength - 0.1) * 0.08) return SONAR_NO_ECHO_CM;
+  return Math.max(2, distanceCm + noiseAt(seed * 3.31) * strength * 12);
+}
+/** Acima do alcance do HC-SR04. */
+const SONAR_NO_ECHO_CM = 500;
+
 /** Lê count sensores alinhados à frente do robô, da esquerda para a direita. */
 function sampleRow(
   count: number,
@@ -301,12 +344,15 @@ function sampleRow(
   seed: number,
   track: TrackRef,
 ): number[] {
+  const strength = Math.max(0, noisePct) / 100;
+  /** A luz do ambiente muda devagar e pega a barra toda. */
+  const ambient = Math.sin(seed * 0.013) * strength * 0.25;
   return rowPositions(count, pitchMm, robotXMm, robotZMm, yawRad).map(({ x, z }, i) => {
     const { onBlack } = sampleTrackReflectance(x, z, track);
     if (noisePct <= 0) return onBlack;
-    const n = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
-    const frac = n - Math.floor(n) - 0.5;
-    return Math.max(0, Math.min(1, onBlack + frac * (noisePct / 100) * 0.9));
+    // Nenhum sensor sai de fábrica igual ao outro: cada um enxerga o preto com uma força
+    const gain = 1 - (noiseAt(i * 3.7) + 0.5) * strength * 0.5;
+    return Math.max(0, Math.min(1, onBlack * gain + ambient + noiseAt(seed * 12.9898 + i * 78.233) * strength * 0.9));
   });
 }
 

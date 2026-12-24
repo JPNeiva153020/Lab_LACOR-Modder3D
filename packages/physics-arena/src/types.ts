@@ -1,5 +1,5 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
-export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'custom';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'obr_completa' | 'custom';
 export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';

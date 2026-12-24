@@ -19,7 +19,16 @@ import {
   computeRobotMassGrams,
 } from './electromechanics.js';
 import { LapTracker } from './lapTracker.js';
-import { getTrackStartPose, lineBarPositions, sampleIrSensorArray, sampleLineBar, type TrackRef } from './lineTrack.js';
+import {
+  TRACK_OBSTACLE_MM,
+  getTrackLayout,
+  getTrackStartPose,
+  lineBarPositions,
+  sampleIrSensorArray,
+  sampleLineBar,
+  sampleSonarCm,
+  type TrackRef,
+} from './lineTrack.js';
 
 let rapierInitPromise: Promise<void> | null = null;
 
@@ -58,6 +67,9 @@ export const SUMO_DOHYO_RADIUS_M = 0.48;
 export const SUMO_DOHYO_HEIGHT_M = 0.04;
 /** Faixa branca pintada na borda do dojô: raio de dentro e de fora. */
 const SUMO_EDGE_M = [0.434, 0.468] as const;
+/** Posição do ultrassom no robô. Acima da borda da mesa, para não confundi-la com um obstáculo. */
+const SONAR_NOSE_M = 0.076;
+const SONAR_HEIGHT_M = 0.09;
 export const FTC_ARENA_SIZE_M = 2.2;
 export const FTC_BALL_RADIUS_M = 0.032;
 export const FTC_TRUSS_Z_M = -0.78;
@@ -119,6 +131,20 @@ export class ArenaPhysicsEngine {
   private track(): TrackRef {
     const { lineTrackTemplate = 'chicane_s', customTrack } = this.config;
     return lineTrackTemplate === 'custom' ? (customTrack ?? 'chicane_s') : lineTrackTemplate;
+  }
+
+  /** Obstáculo mais próximo dentro do cone do ultrassom, medido da frente do robô. */
+  private sonarDistanceCm(pos: RAPIER.Vector, fwd: RAPIER.Vector): number {
+    const nose = { x: pos.x + fwd.x * SONAR_NOSE_M, y: SONAR_HEIGHT_M, z: pos.z + fwd.z * SONAR_NOSE_M };
+    const heading = Math.atan2(fwd.x, fwd.z);
+    const hits = [-0.2, -0.1, 0, 0.1, 0.2].map((angle) => {
+      const dir = { x: Math.sin(heading + angle), y: 0, z: Math.cos(heading + angle) };
+      const hit = this.world!.castRay(
+        new RAPIER.Ray(nose, dir), 2, true, undefined, undefined, undefined, this.robotBody ?? undefined,
+      );
+      return hit?.timeOfImpact ?? 2;
+    });
+    return Math.max(2, Math.round(Math.min(...hits) * 100));
   }
 
   getConfig(): RobotArenaConfig {
@@ -273,6 +299,15 @@ export class ArenaPhysicsEngine {
       ];
       for (const [x, y, z, hx, hy, hz] of wallSpecs) {
         world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
+      }
+
+      const { side, height } = TRACK_OBSTACLE_MM;
+      for (const { x, z, yawRad } of getTrackLayout(this.track()).obstacles) {
+        world.createCollider(
+          RAPIER.ColliderDesc.cuboid(side / 2000, height / 2000, side / 2000)
+            .setTranslation(x / 1000, height / 2000, z / 1000)
+            .setRotation({ x: 0, y: Math.sin(yawRad / 2), z: 0, w: Math.cos(yawRad / 2) }),
+        );
       }
 
       const start = getTrackStartPose(this.track());
@@ -626,7 +661,14 @@ export class ArenaPhysicsEngine {
       }
     } else if (this.config.controlMode === 'firmware') {
       const firmwareInput = firmware?.(
-        { line: this.lineBar, distanceCm: this.lastTelemetry.frontObstacleDistCm },
+        {
+          line: this.lineBar,
+          distanceCm: sampleSonarCm(
+            this.lastTelemetry.frontObstacleDistCm,
+            this.config.ambientLightNoisePct,
+            this.stepCount,
+          ),
+        },
         dt,
       );
       this.firmwareRunning = Boolean(firmwareInput?.running);
@@ -1027,7 +1069,7 @@ export class ArenaPhysicsEngine {
       }
       frontObstacleDistCm = Math.max(2, Math.min(200, Math.round(minM * 100)));
     } else {
-      frontObstacleDistCm = 85;
+      frontObstacleDistCm = this.config.scenario === 'line_follower' ? this.sonarDistanceCm(pos, fwd) : 85;
     }
 
     return {

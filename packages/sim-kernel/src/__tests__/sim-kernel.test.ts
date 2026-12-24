@@ -97,7 +97,7 @@ describe('@lacor/sim-kernel (avr8js real ATmega328P)', () => {
     expect(out).toContain('LACOR 2027 OK');
   });
 
-  it('compiles and reacts live to if (readDistanceCm() < 30) else branches on avr8js', () => {
+  it('compiles and reacts live to if/else on the HC-SR04 echo on avr8js', () => {
     const preset = FIRMWARE_PRESETS.find((p) => p.id === 'fw-obstacle-avoidance')!;
     const compiled = compileArduinoSubsetToAvr(preset.code);
     expect(compiled.ok).toBe(true);
@@ -111,7 +111,7 @@ describe('@lacor/sim-kernel (avr8js real ATmega328P)', () => {
     runner.loadWords(compiled.flashWords);
 
     // Obstacle close (15 cm < 30 cm) -> reverse (D6=HIGH, D5=LOW, D8=HIGH)
-    runner.setSensorInputs({ distanceCm: 15 });
+    runner.setSensorInputs({ sonars: [{ trig: 9, echo: 10, distanceCm: 15 }] });
     let snap = runner.stepCycles(2_000_000);
     expect(snap.pins.D6).toBe(true);
     expect(snap.pins.D5).toBe(false);

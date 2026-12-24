@@ -11,7 +11,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { feedBenchInputs } from '../sim/benchInputs.js';
-import { simController } from '../sim/simController.js';
+import { simController, type DebugStop } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 
@@ -132,6 +132,10 @@ interface LabState {
   firmwareByPartId: Record<string, FirmwareSlot>;
   firmwareId: string;
   firmwareCode: string;
+  /** Passo a passo aberto; stop é null enquanto o comando atual não termina. */
+  debug: { stop: DebugStop | null } | null;
+  /** Dá um passo sozinho a cada meio segundo. */
+  slowMotion: boolean;
   compileStatus: CompileStatus;
   drawerOpen: boolean;
 
@@ -194,6 +198,10 @@ interface LabState {
   /** blocks acompanha o código quando ele veio dos blocos. */
   setFirmwareCode: (code: string, blocks?: string) => void;
   startSimulation: () => void;
+  stepSimulation: () => void;
+  toggleSlowMotion: () => void;
+  /** Sai do passo a passo e segue na velocidade normal. */
+  continueSimulation: () => void;
   stopSimulation: () => void;
   resetSimulation: () => void;
   loadExternalHex: (fileName: string, hexText: string) => void;
@@ -268,6 +276,8 @@ const initialFwState = buildInitialFirmwareMap(initialProject.circuit.parts, FIR
 
 let cmdSeq = 1;
 let serialSeq = 1;
+const SLOW_STEP_MS = 500;
+let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useLabStore = create<LabState>((set, get) => {
   simController.setUiHandler((snap, newLines) => {
@@ -288,6 +298,42 @@ export const useLabStore = create<LabState>((set, get) => {
       };
     });
   });
+
+  /** Grava o código na placa, sem ligar. */
+  const flash = (): boolean => {
+    const res = simController.compileAndLoadSource(get().firmwareCode);
+    if (!res.ok) {
+      set({
+        simRunning: false,
+        debug: null,
+        slowMotion: false,
+        compileStatus: {
+          ok: false,
+          byteLength: 0,
+          instructionCount: 0,
+          sourceLabel: 'Erro de compilação',
+          error: res.error,
+        },
+        drawerOpen: true,
+      });
+      return false;
+    }
+    set({
+      simRunning: false,
+      debug: null,
+      simTimeMs: 0,
+      simCycles: 0,
+      serialLogs: [],
+      compileStatus: {
+        ok: true,
+        byteLength: res.byteLength,
+        instructionCount: res.instructionCount,
+        sourceLabel: `ATmega328P · ${res.byteLength} B · ${res.instructionCount} instr`,
+      },
+    });
+    feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
+    return true;
+  };
 
   return {
     workspaceTab: 'electronics',
@@ -328,6 +374,8 @@ export const useLabStore = create<LabState>((set, get) => {
       sourceLabel: 'Pronto para compilar (ATmega328P)',
     },
     drawerOpen: false,
+    debug: null,
+    slowMotion: false,
 
     setWorkspaceTab: (workspaceTab) => set({ workspaceTab }),
 
@@ -428,6 +476,8 @@ export const useLabStore = create<LabState>((set, get) => {
         firmwareByPartId,
         firmwareId: slot?.firmwareId ?? defaults.firmwareId,
         firmwareCode: slot?.code ?? defaults.firmwareCode,
+        debug: null,
+        slowMotion: false,
         rightTab: ercReport.issues.length > 0 ? 'erc' : 'inspector',
         cameraCommand: { seq: cmdSeq++, kind: 'fit' },
       });
@@ -826,6 +876,8 @@ export const useLabStore = create<LabState>((set, get) => {
         firmwareId: found.id,
         firmwareCode: found.code,
         simRunning: false,
+        debug: null,
+        slowMotion: false,
         simTimeMs: 0,
         simCycles: 0,
         simServoAngleDeg: null,
@@ -841,7 +893,7 @@ export const useLabStore = create<LabState>((set, get) => {
 
     setFirmwareCode: (firmwareCode, blocks) => {
       // A placa roda o que foi gravado: código editado só vale ao ligar de novo.
-      if (get().simRunning && firmwareCode !== get().firmwareCode) get().stopSimulation();
+      if ((get().simRunning || get().debug) && firmwareCode !== get().firmwareCode) get().stopSimulation();
       set((s) => ({
         firmwareCode,
         firmwareByPartId: s.activeMcuPartId
@@ -858,48 +910,52 @@ export const useLabStore = create<LabState>((set, get) => {
     },
 
     startSimulation: () => {
-      const { firmwareCode, simRunning } = get();
-      if (simRunning) return;
-      const res = simController.compileAndLoadSource(firmwareCode);
-      if (!res.ok) {
-        set({
-          simRunning: false,
-          compileStatus: {
-            ok: false,
-            byteLength: 0,
-            instructionCount: 0,
-            sourceLabel: 'Erro de compilação',
-            error: res.error,
-          },
-          drawerOpen: true,
-        });
-        return;
-      }
-      set({
-        simRunning: true,
-        simTimeMs: 0,
-        simCycles: 0,
-        serialLogs: [],
-        compileStatus: {
-          ok: true,
-          byteLength: res.byteLength,
-          instructionCount: res.instructionCount,
-          sourceLabel: `ATmega328P · ${res.byteLength} B · ${res.instructionCount} instr`,
-        },
-      });
-      feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
+      if (get().simRunning || !flash()) return;
+      set({ simRunning: true, slowMotion: false });
+      simController.start();
+    },
+
+    stepSimulation: () => {
+      const { simRunning, debug } = get();
+      // Já esperando o comando atual terminar
+      if (debug && !debug.stop) return;
+      if (!simRunning && !debug && !flash()) return;
+      if (!simController.canStep) return;
+      set({ simRunning: false, debug: { stop: null } });
+      simController.stepStatement((stop) => set({ debug: { stop } }));
+    },
+
+    toggleSlowMotion: () => {
+      clearTimeout(slowTimer);
+      set((s) => ({ slowMotion: !s.slowMotion }));
+      const tick = () => {
+        if (!get().slowMotion) return;
+        get().stepSimulation();
+        // Erro de compilação ou programa .hex: não há o que mostrar devagar
+        if (!get().debug) set({ slowMotion: false });
+        else slowTimer = setTimeout(tick, SLOW_STEP_MS);
+      };
+      if (get().slowMotion) tick();
+    },
+
+    continueSimulation: () => {
+      if (!get().debug) return;
+      simController.stop();
+      set({ debug: null, slowMotion: false, simRunning: true });
       simController.start();
     },
 
     stopSimulation: () => {
       simController.stop();
-      set({ simRunning: false });
+      set({ simRunning: false, debug: null, slowMotion: false });
     },
 
     resetSimulation: () => {
       const snap = simController.reset();
       set({
         simRunning: false,
+        debug: null,
+        slowMotion: false,
         simTimeMs: snap.simTimeMs,
         simCycles: snap.cycles,
         simPinStates: snap.pins,
@@ -925,6 +981,8 @@ export const useLabStore = create<LabState>((set, get) => {
       }
       set({
         simRunning: true,
+        debug: null,
+        slowMotion: false,
         simTimeMs: 0,
         simCycles: 0,
         serialLogs: [],

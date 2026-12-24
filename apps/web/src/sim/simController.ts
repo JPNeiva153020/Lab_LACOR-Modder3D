@@ -2,12 +2,15 @@ import {
   AvrSimulationRunner,
   compileArduinoSubsetToAvr,
   type AvrRuntimeSnapshot,
+  type SketchDebugInfo,
   type SensorInputs,
 } from '@lacor/sim-kernel';
 import { audioEngine } from './audioEngine.js';
 
 export interface SimLiveRef {
   running: boolean;
+  /** Parado no meio do código, no passo a passo: a bancada continua mostrando os pinos. */
+  stepping: boolean;
   cycles: number;
   simTimeMs: number;
   pins: Record<string, boolean>;
@@ -19,11 +22,24 @@ export interface SimLiveRef {
  */
 export const simLiveState: SimLiveRef = {
   running: false,
+  stepping: false,
   cycles: 0,
   simTimeMs: 0,
   pins: { D13: false, D9: false },
   servoAngleD9: null,
 };
+
+/** Onde o código parou no passo a passo. */
+export interface DebugStop {
+  line: number;
+  variables: Array<{ name: string; text: string; fixed: boolean }>;
+}
+
+/** Tempo simulado por quadro enquanto um comando demorado, como delay, não termina. */
+const STEP_CYCLES_PER_FRAME = 1_600_000;
+
+const formatValue = (value: number, type: string): string =>
+  type === 'bool' ? (value ? 'true' : 'false') : type === 'float' ? String(Number(value.toFixed(4))) : String(value);
 
 type UiTickHandler = (snap: AvrRuntimeSnapshot, newLines: Array<{ tsMs: number; line: string }>) => void;
 
@@ -37,6 +53,9 @@ class SimController {
   /** Última vez em que a Arena conduziu o relógio do código. */
   private lastExternalStep = -Infinity;
   private uiHandler: UiTickHandler | null = null;
+  /** null quando o programa veio de um .hex: não há linhas para mostrar. */
+  private debugInfo: SketchDebugInfo | null = null;
+  private stepRafId = 0;
 
   constructor() {
     this.runner.onSerialByte((byte) => {
@@ -68,6 +87,7 @@ class SimController {
     this.serialBuffer = '';
     this.pendingLines = [];
     this.runner.loadWords(res.flashWords);
+    this.debugInfo = res.debug;
     this.syncLiveFromRunner();
     return {
       ok: true,
@@ -82,6 +102,7 @@ class SimController {
       this.serialBuffer = '';
       this.pendingLines = [];
       const byteLength = this.runner.loadIntelHex(hexText);
+      this.debugInfo = null;
       this.syncLiveFromRunner();
       return { ok: true, byteLength };
     } catch (err) {
@@ -95,6 +116,7 @@ class SimController {
   start(): void {
     if (simLiveState.running) return;
     simLiveState.running = true;
+    simLiveState.stepping = false;
     const t0 = performance.now();
     this.lastUiSync = t0;
     this.lastFrameTime = t0;
@@ -121,8 +143,45 @@ class SimController {
     this.rafId = requestAnimationFrame(loop);
   }
 
+  get canStep(): boolean {
+    return this.debugInfo !== null;
+  }
+
+  /** Anda até o próximo comando do código e avisa onde parou. */
+  stepStatement(onStop: (stop: DebugStop) => void): void {
+    const info = this.debugInfo;
+    if (!info) return;
+    this.stop();
+    simLiveState.stepping = true;
+    const run = () => {
+      this.stepRafId = 0;
+      const { pc } = this.runner.stepToStatement(info.lines, STEP_CYCLES_PER_FRAME);
+      this.uiHandler?.(this.syncLiveFromRunner(), this.pendingLines.splice(0));
+      if (pc === null) {
+        this.stepRafId = requestAnimationFrame(run);
+        return;
+      }
+      onStop({
+        line: info.lines.get(pc)!,
+        variables: info.variables
+          .filter((v) => v.from <= pc && pc < v.to)
+          .map((v) => {
+            const value = this.runner.readVariable(v);
+            const text = Array.isArray(value)
+              ? value.map((item) => formatValue(item, v.type)).join(', ')
+              : formatValue(value, v.type);
+            return { name: v.name, text, fixed: v.constant !== null };
+          }),
+      });
+    };
+    run();
+  }
+
   stop(): void {
     simLiveState.running = false;
+    simLiveState.stepping = false;
+    cancelAnimationFrame(this.stepRafId);
+    this.stepRafId = 0;
     audioEngine.setBuzzerActive(false);
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);

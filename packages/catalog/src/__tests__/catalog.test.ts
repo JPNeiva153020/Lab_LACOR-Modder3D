@@ -38,7 +38,7 @@ describe('@lacor/catalog', () => {
   });
 
   it('validates all LACOR presets reference existing catalog components and pins', () => {
-    expect(LACOR_PRESETS).toHaveLength(7);
+    expect(LACOR_PRESETS).toHaveLength(8);
     for (const preset of LACOR_PRESETS) {
       const partMap = new Map(preset.circuit.parts.map((p) => [p.instanceId, p]));
       for (const part of preset.circuit.parts) {

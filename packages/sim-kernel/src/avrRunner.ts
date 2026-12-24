@@ -17,6 +17,7 @@ import {
   timer2Config,
   usart0Config,
 } from 'avr8js';
+import type { DebugVariable } from './arduinoCompiler.js';
 import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
@@ -232,14 +233,50 @@ export class AvrSimulationRunner {
     }
   }
 
+  /**
+   * Anda até o começo de um dos comandos. Para antes se gastar os ciclos: um delay longo
+   * leva vários pedidos, para a tela não travar.
+   */
+  stepToStatement(statements: ReadonlyMap<number, number>, maxCycles: number): { pc: number | null } {
+    let first = true;
+    const reached = () => {
+      if (first) {
+        first = false;
+        return false;
+      }
+      return statements.has(this.cpu.pc);
+    };
+    this.run(maxCycles, reached);
+    return { pc: statements.has(this.cpu.pc) ? this.cpu.pc : null };
+  }
+
+  /** Valor de uma variável do código, lido da memória da placa. */
+  readVariable({ address, type, length, constant }: DebugVariable): number | number[] {
+    if (constant !== null) return constant;
+    const wide = type === 'long' || type === 'ulong' || type === 'float';
+    const { dataView } = this.cpu;
+    const at = (a: number) => {
+      if (type === 'float') return dataView.getFloat32(a, true);
+      if (type === 'long') return dataView.getInt32(a, true);
+      if (type === 'ulong') return dataView.getUint32(a, true);
+      return type === 'uint' ? dataView.getUint16(a, true) : dataView.getInt16(a, true);
+    };
+    return length === null ? at(address) : Array.from({ length }, (_, i) => at(address + i * (wide ? 4 : 2)));
+  }
+
   stepCycles(cyclesToRun: number): AvrRuntimeSnapshot {
+    this.run(cyclesToRun, () => false);
+    return this.getState();
+  }
+
+  private run(cyclesToRun: number, stop: () => boolean): void {
     const start = this.cpu.cycles;
     const target = start + cyclesToRun;
     for (const key of Object.keys(this.pins)) {
       this.highCycles[key] = 0;
       this.highSince[key] = start;
     }
-    while (this.cpu.cycles < target) {
+    while (this.cpu.cycles < target && !stop()) {
       avrInstruction(this.cpu);
       this.cpu.tick();
     }
@@ -253,8 +290,6 @@ export class AvrSimulationRunner {
     if (this.cpu.data[DATA_GPIOR2] === 0xa5) {
       this.servoAngleD9 = Math.max(0, Math.min(180, this.cpu.data[DATA_GPIOR1]));
     }
-
-    return this.getState();
   }
 
   getState(): AvrRuntimeSnapshot {

@@ -205,6 +205,7 @@ export function WorkbenchViewport() {
   const wiringWaypoints = useLabStore((s) => s.wiringWaypoints);
   const cameraCommand = useLabStore((s) => s.cameraCommand);
   const simRunning = useLabStore((s) => s.simRunning);
+  const debugging = useLabStore((s) => s.debug !== null);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const partsGroupRef = useRef<THREE.Group | null>(null);
@@ -1067,7 +1068,7 @@ export function WorkbenchViewport() {
 
       controls.update();
 
-      if (partsGroupRef.current && simLiveState.running) {
+      if (partsGroupRef.current && (simLiveState.running || simLiveState.stepping)) {
         const d13High = Boolean(simLiveState.pins.D13);
         const d5High = Boolean(simLiveState.pins.D5);
         const d6High = Boolean(simLiveState.pins.D6);
@@ -1118,7 +1119,7 @@ export function WorkbenchViewport() {
       }
 
       framesLeft--;
-      if (framesLeft > 0 || simLiveState.running) {
+      if (framesLeft > 0 || simLiveState.running || simLiveState.stepping) {
         rafId = requestAnimationFrame(renderLoop);
       }
     };
@@ -1300,10 +1301,10 @@ export function WorkbenchViewport() {
 
   // Wake on-demand loop when AVR simulation starts
   useEffect(() => {
-    if (simRunning) {
+    if (simRunning || debugging) {
       markDirtyRef.current(4);
     }
-  }, [simRunning]);
+  }, [simRunning, debugging]);
 
   // Clear ghost wire whenever wiring is cancelled
   useEffect(() => {
