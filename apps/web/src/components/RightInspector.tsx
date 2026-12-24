@@ -409,6 +409,39 @@ export function RightInspector() {
                 </div>
               )}
 
+              {selectedPart.componentId === 'sensor.color.tcs3200' && (
+                <div className="space-y-2 pt-2 border-t border-line text-[12px]">
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="text-ink-2">Lado no robô</span>
+                    <select
+                      data-testid="color-side"
+                      value={String(selectedPart.attrs.side ?? 'esquerda')}
+                      onChange={(e) => updatePartAttr(selectedPart.instanceId, 'side', e.target.value)}
+                      className="h-7 bg-input border border-line rounded px-2 text-ink"
+                    >
+                      <option value="esquerda">Esquerda</option>
+                      <option value="direita">Direita</option>
+                    </select>
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    <span className="text-ink-2">Piso no teste de bancada</span>
+                    <select
+                      data-testid="color-surface"
+                      value={String(selectedPart.attrs.surface ?? 'branco')}
+                      onChange={(e) => updatePartAttr(selectedPart.instanceId, 'surface', e.target.value)}
+                      className="h-7 bg-input border border-line rounded px-2 text-ink"
+                    >
+                      {['branco', 'preto', 'verde', 'vermelho', 'azul'].map((c) => (
+                        <option key={c} value={c}>
+                          {c[0].toUpperCase() + c.slice(1)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="text-ink-2 leading-snug">Na Arena, ele lê a cor da pista embaixo do robô.</p>
+                </div>
+              )}
+
               {selectedPart.componentId === 'input.potentiometer.10k' && (
                 <div className="space-y-2 pt-2 border-t border-line">
                   <div className="flex items-center justify-between text-[12px]">

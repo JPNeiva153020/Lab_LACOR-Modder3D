@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CATALOG_COMPONENTS } from '@lacor/catalog';
+import { allCustomParts, usePartsStore } from '../parts/usePartsStore.js';
 import { pickProjectFile } from '../project/openFile.js';
 import { redoStudio, undoStudio } from '../project/studioRegistry.js';
 import { MISSIONS } from '../project/missions.js';
@@ -58,7 +59,8 @@ function buildCommands(tab: WorkspaceTab): Command[] {
     { id: 'view', group: 'Bancada', label: lab.viewMode === '3d' ? 'Ver em 2D' : 'Ver em 3D', shortcut: 'V', run: onBench(lab.toggleViewMode) },
     { id: 'wire', group: 'Bancada', label: 'Ligar fio', shortcut: 'W', keywords: 'conectar jumper', run: onBench(() => lab.setToolMode('wire')) },
     { id: 'fit', group: 'Bancada', label: 'Enquadrar bancada', shortcut: 'F', run: onBench(lab.requestFitAll) },
-    ...CATALOG_COMPONENTS.map((part) => ({
+    { id: 'parts', group: 'Bancada', label: 'Peças da equipe e armário', keywords: 'cadastrar nova peça estoque inventario', run: () => useUiStore.getState().setPartsOpen(true) },
+    ...[...allCustomParts(usePartsStore.getState()), ...CATALOG_COMPONENTS].map((part) => ({
       id: `add-${part.id}`,
       group: 'Adicionar peça',
       label: part.name,

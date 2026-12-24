@@ -5,3 +5,4 @@ export * from './lineTrack.js';
 export * from './lapTracker.js';
 export * from './arenaWorld.js';
 export * from './arenaConfigGuard.js';
+export * from './sumoRival.js';

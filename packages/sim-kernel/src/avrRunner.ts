@@ -36,6 +36,20 @@ export interface SonarInput {
   distanceCm: number;
 }
 
+/** Nível fixo do fio, ou o pino do Arduino que manda nele. */
+export type WireLevel = boolean | number;
+
+/** TCS3200: transforma a cor em uma onda quadrada no pino OUT. */
+export interface ColorInput {
+  s0: WireLevel;
+  s1: WireLevel;
+  s2: WireLevel;
+  s3: WireLevel;
+  out: number;
+  /** Quanto a superfície reflete de vermelho, verde e azul, de 0 a 1. */
+  rgb: readonly [number, number, number];
+}
+
 /** O que o código do aluno enxerga do lado de fora da placa. */
 export interface SensorInputs {
   /** Vale para todos os sensores ultrassônicos. */
@@ -43,6 +57,10 @@ export interface SensorInputs {
   analogVolts?: AnalogVolts;
   /** Troca a lista de sensores ultrassônicos ligados. */
   sonars?: SonarInput[];
+  /** Troca a lista de sensores de cor ligados. */
+  colors?: ColorInput[];
+  /** Muda só a cor vista, na ordem da lista. */
+  colorValues?: Array<ColorInput['rgb'] | undefined>;
 }
 
 const CYCLES_PER_US = ATMEGA328P_FREQ_HZ / 1_000_000;
@@ -54,6 +72,8 @@ const SONAR_US_PER_CM = 58.3;
 const SONAR_MAX_CM = 400;
 /** Sem eco, o ECHO fica alto por cerca de 38 ms. */
 const SONAR_NO_ECHO_US = 38_000;
+/** Saída do sensor de cor com o filtro cheio de luz e escala de 100%. */
+const COLOR_FULL_HZ = 100_000;
 
 export interface AvrRuntimeSnapshot {
   cycles: number;
@@ -92,6 +112,7 @@ export class AvrSimulationRunner {
   private servoAngleD9: number | null = null;
   private distanceCm = 50;
   private sonars: Array<SonarInput & { highSince: number | null; busy: boolean }> = [];
+  private colors: Array<ColorInput & { high: boolean }> = [];
   private readonly analogVolts: number[] = [0, 0, 0, 0, 0, 0];
   private readonly highSince: Record<string, number> = {};
   private readonly highCycles: Record<string, number> = {};
@@ -131,6 +152,8 @@ export class AvrSimulationRunner {
     });
     this.portC.addListener(() => this.watchSonars());
     for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
+
+    for (const color of this.colors) this.pulseColor(color);
 
     this.usart.onByteTransmit = (byte: number) => {
       this.serialCallback?.(byte);
@@ -177,6 +200,22 @@ export class AvrSimulationRunner {
     }
   }
 
+  /** Inverte o OUT e marca a próxima inversão, no ritmo da cor escolhida por S2 e S3. */
+  private pulseColor(color: ColorInput & { high: boolean }): void {
+    if (!this.colors.includes(color)) return;
+    const on = (wire: WireLevel) => (typeof wire === 'number' ? this.readPin(wire) : wire);
+    const scale = on(color.s0) ? (on(color.s1) ? 1 : 0.2) : on(color.s1) ? 0.02 : 0;
+    const [r, g, b] = color.rgb;
+    const light = on(color.s2) ? (on(color.s3) ? g : r + g + b) : on(color.s3) ? b : r;
+    const hz = COLOR_FULL_HZ * scale * Math.max(0.01, light);
+    if (scale > 0) {
+      color.high = !color.high;
+      this.setExternalPinInput(color.out, color.high);
+    }
+    const halfPeriod = scale > 0 ? ATMEGA328P_FREQ_HZ / hz / 2 : CYCLES_PER_US * 500;
+    this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(halfPeriod));
+  }
+
   private readPin(pin: number): boolean {
     const [port, bit] = pin < 8 ? [this.portD, pin] : pin < 14 ? [this.portB, pin - 8] : [this.portC, pin - 14];
     return port.pinState(bit) === PinState.High;
@@ -220,6 +259,13 @@ export class AvrSimulationRunner {
     if (inputs.sonars) {
       this.sonars = inputs.sonars.map((s) => ({ ...s, highSince: null, busy: false }));
     }
+    if (inputs.colors) {
+      this.colors = inputs.colors.map((c) => ({ ...c, high: false }));
+      for (const color of this.colors) this.pulseColor(color);
+    }
+    inputs.colorValues?.forEach((rgb, i) => {
+      if (rgb && this.colors[i]) this.colors[i].rgb = rgb;
+    });
     if (inputs.distanceCm !== undefined) {
       this.distanceCm = Math.max(0, Math.min(255, Math.round(inputs.distanceCm)));
       this.cpu.data[DATA_GPIOR0] = this.distanceCm;

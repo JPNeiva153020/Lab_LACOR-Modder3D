@@ -4,6 +4,8 @@ import {
   AssemblyMateSchema,
   AssemblyPartNodeSchema,
   CircuitPartInstanceSchema,
+  ComponentManifestSchema,
+  PhysicalSpecSchema,
   ProjectDocumentSchema,
   RobotAssemblyDocumentSchema,
   Vec2Schema,
@@ -161,6 +163,23 @@ export const ArenaSectionSchema = z.object({
   codeVersions: z.array(CodeVersionSchema).max(MAX_CODE_VERSIONS).default([]),
 });
 
+export const MAX_CUSTOM_PARTS = 200;
+
+/** Peça cadastrada pela equipe. O prefixo no id impede um arquivo de trocar uma peça do catálogo. */
+export const CustomPartSchema = ComponentManifestSchema.extend({
+  id: z.string().regex(/^custom\.[a-z0-9-]{1,40}$/),
+  name: z.string().min(1).max(80),
+  shortName: z.string().min(1).max(18),
+  description: z.string().max(300).default(''),
+  category: z.enum(['base', 'sensor', 'actuator', 'indicator', 'passive']),
+  physical: PhysicalSpecSchema.refine(
+    ({ dimensionsMm: d }) => Math.max(d.width, d.depth, d.height) <= 1000,
+    'Peça grande demais',
+  ),
+  pins: ComponentManifestSchema.shape.pins.max(40),
+});
+export type CustomPart = z.infer<typeof CustomPartSchema>;
+
 export const ProjectMetadataSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().default(''),
@@ -181,6 +200,8 @@ export const LacorProjectV2Schema = z.object({
   cad: CadSectionSchema,
   assembly: AssemblySectionSchema,
   arena: ArenaSectionSchema,
+  /** Peças cadastradas que este projeto usa, para ele abrir em qualquer computador. */
+  customParts: z.array(CustomPartSchema).max(MAX_CUSTOM_PARTS).default([]),
 });
 
 export type ProjectCategory = z.infer<typeof ProjectCategorySchema>;
@@ -226,6 +247,7 @@ export function createEmptyProjectV2(
       mates: [],
     },
     arena: { activeArenaId: null, config: {}, laps: [], codeVersions: [] },
+    customParts: [],
   };
 }
 

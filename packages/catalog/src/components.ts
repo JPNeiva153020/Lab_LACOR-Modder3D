@@ -493,6 +493,37 @@ const rawCatalog: ComponentManifest[] = [
     defaultAttrs: { distanceCm: 28 },
   },
   {
+    id: 'sensor.color.tcs3200',
+    version: '1.0.0',
+    name: 'Sensor de Cor TCS3200',
+    shortName: 'Cor TCS3200',
+    description:
+      'Lê a cor do piso com 4 LEDs brancos. S2 e S3 escolhem o filtro e OUT devolve pulsos: quanto mais curto o pulso, mais daquela cor.',
+    category: 'sensor',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 32.0, depth: 32.0, height: 12.0 },
+      massGrams: 8.0,
+      centerOfMassMm: [0, 4.0, 0],
+      mountHoles: [
+        { id: 'h1', posMm: [-13.0, 0, -13.0], diameterMm: 3.0 },
+        { id: 'h2', posMm: [13.0, 0, -13.0], diameterMm: 3.0 },
+      ],
+      cadCutoutProfile: { type: 'rect', widthMm: 32.6, depthMm: 32.6, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 2.7, vccMaxV: 5.5, logicLevelV: 5.0, maxCurrentMa: 25 },
+    pins: [
+      { id: 'VCC', name: 'VCC (3–5V)', type: 'power', posMm: [-7.62, 2.5, 14.0] },
+      { id: 'GND', name: 'GND', type: 'ground', posMm: [-5.08, 2.5, 14.0] },
+      { id: 'S0', name: 'S0 (Escala)', type: 'digital', logicMaxV: 5.5, posMm: [-2.54, 2.5, 14.0] },
+      { id: 'S1', name: 'S1 (Escala)', type: 'digital', logicMaxV: 5.5, posMm: [0, 2.5, 14.0] },
+      { id: 'S2', name: 'S2 (Filtro)', type: 'digital', logicMaxV: 5.5, posMm: [2.54, 2.5, 14.0] },
+      { id: 'S3', name: 'S3 (Filtro)', type: 'digital', logicMaxV: 5.5, posMm: [5.08, 2.5, 14.0] },
+      { id: 'OUT', name: 'OUT (Pulsos)', type: 'digital', logicVoltageV: 5.0, posMm: [7.62, 2.5, 14.0] },
+    ],
+    defaultAttrs: { side: 'esquerda', surface: 'branco' },
+  },
+  {
     id: 'input.potentiometer.10k',
     version: '1.0.0',
     name: 'Potenciômetro Linear 10 kΩ',

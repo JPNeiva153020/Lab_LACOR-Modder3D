@@ -2,7 +2,7 @@ import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
 import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, type ArenaTelemetry, type TrackRef } from '@lacor/physics-arena';
 import { AvrSimulationRunner, FIRMWARE_PRESETS, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
-import { wiredSonars } from '../../apps/web/src/sim/benchInputs.js';
+import { wiredColors, wiredSonars } from '../../apps/web/src/sim/benchInputs.js';
 import { stepFirmwareRobot } from '../../apps/web/src/sim/firmwareRobot.js';
 import { resolveRobotWiring } from '../../apps/web/src/sim/robotWiring.js';
 
@@ -31,7 +31,8 @@ export async function drive(
   runner.loadWords(compiled.flashWords);
   const wiring = wiringOf(parts, wires);
   const { netlist } = runErc(parts, wires, CATALOG_BY_ID);
-  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist) });
+  const colors = wiredColors(parts, netlist);
+  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist), colors });
   const engine = new ArenaPhysicsEngine({
     scenario: 'line_follower',
     controlMode: 'firmware',
@@ -50,7 +51,7 @@ export async function drive(
   let t = start;
   while (steps < seconds * 60 && t.lapCount === 0) {
     steps++;
-    t = engine.step(1 / 60, undefined, (s, dt) => stepFirmwareRobot(bridge, wiring, s, dt, true));
+    t = engine.step(1 / 60, undefined, (s, dt) => stepFirmwareRobot(bridge, wiring, s, dt, true, colors.map((c) => c.side)));
     if (t.onLine) onLine++;
     onStep(t);
   }

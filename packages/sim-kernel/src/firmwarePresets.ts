@@ -504,6 +504,171 @@ void loop() {
 `,
   },
   {
+    id: 'fw-cor',
+    name: 'Ler a cor do piso (TCS3200)',
+    description: 'Mostra no Serial os pulsos de vermelho, verde e azul. Use para achar os números da sua marca verde.',
+    code: `const int S2 = 4;
+const int S3 = 7;
+const int OUT = 8;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(S2, OUTPUT);
+  pinMode(S3, OUTPUT);
+  pinMode(OUT, INPUT);
+}
+
+// Pulso curto = muita luz daquela cor
+int ler(int s2, int s3) {
+  digitalWrite(S2, s2);
+  digitalWrite(S3, s3);
+  delayMicroseconds(300);
+  return pulseIn(OUT, LOW, 5000);
+}
+
+void loop() {
+  int vermelho = ler(LOW, LOW);
+  int verde = ler(HIGH, HIGH);
+  int azul = ler(LOW, HIGH);
+
+  Serial.print("R ");
+  Serial.print(vermelho);
+  Serial.print("  G ");
+  Serial.print(verde);
+  Serial.print("  B ");
+  Serial.print(azul);
+  if (vermelho > 90 && verde * 2 < vermelho && verde < azul) Serial.print("  VERDE");
+  Serial.println();
+  delay(300);
+}
+`,
+  },
+  {
+    id: 'fw-obr-verde',
+    name: 'Resgate estilo OBR: marca verde e rampa',
+    description:
+      'Segue a linha, sobe a rampa, passa reto nas falhas e vira para o lado da marca verde nos cruzamentos.',
+    code: `const int ESQ_FRENTE = 5;
+const int ESQ_RE     = 6;
+const int DIR_FRENTE = 9;
+const int DIR_RE     = 10;
+const int S2 = 4;
+const int S3 = 7;
+const int COR_ESQ = 8;
+const int COR_DIR = 12;
+
+const int BASE = 145;        // 0 a 255. Muito baixo, falta força na rampa
+const int KP = 60;
+const int KD = 90;
+
+int ultimoErro = 0;
+unsigned long viuLinha = 0;  // última vez em que viu a linha
+int ladoQuina = 0;           // -1 ou 1: só uma ponta da barra viu preto
+unsigned long viuQuina = 0;
+int ladoVerde = 0;           // -1 ou 1: lado da última marca verde
+unsigned long viuVerde = 0;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(S2, OUTPUT);
+  pinMode(S3, OUTPUT);
+  pinMode(COR_ESQ, INPUT);
+  pinMode(COR_DIR, INPUT);
+}
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  analogWrite(frente, max(forca, 0));
+  analogWrite(re, max(-forca, 0));
+}
+
+void andar(int esquerda, int direita) {
+  roda(ESQ_FRENTE, ESQ_RE, esquerda);
+  roda(DIR_FRENTE, DIR_RE, direita);
+}
+
+bool preto(int sensor) {
+  return analogRead(A0 + sensor) > 450;
+}
+
+// Pulso curto = muita luz da cor escolhida em S2 e S3
+bool verde(int saida) {
+  digitalWrite(S2, LOW);
+  digitalWrite(S3, LOW);
+  long vermelho = pulseIn(saida, LOW, 2500);
+  if (vermelho < 90) return false;       // branco reflete muito vermelho
+  digitalWrite(S2, HIGH);
+  digitalWrite(S3, HIGH);
+  long tomVerde = pulseIn(saida, LOW, 2500);
+  return tomVerde > 0 && tomVerde * 2 < vermelho;  // no preto, os dois são longos
+}
+
+// Leva o eixo das rodas até o cruzamento e gira até achar a linha do lado certo.
+// Os tempos valem para este robô: com outro motor ou peso, ajuste os delays.
+void virar(int lado) {
+  if (lado < 0) Serial.println("Verde: esquerda");
+  else Serial.println("Verde: direita");
+  andar(110, 110);
+  delay(150);
+  andar(100 * lado, -100 * lado);
+  delay(180);                            // sai de cima da linha que segue reto
+  while (!preto(2)) {
+    delay(1);
+  }
+  ultimoErro = 0;
+  ladoVerde = 0;
+  ladoQuina = 0;
+  viuLinha = millis();
+}
+
+void loop() {
+  if (verde(COR_ESQ)) {
+    ladoVerde = -1;
+    viuVerde = millis();
+  } else if (verde(COR_DIR)) {
+    ladoVerde = 1;
+    viuVerde = millis();
+  }
+
+  int soma = 0;
+  int total = 0;
+  for (int i = 0; i < 5; i++) {
+    if (preto(i)) {
+      soma += i - 2;
+      total++;
+    }
+  }
+
+  // Cruzamento com marca verde vista há pouco: obedece à marca
+  if (total >= 4 && ladoVerde != 0 && millis() - viuVerde < 400) {
+    virar(ladoVerde);
+    return;
+  }
+
+  // Quina: só uma ponta vê preto. No cruzamento, as duas veem.
+  if (preto(0) != preto(4)) {
+    ladoQuina = preto(4) ? 1 : -1;
+    viuQuina = millis();
+  }
+
+  if (total > 0) {
+    int erro = soma * 10 / total;  // -20 a 20
+    int correcao = (erro * KP + (erro - ultimoErro) * KD) / 10;
+    andar(BASE + correcao, BASE - correcao);
+    ultimoErro = erro;
+    viuLinha = millis();
+  } else if (viuLinha - viuQuina > 150 && millis() - viuLinha < 500) {
+    andar(BASE, BASE);             // sumiu sem quina: é uma falha, siga reto
+  } else if (ladoQuina < 0) {
+    andar(-110, 130);              // quina à esquerda
+  } else {
+    andar(130, -110);
+  }
+  delay(3);
+}
+`,
+  },
+  {
     id: 'fw-sumo',
     name: 'Mini-Sumô: procurar e empurrar',
     description: 'Gira até achar o oponente com o ultrassom, avança e volta quando vê a borda branca do dojô.',

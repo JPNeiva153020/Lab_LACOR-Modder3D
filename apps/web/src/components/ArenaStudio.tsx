@@ -29,6 +29,7 @@ import {
   FLOOR_MATERIALS,
   LINE_TRACK_TEMPLATES,
   MOTOR_PRESETS,
+  SUMO_RIVALS,
   toCustomTrack,
   type ArenaScenarioId,
   type ArenaTelemetry,
@@ -39,6 +40,7 @@ import {
   type MotorPresetId,
   type RobotArenaConfig,
   type FirmwareStep,
+  type SumoRivalId,
   type WheelTypeId,
 } from '@lacor/physics-arena';
 import {
@@ -48,6 +50,7 @@ import {
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
+import { wiredColors } from '../sim/benchInputs.js';
 import { followsWiring, stepFirmwareRobot } from '../sim/firmwareRobot.js';
 import { lineVolts, resolveRobotWiring } from '../sim/robotWiring.js';
 import { simController, simLiveState } from '../sim/simController.js';
@@ -97,6 +100,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const [telemetry, setTelemetry] = useState<ArenaTelemetry>(() =>
     new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry(),
   );
+  const [score, setScore] = useState({ won: 0, lost: 0 });
+  const { sumoResult } = telemetry;
+  useEffect(() => {
+    if (sumoResult) setScore((s) => ({ ...s, [sumoResult]: s[sumoResult] + 1 }));
+  }, [sumoResult]);
   const simRunning = useLabStore((s) => s.simRunning);
   const startSimulation = useLabStore((s) => s.startSimulation);
   const stopSimulation = useLabStore((s) => s.stopSimulation);
@@ -106,6 +114,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const wiring = useMemo(() => resolveRobotWiring(parts, netlist), [parts, netlist]);
   const wiringRef = useRef(wiring);
   wiringRef.current = wiring;
+  const colorSides = useMemo(() => wiredColors(parts, netlist).map((c) => c.side), [parts, netlist]);
+  const colorSidesRef = useRef(colorSides);
+  colorSidesRef.current = colorSides;
   const recordProgress = useArenaStore((s) => s.recordProgress);
   const [trackLog] = useState(() => new TrackLog());
   const recordLap = useArenaStore((s) => s.recordLap);
@@ -326,6 +337,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             sensors,
             dtSec,
             followsWiring(wiringRef.current, configRef.current.scenario),
+            colorSidesRef.current,
           )
         : { running: false, d5: false, d6: false, d7: false, d8: false, servoAngleD9: null };
 
@@ -583,6 +595,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     config.floorMaterial,
     config.rampAngleDeg,
     config.sumoBoxMassGrams,
+    config.sumoRival,
     config.useCustomCadChassis,
     config.customCadMassGrams,
     config.compiledAssembly,
@@ -665,6 +678,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   }, [firmwareCode]);
 
   const wired = followsWiring(wiring, config.scenario);
+  const duel = config.scenario === 'sumo_push' && (config.sumoRival ?? 'box') !== 'box';
   const codeDrivesWheels = config.controlMode === 'firmware' && wired && wiring.motors !== null;
 
   const updateCfg = <K extends keyof RobotArenaConfig>(key: K, value: RobotArenaConfig[K]) => {
@@ -857,7 +871,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 <>
                   {config.scenario === 'sumo_push' && (
                     <p className="text-ink-2 leading-snug">
-                      Os sensores de linha enxergam a borda branca do dojô. Caixa a {telemetry.frontObstacleDistCm} cm.
+                      Os sensores de linha enxergam a borda branca do dojô. {duel ? 'Adversário' : 'Caixa'} a {telemetry.frontObstacleDistCm} cm.
                     </p>
                   )}
                   <LineReadings line={telemetry.lineBar} pins={wiring.line} />
@@ -1002,8 +1016,31 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
           {config.scenario === 'sumo_push' && (
             <div className="space-y-1">
+              <label className="block space-y-1 pb-1">
+                <span className="text-ink-2">Adversário</span>
+                <select
+                  data-testid="arena-sumo-rival"
+                  value={config.sumoRival ?? 'box'}
+                  onChange={(e) => {
+                    updateCfg('sumoRival', e.target.value as SumoRivalId);
+                    setScore({ won: 0, lost: 0 });
+                  }}
+                  className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
+                >
+                  {Object.values(SUMO_RIVALS).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {duel && (
+                <p className="text-ink-2 leading-snug pb-1">
+                  Quem sai do dojô primeiro perde. O botão Reset começa outra rodada, com largada diferente.
+                </p>
+              )}
               <div className="flex justify-between">
-                <span className="text-ink-2">Massa da Caixa / Oponente</span>
+                <span className="text-ink-2">{duel ? 'Peso do adversário' : 'Peso da caixa'}</span>
                 <span className="font-mono-tech text-warn-ink">{config.sumoBoxMassGrams} g</span>
               </div>
               <input
@@ -1543,7 +1580,30 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               </div>
             </>
           )}
-          {config.scenario === 'sumo_push' && (
+          {duel && (
+            <>
+              <div data-testid="sumo-score" className="text-ink tabular-nums">
+                Rodadas: {score.won} {score.won === 1 ? 'vitória' : 'vitórias'} e {score.lost}{' '}
+                {score.lost === 1 ? 'derrota' : 'derrotas'}
+              </div>
+              <div
+                className={
+                  telemetry.sumoResult === 'won'
+                    ? 'text-ok-ink font-semibold'
+                    : telemetry.sumoResult === 'lost'
+                      ? 'text-danger-ink font-semibold'
+                      : 'text-ink-2'
+                }
+              >
+                {telemetry.sumoResult === 'won'
+                  ? '✓ Você venceu a rodada'
+                  : telemetry.sumoResult === 'lost'
+                    ? '✕ Você perdeu a rodada'
+                    : 'Luta em andamento'}
+              </div>
+            </>
+          )}
+          {config.scenario === 'sumo_push' && !duel && (
             <>
               <div className="text-ink">
                 Deslocamento da caixa:{' '}

@@ -1173,6 +1173,50 @@ const followerWithSonar = {
   },
 };
 
-export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar].map((p) =>
+const colorSensor = (instanceId: string, side: 'esquerda' | 'direita', positionMm: [number, number], out: string) => ({
+  part: {
+    instanceId,
+    componentId: 'sensor.color.tcs3200',
+    label: `${side === 'esquerda' ? 'COR1' : 'COR2'} · TCS3200 (${side})`,
+    positionMm,
+    rotationDeg: 0,
+    attrs: { side, surface: 'branco' },
+  },
+  wires: (
+    [
+      ['5V', 'VCC', '#ef4444'],
+      ['GND_2', 'GND', '#1f2937'],
+      // S0 alto e S1 baixo: escala de 20%, a mais usada com o Uno
+      ['5V', 'S0', '#ef4444'],
+      ['GND_2', 'S1', '#1f2937'],
+      ['D4', 'S2', '#a855f7'],
+      ['D7', 'S3', '#38bdf8'],
+      [out, 'OUT', '#22c55e'],
+    ] as const
+  ).map(([uno, pin, color]) => ({
+    id: `wl_${instanceId}_${pin.toLowerCase()}`,
+    from: { partId: 'uno_1', pinId: uno },
+    to: { partId: instanceId, pinId: pin },
+    color,
+  })),
+});
+const colorPair = [
+  colorSensor('cor_esq', 'esquerda', [-78, 66], 'D8'),
+  colorSensor('cor_dir', 'direita', [44, 82], 'D12'),
+];
+
+/** Resgate completo: linha, obstáculo e marca verde. */
+const followerWithColor = {
+  ...followerWithSonar,
+  id: 'preset-line-follower-color',
+  name: 'Seguidor de Linha com Sensores de Cor — Marca verde estilo OBR',
+  description: 'O seguidor com ultrassom e dois TCS3200. S2 em D4, S3 em D7 e as saídas em D8 (esquerda) e D12 (direita).',
+  circuit: {
+    parts: [...followerWithSonar.circuit.parts, ...colorPair.map((c) => c.part)],
+    wires: [...followerWithSonar.circuit.wires, ...colorPair.flatMap((c) => c.wires)],
+  },
+};
+
+export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar, followerWithColor].map((p) =>
   ProjectDocumentSchema.parse(p),
 );

@@ -159,6 +159,8 @@ interface LabState {
   duplicateSelectedPart: () => void;
   movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
   rotatePart: (partId: string, deltaDeg?: number) => void;
+  /** Relê o catálogo depois que uma peça cadastrada mudou. */
+  refreshCatalog: () => void;
   updatePartAttr: (partId: string, key: string, value: string | number | boolean) => void;
   removePart: (partId: string) => void;
   startOrFinishWire: (ref: PinRef) => void;
@@ -665,6 +667,12 @@ export const useLabStore = create<LabState>((set, get) => {
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
       });
+    },
+
+    refreshCatalog: () => {
+      const { project } = get();
+      const circuit = { parts: [...project.circuit.parts], wires: [...project.circuit.wires] };
+      set({ project: { ...project, circuit }, ercReport: runErc(circuit.parts, circuit.wires, CATALOG_BY_ID) });
     },
 
     updatePartAttr: (partId, key, value) => {

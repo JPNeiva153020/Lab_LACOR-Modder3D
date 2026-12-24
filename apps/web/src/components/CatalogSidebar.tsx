@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { Box, Plus, Search, X } from 'lucide-react';
 import { CATALOG_COMPONENTS } from '@lacor/catalog';
 import { partCircuit } from '../scene/thumbnails.js';
+import { mergeParts, usePartsStore } from '../parts/usePartsStore.js';
 import { useLabStore } from '../store/useLabStore.js';
+import { useUiStore } from '../store/useUiStore.js';
 import { Thumb } from './Thumb.js';
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -27,18 +29,25 @@ const CATEGORY_PILLS: Array<{ id: string; label: string }> = [
 export function CatalogSidebar() {
   const leftOpen = useLabStore((s) => s.leftOpen);
   const addPart = useLabStore((s) => s.addPart);
+  const library = usePartsStore((s) => s.library);
+  const projectParts = usePartsStore((s) => s.projectParts);
+  const setPartsOpen = useUiStore((s) => s.setPartsOpen);
+  const all = useMemo(
+    () => [...mergeParts(library, projectParts), ...CATALOG_COMPONENTS],
+    [library, projectParts],
+  );
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return CATALOG_COMPONENTS.filter((comp) => {
+    return all.filter((comp) => {
       if (categoryFilter !== 'all' && comp.category !== categoryFilter) return false;
       if (!q) return true;
       const hay = `${comp.name} ${comp.shortName} ${comp.id} ${comp.description} ${CATEGORY_LABEL[comp.category] ?? ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [query, categoryFilter]);
+  }, [all, query, categoryFilter]);
 
   if (!leftOpen) return null;
 
@@ -49,7 +58,7 @@ export function CatalogSidebar() {
           Catálogo LACOR
         </span>
         <span className="font-mono-tech text-[11px] text-ink-3">
-          {filtered.length}/{CATALOG_COMPONENTS.length} peças
+          {filtered.length}/{all.length} peças
         </span>
       </div>
 
@@ -108,7 +117,7 @@ export function CatalogSidebar() {
               className="w-full text-left p-2 rounded bg-input hover:bg-raised border border-line hover:border-accent/60 transition-colors group flex items-center gap-2"
             >
               <Thumb
-                cacheKey={comp.id}
+                cacheKey={`${comp.id}@${comp.version}`}
                 load={() => partCircuit(comp.id)}
                 width={56}
                 height={44}
@@ -143,6 +152,16 @@ export function CatalogSidebar() {
             </button>
           ))
         )}
+      </div>
+      <div className="p-2 border-t border-line">
+        <button
+          type="button"
+          data-testid="open-parts"
+          onClick={() => setPartsOpen(true)}
+          className="w-full h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
+        >
+          Peças da equipe e armário
+        </button>
       </div>
     </aside>
   );

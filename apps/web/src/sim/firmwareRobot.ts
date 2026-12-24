@@ -25,6 +25,8 @@ export function stepFirmwareRobot(
   dtSec: number,
   /** Ver followsWiring. */
   followWiring: boolean,
+  /** Lado de cada sensor de cor ligado, na ordem da bancada. */
+  colorSides: Array<'left' | 'right'> = [],
 ): FirmwarePinBridgeInput {
   const analogVolts: AnalogVolts = {};
   if (followWiring) {
@@ -36,7 +38,12 @@ export function stepFirmwareRobot(
       runner.setExternalPinInput(pin[0] === 'A' ? 14 + number : number, volts > 2.5);
     });
   }
-  runner.setSensorInputs({ distanceCm: sensors.distanceCm, analogVolts });
+  const { colors } = sensors;
+  runner.setSensorInputs({
+    distanceCm: sensors.distanceCm,
+    analogVolts,
+    colorValues: colors && colorSides.map((side) => colors[side]),
+  });
 
   const { pins, duty, servoAngleD9 } = runner.step(dtSec);
   const power = (pin: string | null) => (pin ? (duty[pin] ?? 0) : 0);
