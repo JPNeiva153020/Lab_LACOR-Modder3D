@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { applyStudioLight } from '../scene/studioLight.js';
@@ -37,6 +37,7 @@ import {
   type LineTrackTemplateId,
   type MotorPresetId,
   type RobotArenaConfig,
+  type FirmwareStep,
   type WheelTypeId,
 } from '@lacor/physics-arena';
 import {
@@ -46,12 +47,15 @@ import {
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
+import { stepFirmwareRobot } from '../sim/firmwareRobot.js';
+import { lineVolts, resolveRobotWiring } from '../sim/robotWiring.js';
 import { simController, simLiveState } from '../sim/simController.js';
 import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useLabStore } from '../store/useLabStore.js';
 import { useCadStore } from '../store/useCadStore.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useArenaStore } from '../store/useArenaStore.js';
+import { MissionPanel } from './MissionPanel.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -90,6 +94,13 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const simRunning = useLabStore((s) => s.simRunning);
   const startSimulation = useLabStore((s) => s.startSimulation);
   const stopSimulation = useLabStore((s) => s.stopSimulation);
+  const parts = useLabStore((s) => s.project.circuit.parts);
+  const netlist = useLabStore((s) => s.ercReport.netlist);
+  const compileError = useLabStore((s) => (s.compileStatus.ok ? null : s.compileStatus.error));
+  const wiring = useMemo(() => resolveRobotWiring(parts, netlist), [parts, netlist]);
+  const wiringRef = useRef(wiring);
+  wiringRef.current = wiring;
+  const recordProgress = useArenaStore((s) => s.recordProgress);
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
@@ -298,14 +309,22 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     let lastTime = performance.now();
     let lastUiPush = 0;
 
-    const getFirmwareBridge = () => ({
-      running: simLiveState.running,
-      d5: Boolean(simLiveState.pins.D5),
-      d6: Boolean(simLiveState.pins.D6),
-      d7: Boolean(simLiveState.pins.D7),
-      d8: Boolean(simLiveState.pins.D8),
-      servoAngleD9: simLiveState.servoAngleD9,
-    });
+    const firmwareStep: FirmwareStep = (sensors, dtSec) =>
+      simLiveState.running
+        ? stepFirmwareRobot(
+            simController,
+            wiringRef.current,
+            sensors,
+            dtSec,
+            configRef.current.scenario === 'line_follower',
+          )
+        : { running: false, d5: false, d6: false, d7: false, d8: false, servoAngleD9: null };
+
+    /** Voltas só contam para o aluno quando é o código dele que dirige. */
+    const noteProgress = (t: ArenaTelemetry) => {
+      const { controlMode, scenario } = configRef.current;
+      if (controlMode === 'firmware' && scenario === 'line_follower' && simLiveState.running) recordProgress(t);
+    };
 
     const renderFrame = (now: number) => {
       rafId = 0;
@@ -328,10 +347,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
         const strafe = (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0);
         const fireBall = keys.has(' ');
-        snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, getFirmwareBridge());
-        if (configRef.current.controlMode === 'firmware' && simLiveState.running) {
-          simController.setSensorInputs({ distanceCm: snap.frontObstacleDistCm });
-        }
+        snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, firmwareStep);
         syncVisualsFromTelemetry(snap, dtSec);
       }
 
@@ -367,6 +383,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       if (runningRef.current && now - lastUiPush >= 70) {
         lastUiPush = now;
         setTelemetry(snap);
+        noteProgress(snap);
       }
 
       dirtyFrames = Math.max(0, dirtyFrames - 1);
@@ -432,10 +449,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         if (!eng) return null;
         let t = eng.getTelemetry();
         for (let i = 0; i < count; i++) {
-          t = eng.step(1 / 60, undefined, getFirmwareBridge());
-          if (configRef.current.controlMode === 'firmware' && simLiveState.running) {
-            simController.setSensorInputs({ distanceCm: t.frontObstacleDistCm });
-          }
+          t = eng.step(1 / 60, undefined, firmwareStep);
         }
         syncVisualsFromTelemetry(t, 1 / 60);
         if (cameraModeRef.current === 'follow') {
@@ -452,6 +466,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           camera.position.set(rx + camOffset[0], ry + camOffset[1], rz + camOffset[2]);
         }
         setTelemetry(t);
+        noteProgress(t);
         wakeRender(2);
         return t;
       },
@@ -607,6 +622,15 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     wakeRenderRef.current();
   };
 
+  // Código novo é tentativa nova: o robô volta para a largada.
+  const firmwareCode = useLabStore((s) => s.firmwareCode);
+  useEffect(() => {
+    if (configRef.current.controlMode === 'firmware') handleReset();
+  }, [firmwareCode]);
+
+  const codeDrivesWheels =
+    config.controlMode === 'firmware' && config.scenario === 'line_follower' && wiring.motors !== null;
+
   const updateCfg = <K extends keyof RobotArenaConfig>(key: K, value: RobotArenaConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
   };
@@ -660,7 +684,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           <div className="grid grid-cols-1 gap-1">
             {(
               [
-                ['line_follower', 'Seguidor de Linha (PID 8-IR)'],
+                ['line_follower', 'Seguidor de linha'],
                 ['torque_ramp', 'Rampa de Torque & Peso'],
                 ['sumo_push', 'Mini-Sumô (Empurrão & Impacto)'],
                 ['ftc_modular', 'Arena FTC Modular (Mecanum + Bolas)'],
@@ -698,6 +722,243 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 ))}
               </select>
             </label>
+          )}
+        </div>
+
+        {/* Scenario-Specific Controls */}
+        <div className="pt-2 border-t border-line space-y-2">
+          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
+            Controle & Condições de Pista
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 bg-input p-0.5 rounded border border-line">
+            <button
+              type="button"
+              onClick={() => updateCfg('controlMode', 'auto')}
+              className={`h-6 rounded font-mono-tech text-[11px] ${
+                config.controlMode === 'auto'
+                  ? 'bg-accent/20 text-accent-ink'
+                  : 'text-ink-2'
+              }`}
+            >
+              Auto
+            </button>
+            <button
+              type="button"
+              onClick={() => updateCfg('controlMode', 'manual')}
+              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
+                config.controlMode === 'manual'
+                  ? 'bg-accent/20 text-accent-ink'
+                  : 'text-ink-2'
+              }`}
+            >
+              <Gamepad2 className="w-3 h-3" />
+              <span>WASD</span>
+            </button>
+            <button
+              type="button"
+              data-testid="arena-mode-firmware"
+              onClick={() => updateCfg('controlMode', 'firmware')}
+              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
+                config.controlMode === 'firmware'
+                  ? 'bg-accent/25 text-accent-ink'
+                  : 'text-ink-2'
+              }`}
+            >
+              <Cpu className="w-3 h-3" />
+              <span>Código</span>
+            </button>
+          </div>
+
+          {config.controlMode === 'firmware' && (
+            <div className="space-y-2">
+              <button
+                type="button"
+                data-testid="arena-avr-toggle"
+                onClick={() => {
+                  if (simRunning) {
+                    stopSimulation();
+                    return;
+                  }
+                  handleReset();
+                  startSimulation();
+                  setRunning(true);
+                }}
+                className={`w-full h-8 rounded text-[12px] font-medium ${
+                  simRunning ? 'bg-raised text-ink' : 'bg-accent-solid hover:bg-accent-solid/85 text-white'
+                }`}
+              >
+                {simRunning ? 'Parar o código' : 'Ligar o código'}
+              </button>
+              <button
+                type="button"
+                data-testid="arena-edit-code"
+                onClick={() => {
+                  useLabStore.getState().setWorkspaceTab('electronics');
+                  useLabStore.getState().setDrawerOpen(true);
+                }}
+                className="w-full h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
+              >
+                Editar o código
+              </button>
+              {compileError && (
+                <p role="alert" className="text-danger-ink leading-snug">
+                  {compileError}
+                </p>
+              )}
+              {config.scenario === 'line_follower' ? (
+                <>
+                  <LineReadings line={telemetry.lineBar} pins={wiring.line} />
+                  <div className="flex justify-between text-ink-2">
+                    <span>Rodas (esq. / dir.)</span>
+                    <span className="tabular-nums text-ink">
+                      {telemetry.wheelThrottle.map((v) => `${Math.round(v * 100)}%`).join(' / ')}
+                    </span>
+                  </div>
+                  {wiring.missing.length > 0 && (
+                    <div data-testid="arena-wiring-missing" className="text-warn-ink leading-snug">
+                      Falta na bancada:
+                      <ul className="mt-1 space-y-1 list-disc pl-4">
+                        {wiring.missing.map((m) => (
+                          <li key={m}>{m}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-ink-2 leading-snug">
+                  D5 anda para a frente, D6 para trás e D7 vira. Obstáculo a {telemetry.frontObstacleDistCm} cm.
+                </p>
+              )}
+            </div>
+          )}
+
+          {config.scenario === 'ftc_modular' && (
+            <button
+              type="button"
+              data-testid="arena-fire-ball"
+              onClick={() => {
+                engineRef.current?.fireFtcBall();
+                wakeRenderRef.current();
+              }}
+              className="w-full h-7 rounded bg-accent/20 hover:bg-accent/30 border border-accent/60 text-accent-ink font-mono-tech text-[11px] font-semibold flex items-center justify-center gap-1.5"
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              <span>Disparar Bolinha (Espaço · Q/E Strafe)</span>
+            </button>
+          )}
+
+          {!codeDrivesWheels && <div className="space-y-1">
+            <div className="flex justify-between">
+              <span className="text-ink-2">Potência Base (PWM)</span>
+              <span className="font-mono-tech text-accent-ink">{config.baseThrottlePct}%</span>
+            </div>
+            <input
+              type="range"
+              min={25}
+              max={100}
+              step={5}
+              value={config.baseThrottlePct}
+              onChange={(e) => updateCfg('baseThrottlePct', Number(e.target.value))}
+              className="w-full accent-accent"
+            />
+          </div>}
+
+          {config.scenario === 'line_follower' && (
+            <>
+              {config.controlMode === 'auto' && <div className="grid grid-cols-3 gap-1.5 font-mono-tech text-[11px]">
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Kp</div>
+                  <input
+                    type="number"
+                    step={0.05}
+                    min={0}
+                    max={1}
+                    value={config.pidKp}
+                    onChange={(e) => updateCfg('pidKp', Number(e.target.value))}
+                    className="w-full bg-transparent text-ink focus:outline-none"
+                  />
+                </label>
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Ki</div>
+                  <input
+                    type="number"
+                    step={0.01}
+                    min={0}
+                    max={0.5}
+                    value={config.pidKi}
+                    onChange={(e) => updateCfg('pidKi', Number(e.target.value))}
+                    className="w-full bg-transparent text-ink focus:outline-none"
+                  />
+                </label>
+                <label className="bg-input border border-line rounded p-1.5">
+                  <div className="text-ink-3">Kd</div>
+                  <input
+                    type="number"
+                    step={0.02}
+                    min={0}
+                    max={0.8}
+                    value={config.pidKd}
+                    onChange={(e) => updateCfg('pidKd', Number(e.target.value))}
+                    className="w-full bg-transparent text-ink focus:outline-none"
+                  />
+                </label>
+              </div>}
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-ink-2">Ruído de Iluminação IR</span>
+                  <span className="font-mono-tech text-warn-ink">
+                    {config.ambientLightNoisePct}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={2}
+                  value={config.ambientLightNoisePct}
+                  onChange={(e) => updateCfg('ambientLightNoisePct', Number(e.target.value))}
+                  className="w-full accent-warn"
+                />
+              </div>
+            </>
+          )}
+
+          {config.scenario === 'torque_ramp' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <span className="text-ink-2">Inclinação da Rampa</span>
+                <span className="font-mono-tech text-accent-ink">{config.rampAngleDeg}°</span>
+              </div>
+              <input
+                type="range"
+                min={5}
+                max={35}
+                step={1}
+                value={config.rampAngleDeg}
+                onChange={(e) => updateCfg('rampAngleDeg', Number(e.target.value))}
+                className="w-full accent-accent"
+              />
+            </div>
+          )}
+
+          {config.scenario === 'sumo_push' && (
+            <div className="space-y-1">
+              <div className="flex justify-between">
+                <span className="text-ink-2">Massa da Caixa / Oponente</span>
+                <span className="font-mono-tech text-warn-ink">{config.sumoBoxMassGrams} g</span>
+              </div>
+              <input
+                type="range"
+                min={150}
+                max={1500}
+                step={50}
+                value={config.sumoBoxMassGrams}
+                onChange={(e) => updateCfg('sumoBoxMassGrams', Number(e.target.value))}
+                className="w-full accent-warn"
+              />
+            </div>
           )}
         </div>
 
@@ -968,200 +1229,6 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             </select>
           </label>
         </div>
-
-        {/* Scenario-Specific Controls */}
-        <div className="pt-2 border-t border-line space-y-2">
-          <div className="text-[11px] font-mono-tech uppercase text-ink-2">
-            Controle & Condições de Pista
-          </div>
-
-          <div className="grid grid-cols-3 gap-1 bg-input p-0.5 rounded border border-line">
-            <button
-              type="button"
-              onClick={() => updateCfg('controlMode', 'auto')}
-              className={`h-6 rounded font-mono-tech text-[11px] ${
-                config.controlMode === 'auto'
-                  ? 'bg-accent/20 text-accent-ink'
-                  : 'text-ink-2'
-              }`}
-            >
-              Auto
-            </button>
-            <button
-              type="button"
-              onClick={() => updateCfg('controlMode', 'manual')}
-              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
-                config.controlMode === 'manual'
-                  ? 'bg-accent/20 text-accent-ink'
-                  : 'text-ink-2'
-              }`}
-            >
-              <Gamepad2 className="w-3 h-3" />
-              <span>WASD</span>
-            </button>
-            <button
-              type="button"
-              data-testid="arena-mode-firmware"
-              onClick={() => updateCfg('controlMode', 'firmware')}
-              className={`h-6 rounded font-mono-tech text-[11px] flex items-center justify-center gap-0.5 ${
-                config.controlMode === 'firmware'
-                  ? 'bg-accent/25 text-accent-ink'
-                  : 'text-ink-2'
-              }`}
-            >
-              <Cpu className="w-3 h-3" />
-              <span>AVR</span>
-            </button>
-          </div>
-
-          {config.controlMode === 'firmware' && (
-            <div className="bg-input border border-accent/40 rounded p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-accent-ink font-mono-tech">
-                <span>Ponte AVR HIL</span>
-                <span className="text-accent-ink">HC-SR04: {telemetry.frontObstacleDistCm} cm</span>
-              </div>
-              <button
-                type="button"
-                data-testid="arena-avr-toggle"
-                onClick={() => (simRunning ? stopSimulation() : startSimulation())}
-                className={`w-full h-7 rounded font-mono-tech text-[11px] font-semibold border ${
-                  simRunning
-                    ? 'bg-accent/20 border-accent/60 text-accent-ink'
-                    : 'bg-accent/20 border-accent/60 text-accent-ink'
-                }`}
-              >
-                {simRunning ? 'Parar Firmware ATmega328P' : 'Ligar Firmware ATmega328P'}
-              </button>
-            </div>
-          )}
-
-          {config.scenario === 'ftc_modular' && (
-            <button
-              type="button"
-              data-testid="arena-fire-ball"
-              onClick={() => {
-                engineRef.current?.fireFtcBall();
-                wakeRenderRef.current();
-              }}
-              className="w-full h-7 rounded bg-accent/20 hover:bg-accent/30 border border-accent/60 text-accent-ink font-mono-tech text-[11px] font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-              <span>Disparar Bolinha (Espaço · Q/E Strafe)</span>
-            </button>
-          )}
-
-          <div className="space-y-1">
-            <div className="flex justify-between">
-              <span className="text-ink-2">Potência Base (PWM)</span>
-              <span className="font-mono-tech text-accent-ink">{config.baseThrottlePct}%</span>
-            </div>
-            <input
-              type="range"
-              min={25}
-              max={100}
-              step={5}
-              value={config.baseThrottlePct}
-              onChange={(e) => updateCfg('baseThrottlePct', Number(e.target.value))}
-              className="w-full accent-accent"
-            />
-          </div>
-
-          {config.scenario === 'line_follower' && (
-            <>
-              <div className="grid grid-cols-3 gap-1.5 font-mono-tech text-[11px]">
-                <label className="bg-input border border-line rounded p-1.5">
-                  <div className="text-ink-3">Kp</div>
-                  <input
-                    type="number"
-                    step={0.05}
-                    min={0}
-                    max={1}
-                    value={config.pidKp}
-                    onChange={(e) => updateCfg('pidKp', Number(e.target.value))}
-                    className="w-full bg-transparent text-ink focus:outline-none"
-                  />
-                </label>
-                <label className="bg-input border border-line rounded p-1.5">
-                  <div className="text-ink-3">Ki</div>
-                  <input
-                    type="number"
-                    step={0.01}
-                    min={0}
-                    max={0.5}
-                    value={config.pidKi}
-                    onChange={(e) => updateCfg('pidKi', Number(e.target.value))}
-                    className="w-full bg-transparent text-ink focus:outline-none"
-                  />
-                </label>
-                <label className="bg-input border border-line rounded p-1.5">
-                  <div className="text-ink-3">Kd</div>
-                  <input
-                    type="number"
-                    step={0.02}
-                    min={0}
-                    max={0.8}
-                    value={config.pidKd}
-                    onChange={(e) => updateCfg('pidKd', Number(e.target.value))}
-                    className="w-full bg-transparent text-ink focus:outline-none"
-                  />
-                </label>
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-ink-2">Ruído de Iluminação IR</span>
-                  <span className="font-mono-tech text-warn-ink">
-                    {config.ambientLightNoisePct}%
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={60}
-                  step={2}
-                  value={config.ambientLightNoisePct}
-                  onChange={(e) => updateCfg('ambientLightNoisePct', Number(e.target.value))}
-                  className="w-full accent-warn"
-                />
-              </div>
-            </>
-          )}
-
-          {config.scenario === 'torque_ramp' && (
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <span className="text-ink-2">Inclinação da Rampa</span>
-                <span className="font-mono-tech text-accent-ink">{config.rampAngleDeg}°</span>
-              </div>
-              <input
-                type="range"
-                min={5}
-                max={35}
-                step={1}
-                value={config.rampAngleDeg}
-                onChange={(e) => updateCfg('rampAngleDeg', Number(e.target.value))}
-                className="w-full accent-accent"
-              />
-            </div>
-          )}
-
-          {config.scenario === 'sumo_push' && (
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <span className="text-ink-2">Massa da Caixa / Oponente</span>
-                <span className="font-mono-tech text-warn-ink">{config.sumoBoxMassGrams} g</span>
-              </div>
-              <input
-                type="range"
-                min={150}
-                max={1500}
-                step={50}
-                value={config.sumoBoxMassGrams}
-                onChange={(e) => updateCfg('sumoBoxMassGrams', Number(e.target.value))}
-                className="w-full accent-warn"
-              />
-            </div>
-          )}
-        </div>
       </aside>
 
       {/* Center 3D Physics Viewport */}
@@ -1219,7 +1286,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         </div>
 
         {/* Bottom-center Live 8-IR Sensor Array HUD (Line Follower) */}
-        {config.scenario === 'line_follower' && (
+        {config.scenario === 'line_follower' && config.controlMode !== 'firmware' && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-panel/92 backdrop-blur border border-line rounded-md px-3 py-1.5 flex items-center gap-3">
             <span className="font-mono-tech text-[11px] text-ink-2">BARRA 8× IR</span>
             <div className="flex items-center gap-1.5">
@@ -1252,7 +1319,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       </div>
 
       {/* Right Live Engineering Telemetry Panel */}
-      <aside className="w-[268px] shrink-0 bg-panel border-l border-line p-3 overflow-y-auto space-y-2.5 text-[12px]">
+      <div className="w-[268px] shrink-0 min-h-0 flex flex-col">
+      <MissionPanel />
+      <aside className="flex-1 min-h-0 bg-panel border-l border-line p-3 overflow-y-auto space-y-2.5 text-[12px]">
         <div className="flex items-center justify-between pb-1.5 border-b border-line">
           <span className="font-mono-tech text-[11px] uppercase text-ink-2 flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-accent-ink" />
@@ -1384,6 +1453,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 </span>
               </div>
               <div className="text-ink">Voltas completas: {telemetry.lapCount}</div>
+              {telemetry.bestLapSec !== null && (
+                <div className="text-ink">Melhor volta: {telemetry.bestLapSec.toFixed(1).replace('.', ',')} s</div>
+              )}
               {telemetry.wheelSlip && (
                 <div className="text-warn-ink">⚠ Derrapagem detectada na curva!</div>
               )}
@@ -1432,6 +1504,26 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           )}
         </div>
       </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Leitura de cada sensor como o analogRead vê, com o pino em que ele está ligado. */
+function LineReadings({ line, pins }: { line: number[]; pins: Array<string | null> }) {
+  return (
+    <div className="grid grid-cols-5 gap-1 text-center" data-testid="arena-line-readings">
+      {line.map((black, i) => (
+        <div key={i}>
+          <div className="h-8 rounded bg-input relative overflow-hidden">
+            <div className="absolute inset-x-0 bottom-0 bg-accent" style={{ height: `${Math.round(black * 100)}%` }} />
+          </div>
+          <div className="mt-1 text-[11px] text-ink tabular-nums">
+            {pins[i] ? Math.min(1023, Math.floor((lineVolts(black) / 5) * 1024)) : '–'}
+          </div>
+          <div className="text-[11px] text-ink-2">{pins[i] ?? 'solto'}</div>
+        </div>
+      ))}
     </div>
   );
 }

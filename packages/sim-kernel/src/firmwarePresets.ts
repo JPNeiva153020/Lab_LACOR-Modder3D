@@ -159,4 +159,93 @@ void loop() {
 }
 `,
   },
+  {
+    id: 'fw-line-follower',
+    name: 'Seguidor de linha (5 sensores + ponte H)',
+    description:
+      'Lê a barra de 5 sensores em A0–A4 e controla as duas rodas por PWM. Anda de verdade na pista da Arena.',
+    code: `// Seguidor de linha: mude os valores e veja o robô reagir na Arena 3D
+const int ESQ_FRENTE = 5;   // IN1
+const int ESQ_RE     = 6;   // IN2
+const int DIR_FRENTE = 9;   // IN3
+const int DIR_RE     = 10;  // IN4
+
+int velocidade = 130;  // 0 a 255
+int kp = 50;           // força da correção
+int kd = 90;           // suaviza a correção
+
+int ultimoErro = 0;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(ESQ_FRENTE, OUTPUT);
+  pinMode(ESQ_RE, OUTPUT);
+  pinMode(DIR_FRENTE, OUTPUT);
+  pinMode(DIR_RE, OUTPUT);
+  Serial.println("Seguidor pronto");
+}
+
+// -200 = linha toda à esquerda, 0 = no centro, 200 = toda à direita
+int lerErro() {
+  int soma = 0;
+  int total = 0;
+  for (int i = 0; i < 5; i++) {
+    int leitura = analogRead(A0 + i) / 10;  // preto lê alto
+    if (leitura > 30) {
+      soma += leitura * (i - 2);
+      total += leitura;
+    }
+  }
+  // Perdeu a linha: continua virando para o último lado em que ela estava
+  if (total == 0) return ultimoErro < 0 ? -250 : 250;
+  return soma * 10 / total * 10;
+}
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  if (forca >= 0) {
+    analogWrite(re, 0);
+    analogWrite(frente, forca);
+  } else {
+    analogWrite(frente, 0);
+    analogWrite(re, -forca);
+  }
+}
+
+void loop() {
+  int erro = lerErro();
+  int correcao = erro * kp / 100 + (erro - ultimoErro) * kd / 100;
+  roda(ESQ_FRENTE, ESQ_RE, velocidade + correcao);
+  roda(DIR_FRENTE, DIR_RE, velocidade - correcao);
+  ultimoErro = erro;
+  delay(8);
+}
+`,
+  },
+  {
+    id: 'fw-line-start',
+    name: 'Seguidor de linha (para completar)',
+    description: 'O robô só anda reto. Falta ler os sensores e corrigir o rumo.',
+    code: `// O robô anda reto. Complete o loop() para ele seguir a linha.
+// Sensores: A0 (esquerda) a A4 (direita). Preto lê perto de 900, branco perto de 80.
+
+void setup() {
+  pinMode(5, OUTPUT);   // roda esquerda, frente
+  pinMode(6, OUTPUT);   // roda esquerda, ré
+  pinMode(9, OUTPUT);   // roda direita, frente
+  pinMode(10, OUTPUT);  // roda direita, ré
+}
+
+// Força de cada roda: 0 (parada) a 255 (máxima)
+void rodas(int esquerda, int direita) {
+  analogWrite(5, esquerda);
+  analogWrite(9, direita);
+}
+
+void loop() {
+  rodas(110, 110);
+  delay(5);
+}
+`,
+  },
 ];

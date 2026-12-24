@@ -1,10 +1,12 @@
 import {
+  AVRADC,
   AVRClock,
   AVRIOPort,
   AVRTimer,
   AVRUSART,
   CPU,
   PinState,
+  adcConfig,
   avrInstruction,
   clockConfig,
   portBConfig,
@@ -12,6 +14,7 @@ import {
   portDConfig,
   timer0Config,
   timer1Config,
+  timer2Config,
   usart0Config,
 } from 'avr8js';
 import { parseIntelHex } from './intelHex.js';
@@ -21,12 +24,16 @@ export const ATMEGA328P_FREQ_HZ = 16_000_000;
 const DATA_GPIOR0 = 0x3e; // Live HC-SR04 Ultrasonic Distance (0..255 cm)
 const DATA_GPIOR1 = 0x4a;
 const DATA_GPIOR2 = 0x4b;
-const DATA_ADCH = 0x79; // Live Analog A0 (0..255)
+
+/** Tensões de A0..A5, em volts. Canais omitidos ficam como estão. */
+export type AnalogVolts = Partial<Record<number, number>>;
 
 export interface AvrRuntimeSnapshot {
   cycles: number;
   simTimeMs: number;
   pins: Record<string, boolean>;
+  /** Fração do último passo em que o pino ficou em nível alto (0..1): é o PWM que o motor sente. */
+  duty: Record<string, number>;
   servoAngleD9: number | null;
 }
 
@@ -35,7 +42,9 @@ export class AvrSimulationRunner {
   private readonly flashWords = new Uint16Array(this.flashBytes.buffer);
   private cpu: CPU;
   private portB!: AVRIOPort;
+  private portC!: AVRIOPort;
   private portD!: AVRIOPort;
+  private adc!: AVRADC;
   private usart!: AVRUSART;
 
   private readonly pins: Record<string, boolean> = {
@@ -55,7 +64,10 @@ export class AvrSimulationRunner {
 
   private servoAngleD9: number | null = null;
   private distanceCm = 50;
-  private analogA0 = 128;
+  private readonly analogVolts: number[] = [0, 0, 0, 0, 0, 0];
+  private readonly highSince: Record<string, number> = {};
+  private readonly highCycles: Record<string, number> = {};
+  private duty: Record<string, number> = {};
   private serialCallback: ((byte: number) => void) | null = null;
 
   constructor() {
@@ -67,21 +79,24 @@ export class AvrSimulationRunner {
     this.cpu = new CPU(this.flashWords);
     new AVRClock(this.cpu, ATMEGA328P_FREQ_HZ, clockConfig);
     this.portB = new AVRIOPort(this.cpu, portBConfig);
-    new AVRIOPort(this.cpu, portCConfig);
+    this.portC = new AVRIOPort(this.cpu, portCConfig);
     this.portD = new AVRIOPort(this.cpu, portDConfig);
     new AVRTimer(this.cpu, timer0Config);
     new AVRTimer(this.cpu, timer1Config);
+    new AVRTimer(this.cpu, timer2Config);
+    this.adc = new AVRADC(this.cpu, adcConfig);
+    this.analogVolts.forEach((volts, channel) => (this.adc.channelValues[channel] = volts));
     this.usart = new AVRUSART(this.cpu, usart0Config, ATMEGA328P_FREQ_HZ);
 
     this.portB.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) {
-        this.pins[`D${8 + bit}`] = this.portB.pinState(bit) === PinState.High;
+        this.trackPin(`D${8 + bit}`, this.portB.pinState(bit) === PinState.High);
       }
     });
 
     this.portD.addListener(() => {
       for (let bit = 2; bit <= 7; bit++) {
-        this.pins[`D${bit}`] = this.portD.pinState(bit) === PinState.High;
+        this.trackPin(`D${bit}`, this.portD.pinState(bit) === PinState.High);
       }
     });
 
@@ -91,10 +106,18 @@ export class AvrSimulationRunner {
 
     for (const key of Object.keys(this.pins)) {
       this.pins[key] = false;
+      this.highCycles[key] = 0;
+      this.duty[key] = 0;
     }
     this.servoAngleD9 = null;
     this.cpu.data[DATA_GPIOR0] = this.distanceCm;
-    this.cpu.data[DATA_ADCH] = this.analogA0;
+  }
+
+  private trackPin(key: string, high: boolean): void {
+    if (this.pins[key] === high) return;
+    if (high) this.highSince[key] = this.cpu.cycles;
+    else this.highCycles[key] += this.cpu.cycles - this.highSince[key];
+    this.pins[key] = high;
   }
 
   onSerialByte(cb: (byte: number) => void): void {
@@ -122,29 +145,43 @@ export class AvrSimulationRunner {
   setExternalPinInput(arduinoPin: number, high: boolean): void {
     if (arduinoPin >= 2 && arduinoPin <= 7) {
       this.portD.setPin(arduinoPin, high);
-      this.pins[`D${arduinoPin}`] = high;
+      this.trackPin(`D${arduinoPin}`, high);
     } else if (arduinoPin >= 8 && arduinoPin <= 13) {
       this.portB.setPin(arduinoPin - 8, high);
-      this.pins[`D${arduinoPin}`] = high;
+      this.trackPin(`D${arduinoPin}`, high);
+    } else if (arduinoPin >= 14 && arduinoPin <= 19) {
+      this.portC.setPin(arduinoPin - 14, high);
     }
   }
 
-  setSensorInputs(inputs: { distanceCm?: number; analogA0?: number }): void {
+  setSensorInputs(inputs: { distanceCm?: number; analogVolts?: AnalogVolts }): void {
     if (inputs.distanceCm !== undefined) {
       this.distanceCm = Math.max(0, Math.min(255, Math.round(inputs.distanceCm)));
       this.cpu.data[DATA_GPIOR0] = this.distanceCm;
     }
-    if (inputs.analogA0 !== undefined) {
-      this.analogA0 = Math.max(0, Math.min(255, Math.round(inputs.analogA0)));
-      this.cpu.data[DATA_ADCH] = this.analogA0;
+    for (const [channel, volts] of Object.entries(inputs.analogVolts ?? {})) {
+      const index = Number(channel);
+      if (volts === undefined || !(index in this.analogVolts)) continue;
+      this.analogVolts[index] = Math.max(0, Math.min(5, volts));
+      this.adc.channelValues[index] = this.analogVolts[index];
     }
   }
 
   stepCycles(cyclesToRun: number): AvrRuntimeSnapshot {
-    const target = this.cpu.cycles + cyclesToRun;
+    const start = this.cpu.cycles;
+    const target = start + cyclesToRun;
+    for (const key of Object.keys(this.pins)) {
+      this.highCycles[key] = 0;
+      this.highSince[key] = start;
+    }
     while (this.cpu.cycles < target) {
       avrInstruction(this.cpu);
       this.cpu.tick();
+    }
+    const elapsed = Math.max(1, this.cpu.cycles - start);
+    for (const [key, high] of Object.entries(this.pins)) {
+      const cycles = this.highCycles[key] + (high ? this.cpu.cycles - this.highSince[key] : 0);
+      this.duty[key] = cycles / elapsed;
     }
 
     // Read ATmega328P GPIOR1/GPIOR2 registers written alongside Timer1 OCR1AL for D9 Servo
@@ -160,6 +197,7 @@ export class AvrSimulationRunner {
       cycles: this.cpu.cycles,
       simTimeMs: Number((this.cpu.cycles / (ATMEGA328P_FREQ_HZ / 1000)).toFixed(1)),
       pins: { ...this.pins },
+      duty: { ...this.duty },
       servoAngleD9: this.servoAngleD9,
     };
   }

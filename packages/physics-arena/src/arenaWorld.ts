@@ -6,7 +6,7 @@ import {
   FLOOR_MATERIALS,
   MOTOR_PRESETS,
   type ArenaTelemetry,
-  type FirmwarePinBridgeInput,
+  type FirmwareStep,
   type FtcBallTelemetry,
   type ManualControlInput,
   type RobotArenaConfig,
@@ -18,7 +18,7 @@ import {
   computeMotorOutput,
   computeRobotMassGrams,
 } from './electromechanics.js';
-import { getTrackStartPose, sampleIrSensorArray } from './lineTrack.js';
+import { getTrackStartPose, sampleIrSensorArray, sampleLineBar } from './lineTrack.js';
 
 let rapierInitPromise: Promise<void> | null = null;
 
@@ -85,6 +85,9 @@ export class ArenaPhysicsEngine {
   private motorTempC = 26.0;
   private stressPct = 0;
   private structuralStatus: StructuralStatus = 'OK';
+  private wheelThrottle: [number, number] = [0, 0];
+  private lineBar = [0, 0, 0, 0, 0];
+  private firmwareRunning = false;
   private wheelOmegaL = 0;
   private wheelOmegaR = 0;
   private prevLinVel: Vec3 = { x: 0, y: 0, z: 0 };
@@ -94,6 +97,8 @@ export class ArenaPhysicsEngine {
   private pidPrevError = 0;
   private lastKnownError = 0;
   private lapCount = 0;
+  private lapStartSec = 0;
+  private bestLapSec: number | null = null;
   private crossedTopHalf = false;
 
   // Scenario metrics
@@ -230,8 +235,13 @@ export class ArenaPhysicsEngine {
     this.prevLinVel = { x: 0, y: 0, z: 0 };
     this.pidIntegral = 0;
     this.pidPrevError = 0;
+    this.wheelThrottle = [0, 0];
+    this.lineBar = [0, 0, 0, 0, 0];
+    this.firmwareRunning = false;
     this.lastKnownError = 0;
     this.lapCount = 0;
+    this.lapStartSec = 0;
+    this.bestLapSec = null;
     this.crossedTopHalf = false;
     this.rampMaxHeightMm = 0;
 
@@ -507,14 +517,14 @@ export class ArenaPhysicsEngine {
   step(
     dtSec: number,
     manualInput?: ManualControlInput,
-    firmwareInput?: FirmwarePinBridgeInput,
+    firmware?: FirmwareStep,
   ): ArenaTelemetry {
     if (!this.world || !this.robotBody) return this.lastTelemetry;
 
     const fixedDt = 1 / 60;
     const subSteps = Math.max(1, Math.min(4, Math.round(dtSec / fixedDt)));
     for (let s = 0; s < subSteps; s++) {
-      this.stepFixed(fixedDt, manualInput, firmwareInput);
+      this.stepFixed(fixedDt, manualInput, firmware);
     }
     return this.lastTelemetry;
   }
@@ -522,7 +532,7 @@ export class ArenaPhysicsEngine {
   private stepFixed(
     dt: number,
     manualInput?: ManualControlInput,
-    firmwareInput?: FirmwarePinBridgeInput,
+    firmware?: FirmwareStep,
   ): void {
     if (!this.world || !this.robotBody) return;
     if (this.lastFireCooldownSec > 0) {
@@ -571,6 +581,16 @@ export class ArenaPhysicsEngine {
         this.stepCount,
         this.config.lineTrackTemplate ?? 'chicane_s',
       );
+      this.lineBar = this.partDetached
+        ? [0, 0, 0, 0, 0]
+        : sampleLineBar(
+            pos.x * 1000,
+            pos.z * 1000,
+            yawRad,
+            this.config.ambientLightNoisePct,
+            this.stepCount,
+            this.config.lineTrackTemplate ?? 'chicane_s',
+          );
       if (irSample.onLine) {
         this.lastKnownError = irSample.lineError;
       }
@@ -578,6 +598,8 @@ export class ArenaPhysicsEngine {
       if (pos.x > 0.35) this.crossedTopHalf = true;
       if (this.crossedTopHalf && pos.x < -0.52 && pos.z > 0.08 && pos.z < 0.24) {
         this.lapCount += 1;
+        this.bestLapSec = Math.min(this.bestLapSec ?? Infinity, this.simTimeSec - this.lapStartSec);
+        this.lapStartSec = this.simTimeSec;
         this.crossedTopHalf = false;
       }
     }
@@ -599,11 +621,21 @@ export class ArenaPhysicsEngine {
         this.fireFtcBall();
       }
     } else if (this.config.controlMode === 'firmware') {
-      if (firmwareInput?.running) {
+      const firmwareInput = firmware?.(
+        { line: this.lineBar, distanceCm: this.lastTelemetry.frontObstacleDistCm },
+        dt,
+      );
+      this.firmwareRunning = Boolean(firmwareInput?.running);
+      if (firmwareInput?.running && firmwareInput.wheels) {
+        leftThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.left));
+        rightThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.right));
+      } else if (firmwareInput?.running) {
         const fwdCmd = (firmwareInput.d5 ? 1 : 0) - (firmwareInput.d6 ? 1 : 0);
         const turnCmd = firmwareInput.d7 ? 0.65 : 0;
         leftThrottle = Math.max(-1, Math.min(1, fwdCmd * baseThr + turnCmd));
         rightThrottle = Math.max(-1, Math.min(1, fwdCmd * baseThr - turnCmd));
+      }
+      if (firmwareInput?.running) {
         if (firmwareInput.servoAngleD9 !== null) {
           this.launcherAngleDeg = Math.round(25 + (firmwareInput.servoAngleD9 / 180) * 40);
         }
@@ -652,6 +684,8 @@ export class ArenaPhysicsEngine {
         this.fireFtcBall();
       }
     }
+
+    this.wheelThrottle = [leftThrottle, rightThrottle];
 
     // Normal force per wheel (accounts for slope inclination via up.y)
     const totalNormalN = Math.max(0.1, totalMassKg * 9.81 * Math.max(0.15, up.y));
@@ -893,7 +927,11 @@ export class ArenaPhysicsEngine {
     } else if (thermalOverload) {
       statusMessage = 'SOBRECARGA TÉRMICA — Motor em Stall!';
     } else if (this.config.scenario === 'line_follower') {
-      statusMessage = irSample?.onLine
+      if (this.config.controlMode === 'firmware' && !this.firmwareRunning) {
+        statusMessage = 'Código parado: ligue o código para o robô andar';
+      } else if (this.config.controlMode === 'firmware') {
+        statusMessage = irSample?.onLine ? 'Seu código está na linha' : 'Seu código saiu da linha';
+      } else statusMessage = irSample?.onLine
         ? `Seguindo linha · Erro PID ${irSample.lineError >= 0 ? '+' : ''}${irSample.lineError.toFixed(2)}`
         : 'Fora da linha — buscando pista';
     } else if (this.config.scenario === 'torque_ramp') {
@@ -1005,6 +1043,8 @@ export class ArenaPhysicsEngine {
       totalMassGrams,
       stressPct: this.stressPct,
       structuralStatus: this.structuralStatus,
+      wheelThrottle: this.wheelThrottle,
+      lineBar: this.lineBar,
       irSensors: this.partDetached ? [0, 0, 0, 0, 0, 0, 0, 0] : (irSample?.irSensors ?? [0, 0, 0, 0, 0, 0, 0, 0]),
       irBinary: this.partDetached
         ? [false, false, false, false, false, false, false, false]
@@ -1012,6 +1052,7 @@ export class ArenaPhysicsEngine {
       lineError: this.partDetached ? 0 : (irSample?.lineError ?? 0),
       onLine: this.partDetached ? false : (irSample?.onLine ?? false),
       lapCount: this.lapCount,
+      bestLapSec: this.bestLapSec,
       sumoBoxPosMm,
       sumoBoxQuat,
       sumoBoxPushedOut,
@@ -1053,11 +1094,14 @@ export class ArenaPhysicsEngine {
       totalMassGrams: computeRobotMassGrams(this.config),
       stressPct: 0,
       structuralStatus: 'OK',
+      wheelThrottle: [0, 0],
+      lineBar: [0, 0, 0, 0, 0],
       irSensors: [0, 0, 0, 0, 0, 0, 0, 0],
       irBinary: [false, false, false, false, false, false, false, false],
       lineError: 0,
       onLine: false,
       lapCount: 0,
+      bestLapSec: null,
       sumoBoxPosMm: null,
       sumoBoxQuat: null,
       sumoBoxPushedOut: false,

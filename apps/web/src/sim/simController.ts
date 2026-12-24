@@ -1,6 +1,7 @@
 import {
   AvrSimulationRunner,
   compileArduinoSubsetToAvr,
+  type AnalogVolts,
   type AvrRuntimeSnapshot,
 } from '@lacor/sim-kernel';
 import { audioEngine } from './audioEngine.js';
@@ -33,6 +34,8 @@ class SimController {
   private pendingLines: Array<{ tsMs: number; line: string }> = [];
   private lastUiSync = 0;
   private lastFrameTime = 0;
+  /** Última vez em que a Arena conduziu o relógio do código. */
+  private lastExternalStep = -Infinity;
   private uiHandler: UiTickHandler | null = null;
 
   constructor() {
@@ -103,11 +106,9 @@ class SimController {
       const dtMs = Math.min(55, Math.max(8, now - this.lastFrameTime));
       this.lastFrameTime = now;
       const cycles = Math.round(dtMs * 16_000);
-      const snap = this.runner.stepCycles(cycles);
-      simLiveState.cycles = snap.cycles;
-      simLiveState.simTimeMs = snap.simTimeMs;
-      simLiveState.pins = snap.pins;
-      simLiveState.servoAngleD9 = snap.servoAngleD9;
+      // Quando a Arena conduz, o código avança junto com a física e não aqui.
+      const driven = now - this.lastExternalStep < 250;
+      const snap = driven ? this.runner.getState() : this.advance(cycles);
 
       if (now - this.lastUiSync >= 50 || this.pendingLines.length > 0) {
         this.lastUiSync = now;
@@ -134,8 +135,23 @@ class SimController {
     simLiveState.pins[`D${arduinoPin}`] = high;
   }
 
-  setSensorInputs(inputs: { distanceCm?: number; analogA0?: number }): void {
+  setSensorInputs(inputs: { distanceCm?: number; analogVolts?: AnalogVolts }): void {
     this.runner.setSensorInputs(inputs);
+  }
+
+  /** Avança o código junto com um passo de física da Arena. */
+  step(dtSec: number): AvrRuntimeSnapshot {
+    this.lastExternalStep = performance.now();
+    return this.advance(Math.round(dtSec * 16_000_000));
+  }
+
+  private advance(cycles: number): AvrRuntimeSnapshot {
+    const snap = this.runner.stepCycles(cycles);
+    simLiveState.cycles = snap.cycles;
+    simLiveState.simTimeMs = snap.simTimeMs;
+    simLiveState.pins = snap.pins;
+    simLiveState.servoAngleD9 = snap.servoAngleD9;
+    return snap;
   }
 
   reset(): AvrRuntimeSnapshot {

@@ -265,8 +265,20 @@ export interface FirmwarePinBridgeInput {
   d6: boolean; // Reverse / Motor A-
   d7: boolean; // Turn right
   d8: boolean; // Buzzer / FTC Launcher trigger (rising edge)
+  /** Potência de cada roda (-1..1) resolvida pela fiação da ponte H. Sem ela valem D5, D6 e D7. */
+  wheels?: { left: number; right: number };
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
+
+/** O que o robô enxerga antes de cada passo de física. */
+export interface FirmwareSensors {
+  /** S1..S5 da barra, da esquerda para a direita: 0 = branco, 1 = preto. */
+  line: number[];
+  distanceCm: number;
+}
+
+/** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */
+export type FirmwareStep = (sensors: FirmwareSensors, dtSec: number) => FirmwarePinBridgeInput;
 
 export interface FtcBallTelemetry {
   id: number;
@@ -294,11 +306,16 @@ export interface ArenaTelemetry {
   totalMassGrams: number;
   stressPct: number;
   structuralStatus: StructuralStatus;
+  /** Potência aplicada em cada roda, de -1 a 1. */
+  wheelThrottle: [number, number];
+  /** S1..S5 da barra de linha: 0 = branco, 1 = preto. */
+  lineBar: number[];
   irSensors: number[];
   irBinary: boolean[];
   lineError: number;
   onLine: boolean;
   lapCount: number;
+  bestLapSec: number | null;
   sumoBoxPosMm: [number, number, number] | null;
   sumoBoxQuat: [number, number, number, number] | null;
   sumoBoxPushedOut: boolean;

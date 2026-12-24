@@ -936,11 +936,11 @@ const rawPresets: ProjectDocument[] = [
         { id: 'wl_gnd_cap', from: { partId: 'lipo_1', pinId: 'GND' }, to: { partId: 'cap_bulk', pinId: 'NEG' }, color: '#1f2937' },
         { id: 'wl_gnd_drv', from: { partId: 'cap_bulk', pinId: 'NEG' }, to: { partId: 'l298_1', pinId: 'GND' }, color: '#1f2937' },
         { id: 'wl_gnd_uno', from: { partId: 'cap_bulk', pinId: 'NEG' }, to: { partId: 'uno_1', pinId: 'GND_3' }, color: '#334155' },
-        // Uno D5..D8 -> L298N IN1..IN4
+        // Uno D5, D6, D9 e D10 (todos com PWM) -> L298N IN1..IN4
         { id: 'wl_in1', from: { partId: 'uno_1', pinId: 'D5' }, to: { partId: 'l298_1', pinId: 'IN1' }, color: '#38bdf8' },
         { id: 'wl_in2', from: { partId: 'uno_1', pinId: 'D6' }, to: { partId: 'l298_1', pinId: 'IN2' }, color: '#0ea5e9' },
-        { id: 'wl_in3', from: { partId: 'uno_1', pinId: 'D7' }, to: { partId: 'l298_1', pinId: 'IN3' }, color: '#a855f7' },
-        { id: 'wl_in4', from: { partId: 'uno_1', pinId: 'D8' }, to: { partId: 'l298_1', pinId: 'IN4' }, color: '#8b5cf6' },
+        { id: 'wl_in3', from: { partId: 'uno_1', pinId: 'D9' }, to: { partId: 'l298_1', pinId: 'IN3' }, color: '#a855f7' },
+        { id: 'wl_in4', from: { partId: 'uno_1', pinId: 'D10' }, to: { partId: 'l298_1', pinId: 'IN4' }, color: '#8b5cf6' },
         // L298N -> Ceramic Caps -> Left & Right TT Motors
         { id: 'wl_ml_p', from: { partId: 'l298_1', pinId: 'OUT1' }, to: { partId: 'c_left', pinId: 'A' }, color: '#f97316' },
         { id: 'wl_ml_n', from: { partId: 'l298_1', pinId: 'OUT2' }, to: { partId: 'c_left', pinId: 'B' }, color: '#64748b' },

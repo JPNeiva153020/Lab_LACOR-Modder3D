@@ -169,6 +169,51 @@ function registerLacorBlocks(): void {
       tooltip: 'Decisão reativa usando a distância real do HC-SR04 (ou obstáculo na Arena 3D)',
     },
     {
+      type: 'lacor_if_line',
+      message0: 'Se sensor de linha %1 vê %2 %3 %4 senão %5 %6',
+      args0: [
+        {
+          type: 'field_dropdown',
+          name: 'SENSOR',
+          options: [
+            ['S2 esquerda (A1)', 'A1'],
+            ['S4 direita (A3)', 'A3'],
+            ['S3 centro (A2)', 'A2'],
+            ['S1 ponta esquerda (A0)', 'A0'],
+            ['S5 ponta direita (A4)', 'A4'],
+          ],
+        },
+        {
+          type: 'field_dropdown',
+          name: 'COLOR',
+          options: [
+            ['preto', '>'],
+            ['branco', '<'],
+          ],
+        },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'DO' },
+        { type: 'input_dummy' },
+        { type: 'input_statement', name: 'ELSE' },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#9333ea',
+      tooltip: 'Decide pela barra de 5 sensores. Na Arena 3D, lê a pista de verdade.',
+    },
+    {
+      type: 'lacor_wheels',
+      message0: 'Rodas: esquerda %1 %% direita %2 %%',
+      args0: [
+        { type: 'field_number', name: 'LEFT', value: 45, min: -100, max: 100, precision: 5 },
+        { type: 'field_number', name: 'RIGHT', value: 45, min: -100, max: 100, precision: 5 },
+      ],
+      previousStatement: null,
+      nextStatement: null,
+      colour: '#16a34a',
+      tooltip: 'Força de cada roda pela ponte H (D5, D6, D9 e D10). Negativo anda para trás.',
+    },
+    {
       type: 'lacor_repeat',
       message0: 'Repetir %1 vezes %2 %3',
       args0: [
@@ -199,6 +244,7 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
   const outputPins = new Set<string>();
   let usesSerial = false;
   let usesServo = false;
+  let usesWheels = false;
 
   const emitChain = (firstBlock: Blockly.Block | null): string[] => {
     const lines: string[] = [];
@@ -254,6 +300,23 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
           lines.push('  }');
           break;
         }
+        case 'lacor_if_line': {
+          const sensor = cur.getFieldValue('SENSOR') || 'A1';
+          const op = cur.getFieldValue('COLOR') === '<' ? '<' : '>';
+          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
+          lines.push(`  if (analogRead(${sensor}) ${op} 500) {`);
+          lines.push(...emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`));
+          if (elseLines.length > 0) lines.push('  } else {', ...elseLines);
+          lines.push('  }');
+          break;
+        }
+        case 'lacor_wheels': {
+          const force = (field: string) =>
+            Math.round((Math.max(-100, Math.min(100, Number(cur?.getFieldValue(field) ?? 0))) * 255) / 100);
+          usesWheels = true;
+          lines.push(`  rodas(${force('LEFT')}, ${force('RIGHT')});`);
+          break;
+        }
         case 'lacor_repeat': {
           const times = Math.max(1, Math.min(20, Math.round(Number(cur.getFieldValue('TIMES') ?? 3))));
           const inner = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
@@ -276,6 +339,22 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
   const header: string[] = ['// Gerado via Blocos LACOR (Google Blockly Apache-2.0)'];
   if (usesServo) {
     header.push('#include <Servo.h>', 'Servo lacorServo;', '');
+  }
+
+  if (usesWheels) {
+    header.push(
+      '',
+      'void roda(int frente, int re, int forca) {',
+      '  analogWrite(re, forca < 0 ? -forca : 0);',
+      '  analogWrite(frente, forca > 0 ? forca : 0);',
+      '}',
+      '',
+      'void rodas(int esquerda, int direita) {',
+      '  roda(5, 6, esquerda);',
+      '  roda(9, 10, direita);',
+      '}',
+      '',
+    );
   }
 
   const autoSetup: string[] = [];
@@ -306,6 +385,8 @@ function generateLacorCpp(workspace: Blockly.WorkspaceSvg): string {
 const LACOR_TOOLBOX = {
   kind: 'flyoutToolbox',
   contents: [
+    { kind: 'block', type: 'lacor_if_line' },
+    { kind: 'block', type: 'lacor_wheels' },
     { kind: 'block', type: 'lacor_if_distance' },
     { kind: 'block', type: 'lacor_repeat' },
     { kind: 'block', type: 'lacor_digital_write' },

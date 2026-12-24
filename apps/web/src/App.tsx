@@ -28,6 +28,7 @@ export function App() {
   const workspaceTab = useLabStore((s) => s.workspaceTab);
   const ready = useProjectStore((s) => s.ready);
   const currentId = useProjectStore((s) => s.currentId);
+  const currentMissionId = useProjectStore((s) => s.currentMissionId);
   const homeOpen = useProjectStore((s) => s.homeOpen);
   const notice = useProjectStore((s) => s.notice);
   const dismissNotice = useProjectStore((s) => s.dismissNotice);
@@ -131,7 +132,7 @@ export function App() {
                 <WorkbenchViewport />
                 <BenchContextBar />
               </div>
-              <div className="shrink-0 flex flex-col min-h-0">
+              <div className={`shrink-0 flex flex-col min-h-0 ${currentMissionId ? 'w-[292px]' : ''}`}>
                 <MissionPanel key={currentId} />
                 <RightInspector />
               </div>

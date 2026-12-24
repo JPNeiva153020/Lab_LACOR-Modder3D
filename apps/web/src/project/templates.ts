@@ -19,6 +19,8 @@ export interface ProjectTemplate {
   assemblyId?: string;
   firmwareId?: string;
   arenaScenario?: string;
+  /** Quem dirige o robô ao abrir a Arena. */
+  arenaControl?: 'auto' | 'firmware';
   missionId?: string;
 }
 
@@ -44,7 +46,9 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     circuitId: 'preset-line-follower-v2',
     cadId: 'cad-line-follower-v2',
     assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-line-follower',
     arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
   },
   {
     id: 'mini-sumo',
@@ -132,6 +136,11 @@ export async function buildProjectFromTemplate(
     if (assembly) project.assembly = assemblyDocToSection(clone(assembly));
   }
 
-  if (template.arenaScenario) project.arena.config = { scenario: template.arenaScenario };
+  if (template.arenaScenario) {
+    project.arena.config = {
+      scenario: template.arenaScenario,
+      controlMode: template.arenaControl ?? 'auto',
+    };
+  }
   return project;
 }

@@ -16,7 +16,6 @@ import {
 } from '@lacor/catalog';
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
-import { simController } from '../sim/simController.js';
 
 export function RightInspector() {
   const rightOpen = useLabStore((s) => s.rightOpen);
@@ -401,7 +400,6 @@ export function RightInspector() {
                     onChange={(e) => {
                       const cm = Number(e.target.value);
                       updatePartAttr(selectedPart.instanceId, 'distanceCm', cm);
-                      simController.setSensorInputs({ distanceCm: cm });
                     }}
                     className="w-full accent-accent"
                   />
@@ -429,7 +427,6 @@ export function RightInspector() {
                     onChange={(e) => {
                       const pct = Number(e.target.value);
                       updatePartAttr(selectedPart.instanceId, 'valuePct', pct);
-                      simController.setSensorInputs({ analogA0: Math.round((pct / 100) * 255) });
                     }}
                     className="w-full accent-accent"
                   />
@@ -443,16 +440,13 @@ export function RightInspector() {
                     type="button"
                     onMouseDown={() => {
                       updatePartAttr(selectedPart.instanceId, 'pressed', true);
-                      simController.setExternalPinInput(2, true);
                     }}
                     onMouseUp={() => {
                       updatePartAttr(selectedPart.instanceId, 'pressed', false);
-                      simController.setExternalPinInput(2, false);
                     }}
                     onMouseLeave={() => {
                       if (selectedPart.attrs.pressed) {
                         updatePartAttr(selectedPart.instanceId, 'pressed', false);
-                        simController.setExternalPinInput(2, false);
                       }
                     }}
                     className={`w-full h-8 rounded font-mono-tech text-[12px] font-semibold border transition-colors ${
@@ -461,7 +455,7 @@ export function RightInspector() {
                         : 'bg-input border-line text-ink hover:border-accent'
                     }`}
                   >
-                    {selectedPart.attrs.pressed ? '● PRESSIONADO (D2 = HIGH)' : 'Segurar Botão (Pressionar)'}
+                    {selectedPart.attrs.pressed ? 'Pressionado' : 'Segurar Botão (Pressionar)'}
                   </button>
                 </div>
               )}

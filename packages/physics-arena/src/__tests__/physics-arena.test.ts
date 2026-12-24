@@ -168,26 +168,26 @@ describe('@lacor/physics-arena (Rapier3D Apache-2.0)', () => {
 
     const z0 = engine.getTelemetry().posMm[2];
     for (let i = 0; i < 45; i++) {
-      engine.step(1 / 60, undefined, {
+      engine.step(1 / 60, undefined, () => ({
         running: true,
         d5: true,
         d6: false,
         d7: false,
         d8: false,
         servoAngleD9: 90,
-      });
+      }));
     }
     const zAfterFwd = engine.getTelemetry().posMm[2];
 
     for (let i = 0; i < 60; i++) {
-      engine.step(1 / 60, undefined, {
+      engine.step(1 / 60, undefined, () => ({
         running: true,
         d5: false,
         d6: true,
         d7: false,
         d8: false,
         servoAngleD9: 135,
-      });
+      }));
     }
     const zAfterRev = engine.getTelemetry().posMm[2];
     engine.dispose();

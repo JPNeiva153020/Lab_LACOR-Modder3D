@@ -4,10 +4,11 @@ export {
   type CompileResult,
   type CompileResultOk,
   type CompileResultErr,
-} from './avrAssembler.js';
+} from './arduinoCompiler.js';
 export {
   AvrSimulationRunner,
   ATMEGA328P_FREQ_HZ,
+  type AnalogVolts,
   type AvrRuntimeSnapshot,
 } from './avrRunner.js';
 export { FIRMWARE_PRESETS, type FirmwarePreset } from './firmwarePresets.js';

@@ -21,13 +21,15 @@ const wire = (from: string, to: string): Wire => {
   return { id: `${from}>${to}`, from: ref(from), to: ref(to), color: '#fff' };
 };
 
+const NO_TRACK = { leftLine: false, laps: 0, bestLapSec: null };
+
 const progress = (
   missionId: string,
   parts: CircuitPartInstance[],
   wires: Wire[] = [],
   simTimeMs = 0,
 ) => {
-  const ctx = { parts, erc: runErc(parts, wires, CATALOG_BY_ID), simTimeMs };
+  const ctx = { parts, erc: runErc(parts, wires, CATALOG_BY_ID), simTimeMs, code: '', track: NO_TRACK };
   return findMission(missionId)!.steps.map((s) => s.done(ctx));
 };
 

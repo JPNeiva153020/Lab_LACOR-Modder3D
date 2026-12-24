@@ -179,6 +179,47 @@ export interface IrArraySample {
   onLine: boolean;
 }
 
+const NOSE_DIST_MM = 76;
+/** Distância entre os sensores da barra de 5 canais. */
+const LINE_BAR_PITCH_MM = 14;
+
+/** Lê count sensores alinhados à frente do robô, da esquerda para a direita. */
+function sampleRow(
+  count: number,
+  pitchMm: number,
+  robotXMm: number,
+  robotZMm: number,
+  yawRad: number,
+  noisePct: number,
+  seed: number,
+  templateId: LineTrackTemplateId,
+): number[] {
+  const sinY = Math.sin(yawRad);
+  const cosY = Math.cos(yawRad);
+  return Array.from({ length: count }, (_, i) => {
+    const lateralMm = (i - (count - 1) / 2) * pitchMm;
+    const sx = robotXMm - sinY * NOSE_DIST_MM + cosY * lateralMm;
+    const sz = robotZMm - cosY * NOSE_DIST_MM - sinY * lateralMm;
+    const { onBlack } = sampleTrackReflectance(sx, sz, templateId);
+    if (noisePct <= 0) return onBlack;
+    const n = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    const frac = n - Math.floor(n) - 0.5;
+    return Math.max(0, Math.min(1, onBlack + frac * (noisePct / 100) * 0.9));
+  });
+}
+
+/** Barra de 5 canais (S1..S5) que o código do aluno lê. */
+export function sampleLineBar(
+  robotXMm: number,
+  robotZMm: number,
+  yawRad: number,
+  noisePct: number,
+  seed = 0,
+  templateId: LineTrackTemplateId = 'chicane_s',
+): number[] {
+  return sampleRow(5, LINE_BAR_PITCH_MM, robotXMm, robotZMm, yawRad, noisePct, seed, templateId);
+}
+
 export function sampleIrSensorArray(
   robotXMm: number,
   robotZMm: number,
@@ -187,33 +228,14 @@ export function sampleIrSensorArray(
   deterministicSeed = 0,
   templateId: LineTrackTemplateId = 'chicane_s',
 ): IrArraySample {
-  const sinY = Math.sin(yawRad);
-  const cosY = Math.cos(yawRad);
-  const fwdX = -sinY;
-  const fwdZ = -cosY;
-  const rightX = cosY;
-  const rightZ = -sinY;
-
-  const noseDistMm = 76;
-  const spacingMm = 9.5;
+  const values = sampleRow(8, 9.5, robotXMm, robotZMm, yawRad, noisePct, deterministicSeed, templateId);
   const irSensors: number[] = [];
   const irBinary: boolean[] = [];
 
   let weightedSum = 0;
   let totalWeight = 0;
 
-  for (let i = 0; i < 8; i++) {
-    const lateralMm = (i - 3.5) * spacingMm;
-    const sx = robotXMm + fwdX * noseDistMm + rightX * lateralMm;
-    const sz = robotZMm + fwdZ * noseDistMm + rightZ * lateralMm;
-    let val = sampleTrackReflectance(sx, sz, templateId).onBlack;
-
-    if (noisePct > 0) {
-      const n = Math.sin(deterministicSeed * 12.9898 + i * 78.233) * 43758.5453;
-      const frac = n - Math.floor(n) - 0.5;
-      val = Math.max(0, Math.min(1, val + frac * (noisePct / 100) * 0.9));
-    }
-
+  values.forEach((val, i) => {
     irSensors.push(Number(val.toFixed(2)));
     const active = val >= 0.42;
     irBinary.push(active);
@@ -221,7 +243,7 @@ export function sampleIrSensorArray(
       weightedSum += (i - 3.5) * val;
       totalWeight += val;
     }
-  }
+  });
 
   const onLine = totalWeight > 0.35;
   const lineError = onLine ? Number((weightedSum / totalWeight).toFixed(3)) : 0;

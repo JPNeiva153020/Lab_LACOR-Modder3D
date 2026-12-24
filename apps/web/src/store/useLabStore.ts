@@ -10,6 +10,7 @@ import {
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { feedBenchInputs } from '../sim/benchInputs.js';
 import { simController } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
@@ -623,6 +624,7 @@ export const useLabStore = create<LabState>((set, get) => {
         project: next,
         ercReport: runErc(parts, next.circuit.wires, CATALOG_BY_ID),
       });
+      feedBenchInputs(simController, parts, get().ercReport.netlist);
     },
 
     removePart: (partId) => {
@@ -830,7 +832,9 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    setFirmwareCode: (firmwareCode) =>
+    setFirmwareCode: (firmwareCode) => {
+      // A placa roda o que foi gravado: código editado só vale ao ligar de novo.
+      if (get().simRunning && firmwareCode !== get().firmwareCode) get().stopSimulation();
       set((s) => ({
         firmwareCode,
         firmwareByPartId: s.activeMcuPartId
@@ -842,7 +846,8 @@ export const useLabStore = create<LabState>((set, get) => {
               },
             }
           : s.firmwareByPartId,
-      })),
+      }));
+    },
 
     startSimulation: () => {
       const { firmwareCode, simRunning } = get();
@@ -874,6 +879,7 @@ export const useLabStore = create<LabState>((set, get) => {
           sourceLabel: `ATmega328P · ${res.byteLength} B · ${res.instructionCount} instr`,
         },
       });
+      feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
       simController.start();
     },
 
@@ -921,6 +927,7 @@ export const useLabStore = create<LabState>((set, get) => {
           sourceLabel: `HEX externo (${fileName}) · ${res.byteLength} B`,
         },
       });
+      feedBenchInputs(simController, get().project.circuit.parts, get().ercReport.netlist);
       simController.start();
     },
 
