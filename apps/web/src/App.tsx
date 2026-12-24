@@ -9,6 +9,7 @@ import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
+import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
 import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
@@ -33,6 +34,7 @@ export function App() {
   const notice = useProjectStore((s) => s.notice);
   const dismissNotice = useProjectStore((s) => s.dismissNotice);
   const paletteOpen = useUiStore((s) => s.paletteOpen);
+  const partsOpen = useUiStore((s) => s.partsOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
   const [assemblyMounted, setAssemblyMounted] = useState(false);
@@ -201,6 +203,7 @@ export function App() {
       )}
       {ready && (homeOpen || !currentId) && <HomeHub />}
       {paletteOpen && <CommandPalette />}
+      {partsOpen && currentId && <PartsDialog />}
       {notice && (
         <div
           role="alert"

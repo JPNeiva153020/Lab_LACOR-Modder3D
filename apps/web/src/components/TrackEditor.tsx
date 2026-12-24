@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LINE_TRACK_TEMPLATES,
   MAX_TRACK_POINTS,
+  MIN_RAMP_SEGMENT_MM,
   MIN_TRACK_POINTS,
   TRACK_BOARD_DEPTH_MM,
   TRACK_BOARD_WIDTH_MM,
+  TRACK_GREEN_MM,
   TRACK_LIMIT_MM,
   TRACK_LINE_WIDTH_MM,
   TRACK_OBSTACLE_MM,
+  TRACK_RAMP_LENGTH_MM,
+  TRACK_RAMP_MM,
   decodeTrack,
   encodeTrack,
   getTrackLayout,
@@ -52,6 +56,11 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
   const layout = useMemo(() => getTrackLayout(track), [track]);
   const start = getTrackStartPose(track);
   const point = points[selected];
+  const next = points[(selected + 1) % points.length];
+  const { ramps } = layout;
+  const rampFits = ramps.some(
+    (r) => Math.abs(r.x - (point.x + next.x) / 2) < 1 && Math.abs(r.z - (point.z + next.z) / 2) < 1,
+  );
 
   const line = useMemo(() => {
     let d = '';
@@ -63,6 +72,7 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
       if (i === 0 || !layout.visible[i - 1]) d += `M${p.x} ${p.z}`;
       d += `L${next.x} ${next.z}`;
     });
+    for (const [a, b] of layout.branches) d += `M${a.x} ${a.z}L${b.x} ${b.z}`;
     return { d, lengthMm };
   }, [layout]);
 
@@ -168,6 +178,23 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
           rx={20}
           fill="#f1f5f9"
         />
+        {ramps.map((r) => (
+          <g
+            key={`${r.x},${r.z}`}
+            data-testid="track-ramp"
+            transform={`translate(${r.x} ${r.z}) rotate(${(-r.yawRad * 180) / Math.PI})`}
+            pointerEvents="none"
+          >
+            <rect
+              x={-TRACK_RAMP_MM.width / 2}
+              y={-TRACK_RAMP_LENGTH_MM / 2}
+              width={TRACK_RAMP_MM.width}
+              height={TRACK_RAMP_LENGTH_MM}
+              fill="#cbd5e1"
+            />
+            <rect x={-TRACK_RAMP_MM.width / 2} y={-TRACK_RAMP_MM.top / 2} width={TRACK_RAMP_MM.width} height={TRACK_RAMP_MM.top} fill="#94a3b8" />
+          </g>
+        ))}
         <path d={line.d} fill="none" stroke="#14171c" strokeWidth={TRACK_LINE_WIDTH_MM} strokeLinecap="round" strokeLinejoin="round" />
         <path
           data-testid="track-line"
@@ -178,6 +205,19 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
           className="cursor-copy"
           onPointerDown={addAt}
         />
+        {layout.greens.map((g) => (
+          <rect
+            key={`${g.x},${g.z}`}
+            data-testid="track-green"
+            x={-TRACK_GREEN_MM / 2}
+            y={-TRACK_GREEN_MM / 2}
+            width={TRACK_GREEN_MM}
+            height={TRACK_GREEN_MM}
+            transform={`translate(${g.x} ${g.z}) rotate(${(-g.yawRad * 180) / Math.PI})`}
+            fill="#15803d"
+            pointerEvents="none"
+          />
+        ))}
         {layout.obstacles.map((o) => (
           <rect
             key={`${o.x},${o.z}`}
@@ -252,6 +292,24 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
           />
           Obstáculo depois dele
         </label>
+        <label className="flex items-center gap-1.5 min-h-8">
+          <input
+            type="checkbox"
+            data-testid="track-set-green"
+            checked={Boolean(point?.green)}
+            onChange={(e) => change(selected, e.target.checked ? { green: true, sharp: true } : { green: false })}
+          />
+          Cruzamento com marca verde
+        </label>
+        <label className="flex items-center gap-1.5 min-h-8">
+          <input
+            type="checkbox"
+            data-testid="track-set-ramp"
+            checked={Boolean(point?.ramp)}
+            onChange={(e) => change(selected, { ramp: e.target.checked })}
+          />
+          Rampa depois dele
+        </label>
         <button
           type="button"
           disabled={selected === 0}
@@ -270,6 +328,14 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
           {(line.lengthMm / 1000).toFixed(2).replace('.', ',')} m de pista
         </span>
       </div>
+
+      {point?.ramp && !rampFits && (
+        <p role="status" className="text-warn-ink">
+          {point.obstacle
+            ? 'O obstáculo ocupa o lugar da rampa. Tire um dos dois.'
+            : `A rampa precisa de um trecho reto de ${MIN_RAMP_SEGMENT_MM / 10} cm. Afaste o próximo ponto ou use cantos vivos.`}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 text-ink-2">
         <span className="mr-auto">Arraste os pontos. Clique na linha para criar outro ponto.</span>

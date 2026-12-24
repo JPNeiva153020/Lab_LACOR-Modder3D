@@ -21,14 +21,18 @@ import {
 import { LapTracker } from './lapTracker.js';
 import {
   TRACK_OBSTACLE_MM,
+  TRACK_RAMP_MM,
   getTrackLayout,
   getTrackStartPose,
   lineBarPositions,
+  sampleColorPair,
   sampleIrSensorArray,
   sampleLineBar,
   sampleSonarCm,
   type TrackRef,
 } from './lineTrack.js';
+
+import { SUMO_RIVALS, SumoBrain } from './sumoRival.js';
 
 let rapierInitPromise: Promise<void> | null = null;
 
@@ -67,9 +71,9 @@ export const SUMO_DOHYO_RADIUS_M = 0.48;
 export const SUMO_DOHYO_HEIGHT_M = 0.04;
 /** Faixa branca pintada na borda do dojô: raio de dentro e de fora. */
 const SUMO_EDGE_M = [0.434, 0.468] as const;
-/** Posição do ultrassom no robô. Acima da borda da mesa, para não confundi-la com um obstáculo. */
+/** Posição do ultrassom no robô, a partir do centro. Fica acima da borda da mesa, para não confundi-la com um obstáculo. */
 const SONAR_NOSE_M = 0.076;
-const SONAR_HEIGHT_M = 0.09;
+const SONAR_HEIGHT_M = 0.07;
 export const FTC_ARENA_SIZE_M = 2.2;
 export const FTC_BALL_RADIUS_M = 0.032;
 export const FTC_TRUSS_Z_M = -0.78;
@@ -80,6 +84,14 @@ interface FtcBallEntry {
   scored: boolean;
   launched: boolean;
 }
+
+const RIVAL_HALF_HEIGHT_M = 0.024;
+/** De frente, de lado e de costas, como nas largadas de campeonato. */
+const RIVAL_STARTS = [
+  { x: 0, z: -0.25, yawRad: Math.PI },
+  { x: -0.15, z: -0.2, yawRad: Math.PI / 2 },
+  { x: 0.15, z: -0.2, yawRad: 0 },
+] as const;
 
 export class ArenaPhysicsEngine {
   private world: RAPIER.World | null = null;
@@ -111,11 +123,18 @@ export class ArenaPhysicsEngine {
   private pidIntegral = 0;
   private pidPrevError = 0;
   private lastKnownError = 0;
+  /** Há quanto tempo o piloto automático não vê a linha. */
+  private lineLostSec = 0;
   private laps = new LapTracker('chicane_s');
 
   // Scenario metrics
   private rampMaxHeightMm = 0;
-  private sumoBoxStartZ = -0.06;
+  private sumoBoxStart = { x: 0, z: -0.06 };
+  private rivalBrain: SumoBrain | null = null;
+  private ownBrain: SumoBrain | null = null;
+  private sumoResult: 'won' | 'lost' | null = null;
+  /** Cada rodada começa em uma posição diferente, sempre na mesma ordem. */
+  private sumoRound = 0;
   private lastTelemetry: ArenaTelemetry;
 
   constructor(initialConfig?: Partial<RobotArenaConfig>) {
@@ -135,7 +154,7 @@ export class ArenaPhysicsEngine {
 
   /** Obstáculo mais próximo dentro do cone do ultrassom, medido da frente do robô. */
   private sonarDistanceCm(pos: RAPIER.Vector, fwd: RAPIER.Vector): number {
-    const nose = { x: pos.x + fwd.x * SONAR_NOSE_M, y: SONAR_HEIGHT_M, z: pos.z + fwd.z * SONAR_NOSE_M };
+    const nose = { x: pos.x + fwd.x * SONAR_NOSE_M, y: pos.y + SONAR_HEIGHT_M, z: pos.z + fwd.z * SONAR_NOSE_M };
     const heading = Math.atan2(fwd.x, fwd.z);
     const hits = [-0.2, -0.1, 0, 0.1, 0.2].map((angle) => {
       const dir = { x: Math.sin(heading + angle), y: 0, z: Math.cos(heading + angle) };
@@ -159,6 +178,7 @@ export class ArenaPhysicsEngine {
       (prev.scenario !== this.config.scenario ||
         prev.rampAngleDeg !== this.config.rampAngleDeg ||
         prev.sumoBoxMassGrams !== this.config.sumoBoxMassGrams ||
+        prev.sumoRival !== this.config.sumoRival ||
         prev.chassisMaterial !== this.config.chassisMaterial ||
         prev.chassisThicknessMm !== this.config.chassisThicknessMm ||
         prev.extraPayloadGrams !== this.config.extraPayloadGrams ||
@@ -248,6 +268,10 @@ export class ArenaPhysicsEngine {
     world.timestep = 1 / 60;
     this.world = world;
     this.sumoBoxBody = null;
+    this.sumoBoxStart = { x: 0, z: -0.06 };
+    this.rivalBrain = null;
+    this.ownBrain = null;
+    this.sumoResult = null;
     this.ftcOpponentBody = null;
     this.ftcBalls = [];
     this.brokenPartBody = null;
@@ -271,6 +295,7 @@ export class ArenaPhysicsEngine {
     this.lineBar = [0, 0, 0, 0, 0];
     this.firmwareRunning = false;
     this.lastKnownError = 0;
+    this.lineLostSec = 0;
     this.laps = new LapTracker(this.track());
     this.rampMaxHeightMm = 0;
 
@@ -307,6 +332,33 @@ export class ArenaPhysicsEngine {
           RAPIER.ColliderDesc.cuboid(side / 2000, height / 2000, side / 2000)
             .setTranslation(x / 1000, height / 2000, z / 1000)
             .setRotation({ x: 0, y: Math.sin(yawRad / 2), z: 0, w: Math.cos(yawRad / 2) }),
+        );
+      }
+
+      // Rampa: subida, topo e descida em um bloco só. A linha passa por cima.
+      // A ponta fica enterrada e entra mais suave: no nível do piso, a aresta prende o robô.
+      const ramp = TRACK_RAMP_MM;
+      const foot = ramp.top / 2 + ramp.slope;
+      const corners = [-1, 1].flatMap((side) =>
+        [
+          [-foot - 25, -5],
+          [-foot + 25, 3],
+          [-ramp.top / 2, ramp.height],
+          [ramp.top / 2, ramp.height],
+          [foot - 25, 3],
+          [foot + 25, -5],
+        ].flatMap(([z, y]) => [
+          (side * ramp.width) / 2000,
+          y / 1000,
+          z / 1000,
+        ]),
+      );
+      for (const { x, z, yawRad } of getTrackLayout(this.track()).ramps) {
+        world.createCollider(
+          RAPIER.ColliderDesc.convexHull(new Float32Array(corners))!
+            .setTranslation(x / 1000, 0, z / 1000)
+            .setRotation({ x: 0, y: Math.sin(yawRad / 2), z: 0, w: Math.cos(yawRad / 2) })
+            .setFriction(0.05),
         );
       }
 
@@ -399,14 +451,29 @@ export class ArenaPhysicsEngine {
 
       // Weighted opponent/test crate in front of the robot
       const boxMassKg = Math.max(0.08, this.config.sumoBoxMassGrams / 1000);
+      const rival = SUMO_RIVALS[this.config.sumoRival ?? 'box'];
+      const isRobot = rival.id !== 'box';
+      let rivalYaw = 0;
+      if (isRobot) {
+        const start = RIVAL_STARTS[this.sumoRound++ % RIVAL_STARTS.length];
+        this.sumoBoxStart = { x: start.x, z: start.z };
+        rivalYaw = start.yawRad;
+        this.rivalBrain = new SumoBrain(rival);
+        this.ownBrain = new SumoBrain(SUMO_RIVALS.competidor);
+      }
       const boxBodyDesc = RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(0, SUMO_DOHYO_HEIGHT_M + 0.046, this.sumoBoxStartZ)
-        .setLinearDamping(0.6)
+        .setTranslation(this.sumoBoxStart.x, SUMO_DOHYO_HEIGHT_M + (isRobot ? RIVAL_HALF_HEIGHT_M : 0.046), this.sumoBoxStart.z)
+        .setRotation({ x: 0, y: Math.sin(rivalYaw / 2), z: 0, w: Math.cos(rivalYaw / 2) })
+        .setLinearDamping(isRobot ? 0.35 : 0.6)
         .setAngularDamping(2.0);
       const boxBody = world.createRigidBody(boxBodyDesc);
-      const boxColliderDesc = RAPIER.ColliderDesc.cuboid(0.055, 0.045, 0.055)
+      // As rodas do robô entram como força; o casco desliza, igual ao robô do aluno
+      const boxColliderDesc = (
+        isRobot
+          ? RAPIER.ColliderDesc.roundCuboid(0.047, RIVAL_HALF_HEIGHT_M - 0.008, 0.052, 0.008).setFriction(0.02)
+          : RAPIER.ColliderDesc.cuboid(0.055, 0.045, 0.055).setFriction(Math.min(1.1, floor.frictionMu * 0.72))
+      )
         .setMass(boxMassKg)
-        .setFriction(Math.min(1.1, floor.frictionMu * 0.72))
         .setRestitution(0.08);
       world.createCollider(boxColliderDesc, boxBody);
       this.sumoBoxBody = boxBody;
@@ -618,6 +685,8 @@ export class ArenaPhysicsEngine {
         this.config.ambientLightNoisePct,
         this.stepCount,
         this.track(),
+        // O piloto automático já sabe o caminho: não entra nos braços sem saída
+        this.config.controlMode !== 'auto',
       );
       this.lineBar = this.partDetached
         ? [0, 0, 0, 0, 0]
@@ -630,7 +699,10 @@ export class ArenaPhysicsEngine {
             this.track(),
           );
       if (irSample.onLine) {
-        this.lastKnownError = irSample.lineError;
+        // Guarda o maior desvio recente: numa quina, a última leitura pode já ser pequena
+        const fading = this.lastKnownError * 0.85;
+        const { lineError } = irSample;
+        this.lastKnownError = Math.abs(lineError) >= Math.abs(fading) ? lineError : fading;
       }
       // Track lap completion
       this.laps.update(pos.x * 1000, pos.z * 1000, this.simTimeSec);
@@ -668,6 +740,17 @@ export class ArenaPhysicsEngine {
             this.config.ambientLightNoisePct,
             this.stepCount,
           ),
+          colors:
+            this.config.scenario === 'line_follower'
+              ? sampleColorPair(
+                  pos.x * 1000,
+                  pos.z * 1000,
+                  yawRad,
+                  this.config.ambientLightNoisePct,
+                  this.stepCount,
+                  this.track(),
+                )
+              : undefined,
         },
         dt,
       );
@@ -691,7 +774,11 @@ export class ArenaPhysicsEngine {
         this.prevD8High = Boolean(firmwareInput.d8);
       }
     } else if (this.config.scenario === 'line_follower' && irSample) {
-      const err = irSample.onLine ? irSample.lineError : Math.sign(this.lastKnownError || 1) * 3.5;
+      this.lineLostSec = irSample.onLine ? 0 : this.lineLostSec + dt;
+      // Sumiu com o robô centrado: é uma falha na linha, então segue reto por um instante
+      const inGap = this.lineLostSec < 0.3 && Math.abs(this.lastKnownError) < 0.8;
+      const lostError = inGap ? 0 : Math.sign(this.lastKnownError || 1) * 3.5;
+      const err = irSample.onLine ? irSample.lineError : lostError;
       this.pidIntegral = Math.max(-12, Math.min(12, this.pidIntegral + err * dt));
       const deriv = (err - this.pidPrevError) / dt;
       this.pidPrevError = err;
@@ -708,6 +795,12 @@ export class ArenaPhysicsEngine {
       const corr = Math.max(-0.25, Math.min(0.25, yawErr * 0.8));
       leftThrottle = Math.max(-1, Math.min(1, baseThr - corr));
       rightThrottle = Math.max(-1, Math.min(1, baseThr + corr));
+    } else if (this.config.scenario === 'sumo_push' && this.ownBrain && this.sumoBoxBody) {
+      const { forward, turn } = this.sumoResult
+        ? { forward: 0, turn: 0 }
+        : this.ownBrain.think({ x: pos.x, z: pos.z, yawRad }, this.sumoBoxBody.translation(), this.simTimeSec);
+      leftThrottle = Math.max(-1, Math.min(1, forward * baseThr - turn * 0.5));
+      rightThrottle = Math.max(-1, Math.min(1, forward * baseThr + turn * 0.5));
     } else if (this.config.scenario === 'sumo_push') {
       // Charge straight into the weighted crate, stop near dohyo edge so robot stays inside
       const rDist = Math.hypot(pos.x, pos.z);
@@ -818,6 +911,8 @@ export class ArenaPhysicsEngine {
       this.ftcOpponentBody.applyImpulse({ x: vxCmd * 0.65 * dt * 6, y: 0, z: 0 }, true);
     }
 
+    this.driveRival(pos, floor.frictionMu, dt);
+
     // Step Rapier3D physics
     this.world.step();
     this.simTimeSec += dt;
@@ -914,6 +1009,43 @@ export class ArenaPhysicsEngine {
     );
   }
 
+  /** Move o robô adversário com a mesma aderência do piso que vale para o robô do aluno. */
+  private driveRival(foe: Vec3, frictionMu: number, dt: number): void {
+    const body = this.sumoBoxBody;
+    if (!this.rivalBrain || !body) return;
+    const at = body.translation();
+    if (!this.sumoResult) {
+      const out = (p: Vec3) => Math.hypot(p.x, p.z) > SUMO_DOHYO_RADIUS_M + 0.02 || p.y < SUMO_DOHYO_HEIGHT_M;
+      if (out(at)) this.sumoResult = 'won';
+      else if (out(foe)) this.sumoResult = 'lost';
+    }
+    const q = body.rotation();
+    const up = rotateVecByQuat({ x: 0, y: 1, z: 0 }, q);
+    if (this.sumoResult || up.y < 0.6) return;
+
+    const preset = SUMO_RIVALS[this.config.sumoRival ?? 'box'];
+    const fwd = rotateVecByQuat({ x: 0, y: 0, z: -1 }, q);
+    const right = rotateVecByQuat({ x: 1, y: 0, z: 0 }, q);
+    const { forward, turn } = this.rivalBrain.think(
+      { x: at.x, z: at.z, yawRad: Math.atan2(-fwd.x, -fwd.z) },
+      foe,
+      this.simTimeSec,
+    );
+    const mass = body.mass();
+    const grip = frictionMu * mass * 9.81;
+    const limit = (value: number, max: number) => Math.max(-max, Math.min(max, value));
+    const vel = body.linvel();
+    const push = limit((forward * preset.speedMs - dot(vel, fwd)) * mass * 12, grip) * dt;
+    const hold = limit(-dot(vel, right) * mass * 18, grip) * dt;
+    body.applyImpulse(
+      { x: fwd.x * push + right.x * hold, y: fwd.y * push + right.y * hold, z: fwd.z * push + right.z * hold },
+      true,
+    );
+    const inertia = (mass * 0.11 * 0.11) / 6;
+    const spin = limit((turn * preset.turnRadS - body.angvel().y) * inertia * 18, grip * 0.05) * dt;
+    body.applyTorqueImpulse({ x: 0, y: spin, z: 0 }, true);
+  }
+
   private sampleTelemetry(
     motorTorqueKgCm: [number, number],
     totalCurrentA: number,
@@ -962,7 +1094,7 @@ export class ArenaPhysicsEngine {
         Number((bp.z * 1000).toFixed(1)),
       ];
       sumoBoxQuat = [bq.x, bq.y, bq.z, bq.w];
-      sumoBoxDisplacementMm = Math.round(Math.hypot(bp.x, bp.z - this.sumoBoxStartZ) * 1000);
+      sumoBoxDisplacementMm = Math.round(Math.hypot(bp.x - this.sumoBoxStart.x, bp.z - this.sumoBoxStart.z) * 1000);
       sumoBoxPushedOut =
         Math.hypot(bp.x, bp.z) > SUMO_DOHYO_RADIUS_M + 0.02 || bp.y < SUMO_DOHYO_HEIGHT_M;
     }
@@ -991,7 +1123,16 @@ export class ArenaPhysicsEngine {
           ? `Derrapando na rampa (${this.config.rampAngleDeg}°)`
           : `Subindo rampa ${this.config.rampAngleDeg}° (${this.rampMaxHeightMm} mm)`;
     } else if (this.config.scenario === 'sumo_push') {
-      statusMessage = sumoBoxPushedOut
+      if (this.rivalBrain) {
+        statusMessage =
+          this.sumoResult === 'won'
+            ? 'Você venceu: o adversário saiu do dojô'
+            : this.sumoResult === 'lost'
+              ? 'Você perdeu: seu robô saiu do dojô'
+              : this.config.controlMode === 'firmware' && !this.firmwareRunning
+                ? 'Código parado: ligue o código para lutar'
+                : `Luta em andamento · adversário de ${this.config.sumoBoxMassGrams} g`;
+      } else statusMessage = sumoBoxPushedOut
         ? `CAIXA DE ${this.config.sumoBoxMassGrams} g EXPULSA DO DOJÔ!`
         : `Empurrando caixa ${this.config.sumoBoxMassGrams} g (${sumoBoxDisplacementMm} mm)`;
     } else if (this.config.scenario === 'ftc_modular') {
@@ -1111,6 +1252,7 @@ export class ArenaPhysicsEngine {
       sumoBoxPosMm,
       sumoBoxQuat,
       sumoBoxPushedOut,
+      sumoResult: this.sumoResult,
       sumoBoxDisplacementMm,
       rampHeightReachedMm: this.rampMaxHeightMm,
       rampClimbed,
@@ -1164,6 +1306,7 @@ export class ArenaPhysicsEngine {
       sumoBoxPosMm: null,
       sumoBoxQuat: null,
       sumoBoxPushedOut: false,
+      sumoResult: null,
       sumoBoxDisplacementMm: 0,
       rampHeightReachedMm: 0,
       rampClimbed: false,

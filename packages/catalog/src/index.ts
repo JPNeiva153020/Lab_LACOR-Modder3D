@@ -2,6 +2,7 @@ import type { CircuitPartInstance, ComponentManifest } from '@lacor/schema';
 import { CATALOG_BY_ID } from './components.js';
 
 export { CATALOG_COMPONENTS, CATALOG_BY_ID } from './components.js';
+export { CUSTOM_PART_PREFIX, isCustomPart, setCustomParts } from './customParts.js';
 export { LACOR_PRESETS } from './presets.js';
 export {
   getResistorColorBands,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { AssemblyGaugeId, AssemblyPartNode } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
+import { mergeParts, usePartsStore } from '../parts/usePartsStore.js';
 import {
   CAD_MATERIAL_BY_ID,
   COMPETITION_GAUGES,
@@ -235,6 +236,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   const setGaugeId = useAssemblyStore((s) => s.setGaugeId);
   const selectPart = useAssemblyStore((s) => s.selectPart);
   const addCatalogPart = useAssemblyStore((s) => s.addCatalogPart);
+  const library = usePartsStore((s) => s.library);
+  const projectParts = usePartsStore((s) => s.projectParts);
+  const customParts = useMemo(() => mergeParts(library, projectParts), [library, projectParts]);
   const addWheelPart = useAssemblyStore((s) => s.addWheelPart);
   const addPropellerPart = useAssemblyStore((s) => s.addPropellerPart);
   const addActiveCadChassis = useAssemblyStore((s) => s.addActiveCadChassis);
@@ -753,13 +757,14 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
                 ['actuator.servo.mg995', 'MG995'],
                 ['sensor.hcsr04', 'HC-SR04'],
                 ['sensor.ir.line_5ch', 'Barra IR'],
-              ] as const
-            ).map(([cid, lbl]) => (
+                ['sensor.color.tcs3200', 'Sensor cor'],
+              ] as Array<[string, string]>
+            ).concat(customParts.map((p) => [p.id, p.shortName])).map(([cid, lbl]) => (
               <button
                 key={cid}
                 type="button"
                 onClick={() => addCatalogPart(cid)}
-                className="h-6 rounded bg-input hover:bg-raised border border-line text-ink"
+                className="h-6 px-1 truncate rounded bg-input hover:bg-raised border border-line text-ink"
               >
                 + {lbl}
               </button>

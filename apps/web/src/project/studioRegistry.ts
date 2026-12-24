@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { LacorProjectV2 } from '@lacor/schema';
+import { customPartsOf, usePartsStore } from '../parts/usePartsStore.js';
 import type { HistoryStatus } from '../store/docHistory.js';
 
 export type StudioKey = 'electronics' | 'cad' | 'assembly' | 'arena';
@@ -67,6 +68,8 @@ export function setDirtyListener(listener: () => void): void {
 
 export function loadIntoStudios(project: LacorProjectV2): void {
   current = project;
+  // Antes dos estúdios: a bancada procura cada peça no catálogo ao abrir
+  usePartsStore.getState().setProjectParts(project.customParts);
   applySection('electronics', project);
   applySection('cad', project);
   applySection('assembly', project);
@@ -75,13 +78,14 @@ export function loadIntoStudios(project: LacorProjectV2): void {
 
 export function captureFromStudios(): LacorProjectV2 | null {
   if (!current) return null;
-  current = {
+  const next = {
     ...current,
     electronics: adapters.electronics?.capture() ?? current.electronics,
     cad: adapters.cad?.capture() ?? current.cad,
     assembly: adapters.assembly?.capture() ?? current.assembly,
     arena: adapters.arena?.capture() ?? current.arena,
   };
+  current = { ...next, customParts: customPartsOf(next) };
   return current;
 }
 
@@ -96,5 +100,6 @@ export function updateCurrentProject(
 }
 
 export function closeCurrentProject(): void {
+  usePartsStore.getState().setProjectParts([]);
   current = null;
 }

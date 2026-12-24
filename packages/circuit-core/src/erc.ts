@@ -5,7 +5,7 @@ import type {
   ProjectDocument,
   Wire,
 } from '@lacor/schema';
-import { CATALOG_BY_ID, calculateTotalMassGrams } from '@lacor/catalog';
+import { CATALOG_BY_ID, calculateTotalMassGrams, isCustomPart } from '@lacor/catalog';
 import {
   buildNetlist,
   makePinKey,
@@ -504,6 +504,32 @@ export function runErc(
         burning: false,
         seriesResistanceOhms: 0,
       };
+    }
+  }
+
+  // Peças cadastradas pela equipe: a tensão de alimentação precisa caber na faixa informada
+  for (const net of netlist.nets) {
+    if (!net.hasPower) continue;
+    for (const pin of net.pins) {
+      const { vccMinV, vccMaxV } = pin.manifest.electrical;
+      if (pin.spec.type !== 'power' || !isCustomPart(pin.manifest.id)) continue;
+      const volts = net.maxSupplyVoltageV;
+      const over = vccMaxV !== undefined && volts > vccMaxV;
+      const under = vccMinV !== undefined && volts < vccMinV;
+      if (!over && !under) continue;
+      const [v, limit] = [volts, over ? vccMaxV : vccMinV].map((n) => String(n).replace('.', ','));
+      pushIssue({
+        code: 'ERC_SUPPLY_RANGE',
+        severity: over ? 'CRITICAL' : 'WARNING',
+        title: over ? `Tensão alta demais em ${pin.part.label}` : `Tensão baixa demais em ${pin.part.label}`,
+        message: `${pin.spec.name} recebe ${v} V, e o ${over ? 'máximo' : 'mínimo'} da peça é ${limit} V.`,
+        suggestion: over
+          ? 'Ligue a peça em uma fonte menor ou use um regulador de tensão.'
+          : 'Ligue a peça em uma fonte com a tensão certa.',
+        affectedPartIds: [pin.partId],
+        affectedWireIds: net.wireIds,
+        affectedPins: [{ partId: pin.partId, pinId: pin.pinId }],
+      });
     }
   }
 

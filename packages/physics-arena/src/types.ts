@@ -1,5 +1,5 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
-export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'obr_completa' | 'custom';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'obr_completa' | 'obr_verde' | 'custom';
 export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
@@ -8,6 +8,7 @@ export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | '
 export type ControlMode = 'auto' | 'manual' | 'firmware';
 import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
 import type { CustomTrack } from './lineTrack.js';
+import type { SumoRivalId } from './sumoRival.js';
 
 export interface MotorPreset {
   id: MotorPresetId;
@@ -209,6 +210,8 @@ export interface RobotArenaConfig {
   floorMaterial: FloorMaterialId;
   rampAngleDeg: number;
   sumoBoxMassGrams: number;
+  /** Quem está do outro lado do dojô: uma caixa ou um robô que reage. */
+  sumoRival?: SumoRivalId;
   controlMode: ControlMode;
   pidKp: number;
   pidKi: number;
@@ -238,6 +241,7 @@ export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
   floorMaterial: 'competition_gloss',
   rampAngleDeg: 18,
   sumoBoxMassGrams: 450,
+  sumoRival: 'box',
   controlMode: 'auto',
   pidKp: 0.28,
   pidKi: 0.01,
@@ -274,11 +278,16 @@ export interface FirmwarePinBridgeInput {
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
 
+/** Quanto o piso reflete de vermelho, verde e azul, de 0 a 1. */
+export type Rgb = [number, number, number];
+
 /** O que o robô enxerga antes de cada passo de física. */
 export interface FirmwareSensors {
   /** S1..S5 da barra, da esquerda para a direita: 0 = branco, 1 = preto. No sumô, o branco é a borda do dojô. */
   line: number[];
   distanceCm: number;
+  /** Cor vista pelos sensores da esquerda e da direita. Só na pista de linha. */
+  colors?: { left: Rgb; right: Rgb };
 }
 
 /** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */
@@ -331,6 +340,8 @@ export interface ArenaTelemetry {
   sumoBoxPosMm: [number, number, number] | null;
   sumoBoxQuat: [number, number, number, number] | null;
   sumoBoxPushedOut: boolean;
+  /** Quem caiu primeiro na luta contra outro robô. */
+  sumoResult: 'won' | 'lost' | null;
   sumoBoxDisplacementMm: number;
   rampHeightReachedMm: number;
   rampClimbed: boolean;

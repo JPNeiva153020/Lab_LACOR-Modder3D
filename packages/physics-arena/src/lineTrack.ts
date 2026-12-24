@@ -1,4 +1,4 @@
-import type { LineTrackTemplateId } from './types.js';
+import type { LineTrackTemplateId, Rgb } from './types.js';
 
 export interface TrackPoint2D {
   x: number; // mm
@@ -12,6 +12,10 @@ export interface TrackControlPoint extends TrackPoint2D {
   gap?: boolean;
   /** Uma caixa em cima da linha, no meio do trecho que sai deste ponto. */
   obstacle?: boolean;
+  /** Vira um cruzamento, com a marca verde do lado para onde o robô deve ir. Só em canto vivo. */
+  green?: boolean;
+  /** Uma rampa que sobe e desce, no meio do trecho reto que sai deste ponto. */
+  ramp?: boolean;
 }
 
 export interface CustomTrack {
@@ -121,6 +125,19 @@ export const LINE_TRACK_TEMPLATES: Record<
       { x: -620, z: 440, sharp: true },
     ],
   },
+  obr_verde: {
+    id: 'obr_verde',
+    name: 'Marca verde e rampa (estilo OBR)',
+    controlPoints: [
+      { x: -620, z: 240, sharp: true },
+      { x: -620, z: -440, sharp: true, green: true, ramp: true },
+      { x: 700, z: -440, sharp: true },
+      { x: 700, z: 0, sharp: true, green: true },
+      { x: 0, z: 0, sharp: true, green: true },
+      { x: 0, z: 440, sharp: true, gap: true },
+      { x: -620, z: 440, sharp: true },
+    ],
+  },
 };
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -142,7 +159,21 @@ export interface TrackLayout {
   visible: boolean[];
   /** Caixas no caminho; yawRad acompanha a direção da linha. */
   obstacles: Array<TrackPoint2D & { yawRad: number }>;
+  /** Braços sem saída dos cruzamentos com marca verde. */
+  branches: Array<[TrackPoint2D, TrackPoint2D]>;
+  /** Centro de cada quadrado verde; yawRad acompanha a linha de chegada. */
+  greens: Array<TrackPoint2D & { yawRad: number }>;
+  /** Centro de cada rampa; yawRad aponta para onde o robô segue. */
+  ramps: Array<TrackPoint2D & { yawRad: number }>;
 }
+
+/** Medidas da rampa: subida, topo plano e descida. Dá uma inclinação de 15°. */
+export const TRACK_RAMP_MM = { slope: 240, top: 100, height: 64, width: 240 } as const;
+export const TRACK_RAMP_LENGTH_MM = TRACK_RAMP_MM.slope * 2 + TRACK_RAMP_MM.top;
+/** Trecho reto mínimo para caber uma rampa. */
+export const MIN_RAMP_SEGMENT_MM = 640;
+export const TRACK_GREEN_MM = 25;
+const BRANCH_MM = 130;
 
 /** Lado e altura da caixa que serve de obstáculo. */
 export const TRACK_OBSTACLE_MM = { side: 100, height: 150 } as const;
@@ -159,6 +190,32 @@ const controlPointsOf = (track: TrackRef): TrackControlPoint[] => {
   return (track === 'custom' ? LINE_TRACK_TEMPLATES.chicane_s : LINE_TRACK_TEMPLATES[track]).controlPoints;
 };
 
+/** Cruzamento em que a linha segue reto e para os dois lados; o verde diz qual lado vale. */
+function greenCrossing(from: TrackPoint2D, at: TrackPoint2D, to: TrackPoint2D) {
+  const length = Math.hypot(at.x - from.x, at.z - from.z);
+  if (length < 1) return null;
+  const ahead = { x: (at.x - from.x) / length, z: (at.z - from.z) / length };
+  // Positivo quando a saída fica à direita de quem chega
+  const turn = ahead.x * (to.z - at.z) - ahead.z * (to.x - at.x);
+  if (Math.abs(turn) < 0.3 * Math.hypot(to.x - at.x, to.z - at.z)) return null;
+  const sign = Math.sign(turn);
+  const side = { x: -ahead.z * sign, z: ahead.x * sign };
+  const end = (dir: TrackPoint2D, mm: number) => ({ x: at.x + dir.x * mm, z: at.z + dir.z * mm });
+  const offset = (TRACK_LINE_WIDTH_MM + TRACK_GREEN_MM) / 2;
+  const branches: TrackLayout['branches'] = [
+    [at, end(ahead, BRANCH_MM)],
+    [at, end(side, -BRANCH_MM)],
+  ];
+  return {
+    branches,
+    green: {
+      x: at.x + (side.x - ahead.x) * offset,
+      z: at.z + (side.z - ahead.z) * offset,
+      yawRad: Math.atan2(-ahead.x, -ahead.z),
+    },
+  };
+}
+
 export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
   const cached = typeof track === 'string' ? layouts.get(track) : customLayouts.get(track);
   if (cached) return cached;
@@ -168,6 +225,9 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
   const points: TrackPoint2D[] = [];
   const visible: boolean[] = [];
   const obstacles: TrackLayout['obstacles'] = [];
+  const branches: TrackLayout['branches'] = [];
+  const greens: TrackLayout['greens'] = [];
+  const ramps: TrackLayout['ramps'] = [];
   /** Vizinho espelhado: a curva sai do canto vivo em linha reta. */
   const mirror = (corner: TrackPoint2D, other: TrackPoint2D) => ({
     x: 2 * corner.x - other.x,
@@ -192,12 +252,22 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
       const [a, b] = [segment[s - 1] ?? segment[0], segment[s]];
       obstacles.push({ ...b, yawRad: Math.atan2(a.x - b.x, a.z - b.z) });
     }
+    const chord = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    const straight = chord >= MIN_RAMP_SEGMENT_MM && middle * 2 < chord * 1.01;
+    if (p1.ramp && !p1.obstacle && straight) {
+      ramps.push({ x: (p1.x + p2.x) / 2, z: (p1.z + p2.z) / 2, yawRad: Math.atan2(p1.x - p2.x, p1.z - p2.z) });
+    }
+    const crossing = p1.green && p1.sharp ? greenCrossing(control[(i - 1 + n) % n], p1, p2) : null;
+    if (crossing) {
+      branches.push(...crossing.branches);
+      greens.push(crossing.green);
+    }
     for (let s = 0; s < SAMPLES_PER_SEGMENT; s++) {
       points.push(segment[s]);
       visible.push(!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM);
     }
   }
-  const layout = { points, visible, obstacles };
+  const layout = { points, visible, obstacles, branches, greens, ramps };
   if (typeof track === 'string') layouts.set(track, layout);
   else customLayouts.set(track, layout);
   return layout;
@@ -227,7 +297,7 @@ export const toCustomTrack = (track: TrackRef): CustomTrack => ({
 
 /** Pista em texto curto, para salvar no projeto ou mandar para a equipe: "-620,240 0,100c 300,0g". */
 export const encodeTrack = ({ points }: CustomTrack): string =>
-  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}`).join(' ');
+  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}${p.green ? 'v' : ''}${p.ramp ? 'r' : ''}`).join(' ');
 
 export function decodeTrack(text: string): CustomTrack | null {
   if (text.length > 1000) return null;
@@ -235,11 +305,19 @@ export function decodeTrack(text: string): CustomTrack | null {
   if (items.length < MIN_TRACK_POINTS || items.length > MAX_TRACK_POINTS) return null;
   const points: TrackControlPoint[] = [];
   for (const item of items) {
-    const m = /^(-?\d{1,4}),(-?\d{1,4})(c?)(g?)(o?)$/.exec(item);
+    const m = /^(-?\d{1,4}),(-?\d{1,4})(c?)(g?)(o?)(v?)(r?)$/.exec(item);
     if (!m) return null;
     const [x, z] = [Number(m[1]), Number(m[2])];
     if (Math.abs(x) > TRACK_LIMIT_MM.x || Math.abs(z) > TRACK_LIMIT_MM.z) return null;
-    points.push({ x, z, ...(m[3] && { sharp: true }), ...(m[4] && { gap: true }), ...(m[5] && { obstacle: true }) });
+    points.push({
+      x,
+      z,
+      ...(m[3] && { sharp: true }),
+      ...(m[4] && { gap: true }),
+      ...(m[5] && { obstacle: true }),
+      ...(m[6] && { green: true }),
+      ...(m[7] && { ramp: true }),
+    });
   }
   return { points };
 }
@@ -272,8 +350,10 @@ export function sampleTrackReflectance(
   xMm: number,
   zMm: number,
   track: TrackRef = 'chicane_s',
+  /** Conta também os braços sem saída dos cruzamentos. */
+  withBranches = true,
 ): { onBlack: number; distToLineMm: number } {
-  const { points: pts, visible } = getTrackLayout(track);
+  const { points: pts, visible, branches } = getTrackLayout(track);
   let minSq = Infinity;
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -283,12 +363,32 @@ export function sampleTrackReflectance(
     const dSq = pointToSegmentDistSq(xMm, zMm, a.x, a.z, b.x, b.z);
     if (dSq < minSq) minSq = dSq;
   }
+  if (withBranches) {
+    for (const [a, b] of branches) minSq = Math.min(minSq, pointToSegmentDistSq(xMm, zMm, a.x, a.z, b.x, b.z));
+  }
   const dist = Math.sqrt(minSq);
   const halfW = TRACK_LINE_WIDTH_MM / 2;
   if (dist <= halfW - 1.5) return { onBlack: 1, distToLineMm: dist };
   if (dist >= halfW + 2.5) return { onBlack: 0, distToLineMm: dist };
   const t = 1 - (dist - (halfW - 1.5)) / 4.0;
   return { onBlack: Math.max(0, Math.min(1, t)), distToLineMm: dist };
+}
+
+const WHITE: Rgb = [0.95, 0.95, 0.95];
+const BLACK: Rgb = [0.08, 0.08, 0.08];
+const GREEN: Rgb = [0.12, 0.55, 0.22];
+
+/** Cor do piso em um ponto: branco, linha preta ou marca verde. */
+export function sampleTrackColor(xMm: number, zMm: number, track: TrackRef = 'chicane_s'): Rgb {
+  const inGreen = getTrackLayout(track).greens.some(({ x, z, yawRad }) => {
+    const [dx, dz] = [xMm - x, zMm - z];
+    const along = dx * Math.sin(yawRad) + dz * Math.cos(yawRad);
+    const across = dx * Math.cos(yawRad) - dz * Math.sin(yawRad);
+    return Math.max(Math.abs(along), Math.abs(across)) <= TRACK_GREEN_MM / 2;
+  });
+  if (inGreen) return GREEN;
+  const { onBlack } = sampleTrackReflectance(xMm, zMm, track);
+  return WHITE.map((w, i) => w + (BLACK[i] - w) * onBlack) as Rgb;
 }
 
 export interface IrArraySample {
@@ -343,12 +443,13 @@ function sampleRow(
   noisePct: number,
   seed: number,
   track: TrackRef,
+  withBranches = true,
 ): number[] {
   const strength = Math.max(0, noisePct) / 100;
   /** A luz do ambiente muda devagar e pega a barra toda. */
   const ambient = Math.sin(seed * 0.013) * strength * 0.25;
   return rowPositions(count, pitchMm, robotXMm, robotZMm, yawRad).map(({ x, z }, i) => {
-    const { onBlack } = sampleTrackReflectance(x, z, track);
+    const { onBlack } = sampleTrackReflectance(x, z, track, withBranches);
     if (noisePct <= 0) return onBlack;
     // Nenhum sensor sai de fábrica igual ao outro: cada um enxerga o preto com uma força
     const gain = 1 - (noiseAt(i * 3.7) + 0.5) * strength * 0.5;
@@ -368,6 +469,34 @@ export function sampleLineBar(
   return sampleRow(5, LINE_BAR_PITCH_MM, robotXMm, robotZMm, yawRad, noisePct, seed, track);
 }
 
+/** Os sensores de cor ficam logo atrás da barra, um de cada lado da linha. */
+const COLOR_AHEAD_MM = 60;
+const COLOR_SIDE_MM = 25;
+
+/** O que os sensores de cor da esquerda e da direita enxergam. */
+export function sampleColorPair(
+  xMm: number,
+  zMm: number,
+  yawRad: number,
+  noisePct: number,
+  seed: number,
+  track: TrackRef,
+): { left: Rgb; right: Rgb } {
+  const [sinY, cosY] = [Math.sin(yawRad), Math.cos(yawRad)];
+  const strength = Math.max(0, noisePct) / 100;
+  const read = (side: number): Rgb => {
+    const color = sampleTrackColor(
+      xMm - sinY * COLOR_AHEAD_MM + cosY * COLOR_SIDE_MM * side,
+      zMm - cosY * COLOR_AHEAD_MM - sinY * COLOR_SIDE_MM * side,
+      track,
+    );
+    return color.map((c, i) =>
+      Math.max(0.03, Math.min(1, c * (1 + noiseAt(seed * 9.17 + i * 31.7 + side * 5.3) * strength * 0.6))),
+    ) as Rgb;
+  };
+  return { left: read(-1), right: read(1) };
+}
+
 export function sampleIrSensorArray(
   robotXMm: number,
   robotZMm: number,
@@ -375,8 +504,9 @@ export function sampleIrSensorArray(
   noisePct: number,
   deterministicSeed = 0,
   track: TrackRef = 'chicane_s',
+  withBranches = true,
 ): IrArraySample {
-  const values = sampleRow(8, 9.5, robotXMm, robotZMm, yawRad, noisePct, deterministicSeed, track);
+  const values = sampleRow(8, 9.5, robotXMm, robotZMm, yawRad, noisePct, deterministicSeed, track, withBranches);
   const irSensors: number[] = [];
   const irBinary: boolean[] = [];
 

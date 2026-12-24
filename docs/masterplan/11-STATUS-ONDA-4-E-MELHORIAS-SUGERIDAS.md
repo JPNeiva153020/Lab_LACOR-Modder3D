@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 24/12/2026 · Ondas 4 e 5A a 5D já estão na `main`; a primeira parte da 5E está na branch `feat/onda-5e-edicao-3d-e-voltas`
+**Atualizado em:** 24/12/2026 · Ondas 4, 5A a 5D e a primeira parte da 5E já estão na `main`; a segunda parte da 5E está na branch `feat/onda-5e-obr-pecas-e-sumo`
 
 ## 1. Status da Onda 4
 
@@ -93,6 +93,27 @@
 - O CSV completo vale para as voltas feitas com a página aberta; o projeto guarda um resumo de cada volta.
 - Uma peça por vez: ainda não há seleção múltipla nem alinhamento.
 
+### 5E, segunda parte — resgate com cor, sumô de verdade e peças da equipe
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Marca verde e rampa na pista | Competição | Entram na pista pronta "Marca verde e rampa" e no desenho de pistas |
+| Sensor de cor TCS3200 | Os dois | O código lê o pulso de cada cor com `pulseIn`, como na peça real. Há um exemplo de leitura e um de resgate |
+| Modelo "Resgate com marca verde e rampa" | Os dois | Robô montado, ligado e programado: vira na marca verde e sobe a rampa |
+| Sumô contra outro robô | Competição | Dois adversários, três largadas, resultado da rodada e placar |
+| Cadastro de peças por formulário | Os dois | Nome, tamanho, peso, tensão e pinos. A peça entra na bancada, no CAD, na montagem e no peso do robô |
+| Conferência de tensão | Os dois | O ERC acusa peça cadastrada ligada em tensão fora da faixa |
+| Armário da equipe | Os dois | Quantidade de cada peça e aviso do que falta para montar o projeto |
+| Lista de peças em arquivo | Os dois | Exportar e importar. As peças usadas também viajam dentro do projeto |
+
+### Limites conhecidos da segunda parte da 5E
+
+- O simulador não imita o funcionamento das peças cadastradas: o código não recebe leituras delas.
+- A lista e o armário ficam em cada navegador. Para dividir com outra pessoa, exporte e importe o arquivo; ao importar, as quantidades do arquivo substituem as locais.
+- Duas marcas verdes no mesmo cruzamento (meia-volta, na OBR) ainda não têm exemplo pronto.
+- O sumô não tem tempo limite nem empate: a rodada só acaba quando um robô sai do dojô.
+- O piloto automático segue a linha, mas não lê a marca verde; quem decide a curva é o código do aluno.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -101,18 +122,16 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Missão que use CAD, Montagem e pista | As missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5E |
-| Osciloscópio e gráfico da Serial | Ver PWM, ECHO e sensores ao longo do tempo | 5E |
-| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5E |
+| Missão que use CAD, Montagem e pista | As missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5F |
+| Osciloscópio e gráfico da Serial | Ver PWM, ECHO e sensores ao longo do tempo | 5F |
+| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5F |
 | Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Marca verde e rampa na pista | São os elementos da OBR que ainda faltam; a marca verde pede um sensor de cor | 5E |
-| Sumô contra outro robô | Hoje o oponente é uma caixa parada | 5E |
-| Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5E |
+| Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5F |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
 
 ### Para os dois
@@ -120,14 +139,13 @@ Ordenado pelo que mais muda o uso em cada grupo.
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
 | Selecionar várias peças, alinhar e agrupar | É o que o Tinkercad ainda faz melhor na edição 3D | 5F |
-| Cadastro de peças por formulário | Tira a dependência de programador para crescer o catálogo | 5E |
-| Priorizar as peças do armário da LACOR | Vale mais que uma lista genérica | 5E |
+| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5F |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **5E, segunda parte:** marca verde e rampa, formulário de peças com o inventário da liga, sumô contra outro robô.
+1. **5F:** gráfico da Serial e osciloscópio, relatório de regulamento, seleção múltipla e alinhamento, missão com CAD e Montagem.
 2. **6:** contas, nuvem, turmas e equipes.
 
 ## 5. Decisões que dependem da LACOR

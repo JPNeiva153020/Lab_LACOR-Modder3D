@@ -140,6 +140,10 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
     summary: '2–400 cm · 5V · 9 g',
     tip: 'ECHO entrega 5V! Use divisor resistivo ou Conversor Lógico ao ligar em ESP32/Heltec.',
   },
+  'sensor.color.tcs3200': {
+    summary: 'Cor do piso · 3–5V · 8 g',
+    tip: 'S0 no 5V e S1 no GND para a escala de 20%. S2 e S3 escolhem a cor; leia OUT com pulseIn().',
+  },
   'input.potentiometer.10k': {
     summary: 'Linear 10 kΩ · 5 g',
     tip: 'Ligue VCC/GND nas extremidades e Wiper (SIG) em A0–A5; gire o knob pelo Inspetor.',

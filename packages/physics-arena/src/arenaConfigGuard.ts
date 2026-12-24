@@ -1,3 +1,4 @@
+import { SUMO_RIVALS } from './sumoRival.js';
 import { LINE_TRACK_TEMPLATES, decodeTrack, encodeTrack } from './lineTrack.js';
 import {
   BATTERY_PRESETS,
@@ -16,6 +17,7 @@ const ENUMS: Partial<Record<keyof RobotArenaConfig, readonly string[]>> = {
   floorMaterial: Object.keys(FLOOR_MATERIALS),
   controlMode: ['auto', 'manual', 'firmware'],
   lineTrackTemplate: [...Object.keys(LINE_TRACK_TEMPLATES), 'custom'],
+  sumoRival: Object.keys(SUMO_RIVALS),
   wheelType: ['slick', 'offroad', 'mecanum'],
 };
 

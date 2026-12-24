@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CircuitPartInstance, ComponentManifest, PinSpec } from '@lacor/schema';
-import { getResistorColorBands } from '@lacor/catalog';
+import { getResistorColorBands, isCustomPart } from '@lacor/catalog';
 import type { LedEvalState, PartAlertKind } from '@lacor/circuit-core';
 import {
   getArduinoUnoSilkscreen,
@@ -177,6 +177,8 @@ function addPinHitboxes(
       manifest.id === 'sensor.sht31' ||
       manifest.id === 'display.oled.ssd1306' ||
       manifest.id === 'sensor.hcsr04' ||
+      manifest.id === 'sensor.color.tcs3200' ||
+      isCustomPart(manifest.id) ||
       manifest.id === 'module.level_shifter.4ch'
     ) {
       // Male gold header pin + silver solder fillet cone
@@ -186,7 +188,7 @@ function addPinHitboxes(
       group.add(mPin);
 
       const solder = new THREE.Mesh(solderConeGeo, SOLDER_MAT);
-      solder.position.set(pin.posMm[0], 1.9, pin.posMm[2]);
+      solder.position.set(pin.posMm[0], isCustomPart(manifest.id) ? pin.posMm[1] - 0.8 : 1.9, pin.posMm[2]);
       group.add(solder);
     }
 
@@ -198,6 +200,8 @@ function addPinHitboxes(
         manifest.id === 'actuator.servo.mg995' ||
         manifest.id === 'display.oled.ssd1306' ||
         manifest.id === 'sensor.hcsr04' ||
+        manifest.id === 'sensor.color.tcs3200' ||
+        isCustomPart(manifest.id) ||
         manifest.id === 'input.potentiometer.10k' ||
         manifest.id === 'driver.l298n' ||
         manifest.id === 'actuator.motor.tt' ||
@@ -1351,6 +1355,88 @@ function buildHcsr04(group: THREE.Group, part: CircuitPartInstance): void {
   group.add(hdr);
 }
 
+/** TCS3200 olhando para baixo no robô; na bancada, os LEDs ficam para cima. */
+function buildColorSensor(group: THREE.Group, part: CircuitPartInstance): void {
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.userData = { kind: 'part_body', partId: part.instanceId };
+    group.add(mesh);
+    return mesh;
+  };
+  const top = new THREE.MeshStandardMaterial({
+    map: makeCanvasTexture('tcs3200_pcb_v1', 512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 34px monospace';
+      ctx.fillText('TCS3200', w / 2, 46);
+      ctx.font = 'bold 21px monospace';
+      ['VCC', 'GND', 'S0', 'S1', 'S2', 'S3', 'OUT'].forEach((label, i) => {
+        ctx.save();
+        ctx.translate(w / 2 + (i - 3) * 2.54 * 16 + 7, h - 62);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'left';
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+      });
+    }),
+    roughness: 0.4,
+  });
+  const edge = new THREE.MeshStandardMaterial({ color: '#0f3d22', roughness: 0.5 });
+  add(pcbPlate(32, 32, [[-13, -13, 1.5], [13, -13, 1.5]]), [top, edge], 0, 0.8, 0);
+  // Capa preta em volta do chip: bloqueia a luz de fora
+  const shade = new THREE.LatheGeometry(
+    [[5.6, 0], [5.6, 6], [4.6, 6], [4.6, 0]].map(([x, y]) => new THREE.Vector2(x, y)),
+    36,
+  );
+  add(shade, HEADER_PLASTIC_MAT, 0, 1.6, -2);
+  add(rbox(4.4, 1.4, 4.4), DARK_IC_MAT, 0, 2.3, -2);
+  const ledMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: '#e0f2fe', emissiveIntensity: 0.55, roughness: 0.2 });
+  for (const [x, z] of [[-10, -9], [10, -9], [-10, 5], [10, 5]]) {
+    add(cyl(2.4, 2.4, 5, 20), ledMat, x, 4.1, z);
+    add(new THREE.SphereGeometry(2.4, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), ledMat, x, 6.6, z);
+  }
+  add(rbox(18.2, 2.4, 2.54), HEADER_PLASTIC_MAT, 0, 2.2, 14);
+}
+
+const CUSTOM_PART_COLOR: Record<string, string> = {
+  mcu: '#1e3a8a',
+  sensor: '#14532d',
+  actuator: '#7c2d12',
+  indicator: '#581c87',
+  base: '#334155',
+  passive: '#3f3f46',
+};
+
+/** Peça cadastrada pela equipe: placa com nome e pinos, no tamanho real informado. */
+function buildCustomPart(group: THREE.Group, part: CircuitPartInstance, manifest: ComponentManifest): void {
+  const { width, depth, height } = manifest.physical.dimensionsMm;
+  const color = CUSTOM_PART_COLOR[manifest.category] ?? '#334155';
+  const scale = 512 / Math.max(width, depth);
+  const [w, h] = [Math.max(64, Math.round(width * scale)), Math.max(64, Math.round(depth * scale))];
+  const label = makeCanvasTexture(`custom_${manifest.shortName}_${color}_${w}x${h}`, w, h, (ctx) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(248,250,252,0.6)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(9, 9, w - 18, h - 18);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const size = Math.min(h * 0.3, (w * 1.45) / Math.max(4, manifest.shortName.length));
+    ctx.font = `bold ${Math.round(size)}px monospace`;
+    ctx.fillText(manifest.shortName, w / 2, h * 0.45, w - 36);
+  });
+  const side = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
+  const top = new THREE.MeshStandardMaterial({ map: label, roughness: 0.45 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), [side, side, top, side, side, side]);
+  body.position.y = height / 2;
+  body.userData = { kind: 'part_body', partId: part.instanceId };
+  group.add(body);
+}
+
 function buildPotentiometer(group: THREE.Group, part: CircuitPartInstance): void {
   const pct = Math.max(0, Math.min(100, Number(part.attrs.valuePct ?? 50)));
   const angleRad = THREE.MathUtils.degToRad((pct / 100) * 270 - 135);
@@ -2163,6 +2249,9 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
     case 'sensor.hcsr04':
       buildHcsr04(group, part);
       break;
+    case 'sensor.color.tcs3200':
+      buildColorSensor(group, part);
+      break;
     case 'input.potentiometer.10k':
       buildPotentiometer(group, part);
       break;
@@ -2194,16 +2283,7 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       buildIrLineBar5Ch(group, part);
       break;
     default: {
-      const fallback = new THREE.Mesh(
-        rbox(
-          manifest.physical.dimensionsMm.width,
-          manifest.physical.dimensionsMm.height,
-          manifest.physical.dimensionsMm.depth,
-        ),
-        HEADER_PLASTIC_MAT,
-      );
-      fallback.position.y = manifest.physical.dimensionsMm.height / 2;
-      group.add(fallback);
+      buildCustomPart(group, part, manifest);
     }
   }
 

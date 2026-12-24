@@ -12,7 +12,9 @@ export {
   ATMEGA328P_FREQ_HZ,
   type AnalogVolts,
   type SensorInputs,
+  type ColorInput,
   type SonarInput,
+  type WireLevel,
   type AvrRuntimeSnapshot,
 } from './avrRunner.js';
 export { FIRMWARE_PRESETS, type FirmwarePreset } from './firmwarePresets.js';

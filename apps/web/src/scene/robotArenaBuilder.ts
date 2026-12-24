@@ -20,7 +20,10 @@ import {
   encodeTrack,
   getTrackLayout,
   getTrackStartPose,
+  TRACK_GREEN_MM,
   TRACK_OBSTACLE_MM,
+  TRACK_RAMP_LENGTH_MM,
+  TRACK_RAMP_MM,
   type TrackRef,
   type RobotArenaConfig,
 } from '@lacor/physics-arena';
@@ -180,7 +183,7 @@ function getLineTrackTexture(
     ctx.restore();
 
     // Exact closed black track line matching lineTrack.ts centerline for this template!
-    const { points, visible } = getTrackLayout(track);
+    const { points, visible, branches, greens } = getTrackLayout(track);
     ctx.strokeStyle = '#14171c';
     ctx.lineWidth = (TRACK_LINE_WIDTH_MM / TRACK_BOARD_WIDTH_MM) * w;
     ctx.lineCap = 'round';
@@ -192,7 +195,21 @@ function getLineTrackTexture(
       if (i === 0 || !visible[i - 1]) ctx.moveTo(mmToX(p.x), mmToY(p.z));
       ctx.lineTo(mmToX(next.x), mmToY(next.z));
     });
+    for (const [a, b] of branches) {
+      ctx.moveTo(mmToX(a.x), mmToY(a.z));
+      ctx.lineTo(mmToX(b.x), mmToY(b.z));
+    }
     ctx.stroke();
+
+    ctx.fillStyle = '#15803d';
+    for (const { x, z, yawRad } of greens) {
+      ctx.save();
+      ctx.translate(mmToX(x), mmToY(z));
+      ctx.rotate(-yawRad);
+      const half = (mmToX(TRACK_GREEN_MM) - mmToX(0)) / 2;
+      ctx.fillRect(-half, -half, half * 2, half * 2);
+      ctx.restore();
+    }
 
     // Subtle LACOR watermark + active template label in track center
     ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
@@ -1049,7 +1066,7 @@ export function buildArenaRobotMesh(
 
 export interface ArenaStageVisual {
   root: THREE.Group;
-  sumoCrateMesh: THREE.Mesh | null;
+  sumoCrateMesh: THREE.Object3D | null;
   ftcBallMeshes: THREE.Mesh[];
   ftcOpponentMesh: THREE.Group | null;
   detachedPartMesh: THREE.Group;
@@ -1061,10 +1078,52 @@ export interface ArenaStageVisual {
 const lineTrackOf = ({ lineTrackTemplate = 'chicane_s', customTrack }: RobotArenaConfig): TrackRef =>
   lineTrackTemplate === 'custom' ? (customTrack ?? 'chicane_s') : lineTrackTemplate;
 
+/** Rampa com a linha por cima. O pedaço some quando há uma falha no mesmo trecho. */
+function buildTrackRamp(deckHex: string, hasGap: boolean): THREE.Group {
+  const { slope, top, height, width } = TRACK_RAMP_MM;
+  const half = TRACK_RAMP_LENGTH_MM / 2;
+  const group = new THREE.Group();
+  const profile = new THREE.Shape([
+    new THREE.Vector2(-half, 0),
+    new THREE.Vector2(-top / 2, height),
+    new THREE.Vector2(top / 2, height),
+    new THREE.Vector2(half, 0),
+  ]);
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(profile, { depth: width, bevelEnabled: false }),
+    [
+      new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: deckHex, roughness: 0.5 }),
+    ],
+  );
+  // O perfil nasce no plano XY; vira para correr no eixo Z, o sentido da pista
+  body.rotation.y = Math.PI / 2;
+  body.position.x = -width / 2;
+  group.add(body);
+
+  const lineMat = new THREE.MeshStandardMaterial({ color: '#14171c', roughness: 0.5 });
+  const angle = Math.atan2(height, slope);
+  const deck = Math.hypot(slope, height);
+  const strip = (length: number, y: number, z: number, tilt: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(TRACK_LINE_WIDTH_MM, 1, length), lineMat);
+    mesh.position.set(0, y, z);
+    mesh.rotation.x = tilt;
+    group.add(mesh);
+  };
+  strip(deck, height / 2, (top + slope) / 2, angle);
+  strip(deck, height / 2, -(top + slope) / 2, -angle);
+  if (!hasGap) strip(top, height, 0, 0);
+  group.traverse((o) => {
+    o.receiveShadow = true;
+    o.castShadow = o === body;
+  });
+  return group;
+}
+
 export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   const root = new THREE.Group();
   const floor = FLOOR_MATERIALS[cfg.floorMaterial];
-  let sumoCrateMesh: THREE.Mesh | null = null;
+  let sumoCrateMesh: THREE.Object3D | null = null;
   const ftcBallMeshes: THREE.Mesh[] = [];
   let ftcOpponentMesh: THREE.Group | null = null;
 
@@ -1092,6 +1151,15 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       box.castShadow = true;
       box.receiveShadow = true;
       root.add(box);
+    }
+
+    const track = getTrackLayout(lineTrackOf(cfg));
+    for (const { x, z, yawRad } of track.ramps) {
+      const middle = track.points.findIndex((p, i) => !track.visible[i] && Math.hypot(p.x - x, p.z - z) < 120);
+      const ramp = buildTrackRamp(floor.colorHex, middle >= 0);
+      ramp.position.set(x, 0, z);
+      ramp.rotation.y = yawRad;
+      root.add(ramp);
     }
 
     // Subtle dark competition border frame
@@ -1195,6 +1263,11 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     root.add(dohyo);
 
     // Weighted dynamic crate
+    if (cfg.sumoRival && cfg.sumoRival !== 'box') {
+      sumoCrateMesh = buildSumoRival(cfg.sumoRival === 'competidor' ? '#dc2626' : '#d97706');
+      root.add(sumoCrateMesh);
+      return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root) };
+    }
     const crateTex = getCrateBadgeTexture(cfg.sumoBoxMassGrams);
     const crateMat = new THREE.MeshStandardMaterial({
       map: crateTex,
@@ -1359,7 +1432,43 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     ftcOpponentMesh = opp;
   }
 
-  // Detached broken front bumper/IR piece (hidden until physical RUPTURA snaps it off!)
+  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root) };
+}
+
+/** Robô adversário do sumô. A origem é o centro do casco, a 24 mm do piso; a frente é -Z. */
+function buildSumoRival(color: string): THREE.Group {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.15 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#181c22', roughness: 0.6 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.85 });
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  add(rbox(82, 34, 84), bodyMat, 0, 4, 14);
+  add(rbox(60, 8, 50), darkMat, 0, 25, 18);
+  // Rampa de aço que entra por baixo do outro robô
+  const wedge = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(34, 0), new THREE.Vector2(34, 30)]);
+  const blade = add(new THREE.ExtrudeGeometry(wedge, { depth: 104, bevelEnabled: false }), steelMat, 52, -22, -60);
+  blade.rotation.y = -Math.PI / 2;
+  for (const side of [-1, 1]) {
+    const wheel = add(new THREE.CylinderGeometry(20, 20, 14, 28), darkMat, side * 48, -4, 30);
+    wheel.rotation.z = Math.PI / 2;
+    const hub = add(new THREE.CylinderGeometry(9, 9, 15, 20), steelMat, side * 48, -4, 30);
+    hub.rotation.z = Math.PI / 2;
+    // Os dois olhos do ultrassom
+    const eye = add(new THREE.CylinderGeometry(8, 8, 8, 24), steelMat, side * 13, 12, -30);
+    eye.rotation.x = Math.PI / 2;
+  }
+  return group;
+}
+
+/** Barra da frente que se solta na ruptura; fica escondida até lá. */
+function buildDetachedPart(root: THREE.Group): THREE.Group {
   const detachedPartMesh = new THREE.Group();
   detachedPartMesh.visible = false;
   const brokenBar = new THREE.Mesh(
@@ -1375,6 +1484,5 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     detachedPartMesh.add(cap);
   }
   root.add(detachedPartMesh);
-
-  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh };
+  return detachedPartMesh;
 }

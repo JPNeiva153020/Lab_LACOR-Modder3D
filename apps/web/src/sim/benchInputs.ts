@@ -1,6 +1,6 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
-import type { SonarInput } from '@lacor/sim-kernel';
+import type { ColorInput, SonarInput, WireLevel } from '@lacor/sim-kernel';
 import type { FirmwareRunner } from './firmwareRobot.js';
 
 /** Número do Arduino para um pino do catálogo: D7 → 7, A0 → 14. */
@@ -32,6 +32,44 @@ export function wiredSonars(parts: CircuitPartInstance[], netlist: NetlistResult
     const powered = net(part, 'VCC')?.hasPower && net(part, 'GND')?.hasGround;
     if (!powered || trig === undefined || echo === undefined || trig === echo) return [];
     return [{ trig, echo, distanceCm: Number(part.attrs.distanceCm ?? 28) }];
+  });
+}
+
+const SURFACES: Record<string, ColorInput['rgb']> = {
+  branco: [0.95, 0.95, 0.95],
+  preto: [0.08, 0.08, 0.08],
+  verde: [0.12, 0.55, 0.22],
+  vermelho: [0.7, 0.12, 0.1],
+  azul: [0.1, 0.25, 0.65],
+};
+
+export interface WiredColor extends ColorInput {
+  /** Lado do robô em que o sensor está montado. */
+  side: 'left' | 'right';
+}
+
+/** Sensores de cor alimentados, com a saída e os seletores ligados. */
+export function wiredColors(parts: CircuitPartInstance[], netlist: NetlistResult): WiredColor[] {
+  const { net, unoPins } = unoFinder(parts, netlist);
+  return parts.flatMap((part) => {
+    if (part.componentId !== 'sensor.color.tcs3200') return [];
+    const [out] = unoPins(net(part, 'OUT'));
+    const powered = net(part, 'VCC')?.hasPower && net(part, 'GND')?.hasGround;
+    if (!powered || out === undefined) return [];
+    /** Fio solto lê baixo. */
+    const level = (pin: string): WireLevel => {
+      const wire = net(part, pin);
+      return unoPins(wire)[0] ?? Boolean(wire?.hasPower);
+    };
+    return [{
+      s0: level('S0'),
+      s1: level('S1'),
+      s2: level('S2'),
+      s3: level('S3'),
+      out,
+      rgb: SURFACES[String(part.attrs.surface)] ?? SURFACES.branco,
+      side: part.attrs.side === 'direita' ? ('right' as const) : ('left' as const),
+    }];
   });
 }
 
@@ -69,5 +107,5 @@ export function feedBenchInputs(
       });
     }
   }
-  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist) });
+  runner.setSensorInputs({ sonars: wiredSonars(parts, netlist), colors: wiredColors(parts, netlist) });
 }
