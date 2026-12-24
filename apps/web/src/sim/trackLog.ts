@@ -8,7 +8,6 @@ export interface LapSample {
 }
 
 export interface LapRecord {
-  id: number;
   /** Aumenta cada vez que o robô volta para a largada. */
   attempt: number;
   lap: number;
@@ -23,7 +22,6 @@ export interface LapRecord {
 
 /** Erro usado quando nenhum sensor vê a linha. */
 export const LOST_ERROR = 3.5;
-const MAX_LAPS = 50;
 /** 10 minutos a 60 leituras por segundo. */
 const MAX_ROWS = 36_000;
 
@@ -32,9 +30,8 @@ const COLUMNS = [
   'roda_esq_pct', 'roda_dir_pct', 'bateria_v', 'corrente_a',
 ];
 
-/** Guarda as voltas e a telemetria da pista atual para comparar tentativas. */
+/** Mede cada volta e guarda a telemetria da pista atual. */
 export class TrackLog {
-  laps: LapRecord[] = [];
   private rows: number[][] = [];
   private samples: LapSample[] = [];
   private attempt = 1;
@@ -44,7 +41,6 @@ export class TrackLog {
   private lastError = 0;
   private topSpeed = 0;
   private offLine = 0;
-  private nextId = 1;
   /** O robô já andou nesta tentativa. */
   private moving = false;
 
@@ -54,8 +50,8 @@ export class TrackLog {
     this.offLine = 0;
   }
 
-  /** Registra uma leitura. Devolve true quando uma volta acabou de fechar. */
-  push(t: ArenaTelemetry, driver: ControlMode): boolean {
+  /** Registra uma leitura. Devolve a volta que acabou de fechar. */
+  push(t: ArenaTelemetry, driver: ControlMode): LapRecord | null {
     if (t.simTimeSec < this.lastTime) {
       if (this.moving) this.attempt++;
       this.moving = false;
@@ -63,17 +59,16 @@ export class TrackLog {
       this.invalidSeen = 0;
       this.lastError = 0;
       this.startLap();
-    } else if (t.simTimeSec === this.lastTime) return false;
+    } else if (t.simTimeSec === this.lastTime) return null;
     this.lastTime = t.simTimeSec;
     // Parado na largada, antes de o código ligar, não é corrida
-    if (!this.moving && t.speedMs < 0.03) return false;
+    if (!this.moving && t.speedMs < 0.03) return null;
     this.moving = true;
 
-    const closed = t.lapTimesSec.length > this.lapsSeen;
-    if (closed) {
+    let closed: LapRecord | null = null;
+    if (t.lapTimesSec.length > this.lapsSeen) {
       const count = Math.max(1, this.samples.length);
-      this.laps.push({
-        id: this.nextId++,
+      closed = {
         attempt: this.attempt,
         lap: t.lapTimesSec.length,
         driver,
@@ -82,12 +77,7 @@ export class TrackLog {
         offLinePct: (100 * this.offLine) / count,
         topSpeedMs: this.topSpeed,
         samples: this.samples,
-      });
-      if (this.laps.length > MAX_LAPS) {
-        // A melhor volta nunca sai da lista
-        const best = bestLap(this.laps);
-        this.laps.splice(this.laps[0] === best ? 1 : 0, 1);
-      }
+      };
       this.lapsSeen = t.lapTimesSec.length;
     }
     if (closed || t.invalidLaps > this.invalidSeen) this.startLap();
@@ -106,10 +96,10 @@ export class TrackLog {
     return closed;
   }
 
-  clear(): void {
-    this.laps = [];
+  /** Recomeça; `attempt` continua a contagem das voltas já guardadas no projeto. */
+  clear(attempt = 1): void {
     this.rows = [];
-    this.attempt = 1;
+    this.attempt = attempt;
     this.moving = false;
     this.startLap();
   }
@@ -125,5 +115,5 @@ export class TrackLog {
   }
 }
 
-export const bestLap = (laps: LapRecord[]): LapRecord | undefined =>
-  laps.reduce<LapRecord | undefined>((best, lap) => (!best || lap.timeSec < best.timeSec ? lap : best), undefined);
+export const bestLap = <T extends { timeSec: number }>(laps: T[]): T | undefined =>
+  laps.reduce<T | undefined>((best, lap) => (!best || lap.timeSec < best.timeSec ? lap : best), undefined);

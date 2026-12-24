@@ -2,12 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { CAD_MATERIAL_BY_ID } from '@lacor/cad-kernel';
+import { CAD_MATERIAL_BY_ID, type CadMeshPart } from '@lacor/cad-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
 import { applyStudioLight } from '../scene/studioLight.js';
+import {
+  describeMove,
+  firstSolidHit,
+  isTyping,
+  lookFrom,
+  onSceneClick,
+  pickedId,
+  readPose,
+  type GizmoMode,
+} from '../scene/directEdit.js';
+import { describeSize } from '../cad/resizeFeature.js';
+import { ViewCube, type ViewCubeHandle } from './ViewCube.js';
 import { buildComponentMesh, getPartBaseYOffset } from '../scene/componentBuilders.js';
 
 declare global {
@@ -88,6 +100,12 @@ function buildComMarker(com: [number, number, number]): THREE.Group {
   return g;
 }
 
+const GIZMO_BUTTONS: Array<[GizmoMode, string]> = [
+  ['translate', 'Mover (G)'],
+  ['rotate', 'Girar (R)'],
+  ['scale', 'Esticar (S)'],
+];
+
 export function CadViewport() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const evalResult = useCadStore((s) => s.evalResult);
@@ -109,9 +127,13 @@ export function CadViewport() {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const transformRef = useRef<TransformControls | null>(null);
-  const attachedPartIdRef = useRef<string | null>(null);
+  const attachedRef = useRef<{ kind: 'part' | 'feature'; id: string } | null>(null);
+  const viewCubeRef = useRef<ViewCubeHandle | null>(null);
+  const cadMode = useCadStore((s) => s.cadMode);
+  const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
+  const [liveSize, setLiveSize] = useState<string | null>(null);
   const markDirtyRef = useRef<() => void>(() => {});
-  const [gizmoMode, setGizmoMode] = useState<'translate' | 'rotate'>('translate');
+  const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
 
   // Trigger initial evaluation on mount if not yet evaluated
   useEffect(() => {
@@ -183,6 +205,7 @@ export function CadViewport() {
       if (container.clientWidth === 0 || container.clientHeight === 0) return;
       controls.update();
       renderer.render(scene, camera);
+      viewCubeRef.current?.sync(camera);
       framesLeft--;
       if (framesLeft > 0) {
         rafId = requestAnimationFrame(renderLoop);
@@ -211,37 +234,56 @@ export function CadViewport() {
       markDirty(3);
     });
     tc.addEventListener('change', () => markDirty(2));
-    tc.addEventListener('mouseUp', () => {
+    tc.addEventListener('objectChange', () => {
       const obj = tc.object;
-      const pid = attachedPartIdRef.current;
-      if (!obj || !pid) return;
-      useCadStore.getState().updateWorkbenchPartPose(pid, {
-        positionMm: [
-          Number(obj.position.x.toFixed(1)),
-          Number(obj.position.y.toFixed(1)),
-          Number(obj.position.z.toFixed(1)),
-        ],
-        rotationDeg: [
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.x)),
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.y)),
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.z)),
-        ],
-      });
+      if (!obj) return;
+      const { features } = useCadStore.getState().visualDoc;
+      const feature = features.find((f) => f.id === attachedRef.current?.id);
+      setLiveSize(
+        tc.mode === 'scale' && feature
+          ? describeSize(feature, obj.scale.toArray())
+          : describeMove(obj, tc.mode),
+      );
+    });
+    tc.addEventListener('mouseUp', () => {
+      setLiveSize(null);
+      const obj = tc.object;
+      const attached = attachedRef.current;
+      if (!obj || !attached) return;
+      const store = useCadStore.getState();
+      if (attached.kind === 'part') store.updateWorkbenchPartPose(attached.id, readPose(obj));
+      else if (tc.mode === 'scale') store.scaleFeature(attached.id, obj.scale.toArray());
+      else store.updateFeature(attached.id, readPose(obj));
+    });
+
+    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray) => {
+      const store = useCadStore.getState();
+      const workbench = overlayGroup.children.filter((o) => o.userData.pickId);
+      const hit = firstSolidHit(ray, [cadGroup, ...workbench]);
+      const partId = pickedId(hit?.object ?? null);
+      if (partId) return store.selectWorkbenchPart(partId);
+      if (!hit) return store.selectFeature(null);
+      const runs = hit.object.userData.featureRuns as CadMeshPart['featureRuns'];
+      const at = (hit.faceIndex ?? 0) * 3;
+      const run = runs?.find((r) => at >= r.start && at < r.end);
+      if (run) store.selectFeature(run.featureId);
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
-      const tag = (ev.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (container.clientWidth === 0 || isTyping(ev.target)) return;
       const k = ev.key.toLowerCase();
-      if (k === 'g') {
-        setGizmoMode('translate');
-        tc.setMode('translate');
-        markDirty(2);
-      } else if (k === 'r') {
-        setGizmoMode('rotate');
-        tc.setMode('rotate');
-        markDirty(2);
-      }
+      const store = useCadStore.getState();
+      const feature = store.cadMode === 'visual' && !store.selectedWorkbenchPartId ? store.selectedFeatureId : null;
+      if (ev.ctrlKey || ev.metaKey) {
+        if (k !== 'd' || !feature) return;
+        ev.preventDefault();
+        store.duplicateFeature(feature);
+      } else if (k === 'g') setGizmoMode('translate');
+      else if (k === 'r') setGizmoMode('rotate');
+      else if (k === 's') setGizmoMode('scale');
+      else if (k === 'escape') {
+        store.selectFeature(null);
+      } else if ((k === 'delete' || k === 'backspace') && feature) store.removeFeature(feature);
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -309,6 +351,7 @@ export function CadViewport() {
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
+      stopClicks();
       resizeObserver.disconnect();
       tc.detach();
       tc.dispose();
@@ -323,32 +366,47 @@ export function CadViewport() {
     };
   }, []);
 
-  // Keep TransformControls gizmo mode synchronized with toolbar buttons
+  // Peça eletrônica tem tamanho de verdade: não estica
+  const canResize = cadMode === 'visual' && !(syncWorkbenchElectronics && selectedWorkbenchPartId);
+  const mode = gizmoMode === 'scale' && !canResize ? 'translate' : gizmoMode;
   useEffect(() => {
-    const tc = transformRef.current;
-    if (!tc) return;
-    tc.setMode(gizmoMode);
+    transformRef.current?.setMode(mode);
     markDirtyRef.current();
-  }, [gizmoMode]);
+  }, [mode]);
+
+  /** Enquadra pelo tamanho da peça; só ao abrir ou a pedido, nunca no meio da edição. */
+  const placeCamera = (kind: 'fit' | 'iso' | 'front' | 'top') => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    const result = useCadStore.getState().evalResult;
+    const zoom = Math.max(1, Math.max(0, ...(result?.bboxSizeMm ?? [])) / 100);
+    ctrl.target.set(0, zoom > 1 && result ? result.centerOfMassMm[1] : 10, 0);
+    const from: Record<typeof kind, [number, number, number]> = {
+      iso: [96, 80, 114],
+      fit: [96, 80, 114],
+      front: [0, 26, 120],
+      top: [0, 140, 0.1],
+    };
+    cam.position.set(...from[kind]).multiplyScalar(zoom);
+    ctrl.update();
+    markDirtyRef.current();
+  };
+  const frameNextRef = useRef(true);
 
   // Camera commands
   useEffect(() => {
     if (!cameraCommand) return;
-    const cam = cameraRef.current;
-    const ctrl = controlsRef.current;
-    if (!cam || !ctrl) return;
-
-    ctrl.target.set(0, 10, 0);
-    if (cameraCommand.kind === 'iso' || cameraCommand.kind === 'fit') {
-      cam.position.set(96, 80, 114);
-    } else if (cameraCommand.kind === 'front') {
-      cam.position.set(0, 26, 120);
-    } else if (cameraCommand.kind === 'top') {
-      cam.position.set(0, 140, 0.1);
-    }
-    ctrl.update();
-    markDirtyRef.current();
+    placeCamera(cameraCommand.kind);
+    frameNextRef.current = useCadStore.getState().evaluating;
   }, [cameraCommand]);
+
+  // Peça recém-aberta: o tamanho só é conhecido quando a avaliação termina
+  useEffect(() => {
+    if (!evalResult?.ok || !frameNextRef.current) return;
+    frameNextRef.current = false;
+    placeCamera('iso');
+  }, [evalResult]);
 
   // Rebuild CAD solid meshes + CoM marker + Electronic component preview overlay
   useEffect(() => {
@@ -358,7 +416,7 @@ export function CadViewport() {
 
     // Dispose old geometries & materials cleanly (detach TransformControls first!)
     transformRef.current?.detach();
-    attachedPartIdRef.current = null;
+    attachedRef.current = null;
     cadRoot.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments) {
         obj.geometry.dispose();
@@ -366,6 +424,7 @@ export function CadViewport() {
     });
     cadRoot.clear();
     overlayRoot.clear();
+    markDirtyRef.current();
 
     if (!evalResult || !evalResult.ok) return;
 
@@ -396,6 +455,7 @@ export function CadViewport() {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.userData.featureRuns = part.featureRuns;
       cadRoot.add(mesh);
 
       if (showWireframe) {
@@ -437,6 +497,7 @@ export function CadViewport() {
           : [0, -p.rotationDeg, 0];
 
         const holder = new THREE.Group();
+        holder.userData.pickId = p.instanceId;
         holder.position.set(pos[0], pos[1], pos[2]);
         holder.rotation.set(
           THREE.MathUtils.degToRad(rot[0]),
@@ -470,10 +531,9 @@ export function CadViewport() {
       }
 
       // Attach interactive 3D TransformControls gizmo to selected workbench component
-      const activeId = selectedWorkbenchPartId ?? workbenchParts[0]?.instanceId ?? null;
-      const activeHolder = activeId ? partHolders.get(activeId) : null;
+      const activeHolder = partHolders.get(selectedWorkbenchPartId ?? '');
       if (activeHolder && transformRef.current) {
-        attachedPartIdRef.current = activeId;
+        attachedRef.current = { kind: 'part', id: selectedWorkbenchPartId! };
         transformRef.current.attach(activeHolder);
       }
 
@@ -520,6 +580,34 @@ export function CadViewport() {
       }
     }
 
+    // Forma selecionada: prévia translúcida presa à alça de mover, girar e esticar
+    const feature = visualDoc.features.find((f) => f.id === selectedFeatureId && f.enabled);
+    const shape = evalResult.shapes?.find((sh) => sh.featureId === selectedFeatureId);
+    if (cadMode === 'visual' && !attachedRef.current && feature && shape && transformRef.current) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+      geo.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+      const color = feature.op === 'subtract' ? '#f87171' : '#38bdf8';
+      const holder = new THREE.Group();
+      holder.position.set(...feature.positionMm);
+      // Mesma ordem de rotação do motor CAD: X, depois Y, depois Z
+      holder.rotation.order = 'ZYX';
+      holder.rotation.set(...(feature.rotationDeg.map(THREE.MathUtils.degToRad) as [number, number, number]));
+      holder.add(
+        new THREE.Mesh(
+          geo,
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false }),
+        ),
+        new THREE.LineSegments(
+          new THREE.EdgesGeometry(geo, 20),
+          new THREE.LineBasicMaterial({ color, depthTest: false }),
+        ),
+      );
+      overlayRoot.add(holder);
+      attachedRef.current = { kind: 'feature', id: feature.id };
+      transformRef.current.attach(holder);
+    }
+
     // Center of Mass (CoM) 3D target crosshair
     if (showCom && evalResult.parts.length > 0) {
       overlayRoot.add(buildComMarker(evalResult.centerOfMassMm));
@@ -545,16 +633,8 @@ export function CadViewport() {
       overlayRoot.add(new THREE.Mesh(ovGeo, ovMat));
     }
 
-    // Auto-frame large CAD parts (>140 mm, e.g. 216 mm Drone MDF) on preset load
-    const maxSpan = Math.max(...evalResult.bboxSizeMm);
-    if (maxSpan > 140 && cameraRef.current && controlsRef.current) {
-      const dist = maxSpan * 1.24;
-      cameraRef.current.position.set(dist * 0.78, dist * 0.74, dist * 0.88);
-      controlsRef.current.target.set(0, evalResult.centerOfMassMm[1], 0);
-      controlsRef.current.update();
-    }
     markDirtyRef.current();
-  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchPartPoses, selectedWorkbenchPartId, workbenchParts, workbenchWires]);
+  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchPartPoses, selectedWorkbenchPartId, workbenchParts, workbenchWires, selectedFeatureId, cadMode]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 
@@ -583,32 +663,22 @@ export function CadViewport() {
 
       {/* Top-right compact viewport toggles */}
       <div className="absolute top-3 right-3 flex items-center gap-1 bg-panel/90 border border-line p-1 rounded text-[12px] font-mono-tech">
-        {syncWorkbenchElectronics && workbenchParts.length > 0 && (
+        {(cadMode === 'visual' || syncWorkbenchElectronics) && (
           <>
-            <button
-              type="button"
-              data-testid="btn-cad-gizmo-translate"
-              onClick={() => setGizmoMode('translate')}
-              className={`px-2 py-0.5 rounded ${
-                gizmoMode === 'translate'
-                  ? 'bg-accent/25 text-accent-ink font-semibold'
-                  : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              Mover (G)
-            </button>
-            <button
-              type="button"
-              data-testid="btn-cad-gizmo-rotate"
-              onClick={() => setGizmoMode('rotate')}
-              className={`px-2 py-0.5 rounded ${
-                gizmoMode === 'rotate'
-                  ? 'bg-accent/25 text-accent-ink font-semibold'
-                  : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              Girar (R)
-            </button>
+            {GIZMO_BUTTONS.filter(([id]) => id !== 'scale' || canResize).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`btn-cad-gizmo-${id}`}
+                aria-pressed={mode === id}
+                onClick={() => setGizmoMode(id)}
+                className={`px-2 py-0.5 rounded ${
+                  mode === id ? 'bg-accent/25 text-accent-ink font-semibold' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
             <span className="text-ink-3">|</span>
           </>
         )}
@@ -661,6 +731,25 @@ export function CadViewport() {
         >
           Iso
         </button>
+      </div>
+
+      <ViewCube
+        ref={viewCubeRef}
+        onView={(from) => {
+          if (cameraRef.current && controlsRef.current) lookFrom(cameraRef.current, controlsRef.current, from);
+          markDirtyRef.current();
+        }}
+      />
+      <div
+        data-testid="cad-edit-hint"
+        className="pointer-events-none absolute bottom-3 left-3 max-w-[70%] text-[12px] text-ink-2 bg-panel/90 border border-line px-2 py-1 rounded tabular-nums"
+      >
+        {liveSize ??
+          (cadMode === 'code'
+            ? 'Peça feita por código: mude os valores no painel.'
+            : selectedFeatureId
+              ? 'Puxe as setas. Ctrl+D duplica, Delete apaga.'
+              : 'Clique em uma forma para editar.')}
       </div>
     </div>
   );

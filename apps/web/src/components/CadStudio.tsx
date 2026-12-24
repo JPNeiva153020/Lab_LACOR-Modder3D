@@ -12,6 +12,8 @@ import {
   Eraser,
   Eye,
   EyeOff,
+  ChevronDown,
+  ChevronUp,
   FilePlus2,
   FileText,
   Hexagon,
@@ -532,6 +534,22 @@ export function CadStudio() {
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
+                      {isSel &&
+                        ([-1, 1] as const).map((step) => (
+                          <button
+                            key={step}
+                            type="button"
+                            aria-label={step < 0 ? 'Subir na árvore' : 'Descer na árvore'}
+                            title={step < 0 ? 'Subir na árvore' : 'Descer na árvore'}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              useCadStore.getState().moveFeature(feat.id, step);
+                            }}
+                            className="p-0.5 text-ink-2 hover:text-white"
+                          >
+                            {step < 0 ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          </button>
+                        ))}
                       <button
                         type="button"
                         onClick={(e) => {

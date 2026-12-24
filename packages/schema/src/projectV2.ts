@@ -126,12 +126,39 @@ export const AssemblySectionSchema = z.object({
   mates: z.array(AssemblyMateSchema).default([]),
 });
 
+export const MAX_SAVED_LAPS = 100;
+export const MAX_CODE_VERSIONS = 20;
+
+export const SavedLapSchema = z.object({
+  /** Pista em que a volta foi feita: tempos de pistas diferentes não se comparam. */
+  track: z.string().max(1000),
+  attempt: z.number().int().positive(),
+  lap: z.number().int().positive(),
+  driver: z.enum(['auto', 'manual', 'firmware']),
+  timeSec: z.number().positive(),
+  rmsError: z.number().nonnegative(),
+  offLinePct: z.number(),
+  topSpeedMs: z.number(),
+  /** [ponto da volta de 0 a 1, erro em relação ao centro da linha] */
+  samples: z.array(z.tuple([z.number(), z.number()])).max(100),
+  /** Versão do código que dirigiu. */
+  version: z.number().int().positive().optional(),
+});
+
+export const CodeVersionSchema = z.object({
+  number: z.number().int().positive(),
+  savedAt: z.string(),
+  code: z.string().max(200_000),
+});
+
 export const ArenaSectionSchema = z.object({
   activeArenaId: z.string().nullable().default(null),
   /** Ajustes da Arena; o estúdio valida cada id contra os catálogos do motor físico. */
   config: z
     .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
     .default({}),
+  laps: z.array(SavedLapSchema).max(MAX_SAVED_LAPS).default([]),
+  codeVersions: z.array(CodeVersionSchema).max(MAX_CODE_VERSIONS).default([]),
 });
 
 export const ProjectMetadataSchema = z.object({
@@ -161,6 +188,8 @@ export type CadDocumentV2 = z.infer<typeof CadDocumentV2Schema>;
 export type ElectronicsSection = z.infer<typeof ElectronicsSectionSchema>;
 export type CadSection = z.infer<typeof CadSectionSchema>;
 export type AssemblySection = z.infer<typeof AssemblySectionSchema>;
+export type SavedLap = z.infer<typeof SavedLapSchema>;
+export type CodeVersion = z.infer<typeof CodeVersionSchema>;
 export type ArenaSection = z.infer<typeof ArenaSectionSchema>;
 export type LacorProjectV2 = z.infer<typeof LacorProjectV2Schema>;
 
@@ -196,7 +225,7 @@ export function createEmptyProjectV2(
       parts: [],
       mates: [],
     },
-    arena: { activeArenaId: null, config: {} },
+    arena: { activeArenaId: null, config: {}, laps: [], codeVersions: [] },
   };
 }
 

@@ -26,17 +26,17 @@
     "@lacor/sim-kernel": "*",
     "blockly": "^13.5.1",
     "codemirror": "^6.0.1",
-    "lucide-react": "^0.511.0",
+    "lucide-react": "^1.94.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "three": "^0.176.0",
+    "three": "^0.188.0",
     "zustand": "^5.0.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.6",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
-    "@types/three": "^0.176.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.4.1",
     "tailwindcss": "^4.1.6",
     "vite": "^6.3.5"

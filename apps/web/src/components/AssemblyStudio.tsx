@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { describeMove, firstSolidHit, isTyping, lookFrom, onSceneClick, pickedId, readPose } from '../scene/directEdit.js';
+import { ViewCube, type ViewCubeHandle } from './ViewCube.js';
 import {
   AlertTriangle,
   Box,
@@ -258,6 +260,8 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   const controlsRef = useRef<OrbitControls | null>(null);
   const transformRef = useRef<TransformControls | null>(null);
   const attachedPartIdRef = useRef<string | null>(null);
+  const viewCubeRef = useRef<ViewCubeHandle | null>(null);
+  const [liveSize, setLiveSize] = useState<string | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
   const spinRef = useRef(spinPreview);
@@ -364,37 +368,34 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       wakeForGizmo();
     });
     tc.addEventListener('change', wakeForGizmo);
+    tc.addEventListener('objectChange', () => {
+      if (tc.object) setLiveSize(describeMove(tc.object, tc.mode));
+    });
     tc.addEventListener('mouseUp', () => {
+      setLiveSize(null);
       const obj = tc.object;
       const pid = attachedPartIdRef.current;
-      if (!obj || !pid) return;
-      useAssemblyStore.getState().updatePart(pid, {
-        positionMm: [
-          Number(obj.position.x.toFixed(1)),
-          Number(obj.position.y.toFixed(1)),
-          Number(obj.position.z.toFixed(1)),
-        ],
-        rotationDeg: [
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.x)),
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.y)),
-          Math.round(THREE.MathUtils.radToDeg(obj.rotation.z)),
-        ],
-      });
+      if (obj && pid) useAssemblyStore.getState().updatePart(pid, readPose(obj));
+    });
+
+    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray) => {
+      useAssemblyStore.getState().selectPart(pickedId(firstSolidHit(ray, [partsRoot])?.object ?? null));
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
-      const tag = (ev.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (!activeRef.current || isTyping(ev.target)) return;
       const k = ev.key.toLowerCase();
-      if (k === 'g') {
-        setGizmoMode('translate');
-        tc.setMode('translate');
-        wakeForGizmo();
-      } else if (k === 'r') {
-        setGizmoMode('rotate');
-        tc.setMode('rotate');
-        wakeForGizmo();
-      }
+      const { doc: current, selectedPartId: id, duplicatePart, removePart: remove, selectPart: select } =
+        useAssemblyStore.getState();
+      const locked = current.parts.find((p) => p.id === id)?.locked;
+      if (ev.ctrlKey || ev.metaKey) {
+        if (k !== 'd' || !id) return;
+        ev.preventDefault();
+        duplicatePart(id);
+      } else if (k === 'g') setGizmoMode('translate');
+      else if (k === 'r') setGizmoMode('rotate');
+      else if (k === 'escape') select(null);
+      else if ((k === 'delete' || k === 'backspace') && id && !locked) remove(id);
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -419,6 +420,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
       controls.update();
       renderer.render(scene, camera);
+      viewCubeRef.current?.sync(camera);
 
       dirtyFrames = Math.max(0, dirtyFrames - 1);
       if (spinRef.current || dirtyFrames > 0) {
@@ -464,6 +466,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
+      stopClicks();
       ro.disconnect();
       delete window.__LACOR_ASSEMBLY_DEBUG__;
       tc.detach();
@@ -553,6 +556,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           nodeObj.position.y -= part.dimensionsMm[1] / 2;
         }
         const holder = new THREE.Group();
+        holder.userData.pickId = part.id;
         holder.position.set(part.positionMm[0], part.positionMm[1], part.positionMm[2]);
         holder.rotation.set(
           THREE.MathUtils.degToRad(part.rotationDeg[0]),
@@ -978,6 +982,25 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           >
             Juntas
           </button>
+        </div>
+        <ViewCube
+          ref={viewCubeRef}
+          canSeeBelow={false}
+          onView={(from) => {
+            if (cameraRef.current && controlsRef.current) lookFrom(cameraRef.current, controlsRef.current, from);
+            wakeRef.current();
+          }}
+        />
+        <div
+          data-testid="assembly-edit-hint"
+          className="pointer-events-none absolute bottom-12 left-3 max-w-[70%] text-[12px] text-ink-2 bg-panel/90 border border-line px-2 py-1 rounded tabular-nums"
+        >
+          {liveSize ??
+            (selectedPart?.locked
+              ? 'Esta peça é a base da montagem e fica fixa.'
+              : selectedPart
+                ? 'Puxe as setas. Ctrl+D duplica, Delete apaga.'
+                : 'Clique em uma peça para editar.')}
         </div>
       </div>
 

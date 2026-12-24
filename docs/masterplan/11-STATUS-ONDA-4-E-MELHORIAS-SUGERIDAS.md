@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 24/12/2026 · Ondas 4, 5A, 5B e 5C já estão na `main`; a 5D está na branch `feat/onda-5d-blocos-reais-e-obr`
+**Atualizado em:** 24/12/2026 · Ondas 4 e 5A a 5D já estão na `main`; a primeira parte da 5E está na branch `feat/onda-5e-edicao-3d-e-voltas`
 
 ## 1. Status da Onda 4
 
@@ -20,7 +20,7 @@
 | Tema claro | Falta | |
 | Painéis retráteis com `[Tab]` | Parcial | Há botões na Eletrônica. `Tab` conflita com a navegação por teclado; escolher outra tecla |
 | Desfazer/refazer com 100 níveis | Feito | Eletrônica, CAD e Montagem. Texto do firmware usa o histórico do próprio editor |
-| Clique direto 3D no CAD e na Montagem, ViewCube, reordenar árvore CSG | Falta | Próximo bloco sugerido |
+| Clique direto 3D no CAD e na Montagem, ViewCube, reordenar árvore CSG | Feito | Onda 5E |
 | Scorecard visual `>= 85/100` | Não medido | Conferência manual em 1440×900 e 1280×720, sem nota formal |
 
 ### Limites conhecidos
@@ -56,7 +56,6 @@
 ### Limites conhecidos da 5C
 
 - O compilador ainda não aceita `String`, `char`, `struct`, operadores de bits, recursão e `Serial.print(x, HEX)`. A mensagem de erro diz isso; para esses casos, compile na IDE do Arduino e importe o `.hex`.
-- As voltas ficam na memória: fechar a página ou trocar de pista apaga a lista. Baixe o CSV para guardar.
 - A pista desenhada precisa ser fechada.
 
 ### 5D — código real e pista de resgate
@@ -76,6 +75,24 @@
 - O desvio do obstáculo usa tempos fixos, ajustados para o robô do modelo. Se houver outra linha perto da caixa, o robô pode pegar a errada.
 - O passo a passo vale para código escrito aqui. Um `.hex` importado não traz as linhas nem os nomes das variáveis.
 
+### 5E, primeira parte — editar com o mouse e comparar versões
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Clicar na forma ou na peça | Os dois | O motor CAD informa de qual forma veio cada face, então o clique também acerta furos e cópias |
+| Mover, girar e esticar por alças | Os dois | Atalhos G, R e S, com a medida na tela. Esticar vale só no CAD; peças eletrônicas têm tamanho real |
+| Duplicar, apagar e reordenar | Os dois | Ctrl+D, Delete e setas na árvore, com desfazer |
+| Cubo de visão | Os dois | Mostra o lado atual e leva a câmera para a face clicada |
+| Voltas salvas no projeto | Competição | Até 100 voltas e 20 versões do código. As melhores nunca saem da lista |
+| Resultado por versão do código | Competição | Melhor tempo e média por pista, e botão para voltar a uma versão. O código atual é guardado antes da troca |
+| Bibliotecas atualizadas | — | three 0.188, Rapier 0.21, lucide 1.94 e TypeScript 7.1 |
+
+### Limites conhecidos da 5E
+
+- As versões comparam só o código. Mudar motor, bateria ou ruído também muda o tempo, e isso ainda não fica anotado na volta.
+- O CSV completo vale para as voltas feitas com a página aberta; o projeto guarda um resumo de cada volta.
+- Uma peça por vez: ainda não há seleção múltipla nem alinhamento.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -94,7 +111,6 @@ Ordenado pelo que mais muda o uso em cada grupo.
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
 | Marca verde e rampa na pista | São os elementos da OBR que ainda faltam; a marca verde pede um sensor de cor | 5E |
-| Salvar voltas no projeto e comparar versões do código | Saber qual ajuste melhorou o tempo | 5E |
 | Sumô contra outro robô | Hoje o oponente é uma caixa parada | 5E |
 | Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5E |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
@@ -103,7 +119,7 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Clique direto no 3D e ViewCube no CAD e na Montagem | É onde o Tinkercad ainda é mais fácil de usar | 5E |
+| Selecionar várias peças, alinhar e agrupar | É o que o Tinkercad ainda faz melhor na edição 3D | 5F |
 | Cadastro de peças por formulário | Tira a dependência de programador para crescer o catálogo | 5E |
 | Priorizar as peças do armário da LACOR | Vale mais que uma lista genérica | 5E |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
@@ -111,7 +127,7 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 ## 4. Ordem recomendada
 
-1. **5E:** clique direto 3D, voltas salvas por versão do código, marca verde e rampa, formulário de peças com o inventário da liga, sumô contra outro robô.
+1. **5E, segunda parte:** marca verde e rampa, formulário de peças com o inventário da liga, sumô contra outro robô.
 2. **6:** contas, nuvem, turmas e equipes.
 
 ## 5. Decisões que dependem da LACOR

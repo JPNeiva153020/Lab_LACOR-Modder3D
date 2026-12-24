@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import type { ControlMode } from '@lacor/physics-arena';
-import { LOST_ERROR, bestLap, type LapRecord, type LapSample } from '../sim/trackLog.js';
+import type { SavedLap } from '@lacor/schema';
+import { summarizeVersions, trackKeyOf } from '../sim/lapHistory.js';
+import { LOST_ERROR, bestLap } from '../sim/trackLog.js';
+import { useArenaStore } from '../store/useArenaStore.js';
+import { useLabStore } from '../store/useLabStore.js';
+
+type LapSamples = SavedLap['samples'];
 
 const DRIVER: Record<ControlMode, string> = { firmware: 'Código', auto: 'Auto', manual: 'WASD' };
 const number = (value: number, digits: number) => value.toFixed(digits).replace('.', ',');
@@ -9,12 +15,11 @@ const number = (value: number, digits: number) => value.toFixed(digits).replace(
 const W = 240;
 const H = 84;
 const yOf = (error: number) => H / 2 + (error / LOST_ERROR) * (H / 2 - 3);
-const pathOf = (samples: LapSample[]) =>
-  samples.map((s, i) => `${i ? 'L' : 'M'}${(s.progress * W).toFixed(1)} ${yOf(s.error).toFixed(1)}`).join('');
+const pathOf = (samples: LapSamples) =>
+  samples.map(([progress, error], i) => `${i ? 'L' : 'M'}${(progress * W).toFixed(1)} ${yOf(error).toFixed(1)}`).join('');
 
-const errorAt = (samples: LapSample[], progress: number) =>
-  samples.reduce((a, b) => (Math.abs(b.progress - progress) < Math.abs(a.progress - progress) ? b : a), samples[0])
-    ?.error ?? 0;
+const errorAt = (samples: LapSamples, progress: number) =>
+  samples.reduce((a, b) => (Math.abs(b[0] - progress) < Math.abs(a[0] - progress) ? b : a), samples[0])?.[1] ?? 0;
 const describe = (error: number) =>
   Math.abs(error) >= LOST_ERROR
     ? 'perdeu a linha'
@@ -22,8 +27,16 @@ const describe = (error: number) =>
       ? 'no centro'
       : `${number(Math.abs(error), 1)} para a ${error < 0 ? 'esquerda' : 'direita'}`;
 
-/** Voltas da pista atual, com a última comparada à melhor no mesmo ponto do percurso. */
-export function LapPanel({ laps, onExport, onClear }: { laps: LapRecord[]; onExport: () => void; onClear: () => void }) {
+/** Voltas da pista atual guardadas no projeto: última contra a melhor e resultado de cada versão do código. */
+export function LapPanel({ onExport, canExport }: { onExport: () => void; canExport: () => boolean }) {
+  const track = useArenaStore((s) => trackKeyOf(s.config));
+  const allLaps = useArenaStore((s) => s.laps);
+  const codeVersions = useArenaStore((s) => s.codeVersions);
+  const { clearLaps, keepCode } = useArenaStore.getState();
+  const firmwareCode = useLabStore((s) => s.firmwareCode);
+  const laps = allLaps.filter((l) => l.track === track);
+  const versions = summarizeVersions({ laps: allLaps, codeVersions }, track);
+  const fastest = Math.min(...versions.map((v) => v.bestSec ?? Infinity));
   const [cursor, setCursor] = useState<number | null>(null);
   const best = bestLap(laps);
   const last = laps.at(-1);
@@ -34,7 +47,7 @@ export function LapPanel({ laps, onExport, onClear }: { laps: LapRecord[]; onExp
     <section aria-label="Voltas" data-testid="lap-panel" className="rounded border border-line bg-input p-2.5 space-y-2">
       <div className="flex items-center justify-between">
         <h3 className="text-[13px] font-medium text-ink">Voltas</h3>
-        <button type="button" onClick={onClear} className="h-7 px-1.5 rounded text-ink-2 hover:text-ink hover:bg-raised">
+        <button type="button" onClick={() => window.confirm('Apagar as voltas desta pista e as versões do código usadas só nela?') && clearLaps()} className="h-7 px-1.5 rounded text-ink-2 hover:text-ink hover:bg-raised">
           Limpar
         </button>
       </div>
@@ -66,7 +79,7 @@ export function LapPanel({ laps, onExport, onClear }: { laps: LapRecord[]; onExp
             <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="var(--color-line)" />
             {compared.map((lap) => (
               <path
-                key={lap.id}
+                key={lap === last ? 'last' : 'best'}
                 d={pathOf(lap.samples)}
                 fill="none"
                 stroke={lap === last ? 'var(--color-accent)' : 'var(--color-ink-2)'}
@@ -103,12 +116,15 @@ export function LapPanel({ laps, onExport, onClear }: { laps: LapRecord[]; onExp
             </tr>
           </thead>
           <tbody>
-            {[...laps].reverse().map((lap) => (
-              <tr key={lap.id} className="border-t border-line text-ink">
+            {[...laps].reverse().map((lap, i) => (
+              <tr key={laps.length - i} className="border-t border-line text-ink">
                 <td className="py-1">
                   {lap.attempt}.{lap.lap}
                 </td>
-                <td>{DRIVER[lap.driver]}</td>
+                <td>
+                  {DRIVER[lap.driver]}
+                  {lap.version ? ` v${lap.version}` : ''}
+                </td>
                 <td className="text-right">{number(lap.rmsError, 2)}</td>
                 <td className={`text-right ${lap === best ? 'text-ok-ink font-semibold' : ''}`}>
                   {lap === best ? 'melhor ' : ''}
@@ -120,11 +136,50 @@ export function LapPanel({ laps, onExport, onClear }: { laps: LapRecord[]; onExp
         </table>
       </div>
 
+      {versions.length > 0 && (
+        <div data-testid="code-versions" className="space-y-1">
+          <h4 className="text-[12px] font-medium text-ink">Versões do código</h4>
+          <ul className="max-h-40 overflow-y-auto text-[11px] tabular-nums">
+            {versions.map(({ version, laps: count, bestSec, meanSec }) => (
+              <li key={version.number} className="flex items-center gap-2 border-t border-line py-1">
+                <span className="flex-1 min-w-0 text-ink">
+                  <span className="font-semibold">v{version.number}</span>{' '}
+                  <span className={bestSec === fastest ? 'text-ok-ink' : ''}>{bestSec === null ? 'sem volta' : `melhor ${number(bestSec, 2)} s`}</span>
+                  {meanSec !== null && (
+                    <span className="block text-ink-2">
+                      média {number(meanSec, 2)} s em {count} {count === 1 ? 'volta' : 'voltas'}
+                    </span>
+                  )}
+                </span>
+                {version.code === firmwareCode ? (
+                  <span className="text-ink-2">em uso</span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`use-version-${version.number}`}
+                    title="O código atual também fica guardado"
+                    onClick={() => {
+                      keepCode(firmwareCode);
+                      useLabStore.getState().setFirmwareCode(version.code);
+                    }}
+                    className="h-7 px-2 rounded bg-raised hover:bg-raised/70 text-ink"
+                  >
+                    Usar
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <button
         type="button"
         data-testid="lap-export"
         onClick={onExport}
-        className="w-full h-8 rounded bg-raised hover:bg-raised/70 text-ink flex items-center justify-center gap-1.5"
+        disabled={!canExport()}
+        title={canExport() ? undefined : 'A telemetria completa vale para as voltas feitas agora'}
+        className="disabled:opacity-50 w-full h-8 rounded bg-raised hover:bg-raised/70 text-ink flex items-center justify-center gap-1.5"
       >
         <Download className="w-3.5 h-3.5" />
         Baixar telemetria (CSV)

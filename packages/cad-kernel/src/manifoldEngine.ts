@@ -11,6 +11,7 @@ import { createManifoldFromStlData } from './stlImporter.js';
 import type {
   CadEvalResult,
   CadFeatureNode,
+  CadFeatureShape,
   CadMaterialId,
   CadMeshPart,
   CadParamDef,
@@ -353,6 +354,7 @@ export function extractMeshPart(
   tracker: ManifoldTracker,
   solid: Manifold,
   name: string,
+  featureIds?: Map<number, string>,
 ): CadMeshPart | null {
   if (solid.isEmpty()) return null;
 
@@ -381,6 +383,10 @@ export function extractMeshPart(
   }
 
   const indices = new Uint32Array(mesh.triVerts);
+  const featureRuns = featureIds && Array.from(mesh.runOriginalID).flatMap((id, i) => {
+    const featureId = featureIds.get(id);
+    return featureId ? [{ featureId, start: mesh.runIndex[i], end: mesh.runIndex[i + 1] }] : [];
+  });
   const volumeMm3 = Number(solid.volume().toFixed(2));
   const surfaceAreaMm2 = Number(solid.surfaceArea().toFixed(2));
   const bbox = solid.boundingBox();
@@ -405,6 +411,7 @@ export function extractMeshPart(
       Number(bbox.max[1].toFixed(2)),
       Number(bbox.max[2].toFixed(2)),
     ],
+    ...(featureRuns && { featureRuns }),
   };
 }
 
@@ -453,6 +460,7 @@ export function finalizeCadEvalResult(
     previewComponentId?: string;
     previewOffsetMm?: [number, number, number];
     params?: CadParamDef[];
+    features?: FeatureTrace;
     startMs: number;
   },
 ): CadEvalResult {
@@ -471,7 +479,7 @@ export function finalizeCadEvalResult(
     if (item.manifold.isEmpty()) continue;
     const st = item.manifold.status();
     if (st !== 'NoError' && (st as unknown) !== 0) watertight = false;
-    const part = extractMeshPart(tracker, item.manifold, item.name);
+    const part = extractMeshPart(tracker, item.manifold, item.name, opts.features?.ids);
     if (!part) continue;
     parts.push(part);
     totalVolumeMm3 += part.volumeMm3;
@@ -536,6 +544,7 @@ export function finalizeCadEvalResult(
   return {
     ok: true,
     parts,
+    ...(opts.features && { shapes: opts.features.shapes }),
     params: opts.params ?? [],
     totalVolumeMm3: Number(totalVolumeMm3.toFixed(2)),
     totalSurfaceAreaMm2: Number(totalSurfaceAreaMm2.toFixed(2)),
@@ -550,10 +559,29 @@ export function finalizeCadEvalResult(
   };
 }
 
+/** Rastro das formas durante a avaliação: id de cada sólido e malha original. */
+interface FeatureTrace {
+  ids: Map<number, string>;
+  shapes: CadFeatureShape[];
+}
+
+function traceFeature(tracker: ManifoldTracker, solid: Manifold, featureId: string, trace: FeatureTrace): Manifold {
+  const original = tracker.track(solid.asOriginal());
+  trace.ids.set(original.originalID(), featureId);
+  const { numProp, vertProperties, triVerts } = original.getMesh();
+  const positions = new Float32Array((vertProperties.length / numProp) * 3);
+  for (let i = 0; i < positions.length; i++) {
+    positions[i] = vertProperties[Math.floor(i / 3) * numProp + (i % 3)];
+  }
+  trace.shapes.push({ featureId, positions, indices: new Uint32Array(triVerts) });
+  return original;
+}
+
 function buildFeatureSolid(
   tracker: ManifoldTracker,
   wasm: ManifoldToplevel,
   node: CadFeatureNode,
+  trace?: FeatureTrace,
 ): Manifold {
   let solid: Manifold;
   switch (node.kind) {
@@ -638,6 +666,7 @@ function buildFeatureSolid(
       break;
   }
 
+  if (trace) solid = traceFeature(tracker, solid, node.id, trace);
   let transformed = applyTransform(tracker, solid, node.positionMm, node.rotationDeg);
 
   // Optional linear or circular array repetition
@@ -676,11 +705,12 @@ export function buildVisualManifold(
   tracker: ManifoldTracker,
   wasm: ManifoldToplevel,
   doc: CadVisualDoc,
+  trace?: FeatureTrace,
 ): Manifold | null {
   let current: Manifold | null = null;
   for (const feat of doc.features) {
     if (!feat.enabled) continue;
-    const shape = buildFeatureSolid(tracker, wasm, feat);
+    const shape = buildFeatureSolid(tracker, wasm, feat, trace);
     if (!current) {
       if (feat.op === 'add') {
         current = shape;
@@ -707,12 +737,14 @@ export async function evaluateVisualDoc(
   const tracker = new ManifoldTracker();
   try {
     const wasm = await initManifold(wasmUrl);
-    const current = buildVisualManifold(tracker, wasm, doc);
+    const features: FeatureTrace = { ids: new Map(), shapes: [] };
+    const current = buildVisualManifold(tracker, wasm, doc, features);
 
     if (!current || current.isEmpty()) {
       return {
         ok: true,
         parts: [],
+        shapes: features.shapes,
         params: [],
         totalVolumeMm3: 0,
         totalSurfaceAreaMm2: 0,
@@ -733,6 +765,7 @@ export async function evaluateVisualDoc(
       infillPct: doc.infillPct,
       previewComponentId: doc.previewComponentId,
       previewOffsetMm: doc.previewOffsetMm,
+      features,
       startMs,
     });
   } catch (err) {
