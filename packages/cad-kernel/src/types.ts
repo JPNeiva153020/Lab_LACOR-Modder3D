@@ -114,6 +114,15 @@ export interface CadMeshPart {
   centerOfMassMm: [number, number, number];
   bboxMin: [number, number, number];
   bboxMax: [number, number, number];
+  /** Forma de origem de cada trecho de `indices`, para saber em qual delas o usuário clicou. */
+  featureRuns?: Array<{ featureId: string; start: number; end: number }>;
+}
+
+/** Malha de uma forma antes de posição, rotação e cortes: a prévia ao arrastar. */
+export interface CadFeatureShape {
+  featureId: string;
+  positions: Float32Array;
+  indices: Uint32Array;
 }
 
 export interface CadDfmReport {
@@ -134,6 +143,8 @@ export interface CadDfmReport {
 export interface CadEvalResult {
   ok: boolean;
   parts: CadMeshPart[];
+  /** Só no modo visual. */
+  shapes?: CadFeatureShape[];
   params: CadParamDef[];
   totalVolumeMm3: number;
   totalSurfaceAreaMm2: number;

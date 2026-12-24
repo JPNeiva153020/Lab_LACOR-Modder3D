@@ -11,7 +11,7 @@ import {
   toCustomTrack,
   DEFAULT_ARENA_CONFIG,
 } from '@lacor/physics-arena';
-import { TrackLog, bestLap } from '../apps/web/src/sim/trackLog.js';
+import { TrackLog, bestLap, type LapRecord } from '../apps/web/src/sim/trackLog.js';
 import { CODE, drive } from './helpers/pista.js';
 
 const TEXT = '-600,300 -600,-300cg 500,-300co 500,300';
@@ -99,11 +99,13 @@ describe('registro de voltas', () => {
   it('separa tentativas, acha a melhor e exporta a telemetria', async () => {
     const { start } = await drive('void setup() {} void loop() {}', 0.1);
     const log = new TrackLog();
+    const laps: LapRecord[] = [];
     const run = (lapSec: number) => {
       for (let time = 0.1; time < lapSec; time += 0.1) {
         log.push({ ...start, speedMs: 0.5, simTimeSec: time, onLine: time > 0.15, lineError: 1, lapProgress: time / lapSec }, 'firmware');
       }
-      log.push({ ...start, simTimeSec: lapSec, onLine: true, lapTimesSec: [lapSec] }, 'firmware');
+      const lap = log.push({ ...start, simTimeSec: lapSec, onLine: true, lapTimesSec: [lapSec] }, 'firmware');
+      if (lap) laps.push(lap);
     };
     // Robô parado na largada, reiniciado duas vezes: não é tentativa
     for (const time of [0.1, 0.2, 0.1, 0.2]) log.push({ ...start, simTimeSec: time }, 'firmware');
@@ -111,13 +113,15 @@ describe('registro de voltas', () => {
     run(3);
     run(2);
     run(4);
-    expect(log.laps.map((l) => [l.attempt, l.lap, l.timeSec])).toEqual([[1, 1, 3], [2, 1, 2], [3, 1, 4]]);
-    expect(bestLap(log.laps)?.timeSec).toBe(2);
-    expect(log.laps[0].offLinePct).toBeGreaterThan(0);
+    expect(laps.map((l) => [l.attempt, l.lap, l.timeSec])).toEqual([[1, 1, 3], [2, 1, 2], [3, 1, 4]]);
+    expect(bestLap(laps)?.timeSec).toBe(2);
+    expect(laps[0].offLinePct).toBeGreaterThan(0);
     const [header, first] = log.toCsv().slice(1).split('\r\n');
     expect(first.split(';')).toHaveLength(header.split(';').length);
     expect(first).toContain('0,1');
-    log.clear();
-    expect(log.laps).toEqual([]);
+    log.clear(7);
+    expect(log.isEmpty).toBe(true);
+    run(5);
+    expect(laps[3].attempt).toBe(7);
   });
 });

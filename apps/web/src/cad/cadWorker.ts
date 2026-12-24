@@ -118,5 +118,6 @@ self.onmessage = async (ev: MessageEvent<CadWorkerRequest>) => {
   }
 
   const response: CadWorkerResponse = { seq: req.seq, kind: 'eval', result };
+  for (const shape of result.shapes ?? []) transferables.push(shape.positions.buffer, shape.indices.buffer);
   send(response, transferables);
 };

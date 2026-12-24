@@ -52,6 +52,7 @@ interface AssemblyState {
   setActiveCadMesh: (mesh: CadEvalResult) => void;
   updatePart: (id: string, patch: Partial<AssemblyPartNode>) => void;
   removePart: (id: string) => void;
+  duplicatePart: (id: string) => void;
   snapSelectedPartToChassis: () => void;
 
   toggleGauge: () => void;
@@ -220,6 +221,22 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
         parts: s.doc.parts.map((p) => (p.id === id ? { ...p, ...patch } : p)),
       };
       return { doc: nextDoc, analysis: analyzeRobotAssembly(nextDoc) };
+    });
+  },
+
+  duplicatePart: (id) => {
+    set((s) => {
+      const source = s.doc.parts.find((p) => p.id === id);
+      if (!source) return s;
+      const [x, y, z] = source.positionMm;
+      const copy: AssemblyPartNode = {
+        ...source,
+        id: `asm_${Date.now().toString(36)}`,
+        locked: false,
+        positionMm: [x + source.dimensionsMm[0] + 5, y, z],
+      };
+      const doc = { ...s.doc, parts: [...s.doc.parts, copy] };
+      return { doc, analysis: analyzeRobotAssembly(doc), selectedPartId: copy.id };
     });
   },
 

@@ -15,6 +15,7 @@ import {
 } from '@lacor/cad-kernel';
 import type { CircuitPartInstance } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
+import { resizeFeature } from '../cad/resizeFeature.js';
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
 import { fromCadDocument, toCadDocument } from '../project/cadSection.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
@@ -97,6 +98,10 @@ interface CadState {
   importStlBuffer: (fileName: string, buffer: ArrayBuffer) => { ok: boolean; error?: string };
   updateFeature: (id: string, patch: Partial<CadFeatureNode>) => void;
   removeFeature: (id: string) => void;
+  scaleFeature: (id: string, scale: [number, number, number]) => void;
+  duplicateFeature: (id: string) => void;
+  /** Troca de lugar na árvore: a ordem decide o que é cortado. */
+  moveFeature: (id: string, step: -1 | 1) => void;
   updateSlice: (patch: Partial<CadSliceConfig>) => void;
 
   setMaterial: (materialId: CadMaterialId) => void;
@@ -360,7 +365,7 @@ return cad.box(larg, alt, prof);
     void get().triggerEvaluate();
   },
 
-  selectFeature: (selectedFeatureId) => set({ selectedFeatureId }),
+  selectFeature: (selectedFeatureId) => set({ selectedFeatureId, selectedWorkbenchPartId: null }),
 
   addFeature: (kind, componentId) => {
     const id = `feat_${Date.now().toString(36).slice(-5)}`;
@@ -508,6 +513,40 @@ return cad.box(larg, alt, prof);
       });
       return;
     }
+    void get().triggerEvaluate();
+  },
+
+  scaleFeature: (id, scale) => {
+    const feature = get().visualDoc.features.find((f) => f.id === id);
+    if (feature) get().updateFeature(id, { params: resizeFeature(feature, scale) });
+  },
+
+  duplicateFeature: (id) => {
+    const { features } = get().visualDoc;
+    const index = features.findIndex((f) => f.id === id);
+    if (index < 0) return;
+    const source = features[index];
+    const [x, y, z] = source.positionMm;
+    const copy: CadFeatureNode = {
+      ...source,
+      id: `feat_${Date.now().toString(36)}`,
+      name: `${source.name.replace(/ \(cópia\)$/, '')} (cópia)`,
+      positionMm: [x + 10, y, z + 10],
+    };
+    set((s) => ({
+      visualDoc: { ...s.visualDoc, features: [...features.slice(0, index + 1), copy, ...features.slice(index + 1)] },
+    }));
+    get().selectFeature(copy.id);
+    void get().triggerEvaluate();
+  },
+
+  moveFeature: (id, step) => {
+    const features = [...get().visualDoc.features];
+    const from = features.findIndex((f) => f.id === id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= features.length) return;
+    [features[from], features[to]] = [features[to], features[from]];
+    set((s) => ({ visualDoc: { ...s.visualDoc, features } }));
     void get().triggerEvaluate();
   },
 

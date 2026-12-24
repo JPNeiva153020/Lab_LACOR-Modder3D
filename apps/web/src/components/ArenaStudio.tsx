@@ -58,6 +58,7 @@ import { useCadStore } from '../store/useCadStore.js';
 import { useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useArenaStore } from '../store/useArenaStore.js';
 import { TrackLog } from '../sim/trackLog.js';
+import { trackKeyOf } from '../sim/lapHistory.js';
 import { LapPanel } from './LapPanel.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
@@ -107,7 +108,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   wiringRef.current = wiring;
   const recordProgress = useArenaStore((s) => s.recordProgress);
   const [trackLog] = useState(() => new TrackLog());
-  const [laps, setLaps] = useState(trackLog.laps);
+  const recordLap = useArenaStore((s) => s.recordLap);
   const [editingTrack, setEditingTrack] = useState(false);
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
@@ -330,7 +331,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
     const logTrack = (t: ArenaTelemetry) => {
       const { scenario, controlMode } = configRef.current;
-      if (scenario === 'line_follower' && trackLog.push(t, controlMode)) setLaps([...trackLog.laps]);
+      const lap = scenario === 'line_follower' ? trackLog.push(t, controlMode) : null;
+      if (lap) recordLap(lap, useLabStore.getState().firmwareCode);
     };
 
     /** Voltas só contam para a missão quando é o código do aluno que dirige, e em pista pronta. */
@@ -639,13 +641,13 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     wakeRenderRef.current();
   };
 
-  const clearLaps = () => {
-    trackLog.clear();
-    setLaps([]);
-  };
   // Tempos de pistas ou projetos diferentes não se comparam
   const projectId = useProjectStore((s) => s.currentId);
-  useEffect(clearLaps, [projectId, config.lineTrackTemplate, config.customTrack]);
+  useEffect(() => {
+    const track = trackKeyOf(config);
+    const saved = useArenaStore.getState().laps.filter((l) => l.track === track);
+    trackLog.clear(Math.max(0, ...saved.map((l) => l.attempt)) + 1);
+  }, [projectId, config.lineTrackTemplate, config.customTrack]);
 
   const exportTelemetry = () => {
     const url = URL.createObjectURL(new Blob([trackLog.toCsv()], { type: 'text/csv;charset=utf-8' }));
@@ -1397,7 +1399,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </span>
         </div>
 
-        {config.scenario === 'line_follower' && <LapPanel laps={laps} onExport={exportTelemetry} onClear={clearLaps} />}
+        {config.scenario === 'line_follower' && <LapPanel onExport={exportTelemetry} canExport={() => !trackLog.isEmpty} />}
 
         {/* Speed & Mass */}
         <div className="grid grid-cols-2 gap-1.5 font-mono-tech">
