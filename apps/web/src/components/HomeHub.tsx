@@ -17,10 +17,12 @@ import {
 } from 'lucide-react';
 import type { ProjectCategory } from '@lacor/schema';
 import { pickProjectFile } from '../project/openFile.js';
+import { LACOR_PRESETS } from '@lacor/catalog';
 import { MISSIONS, readCompletedMissions } from '../project/missions.js';
-import { PROJECT_TEMPLATES } from '../project/templates.js';
+import { PROJECT_TEMPLATES, type ProjectTemplate } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { matches } from '../project/textSearch.js';
+import { Thumb } from './Thumb.js';
 
 const ICONS: Record<ProjectCategory, LucideIcon> = {
   blank: FilePlus2,
@@ -34,6 +36,21 @@ const ICONS: Record<ProjectCategory, LucideIcon> = {
 };
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+/** O circuito do modelo em 3D; sem circuito, o ícone da categoria. */
+function TemplateThumb({ template }: { template: ProjectTemplate }) {
+  const Icon = ICONS[template.category];
+  return (
+    <Thumb
+      cacheKey={template.circuitId ?? template.id}
+      load={() => LACOR_PRESETS.find((p) => p.id === template.circuitId)?.circuit ?? null}
+      width={208}
+      height={104}
+      className="w-full mb-2"
+      fallback={<Icon className="w-6 h-6 text-ink-3" />}
+    />
+  );
+}
 
 export function HomeHub() {
   const projects = useProjectStore((s) => s.projects);
@@ -87,7 +104,6 @@ export function HomeHub() {
           </h2>
           <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
             {PROJECT_TEMPLATES.map((template) => {
-              const Icon = ICONS[template.category];
               return (
                 <li key={template.id}>
                   <button
@@ -97,7 +113,7 @@ export function HomeHub() {
                     onClick={() => void createFromTemplate(template)}
                     className="w-full h-full min-h-[116px] p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
                   >
-                    <Icon className="w-5 h-5 mb-1 text-ink-2" />
+                    <TemplateThumb template={template} />
                     <span className="text-[13px] font-medium">{template.name}</span>
                     <span className="text-[12px] leading-snug text-ink-2">{template.summary}</span>
                   </button>
@@ -121,6 +137,7 @@ export function HomeHub() {
                   onClick={() => void createFromTemplate(mission)}
                   className="w-full h-full p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
                 >
+                  <TemplateThumb template={mission} />
                   <span className="text-[13px] font-medium">{mission.name}</span>
                   <span className="text-[12px] leading-snug text-ink-2">{mission.summary}</span>
                   <span className="mt-auto pt-2 text-[12px] text-ink-2 flex items-center gap-1">
@@ -178,7 +195,14 @@ export function HomeHub() {
                       onClick={() => void openProject(p.projectId)}
                       className="flex-1 min-w-0 h-11 px-2 rounded flex items-center gap-3 text-left hover:bg-panel"
                     >
-                      <Icon className="w-4 h-4 shrink-0 text-ink-2" />
+                      <Thumb
+                        cacheKey={`${p.projectId}:${p.updatedAt}`}
+                        load={() => useProjectStore.getState().loadCircuit(p.projectId)}
+                        width={56}
+                        height={40}
+                        className="w-14"
+                        fallback={<Icon className="w-4 h-4 text-ink-2" />}
+                      />
                       <span className="flex-1 truncate text-[13px]">{p.name}</span>
                       <span className="text-[12px] text-ink-2 tabular-nums">
                         {p.partCount} {p.partCount === 1 ? 'peça' : 'peças'}
