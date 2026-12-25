@@ -5,6 +5,9 @@ import { CrashScreen } from './components/CrashScreen.js';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './styles/index.css';
+import { startAppearance } from './store/prefs.js';
+
+startAppearance();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

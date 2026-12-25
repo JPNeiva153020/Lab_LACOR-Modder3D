@@ -17,6 +17,19 @@ import {
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
 import { useLabStore } from '../store/useLabStore.js';
 
+/** Peças cujo estado na bancada se ajusta com barras. */
+const BENCH_SLIDERS: Record<string, Array<[key: string, label: string, min: number, max: number, unit: string]>> = {
+  'sensor.light.ky018': [['lightPct', 'Luz no ambiente', 0, 100, '%']],
+  'sensor.ir.fc51': [
+    ['distanceCm', 'Distância do objeto', 1, 60, ' cm'],
+    ['rangeCm', 'Alcance ajustado', 2, 30, ' cm'],
+  ],
+  'input.joystick.ky023': [
+    ['xPct', 'Eixo X', 0, 100, '%'],
+    ['yPct', 'Eixo Y', 0, 100, '%'],
+  ],
+};
+
 export function RightInspector() {
   const rightOpen = useLabStore((s) => s.rightOpen);
   const rightTab = useLabStore((s) => s.rightTab);
@@ -242,7 +255,7 @@ export function RightInspector() {
                         onClick={() => updatePartAttr(selectedPart.instanceId, 'color', c)}
                         className={`py-1 rounded text-[11px] uppercase font-mono-tech border ${
                           selectedPart.attrs.color === c
-                            ? 'border-accent bg-raised text-white'
+                            ? 'border-accent bg-raised text-ink'
                             : 'border-line bg-input text-ink-2'
                         }`}
                       >
@@ -296,7 +309,7 @@ export function RightInspector() {
                         onClick={() => updatePartAttr(selectedPart.instanceId, 'direction', dir)}
                         className={`py-1 rounded text-[11px] font-mono-tech border ${
                           (selectedPart.attrs.direction ?? 'CW') === dir
-                            ? 'border-accent bg-raised text-white'
+                            ? 'border-accent bg-raised text-ink'
                             : 'border-line bg-input text-ink-2'
                         }`}
                       >
@@ -466,7 +479,43 @@ export function RightInspector() {
                 </div>
               )}
 
-              {selectedPart.componentId === 'input.button.tactile' && (
+              {(BENCH_SLIDERS[selectedPart.componentId] ?? []).map(([key, label, min, max, unit]) => {
+                const value = Number(selectedPart.attrs[key]);
+                return (
+                  <label key={key} className="block pt-2 text-[12px]">
+                    <span className="flex justify-between text-ink-2">
+                      {label}
+                      <span className="font-mono-tech font-semibold text-accent-ink">
+                        {value}
+                        {unit}
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      data-testid={`attr-${key}`}
+                      min={min}
+                      max={max}
+                      value={value}
+                      onChange={(e) => updatePartAttr(selectedPart.instanceId, key, Number(e.target.value))}
+                      className="w-full accent-accent"
+                    />
+                  </label>
+                );
+              })}
+
+              {selectedPart.componentId === 'sensor.pir.hcsr501' && (
+                <label className="flex items-center gap-2 pt-2 border-t border-line text-[12px]">
+                  <input
+                    type="checkbox"
+                    data-testid="attr-motion"
+                    checked={Boolean(selectedPart.attrs.motion)}
+                    onChange={(e) => updatePartAttr(selectedPart.instanceId, 'motion', e.target.checked)}
+                  />
+                  Alguém se movendo na frente
+                </label>
+              )}
+
+              {['input.button.tactile', 'input.joystick.ky023'].includes(selectedPart.componentId) && (
                 <div className="space-y-2 pt-2 border-t border-line">
                   <div className="text-[12px] text-ink-2">Atuação Manual (Simulador)</div>
                   <button
@@ -560,7 +609,7 @@ export function RightInspector() {
                           type="button"
                           onClick={() => requestFocusPart(issue.affectedPartIds[0])}
                           title="Focar componente"
-                          className="p-1 rounded hover:bg-white/10 text-ink-2 hover:text-white shrink-0"
+                          className="p-1 rounded hover:bg-raised text-ink-2 hover:text-ink shrink-0"
                         >
                           <Crosshair className="w-3.5 h-3.5" />
                         </button>

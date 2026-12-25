@@ -28,6 +28,52 @@
 
 :root {
   color-scheme: dark;
+  --scrollbar: #2f3846;
+}
+
+/* Destaque escolhido em Aparência. O botão cheio leva texto branco: contraste mínimo de 4,5. */
+[data-accent='blue'] {
+  --color-accent: #3b82f6;
+  --color-accent-solid: #2563eb;
+  --color-accent-ink: #7fb0fb;
+}
+[data-accent='teal'] {
+  --color-accent: #14b8a6;
+  --color-accent-solid: #0f766e;
+  --color-accent-ink: #5eead4;
+}
+[data-accent='purple'] {
+  --color-accent: #8b5cf6;
+  --color-accent-solid: #7c3aed;
+  --color-accent-ink: #c4b5fd;
+}
+[data-accent='pink'] {
+  --color-accent: #ec4899;
+  --color-accent-solid: #be185d;
+  --color-accent-ink: #f9a8d4;
+}
+[data-accent='orange'] {
+  --color-accent: #f97316;
+  --color-accent-solid: #c2410c;
+  --color-accent-ink: #fdba74;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --scrollbar: #b6c0cd;
+  --color-canvas: #e9edf2;
+  --color-panel: #ffffff;
+  --color-raised: #e6ebf1;
+  --color-input: #f6f8fb;
+  --color-line: rgb(15 23 42 / 0.16);
+  --color-ink: #131a24;
+  --color-ink-2: #475569;
+  --color-ink-3: #566376;
+  --color-ok-ink: #04664a;
+  --color-warn-ink: #854600;
+  --color-danger-ink: #b42318;
+  /* O texto de destaque usa o tom do botão cheio, que já passa sobre branco */
+  --color-accent-ink: color-mix(in srgb, var(--color-accent-solid) 88%, black);
 }
 
 html,
@@ -66,7 +112,7 @@ input[type='checkbox'] {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #2f3846 transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 /* O relatório de inspeção sai sozinho na folha */

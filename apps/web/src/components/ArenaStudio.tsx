@@ -27,7 +27,7 @@ import {
   CHASSIS_MATERIALS,
   DEFAULT_ARENA_CONFIG,
   FLOOR_MATERIALS,
-  LINE_TRACK_TEMPLATES,
+  LINE_ONLY_TRACKS,
   MOTOR_PRESETS,
   SUMO_RIVALS,
   toCustomTrack,
@@ -708,7 +708,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   useAssemblyStore.getState().clearCompiledArenaSpec();
                   setConfig((prev) => ({ ...prev, compiledAssembly: null }));
                 }}
-                className="text-[11px] text-ink-2 hover:text-white underline"
+                className="text-[11px] text-ink-2 hover:text-ink underline"
               >
                 Limpar
               </button>
@@ -770,7 +770,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
                   className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
                 >
-                  {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
+                  {LINE_ONLY_TRACKS.map((tpl) => (
                     <option key={tpl.id} value={tpl.id}>
                       {tpl.name}
                     </option>

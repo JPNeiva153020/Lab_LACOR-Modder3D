@@ -22,6 +22,7 @@ export const DEVICES: Record<LegoDevice, string> = {
   motor_left: 'Motor esquerdo',
   motor_right: 'Motor direito',
   motor_tool: 'Motor do braço',
+  motor_claw: 'Motor da garra',
   color_center: 'Cor, no centro',
   color_left: 'Cor, à esquerda',
   color_right: 'Cor, à direita',
@@ -144,7 +145,7 @@ export function setupCode(wiring: Wiring, camera = false): string {
   const color = (['color_center', 'color_left', 'color_right'] as const).filter(has);
   const ev3 = hub === 'ev3';
   const devices = [
-    (has('motor_left') || has('motor_right') || has('motor_tool')) && 'Motor',
+    (has('motor_left') || has('motor_right') || has('motor_tool') || has('motor_claw')) && 'Motor',
     color.length > 0 && 'ColorSensor',
     has('distance') && 'UltrasonicSensor',
     has('touch') && (ev3 ? 'TouchSensor' : 'ForceSensor'),
@@ -167,6 +168,7 @@ export function setupCode(wiring: Wiring, camera = false): string {
     has('motor_right') && `direito = Motor(Port.${has('motor_right')})`,
     base && `robo = DriveBase(esquerdo, direito, wheel_diameter=${wheel.diameter}, axle_track=${trackMm})`,
     has('motor_tool') && `braco = Motor(Port.${has('motor_tool')})`,
+    has('motor_claw') && `garra = Motor(Port.${has('motor_claw')})`,
     ...color.map((c) => `${names[c]} = ColorSensor(Port.${has(c)})`),
     has('distance') && `distancia = UltrasonicSensor(Port.${has('distance')})`,
     has('touch') && `toque = ${ev3 ? 'TouchSensor' : 'ForceSensor'}(Port.${has('touch')})`,
@@ -182,6 +184,10 @@ export interface LegoProgram {
   /** Peças que o programa usa. */
   needs: LegoDevice[];
   camera?: boolean;
+  /** Ajustes da câmera que o programa precisa. */
+  view?: Partial<LegoCamera>;
+  /** Pista em que o programa faz sentido. */
+  track?: string;
   code: (wiring: Wiring) => string;
 }
 
@@ -288,6 +294,128 @@ graus = braco.run_until_stalled(200, duty_limit=40)
 print("O braço desceu", graus, "graus")
 robo.straight(-100)
 braco.run_target(300, 0)
+`,
+  },
+  grab: {
+    name: 'Fechar e abrir a garra',
+    needs: ['motor_left', 'motor_right', 'motor_tool', 'motor_claw'],
+    code: (w) => `${setupCode(w)}
+
+# Baixa o braço, fecha a garra, levanta e solta.
+braco.run_until_stalled(200, duty_limit=40)
+graus = garra.run_until_stalled(200, then=Stop.HOLD, duty_limit=50)
+# Fechada sem nada, a garra gira 80 graus. Menos que isso, há algo entre os dedos
+print("Pegou algo" if graus < 75 else "Garra vazia", graus)
+braco.run_target(200, 0)
+wait(500)
+garra.run_target(200, 0)
+`,
+  },
+  rescue: {
+    name: 'Resgatar as vítimas',
+    needs: ['motor_left', 'motor_right', 'motor_tool', 'motor_claw', 'color_center', 'distance'],
+    camera: true,
+    view: { tiltDeg: 30, fovDeg: 60, heightMm: 110 },
+    track: 'obr_resgate',
+    code: (w) => `${setupCode(w, true)}
+
+# 1. Segue a borda da linha até a fita prateada, que reflete mais que o branco.
+luz = cor.reflection()
+while luz < 99:
+    robo.drive(90, -2.2 * (luz - 50))
+    wait(10)
+    luz = cor.reflection()
+print("Fita prateada: entrei na sala")
+entrada = robo.angle()
+robo.straight(200)
+
+
+def procurar_bola():
+    # Gira no lugar; se não viu nada, anda um pouco e olha de novo
+    for volta in range(6):
+        for passo in range(18):
+            if camera.ball() is not None:
+                return True
+            robo.turn(20)
+        if distancia.distance() > 350:
+            robo.straight(220)
+        else:
+            robo.turn(130)
+    return False
+
+
+def chegar_na_bola():
+    # x diz o lado, y diz o quanto está perto (100 é embaixo da imagem)
+    while True:
+        bola = camera.ball()
+        if bola is None:
+            return None
+        if bola[1] > 68 and abs(bola[0]) < 12:
+            robo.brake()
+            return bola[3]
+        robo.drive(-40 if bola[1] > 76 else 20 if bola[1] > 60 else 100, bola[0] * 0.9)
+        wait(20)
+
+
+def pegar():
+    robo.straight(AVANCO)
+    braco.run_until_stalled(200, duty_limit=40)
+    graus = garra.run_until_stalled(200, then=Stop.HOLD, duty_limit=50)
+    braco.run_target(200, 0)
+    return graus < 75
+
+
+def entregar(area):
+    # Gira até a área ficar de frente. De muito longe ela não aparece: anda e olha de novo
+    passos = 0
+    mancha = camera.blob(area)
+    while mancha is None or abs(mancha[0]) > 15:
+        robo.turn(15 if mancha is None else mancha[0] * 0.25)
+        passos += 1
+        if mancha is None and passos % 24 == 0:
+            # Aponta para o meio da sala, à direita de quem entra, para não sair pela porta
+            robo.turn((entrada + 40 - robo.angle() + 180) % 360 - 180)
+            if distancia.distance() > 250:
+                robo.straight(200)
+        mancha = camera.blob(area)
+    while distancia.distance() > 175:
+        mancha = camera.blob(area)
+        giro = mancha[0] * 0.9 if mancha is not None else 0
+        # Outra vítima no caminho: contorna, para não empurrá-la
+        bola = camera.ball()
+        if bola is not None and bola[1] > 40 and abs(bola[0]) < 60:
+            giro = -50 if bola[0] > 0 else 50
+        robo.drive(110, giro)
+        wait(20)
+    robo.brake()
+    braco.run_until_stalled(200, duty_limit=40)
+    garra.run_target(200, 0)
+    robo.straight(-140)
+    braco.run_target(300, 0)
+    robo.turn(150)
+
+
+# 2. Uma vítima por vez: a prateada vai para o verde, a escura para o vermelho.
+AVANCO = 10
+salvas = 0
+while salvas < 3:
+    if not procurar_bola():
+        break
+    tipo = chegar_na_bola()
+    if tipo is None:
+        continue
+    if pegar():
+        entregar(Color.GREEN if tipo == Color.GRAY else Color.RED)
+        salvas += 1
+        print("Vítimas entregues:", salvas)
+    else:
+        # Errou: abre e recua por tempo, para não travar se houver parede atrás
+        garra.run_target(200, 0)
+        robo.drive(-120, 0)
+        wait(900)
+        robo.brake()
+robo.stop()
+hub.speaker.beep()
 `,
   },
 } satisfies Record<string, LegoProgram>;

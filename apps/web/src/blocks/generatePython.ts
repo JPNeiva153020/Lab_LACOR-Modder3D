@@ -58,6 +58,12 @@ export function generateLegoPython(root: BlockLike | null, config: Pick<LegoSect
         return '(camera.line() is not None)';
       case 'lego_camera_sees':
         return `(camera.blob(Color.${choice(block, 'COLOR', COLORS)}) is not None)`;
+      case 'lego_camera_has_ball':
+        return '(camera.ball() is not None)';
+      case 'lego_camera_ball':
+        return `(camera.ball() or (0, 0))[${choice(block, 'AXIS', ['x', 'y']) === 'x' ? 0 : 1}]`;
+      case 'lego_camera_ball_live':
+        return '((camera.ball() or (0, 0, 0, None))[3] == Color.GRAY)';
       case 'lego_get': {
         const name = variableName(block.getFieldValue('NAME'));
         names.add(name);
@@ -111,6 +117,9 @@ export function generateLegoPython(root: BlockLike | null, config: Pick<LegoSect
           break;
         case 'lego_arm':
           add(choice(block, 'MOVE', ['down', 'up']) === 'down' ? 'braco.run_until_stalled(200, duty_limit=40)' : 'braco.run_target(300, 0)');
+          break;
+        case 'lego_claw':
+          add(choice(block, 'MOVE', ['close', 'open']) === 'close' ? 'garra.run_until_stalled(200, then=Stop.HOLD, duty_limit=50)' : 'garra.run_target(200, 0)');
           break;
         case 'lego_print':
           add(`print(${quoted(block.getFieldValue('TEXT'))}, ${value(block.getInputTargetBlock('VALUE'), '""')})`);

@@ -14,7 +14,7 @@ function wired(hub: LegoHub, devices: LegoDevice[]): LegoSection['ports'] {
   }
   return ports;
 }
-const [WHEEL_MOTORS, SENSORS]: LegoDevice[][] = [['motor_left', 'motor_right'], ['color_center', 'color_left', 'color_right', 'distance', 'touch', 'motor_tool', 'gyro']];
+const [WHEEL_MOTORS, SENSORS]: LegoDevice[][] = [['motor_left', 'motor_right'], ['color_center', 'color_left', 'color_right', 'distance', 'touch', 'motor_tool', 'gyro', 'motor_claw']];
 
 describe('montagem com peças reais', () => {
   it('nenhuma peça atravessa outra, em qualquer combinação', () => {
@@ -28,7 +28,7 @@ describe('montagem com peças reais', () => {
             for (const extreme of [{}, { axleTrackMm: 60, colorAheadMm: 20, colorHeightMm: 60, colorSideMm: 5 }, { axleTrackMm: 300, colorAheadMm: 200, colorHeightMm: 1, colorSideMm: 100 }]) {
               robots++;
               const { parts } = layoutRobot({ hub, ports, build: { wheel, motor, ...extreme } });
-              const solid = parts.filter((p) => !['battery', 'structure', 'arm'].includes(p.kind));
+              const solid = parts.filter((p) => !['battery', 'structure', 'arm', 'claw'].includes(p.kind));
               solid.forEach((a, i) => {
                 if (a.at[1] - a.size[1] / 2 < -0.01) bad.add(`${hub} ${motor} ${wheel}: ${a.kind} no chão`);
                 for (const b of solid.slice(i + 1)) {

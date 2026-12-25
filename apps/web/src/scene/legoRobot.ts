@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { LegoPort, LegoSection } from '@lacor/schema';
-import { layoutRobot, type PlacedPart } from '../lego/parts.js';
-import { CABLE_COLOR, FRAME_COLOR, LegoKit, buildCaster, buildHub, buildMotor, buildSensor, buildWheel } from './legoParts.js';
+import { CLAW, clawGapMm, layoutRobot, type PlacedPart } from '../lego/parts.js';
+import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildSensor, buildWheel } from './legoParts.js';
 import { can } from './partShapes.js';
 
 export interface LegoRobotVisual {
@@ -12,12 +12,14 @@ export interface LegoRobotVisual {
   setHub: (screen: string, light: string | null) => void;
   /** Quanto o braço desceu, em graus. */
   setArm: (deg: number) => void;
+  /** Quanto a garra fechou, em graus. */
+  setClaw: (deg: number) => void;
 }
 
 /** O robô EV3 ou SPIKE montado, peça por peça. O chão fica em y = -groundMm. Frente para -Z. */
 export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVisual {
   const { hub, ports, camera } = lego;
-  const { parts, build, frameY, armPivot } = layoutRobot(lego);
+  const { parts, beams, build, armPivot, armFixed, armLimitDeg, clawArmMm } = layoutRobot(lego);
   const kit = new LegoKit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -29,20 +31,24 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     return object;
   };
 
-  const [frameColor, crossColor] = FRAME_COLOR[hub];
-  /** Viga no lugar; o tamanho vem da distância, em módulos de 8 mm. */
-  const beam = (from: number, to: number, along: 'x' | 'y' | 'z', at: [number, number, number], through: 'x' | 'y' | 'z', color = frameColor) => {
-    const mesh = kit.beam(Math.max(2, Math.round((to - from) / 8)), along, through, color);
+  const [frame, accent] = FRAME_COLOR[hub];
+  const frameColor = LEGO_HEX[lego.build?.frameColor ?? frame];
+  const crossColor = LEGO_HEX[lego.build?.accentColor ?? accent];
+  const TONE = { frame: frameColor, accent: crossColor, dark: '#2a2e33' };
+  for (const { holes, along, through, at, tone } of beams) {
+    const mesh = kit.beam(holes, along, through, TONE[tone]);
     mesh.position.set(...at);
-    mesh.position[along] = (from + to) / 2;
     body.add(mesh);
-  };
+  }
 
   const { root: hubMesh, set: setHub } = buildHub(kit, hub);
   const turning: Record<-1 | 1, THREE.Object3D[]> = { [-1]: [], 1: [] };
   /** Onde o cabo sai de cada peça. */
   const outlets = new Map<string, { from: [number, number, number]; out: [number, number, number] }>();
-  let arm: THREE.Group | null = null;
+  const arm = new THREE.Group();
+  const fingers: THREE.Object3D[] = [];
+  arm.position.set(...armPivot);
+  body.add(arm);
 
   for (const part of parts) {
     const { kind, side = 1, at, size } = part;
@@ -51,7 +57,7 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     if (kind === 'hub') place(hubMesh, part);
     else if (kind === 'wheel') {
       const spinning = new THREE.Group();
-      spinning.add(buildWheel(kit, hub, build.wheelId, build.wheel.diameter, build.wheel.width));
+      spinning.add(buildWheel(kit, hub, build.wheelId, build.wheel.diameter, build.wheel.width, lego.build?.wheelColor));
       turning[side].push(place(spinning, part));
       // Eixo de aço ou plástico até o motor
       const axle = kit.disc(spinning, 2, build.wheel.width + 10, 'x', '#2a2e33', [-side * 4, 0, 0], 0.2);
@@ -65,16 +71,12 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
       turning[side].push(output);
     } else if (kind === 'caster') {
       place(buildCaster(kit), part);
-      if (frameY - size[1] > 6) beam(size[1], frameY + 4, 'y', [0, 0, z], 'x');
     } else if (kind === 'color') {
       place(buildSensor(kit, hub, 'color'), part).rotation.x = -Math.PI / 2;
-      // Preso por trás a uma viga que desce da estrutura
-      beam(Math.min(y + size[1] / 2 - 20, frameY - 12), frameY + 4, 'y', [x, 0, z + size[2] / 2 + 4], 'z');
       outlet([x, y + size[1] / 2, z], [0, 1, 0.2]);
     } else if (kind === 'distance' || kind === 'touch' || kind === 'gyro') {
       place(buildSensor(kit, hub, kind), part);
       outlet([x, y, z + size[2] / 2], [x === 0 ? 0.6 : Math.sign(x), 0.4, 1]);
-      if (kind === 'distance') for (const s of [-1, 1]) beam(frameY - 4, y, 'y', [s * 20, 0, z + size[2] / 2 + 3], 'z');
     } else if (kind === 'tool') {
       const { root: motor } = buildMotor(kit, hub, hub === 'spike' ? 'large' : 'medium');
       // O do SPIKE fica em pé, com o eixo em cima
@@ -82,33 +84,48 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
       place(motor, part);
       outlet(hub === 'spike' ? [x, y - size[1] / 2, z] : [x - size[0] / 2, y, z], hub === 'spike' ? [0.8, 0, -0.3] : [-1, 0, 0.3]);
     } else if (kind === 'arm') {
-      arm = new THREE.Group();
-      arm.position.set(...armPivot);
-      const reach = size[1];
-      const holes = Math.round(reach / 8);
+      const reach = Math.round(part.spec.size[2] / 8) * 8;
       for (const s of [-1, 1]) {
-        const rail = kit.beam(holes, 'y', 'x', crossColor);
+        const rail = kit.beam(reach / 8, 'y', 'x', crossColor);
         rail.position.set(s * 44, reach / 2 - 4, 0);
         arm.add(rail);
       }
       kit.disc(arm, 2.3, 92, 'x', '#2a2e33', [0, 0, 0], 0.2);
-      const tray = kit.beam(11, 'x', 'y', crossColor);
-      tray.position.set(0, reach - 8, -1);
-      const lip = kit.beam(11, 'x', 'z', frameColor);
-      lip.position.set(0, reach - 16, 7);
-      arm.add(tray, lip);
-      body.add(arm);
+      if (clawArmMm === null) {
+        const tray = kit.beam(11, 'x', 'y', crossColor);
+        tray.position.set(0, reach - 8, -1);
+        const lip = kit.beam(11, 'x', 'z', frameColor);
+        lip.position.set(0, reach - 16, 7);
+        arm.add(tray, lip);
+      }
+    } else if (kind === 'claw_motor' && clawArmMm !== null) {
+      // Atravessado entre as vigas do braço, com o eixo para o lado
+      const { root: motor } = buildMotor(kit, hub, 'medium');
+      const turned = new THREE.Group();
+      turned.add(motor);
+      if (hub === 'spike') motor.rotation.y = Math.PI / 2;
+      turned.rotation.x = Math.PI / 2;
+      turned.position.y = clawArmMm - CLAW.reachMm;
+      arm.add(turned);
+    } else if (kind === 'claw' && clawArmMm !== null) {
+      for (const z of [-8, 8]) {
+        const guide = kit.beam(13, 'x', 'z', frameColor);
+        guide.position.set(0, clawArmMm - 28, z);
+        arm.add(guide);
+      }
+      for (const s of [-1, 1]) {
+        const finger = new THREE.Group();
+        const bar = kit.beam(6, 'y', 'x', crossColor);
+        bar.position.set(s * 4, clawArmMm - 10, 0);
+        finger.add(bar);
+        // Borracha por dentro, para a esfera não escorregar
+        kit.box(finger, [1.6, 26, 9], '#1b1d20', [-s * 0.4, clawArmMm, 0], 0.6);
+        finger.userData.side = s;
+        fingers.push(finger);
+        arm.add(finger);
+      }
     }
   }
-
-  // Duas vigas ao longo e as atravessadas que seguram os sensores e a esfera
-  const casterZ = parts.find((p) => p.kind === 'caster')!.at[2];
-  const front = -(build.colorAheadMm - 18);
-  for (const side of [-1, 1]) beam(front - 4, casterZ + 4, 'z', [side * 20, frameY, 0], 'x');
-  const eyes = parts.filter((p) => p.kind === 'color').map((p) => Math.abs(p.at[0]));
-  const span = Math.max(24, ...eyes.map((x) => x + 8));
-  beam(-span, span, 'x', [0, frameY, front], 'z', crossColor);
-  beam(-24, 24, 'x', [0, frameY, casterZ], 'y', crossColor);
 
   // Cabos até as portas certas
   const brick = parts.find((p) => p.kind === 'hub')!;
@@ -135,13 +152,16 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
 
   if (camera) {
     const dark = kit.mat('#23272e');
-    beam(frameY, Math.max(frameY + 16, camera.heightMm - 6), 'y', [0, 0, -66], 'z', '#2a2e33');
     const head = new THREE.Group();
     head.position.set(0, camera.heightMm, -76);
     head.rotation.x = -(camera.tiltDeg * Math.PI) / 180;
-    kit.box(head, [26, 20, 12], '#1f7a5a', [0, 0, 0], 2);
-    kit.add(head, can(7, 9, 1).rotateX(Math.PI / 2), dark, [0, 0, -9]);
-    kit.add(head, new THREE.CircleGeometry(5, 28).rotateY(Math.PI), kit.mat('#3b82f6', 0.1, 0.4), [0, 0, -13.8]);
+    // Placa em pé, lente rosqueada na frente e conectores atrás
+    kit.box(head, [36, 45, 1.6], '#16181c', [0, 0, 0], 0.4);
+    kit.box(head, [16, 16, 5], '#23272e', [0, 4, -3], 0.8);
+    kit.add(head, can(7, 12, 1).rotateX(Math.PI / 2), dark, [0, 4, -11]);
+    kit.add(head, new THREE.CircleGeometry(5, 28).rotateY(Math.PI), kit.mat('#3b82f6', 0.1, 0.4), [0, 4, -17.2]);
+    kit.box(head, [12, 7, 6], '#b8bec5', [0, -19, 3.5], 0.6);
+    for (const s of [-1, 1]) kit.box(head, [2.5, 30, 8.5], '#0c0e11', [s * 15.5, 1, 5], 0.3);
     body.add(head);
   }
 
@@ -159,8 +179,11 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   };
   show('', null);
   const setArm = (deg: number) => {
-    if (arm) arm.rotation.x = -(deg * Math.PI) / 180;
+    arm.rotation.x = -((armFixed ? armLimitDeg : deg) * Math.PI) / 180;
   };
+  const setClaw = (deg: number) => fingers.forEach((f) => (f.position.x = (f.userData.side * clawGapMm(deg)) / 2));
+  setArm(0);
+  setClaw(0);
   const spin = (side: -1 | 1, rad: number) => turning[side].forEach((o) => (o.rotation.x += rad));
-  return { root, spin, setHub: show, setArm };
+  return { root, spin, setHub: show, setArm, setClaw };
 }

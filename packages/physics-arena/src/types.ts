@@ -1,5 +1,5 @@
 export type ArenaScenarioId = 'line_follower' | 'torque_ramp' | 'sumo_push' | 'ftc_modular';
-export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'obr_completa' | 'obr_verde' | 'custom';
+export type LineTrackTemplateId = 'chicane_s' | 'oval_fast' | 'mnr_challenge' | 'obr_90' | 'obr_completa' | 'obr_verde' | 'obr_resgate' | 'custom';
 export type WheelTypeId = 'slick' | 'offroad' | 'mecanum';
 export type MotorPresetId = 'n20_600rpm' | 'n20_200rpm' | 'tt_140rpm';
 export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
@@ -8,6 +8,7 @@ export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | '
 export type ControlMode = 'auto' | 'manual' | 'firmware';
 import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
 import type { CustomTrack } from './lineTrack.js';
+import type { RescueZone, VictimKind } from './rescueRoom.js';
 import type { SumoRivalId } from './sumoRival.js';
 
 export interface MotorPreset {
@@ -221,6 +222,8 @@ export interface RobotArenaConfig {
   lineTrackTemplate?: LineTrackTemplateId;
   /** Pista desenhada pelo usuário; vale quando lineTrackTemplate é "custom". */
   customTrack?: CustomTrack | null;
+  /** Sorteio das vítimas da Sala de Resgate. 0 é sempre a mesma posição de treino. */
+  victimRound?: number;
   chassisColorOverride?: string | null;
   wheelType?: WheelTypeId;
   showIrBar?: boolean;
@@ -279,6 +282,8 @@ export interface FirmwarePinBridgeInput {
   wheels?: { left: number; right: number };
   /** O hub regula a velocidade dos motores, como no EV3 e no SPIKE. */
   regulated?: boolean;
+  /** A garra, a partir do ponto do chão embaixo do eixo. */
+  gripper?: { aheadMm: number; heightMm: number; gapMm: number };
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
 
@@ -294,12 +299,29 @@ export interface FirmwareSensors {
   colors?: { left: Rgb; right: Rgb };
   /** Onde o robô está e para onde olha, para sensores em outras posições. */
   pose: { xMm: number; zMm: number; yawRad: number };
+  /** Vítimas da Sala de Resgate, para a câmera. */
+  objects?: ArenaObject[];
+  /** Largura do que está entre os dedos da garra; null quando não há nada. */
+  betweenMm?: number | null;
   /** Muda a cada passo: serve de semente para o ruído. */
   seed: number;
 }
 
 /** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */
 export type FirmwareStep = (sensors: FirmwareSensors, dtSec: number) => FirmwarePinBridgeInput;
+
+/** Uma vítima da Sala de Resgate. */
+export interface ArenaObject {
+  id: number;
+  kind: VictimKind;
+  radiusMm: number;
+  /** Centro, com o chão em y = 0. */
+  posMm: [number, number, number];
+  quat: [number, number, number, number];
+  held: boolean;
+  /** Área em que foi entregue. */
+  rescued: RescueZone | null;
+}
 
 export interface FtcBallTelemetry {
   id: number;
@@ -353,6 +375,7 @@ export interface ArenaTelemetry {
   sumoBoxDisplacementMm: number;
   rampHeightReachedMm: number;
   rampClimbed: boolean;
+  objects: ArenaObject[];
   ftcBalls: FtcBallTelemetry[];
   ftcOpponentPosMm: [number, number, number] | null;
   ftcOpponentQuat: [number, number, number, number] | null;

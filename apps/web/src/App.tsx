@@ -9,6 +9,7 @@ import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
+import { AppearanceDialog } from './components/AppearanceDialog.js';
 import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
 import { findMission } from './project/missions.js';
@@ -16,6 +17,7 @@ import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
 import { useUiStore } from './store/useUiStore.js';
 
+const AiPanel = lazy(() => import('./components/AiPanel.js').then((m) => ({ default: m.AiPanel })));
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
 );
@@ -40,6 +42,8 @@ export function App() {
   const paletteOpen = useUiStore((s) => s.paletteOpen);
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
+  const aiOpen = useUiStore((s) => s.aiOpen);
+  const appearanceOpen = useUiStore((s) => s.appearanceOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
   const [assemblyMounted, setAssemblyMounted] = useState(false);
@@ -130,6 +134,8 @@ export function App() {
       {currentId && (
         <>
           <TopBar />
+          <div className="flex-1 flex min-h-0">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0">
 
           {/* Electronics Workspace (kept alive when hidden; on-demand render sleeps at 0% GPU) */}
           <div
@@ -222,11 +228,19 @@ export function App() {
               </Suspense>
             </main>
           )}
+          </div>
+          {aiOpen && (
+            <Suspense fallback={<div className="w-[360px] shrink-0 bg-panel border-l border-line p-3 text-[12px] text-ink-2">Abrindo o assistente…</div>}>
+              <AiPanel />
+            </Suspense>
+          )}
+          </div>
         </>
       )}
       {ready && (homeOpen || !currentId) && <HomeHub />}
       {paletteOpen && <CommandPalette />}
       {partsOpen && currentId && <PartsDialog />}
+      {appearanceOpen && <AppearanceDialog />}
       {notice && (
         <div
           role="alert"

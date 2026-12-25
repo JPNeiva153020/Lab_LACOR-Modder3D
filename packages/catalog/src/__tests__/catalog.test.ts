@@ -9,8 +9,8 @@ import {
 } from '../index.js';
 
 describe('@lacor/catalog', () => {
-  it('contains all 21 detailed V1 components with valid physical dimensions and mass', () => {
-    expect(CATALOG_COMPONENTS).toHaveLength(22);
+  it('contains every detailed component with valid physical dimensions and mass', () => {
+    expect(CATALOG_COMPONENTS).toHaveLength(26);
     for (const comp of CATALOG_COMPONENTS) {
       expect(comp.physical.dimensionsMm.width).toBeGreaterThan(0);
       expect(comp.physical.dimensionsMm.depth).toBeGreaterThan(0);

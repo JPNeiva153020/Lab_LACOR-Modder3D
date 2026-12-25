@@ -87,16 +87,20 @@ describe('EV3 e SPIKE: blocos viram Python', () => {
               { type: 'lego_print', fields: { TEXT: 'linha' }, inputs: { VALUE: [{ type: 'lego_camera_line' }] } },
               { type: 'lego_wait_until', inputs: { TEST: [{ type: 'lego_camera_has_line' }] } },
               { type: 'lego_print', fields: { TEXT: 'verde' }, inputs: { VALUE: [{ type: 'lego_camera_sees', fields: { COLOR: 'GREEN' } }] } },
+              { type: 'lego_print', fields: { TEXT: 'bola' }, inputs: { VALUE: [{ type: 'lego_camera_ball', fields: { AXIS: 'y' } }] } },
+              { type: 'lego_if', inputs: { TEST: [{ type: 'lego_logic', fields: { OP: 'and' }, inputs: { A: [{ type: 'lego_camera_has_ball' }], B: [{ type: 'lego_camera_ball_live' }] } }], DO: [{ type: 'lego_beep' }] } },
             ]
           : []),
         { type: 'lego_arm', fields: { MOVE: 'down' } },
+        { type: 'lego_claw', fields: { MOVE: 'close' } },
+        { type: 'lego_claw', fields: { MOVE: 'open' } },
         { type: 'lego_arm', fields: { MOVE: 'up' } },
         { type: 'lego_wait', fields: { MS: 50 } },
         { type: 'lego_stop' },
       );
     for (const hub of ['spike', 'ev3'] as const) {
       const base = defaultLego(hub);
-      const config = { ...base, ports: { ...base.ports, [hub === 'spike' ? 'E' : 'D']: 'motor_tool' as const }, camera: DEFAULT_CAMERA };
+      const config = { ...base, ports: { ...base.ports, [hub === 'spike' ? 'E' : 'D']: 'motor_tool' as const, [hub === 'spike' ? 'F' : 'A']: 'motor_claw' as const }, camera: DEFAULT_CAMERA };
       const { out, robot } = await run({ ...config, code: generateLegoPython(all(true), config) }, 20);
       expect(robot.python.status).toEqual({ state: 'done' });
       expect(robot.hub.screen).toContain('7');

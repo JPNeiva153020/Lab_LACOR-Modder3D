@@ -1,17 +1,18 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Camera, Download, FastForward, Play, RotateCcw, Square, StepForward } from 'lucide-react';
-import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, encodeTrack, type ArenaTelemetry } from '@lacor/physics-arena';
+import { Camera, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, encodeTrack, rescueMultiplier, type ArenaTelemetry } from '@lacor/physics-arena';
 import { LEGO_HUBS, type LegoDevice } from '@lacor/schema';
 import type { PythonStatus } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, trackOf, type LegoProgram, type ProgramId } from '../lego/config.js';
 import { LegoRobot } from '../lego/robot.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
-import { buildArenaStageMesh } from '../scene/robotArenaBuilder.js';
+import { buildArenaStageMesh, buildVictim } from '../scene/robotArenaBuilder.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import { CODE_WIDTH, usePrefs } from '../store/prefs.js';
 import { useArenaStore } from '../store/useArenaStore.js';
 import { useLegoStore } from '../store/useLegoStore.js';
 import { MissionPanel } from './MissionPanel.js';
@@ -47,6 +48,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
   const { hub, ports, camera, track, mode, code, build } = config;
+  const { codeSide, codeWidth, setupOpen, set: setPrefs } = usePrefs();
   const [running, setRunning] = useState(false);
   const [fast, setFast] = useState(false);
   const [follow, setFollow] = useState(true);
@@ -56,6 +58,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   live.current = { active, running, fast, follow };
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
   const world = useRef<{
     engine: ArenaPhysicsEngine;
@@ -64,6 +67,8 @@ export function LegoStudio({ active }: { active: boolean }) {
     stage: THREE.Object3D | null;
     robotMesh: LegoRobotVisual | null;
     robot: LegoRobot | null;
+    /** Vítimas da Sala de Resgate, na ordem da física. */
+    victims: THREE.Mesh[];
     start: [number, number];
     output: string[];
     /** Linhas de import do programa em uso. */
@@ -73,6 +78,8 @@ export function LegoStudio({ active }: { active: boolean }) {
     push: () => void;
   } | null>(null);
 
+  /** Rodada das vítimas: 0 é a posição de treino, as outras são sorteadas. */
+  const round = useRef(0);
   const trackRef = useMemo(() => trackOf(track) ?? 'chicane_s', [track]);
 
   useEffect(() => {
@@ -110,6 +117,17 @@ export function LegoStudio({ active }: { active: boolean }) {
       mesh.root.quaternion.set(...t.quat);
       mesh.setHub(state.robot?.hub.screen ?? '', state.robot?.hub.light ?? null);
       mesh.setArm(state.robot?.armDeg ?? 0);
+      mesh.setClaw(state.robot?.clawDeg ?? 0);
+      t.objects.forEach((o, i) => {
+        const ball = state.victims[i];
+        if (!ball) return;
+        ball.position.set(...o.posMm);
+        ball.quaternion.set(...o.quat);
+        // Entregue: o juiz já a retirou, fica só a marca de onde parou
+        const material = ball.material as THREE.MeshStandardMaterial;
+        material.transparent = o.rescued !== null;
+        material.opacity = o.rescued ? 0.4 : 1;
+      });
     };
     const push = () => {
       const { robot } = state;
@@ -189,7 +207,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     observer.observe(container);
 
     const state: NonNullable<typeof world.current> = {
-      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, start: [0, 0], output: [], imports: new Set(), wake, advance, push,
+      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, victims: [], start: [0, 0], output: [], imports: new Set(), wake, advance, push,
     };
     world.current = state;
     void engine.init().then(() => {
@@ -218,13 +236,24 @@ export function LegoStudio({ active }: { active: boolean }) {
     setRunning(false);
     w.robot = null;
     w.output = [];
-    if (w.ready) w.engine.reset({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(useLegoStore.getState().config) });
+    if (w.ready) w.engine.reset({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(useLegoStore.getState().config), victimRound: round.current });
     const t = w.engine.getTelemetry();
     w.start = [t.posMm[0], t.posMm[2]];
     w.robotMesh?.root.position.set(t.posMm[0], GROUND_MM, t.posMm[2]);
     w.robotMesh?.root.quaternion.set(...t.quat);
     w.robotMesh?.setHub('', null);
     w.robotMesh?.setArm(0);
+    w.robotMesh?.setClaw(0);
+    for (const ball of w.victims) {
+      disposeObjectTree(ball);
+      w.scene.remove(ball);
+    }
+    w.victims = t.objects.map((o) => {
+      const ball = buildVictim(o);
+      ball.position.set(...o.posMm);
+      w.scene.add(ball);
+      return ball;
+    });
     setLines([]);
     w.push();
     w.wake();
@@ -309,6 +338,9 @@ export function LegoStudio({ active }: { active: boolean }) {
 
   const { telemetry: t, status } = view;
   const failed = status?.state === 'error' ? status : null;
+  const failure = failed ? `${failed.line ? `linha ${failed.line}: ` : ''}${failed.message}` : null;
+  useEffect(() => useLegoStore.setState({ lastRun: { output: lines, error: failure } }), [lines, failure]);
+  const victims = t?.objects ?? [];
   const mark = failed ? failed.line : running && view.paused ? view.line : null;
   const pose = t ? { xMm: t.posMm[0], zMm: t.posMm[2], yawRad: (t.yawDeg * Math.PI) / 180 } : { xMm: -620, zMm: 140, yawRad: 0 };
   const ownTrack = customTrack ? encodeTrack(customTrack) : null;
@@ -317,7 +349,7 @@ export function LegoStudio({ active }: { active: boolean }) {
 
   return (
     <div data-testid="lego-studio" className="flex-1 flex min-h-0 min-w-0">
-      <aside className="w-[236px] shrink-0 bg-panel border-r border-line overflow-y-auto text-[12px]">
+      <aside hidden={!setupOpen} className="w-[236px] shrink-0 bg-panel border-r border-line overflow-y-auto text-[12px]">
         <div className="[&>section]:max-h-none">
           <MissionPanel />
         </div>
@@ -408,9 +440,20 @@ export function LegoStudio({ active }: { active: boolean }) {
         </div>
       </aside>
 
-      <div className="relative flex-1 min-w-0">
+      <div className="relative flex-1 min-w-0 order-2">
         <div ref={containerRef} className="absolute inset-0" />
         <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="lego-setup"
+            aria-pressed={setupOpen}
+            aria-label="Portas e montagem"
+            title="Mostrar ou ocultar portas e montagem"
+            onClick={() => setPrefs({ setupOpen: !setupOpen })}
+            className={tool}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
           {running && !view.paused ? (
             <button type="button" data-testid="lego-stop" onClick={stop} className={tool}>
               <Square className="w-3.5 h-3.5" /> Parar
@@ -438,6 +481,20 @@ export function LegoStudio({ active }: { active: boolean }) {
           <button type="button" data-testid="lego-reset" onClick={rewind} className={tool}>
             <RotateCcw className="w-3.5 h-3.5" /> Largada
           </button>
+          {victims.length > 0 && (
+            <button
+              type="button"
+              data-testid="lego-shuffle"
+              title="Põe as vítimas em outros lugares, como em cada rodada da prova"
+              onClick={() => {
+                round.current = 1 + Math.floor(Math.random() * 9999);
+                rewind();
+              }}
+              className={tool}
+            >
+              <Dices className="w-3.5 h-3.5" /> Sortear vítimas
+            </button>
+          )}
           <button type="button" aria-pressed={fast} onClick={() => setFast(!fast)} className={`${tool} ${fast ? 'text-accent-ink' : ''}`}>
             <FastForward className="w-3.5 h-3.5" /> 4×
           </button>
@@ -450,7 +507,12 @@ export function LegoStudio({ active }: { active: boolean }) {
             {[
               ['Tempo', `${t.simTimeSec.toFixed(1).replace('.', ',')} s`],
               ['Velocidade', `${Math.round(t.speedMs * 1000)} mm/s`],
-              ['Volta', t.lapTimesSec.length > 0 ? `${t.lapTimesSec.at(-1)!.toFixed(1).replace('.', ',')} s` : `${Math.round(t.lapProgress * 100)}%`],
+              ...(victims.length > 0
+                ? [
+                    ['Vítimas entregues', `${victims.filter((o) => o.rescued).length} de ${victims.length}`],
+                    ['Multiplicador', `× ${rescueMultiplier(victims).toFixed(2).replace('.', ',')}`],
+                  ]
+                : [['Volta', t.lapTimesSec.length > 0 ? `${t.lapTimesSec.at(-1)!.toFixed(1).replace('.', ',')} s` : `${Math.round(t.lapProgress * 100)}%`]]),
             ].map(([label, value]) => (
               <div key={label} className="contents">
                 <dt className="text-ink-2">{label}</dt>
@@ -461,7 +523,35 @@ export function LegoStudio({ active }: { active: boolean }) {
         )}
       </div>
 
-      <section className="w-[min(500px,42vw)] shrink-0 bg-panel border-l border-line flex flex-col min-h-0">
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Largura do editor"
+        aria-valuemin={CODE_WIDTH.min}
+        aria-valuemax={CODE_WIDTH.max}
+        aria-valuenow={codeWidth}
+        tabIndex={0}
+        data-testid="lego-divider"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          const [x, width] = [e.clientX, panelRef.current?.offsetWidth ?? codeWidth];
+          const handle = e.currentTarget;
+          const move = (m: PointerEvent) => setPrefs({ codeWidth: width + (codeSide === 'left' ? m.clientX - x : x - m.clientX) });
+          handle.addEventListener('pointermove', move);
+          handle.addEventListener('lostpointercapture', () => handle.removeEventListener('pointermove', move), { once: true });
+        }}
+        onKeyDown={(e) => {
+          const grow = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+          if (grow) setPrefs({ codeWidth: codeWidth + (codeSide === 'left' ? grow : -grow) });
+        }}
+        className={`w-1.5 shrink-0 cursor-col-resize touch-none bg-raised hover:bg-accent ${codeSide === 'left' ? 'order-1' : 'order-3'}`}
+      />
+      <section
+        ref={panelRef}
+        style={{ width: `min(${codeWidth}px, 55vw)` }}
+        className={`shrink-0 bg-panel flex flex-col min-h-0 ${codeSide === 'left' ? '' : 'order-4'}`}
+      >
         <div className="h-9 shrink-0 px-2 flex items-center gap-1 border-b border-line text-[12px]">
           {(['blocks', 'python'] as const).map((id) => (
             <button
@@ -518,7 +608,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           <div ref={outputRef} data-testid="lego-output" aria-label="Saída do programa" className="h-[76px] overflow-y-auto px-3 py-1.5 text-[11px] font-mono-tech text-ink whitespace-pre-wrap select-text">
             {lines.length > 0 ? lines.join('\n') : <span className="text-ink-2">O que o programa escrever com print aparece aqui.</span>}
           </div>
-          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} onChange={(next) => update({ camera: next })} />}
+          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} objects={victims} onChange={(next) => update({ camera: next })} />}
         </div>
       </section>
     </div>

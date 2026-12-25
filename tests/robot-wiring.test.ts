@@ -82,4 +82,19 @@ describe('sensores da bancada pela fiação', () => {
     expect([at(false, 'GND_1'), at(true, 'GND_1')]).toEqual([true, false]);
     expect([at(false, '5V'), at(true, '5V')]).toEqual([false, true]);
   });
+
+  it('sensores de luz, presença, obstáculo e joystick só falam alimentados', () => {
+    const power = ['u:5V>pp:VCC', 'u:GND_1>pp:GND'];
+    const light = (lightPct: number) => read([uno, part('pp', 'sensor.light.ky018', { lightPct })], [...power, 'pp:SIG>u:A0']).analog[0];
+    expect(light(0)).toBeGreaterThan(4);
+    expect(light(100)).toBeLessThan(0.1);
+    const pir = (motion: boolean) => read([uno, part('pp', 'sensor.pir.hcsr501', { motion })], [...power, 'pp:OUT>u:D2']).digital[2];
+    expect([pir(false), pir(true)]).toEqual([false, true]);
+    const near = (distanceCm: number) => read([uno, part('pp', 'sensor.ir.fc51', { distanceCm, rangeCm: 10 })], [...power, 'pp:OUT>u:D4']).digital[4];
+    expect([near(5), near(25)]).toEqual([false, true]);
+    const stick = part('pp', 'input.joystick.ky023', { xPct: 100, yPct: 50, pressed: true });
+    const wires = ['pp:VRX>u:A1', 'pp:VRY>u:A2', 'pp:SW>u:D8'];
+    expect(read([uno, stick], [...power, ...wires])).toMatchObject({ analog: { 1: 5, 2: 2.5 }, digital: { 8: false } });
+    expect(read([uno, stick], wires)).toEqual({ analog: {}, digital: {} });
+  });
 });

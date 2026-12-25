@@ -968,7 +968,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             className={`px-2 py-0.5 rounded ${
               gizmoMode === 'translate'
                 ? 'bg-accent/25 text-accent-ink font-semibold'
-                : 'text-ink-2 hover:text-white'
+                : 'text-ink-2 hover:text-ink'
             }`}
           >
             Mover (G)
@@ -980,7 +980,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             className={`px-2 py-0.5 rounded ${
               gizmoMode === 'rotate'
                 ? 'bg-accent/25 text-accent-ink font-semibold'
-                : 'text-ink-2 hover:text-white'
+                : 'text-ink-2 hover:text-ink'
             }`}
           >
             Girar (R)
@@ -991,7 +991,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             data-testid="btn-assembly-spin"
             onClick={toggleSpinPreview}
             className={`px-2 py-0.5 rounded flex items-center gap-1 ${
-              spinPreview ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+              spinPreview ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
             {spinPreview ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -1002,7 +1002,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             data-testid="btn-assembly-gauge"
             onClick={toggleGauge}
             className={`px-2 py-0.5 rounded ${
-              showGauge ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+              showGauge ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
             Gabarito
@@ -1011,7 +1011,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             onClick={toggleCom}
             className={`px-2 py-0.5 rounded ${
-              showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+              showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
             CoM
@@ -1020,7 +1020,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             onClick={toggleMates}
             className={`px-2 py-0.5 rounded ${
-              showMates ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+              showMates ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >
             Juntas
@@ -1113,7 +1113,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           </div>
           <div className="flex justify-between">
             <span className="text-ink-2">Massa Total</span>
-            <span className="text-white font-bold text-[12px]">
+            <span className="text-ink font-bold text-[12px]">
               {analysis.totalMassGrams.toFixed(1)} g
             </span>
           </div>
@@ -1222,7 +1222,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
               }
               useLabStore.getState().setWorkspaceTab('arena');
             }}
-            className="w-full h-8 rounded bg-accent hover:bg-accent-solid text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
+            className="w-full h-8 rounded bg-accent-solid hover:bg-accent-solid/85 text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
           >
             <Rocket className="w-3.5 h-3.5" />
             <span>Enviar Montagem → Arena 3D</span>
@@ -1231,7 +1231,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             type="button"
             data-testid="btn-export-assembly"
             onClick={handleExport}
-            className="w-full h-8 rounded bg-accent hover:bg-accent-solid text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
+            className="w-full h-8 rounded bg-accent-solid hover:bg-accent-solid/85 text-white font-semibold text-[12px] flex items-center justify-center gap-1.5"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exportar Montagem (.assembly.json)</span>

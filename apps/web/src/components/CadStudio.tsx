@@ -333,7 +333,7 @@ export function CadStudio() {
                           className={`w-full text-left px-1.5 py-0.5 rounded text-[11px] truncate border ${
                             active
                               ? 'bg-accent/20 border-accent/70 text-accent-ink'
-                              : 'bg-panel border-line text-ink-2 hover:text-white'
+                              : 'bg-panel border-line text-ink-2 hover:text-ink'
                           }`}
                         >
                           {p.label}
@@ -400,7 +400,7 @@ export function CadStudio() {
               className={`flex-1 h-6 rounded text-[12px] flex items-center justify-center gap-1 ${
                 cadMode === 'visual'
                   ? 'bg-accent-solid text-white font-semibold'
-                  : 'text-ink-2 hover:text-white'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -413,7 +413,7 @@ export function CadStudio() {
               className={`flex-1 h-6 rounded text-[12px] flex items-center justify-center gap-1 ${
                 cadMode === 'code'
                   ? 'bg-accent-solid text-white font-semibold'
-                  : 'text-ink-2 hover:text-white'
+                  : 'text-ink-2 hover:text-ink'
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
@@ -549,7 +549,7 @@ export function CadStudio() {
                               e.stopPropagation();
                               useCadStore.getState().moveFeature(feat.id, step);
                             }}
-                            className="p-0.5 text-ink-2 hover:text-white"
+                            className="p-0.5 text-ink-2 hover:text-ink"
                           >
                             {step < 0 ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
@@ -560,7 +560,7 @@ export function CadStudio() {
                           e.stopPropagation();
                           updateFeature(feat.id, { enabled: !feat.enabled });
                         }}
-                        className="p-0.5 text-ink-2 hover:text-white"
+                        className="p-0.5 text-ink-2 hover:text-ink"
                       >
                         {feat.enabled ? (
                           <Eye className="w-3.5 h-3.5" />
@@ -923,7 +923,7 @@ export function CadStudio() {
                   onClick={() => setMaterial(mat.id)}
                   className={`px-2 py-1.5 rounded border text-left flex items-center justify-between text-[12px] ${
                     active
-                      ? 'bg-raised border-accent text-white'
+                      ? 'bg-raised border-accent text-ink'
                       : 'bg-input border-line text-ink-2 hover:border-line'
                   }`}
                 >
@@ -1022,7 +1022,7 @@ export function CadStudio() {
             )}
             <div className="flex justify-between text-[12px]">
               <span className="text-ink font-sans font-semibold">Massa Total</span>
-              <span className="text-white font-bold">
+              <span className="text-ink font-bold">
                 {evalResult ? evalResult.totalMassGrams.toFixed(2) : '0.00'} g
               </span>
             </div>
@@ -1092,7 +1092,7 @@ export function CadStudio() {
             data-testid="btn-export-stl"
             disabled={!evalResult?.ok || evalResult.parts.length === 0}
             onClick={handleExportStl}
-            className="w-full h-8 rounded bg-accent hover:bg-accent disabled:opacity-40 text-white font-semibold text-[12px] flex items-center justify-center gap-1.5 transition-colors"
+            className="w-full h-8 rounded bg-accent-solid hover:bg-accent-solid/85 disabled:opacity-40 text-white font-semibold text-[12px] flex items-center justify-center gap-1.5 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Exportar STL (Impressão 3D)</span>

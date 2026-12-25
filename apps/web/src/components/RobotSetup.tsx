@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { LegoBuild, LegoSection } from '@lacor/schema';
+import { LEGO_COLORS, type LegoBuild, type LegoColor, type LegoSection } from '@lacor/schema';
 import { BEST_COLOR_HEIGHT, COLOR_HEIGHT_RANGE, MAX_AHEAD_MM, MAX_SIDE_MM, MAX_TRACK_MM, MOTORS, WHEELS, layoutRobot, type MotorSize, type WheelId } from '../lego/parts.js';
+import { FRAME_COLOR, LEGO_HEX } from '../scene/legoParts.js';
 import { useLegoStore } from '../store/useLegoStore.js';
 
 const show = (value: number, digits = 0) => value.toFixed(digits).replace('.', ',');
@@ -16,14 +17,42 @@ function Range({ id, label, value, min, max, onChange }: { id: string; label: st
   );
 }
 
+const COLOR_NAME: Record<LegoColor, string> = {
+  azure: 'Azul-celeste', yellow: 'Amarelo', red: 'Vermelho', orange: 'Laranja', green: 'Verde',
+  blue: 'Azul', purple: 'Roxo', white: 'Branco', gray: 'Cinza', black: 'Preto',
+};
+
+function Swatches({ id, label, value, onChange }: { id: string; label: string; value: LegoColor | undefined; onChange: (color: LegoColor) => void }) {
+  return (
+    <div role="group" aria-label={`Cor: ${label}`} data-testid={id}>
+      <span className="text-ink-2">{label}</span>
+      <div className="mt-1 flex justify-between">
+        {LEGO_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            title={COLOR_NAME[color]}
+            aria-label={COLOR_NAME[color]}
+            aria-pressed={value === color}
+            onClick={() => onChange(color)}
+            style={{ background: LEGO_HEX[color] }}
+            className={`w-[18px] h-[18px] rounded-sm border ${value === color ? 'border-transparent ring-2 ring-accent-ink ring-offset-1 ring-offset-panel' : 'border-line'}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Montagem do robô: rodas, motores e lugar dos sensores, com o peso e as medidas que saem disso. */
 export function RobotSetup({ config }: { config: LegoSection }) {
   const { adjust } = useLegoStore.getState();
   const { hub, ports } = config;
-  const { build, parts, grams, estimatedGrams, sizeMm, comMm } = useMemo(() => layoutRobot(config), [config]);
+  const { build, parts, grams, estimatedGrams, sizeMm, comMm, loadedComMm, frontSupportMm, armFixed } = useMemo(() => layoutRobot(config), [config]);
   const [weight, setWeight] = useState('');
   useEffect(() => setWeight(build.weighedGrams === null ? '' : show(build.weighedGrams)), [build.weighedGrams]);
   const fitted = Object.values(ports);
+  const tips = loadedComMm !== null && -loadedComMm > frontSupportMm;
   const rows = useMemo(() => {
     const byName = new Map<string, { count: number; grams: number; estimated: boolean }>();
     for (const { spec } of parts) {
@@ -78,6 +107,13 @@ export function RobotSetup({ config }: { config: LegoSection }) {
         <Range id="lego-color-side" label="Sensores ao centro" value={build.colorSideMm} min={build.minSideMm} max={MAX_SIDE_MM} onChange={change('colorSideMm')} />
       )}
 
+      {armFixed && <p className="text-[11px] text-ink-2 leading-snug">Sem o motor do braço, a garra fica sempre baixa. Ligue-o em outra porta para ela levantar.</p>}
+      {tips && (
+        <p data-testid="robot-tips" className="text-[11px] text-warn-ink leading-snug">
+          Com o braço baixo e uma vítima na garra, este robô tomba para a frente. Avance o sensor de cor, que leva junto a esfera de apoio, ou use um hub mais pesado.
+        </p>
+      )}
+
       <dl data-testid="robot-measures" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums pt-1">
         {[
           ['Peso', `${show(grams)} g`],
@@ -106,6 +142,14 @@ export function RobotSetup({ config }: { config: LegoSection }) {
         />
       </label>
       <details>
+        <summary className="cursor-pointer text-ink-2 hover:text-ink">Cores do robô</summary>
+        <div className="mt-1.5 space-y-2">
+          <Swatches id="lego-frame-color" label="Estrutura" value={config.build?.frameColor ?? FRAME_COLOR[hub][0]} onChange={(frameColor) => adjust({ frameColor })} />
+          <Swatches id="lego-accent-color" label="Detalhes e braço" value={config.build?.accentColor ?? FRAME_COLOR[hub][1]} onChange={(accentColor) => adjust({ accentColor })} />
+          <Swatches id="lego-wheel-color" label="Rodas" value={config.build?.wheelColor} onChange={(wheelColor) => adjust({ wheelColor })} />
+        </div>
+      </details>
+      <details>
         <summary className="cursor-pointer text-ink-2 hover:text-ink">Peso de cada peça</summary>
         <table data-testid="robot-parts" className="w-full mt-1.5 tabular-nums">
           <tbody>
@@ -123,7 +167,7 @@ export function RobotSetup({ config }: { config: LegoSection }) {
             ))}
           </tbody>
         </table>
-        <p className="mt-1 text-[11px] text-ink-2 leading-snug">O sinal ≈ marca peso estimado. Pese o robô pronto e escreva o valor acima para a simulação usar o real.</p>
+        <p className="mt-1 text-[11px] text-ink-2 leading-snug">Cada peça tem o peso publicado dela; o sinal ≈ marca as que não têm. Reforços que a equipe puser não entram na soma. Pese o robô pronto e escreva o valor acima para a simulação usar o real.</p>
       </details>
     </fieldset>
   );

@@ -50,7 +50,7 @@ export function ViewCube({
             aria-label={`Ver de: ${label}`}
             onClick={() => onView(from)}
             style={{ transform: `${turn} translateZ(${HALF}px)` }}
-            className="absolute inset-0 border border-ink-3 bg-raised/95 text-[11px] text-ink [backface-visibility:hidden] hover:bg-accent hover:text-white"
+            className="absolute inset-0 border border-ink-3 bg-raised/95 text-[11px] text-ink [backface-visibility:hidden] hover:bg-accent hover:text-ink"
           >
             {label}
           </button>

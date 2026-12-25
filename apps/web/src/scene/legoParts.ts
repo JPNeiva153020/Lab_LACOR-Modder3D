@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { LegoColor } from '@lacor/schema';
 import type { LegoHub, MotorSize, WheelId } from '../lego/parts.js';
 import { can, rbox, tire } from './partShapes.js';
 
@@ -334,14 +335,15 @@ export function buildMotor(kit: LegoKit, hub: LegoHub, size: MotorSize): { root:
 }
 
 /** Roda com o eixo em X. */
-export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: number, width: number): THREE.Group {
+export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: number, width: number, color?: LegoColor): THREE.Group {
+  const paint = color && LEGO_HEX[color];
   const wheel = new THREE.Group();
   const [r, w] = [diameter / 2, width / 2];
   if (hub === 'spike') {
     // Borracha azul-clara arredondada sobre um disco preto com vigas em cruz
     const rim = r - 5;
     const profile = [[rim, -w + 1], [r - 2.4, -w], [r - 0.7, -w * 0.62], [r, 0], [r - 0.7, w * 0.62], [r - 2.4, w], [rim, w - 1], [rim, -w + 1]];
-    kit.add(wheel, turned(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 56), 'x'), kit.mat('#5fd0ee', 0.6));
+    kit.add(wheel, turned(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 56), 'x'), kit.mat(paint ?? '#5fd0ee', 0.6));
     const band = [[rim - 2, -w + 1.4], [rim, -w + 1], [rim, w - 1], [rim - 2, w - 1.4], [rim - 2, -w + 1.4]];
     kit.add(wheel, turned(new THREE.LatheGeometry(band.map(([x, y]) => new THREE.Vector2(x, y)), 56), 'x'), kit.mat('#1d2024', 0.45));
     kit.disc(wheel, 7.6, 8, 'x', '#1d2024', [0, 0, 0]);
@@ -370,15 +372,15 @@ export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: nu
     const rim = id === 'w43' ? 15 : id === 'w69' ? 21.6 : 21.6;
     kit.add(wheel, tire(r, width, rim).rotateY(Math.PI / 2), kit.mat('#1b1d20', 0.85));
     const barrel = [[rim - 1.6, -w + 1], [rim + 0.2, -w + 0.4], [rim + 0.2, w - 0.4], [rim - 1.6, w - 1], [rim - 3, 0], [rim - 1.6, -w + 1]];
-    kit.add(wheel, turned(new THREE.LatheGeometry(barrel.map(([x, y]) => new THREE.Vector2(x, y)), 48), 'x'), kit.mat('#aeb4b9', 0.4, 0.15));
-    kit.disc(wheel, rim - 2, 6, 'x', '#9da4aa', [0, 0, 0]);
+    kit.add(wheel, turned(new THREE.LatheGeometry(barrel.map(([x, y]) => new THREE.Vector2(x, y)), 48), 'x'), kit.mat(paint ?? '#aeb4b9', 0.4, 0.15));
+    kit.disc(wheel, rim - 2, 6, 'x', paint ?? '#9da4aa', [0, 0, 0]);
     for (const side of [-1, 1]) {
       const spots = Array.from({ length: 6 }, (_, i) => [side * 3.1, Math.cos((i * Math.PI) / 3) * 8, Math.sin((i * Math.PI) / 3) * 8] as const);
       kit.pins(wheel, 'x', spots, '#c3c8cc');
       kit.cross(wheel, 'x', [side * 3.1, 0, 0]);
       for (let i = 0; i < 6; i++) {
         const angle = ((i + 0.5) * Math.PI) / 3;
-        const rib = kit.box(wheel, [w - 4, 1.4, rim - 13.4 > 2 ? rim - 13.4 : 2], '#aeb4b9', [side * (w / 2 - 1), Math.cos(angle) * (rim - 3.4), Math.sin(angle) * (rim - 3.4)], 0.3);
+        const rib = kit.box(wheel, [w - 4, 1.4, rim - 13.4 > 2 ? rim - 13.4 : 2], paint ?? '#aeb4b9', [side * (w / 2 - 1), Math.cos(angle) * (rim - 3.4), Math.sin(angle) * (rim - 3.4)], 0.3);
         rib.rotation.x = Math.PI / 2 - angle + Math.PI / 2;
       }
     }
@@ -478,5 +480,10 @@ export function buildSensor(kit: LegoKit, hub: LegoHub, kind: Sensor): THREE.Gro
   return root;
 }
 
-export const FRAME_COLOR: Record<LegoHub, [string, string]> = { spike: [AZURE, YELLOW], ev3: [EV3_GRAY, EV3_RED] };
+/** Cores que a pessoa pode escolher para vigas e rodas. */
+export const LEGO_HEX: Record<LegoColor, string> = {
+  azure: AZURE, yellow: YELLOW, red: EV3_RED, orange: '#f0791a', green: '#1f9d4d',
+  blue: '#1d5fd0', purple: '#7a4fc4', white: WHITE, gray: EV3_GRAY, black: '#25292e',
+};
+export const FRAME_COLOR: Record<LegoHub, [LegoColor, LegoColor]> = { spike: ['azure', 'yellow'], ev3: ['gray', 'red'] };
 export const CABLE_COLOR: Record<LegoHub, string> = { spike: '#eef0ef', ev3: '#202327' };

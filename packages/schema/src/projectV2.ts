@@ -169,6 +169,7 @@ export const LEGO_DEVICES = [
   'motor_left',
   'motor_right',
   'motor_tool',
+  'motor_claw',
   'color_center',
   'color_left',
   'color_right',
@@ -176,6 +177,9 @@ export const LEGO_DEVICES = [
   'touch',
   'gyro',
 ] as const;
+
+/** Cores de viga e de roda. O desenho de cada uma fica no estúdio. */
+export const LEGO_COLORS = ['azure', 'yellow', 'red', 'orange', 'green', 'blue', 'purple', 'white', 'gray', 'black'] as const;
 
 export const LEGO_WHEELS = ['w43', 'w56', 'w69', 'w88'] as const;
 
@@ -189,6 +193,9 @@ export const LegoBuildSchema = z.object({
   colorSideMm: z.number().min(5).max(100).optional(),
   /** Peso do robô de verdade na balança. Vale no lugar da soma das peças. */
   weighedGrams: z.number().min(100).max(5000).optional(),
+  frameColor: z.enum(LEGO_COLORS).optional(),
+  accentColor: z.enum(LEGO_COLORS).optional(),
+  wheelColor: z.enum(LEGO_COLORS).optional(),
 });
 
 /** Robô com hub EV3 ou SPIKE: o que está em cada porta e o programa. */
@@ -265,6 +272,7 @@ export type SavedLap = z.infer<typeof SavedLapSchema>;
 export type CodeVersion = z.infer<typeof CodeVersionSchema>;
 export type LegoSection = z.infer<typeof LegoSectionSchema>;
 export type LegoBuild = z.infer<typeof LegoBuildSchema>;
+export type LegoColor = (typeof LEGO_COLORS)[number];
 export type LegoDevice = (typeof LEGO_DEVICES)[number];
 export type LegoPort = (typeof LEGO_PORTS)[number];
 export type ArenaSection = z.infer<typeof ArenaSectionSchema>;

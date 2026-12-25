@@ -105,6 +105,9 @@ const SOLDER_MAT = new THREE.MeshStandardMaterial({
   roughness: 0.25,
 });
 
+/** Placas pequenas com barra de pinos macho. */
+const SMALL_MODULES = new Set(['sensor.light.ky018', 'sensor.pir.hcsr501', 'sensor.ir.fc51', 'input.joystick.ky023']);
+
 const LED_CRYSTAL_HEX: Record<string, string> = {
   red: '#dc2626',
   green: '#16a34a',
@@ -178,6 +181,7 @@ function addPinHitboxes(
       manifest.id === 'display.oled.ssd1306' ||
       manifest.id === 'sensor.hcsr04' ||
       manifest.id === 'sensor.color.tcs3200' ||
+      SMALL_MODULES.has(manifest.id) ||
       isCustomPart(manifest.id) ||
       manifest.id === 'module.level_shifter.4ch'
     ) {
@@ -201,6 +205,7 @@ function addPinHitboxes(
         manifest.id === 'display.oled.ssd1306' ||
         manifest.id === 'sensor.hcsr04' ||
         manifest.id === 'sensor.color.tcs3200' ||
+        SMALL_MODULES.has(manifest.id) ||
         isCustomPart(manifest.id) ||
         manifest.id === 'input.potentiometer.10k' ||
         manifest.id === 'driver.l298n' ||
@@ -1401,6 +1406,41 @@ function buildColorSensor(group: THREE.Group, part: CircuitPartInstance): void {
   add(rbox(18.2, 2.4, 2.54), HEADER_PLASTIC_MAT, 0, 2.2, 14);
 }
 
+type AddMesh = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x: number, y: number, z: number) => THREE.Mesh;
+
+/** Módulo pequeno: placa no tamanho real, nome e pinos impressos, barra de pinos e as peças de cima. */
+function buildSmallModule(group: THREE.Group, part: CircuitPartInstance, manifest: ComponentManifest, color: string, dress: (add: AddMesh) => void): void {
+  const { width, depth } = manifest.physical.dimensionsMm;
+  const add: AddMesh = (geometry, material, x, y, z) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.userData = { kind: 'part_body', partId: part.instanceId };
+    group.add(mesh);
+    return mesh;
+  };
+  const perMm = 16;
+  const top = new THREE.MeshStandardMaterial({
+    map: makeCanvasTexture(`module_${manifest.id}`, Math.round(width * perMm), Math.round(depth * perMm), (ctx, w, h) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 22px monospace';
+      for (const { id, posMm } of manifest.pins) {
+        ctx.save();
+        ctx.translate(w / 2 + posMm[0] * perMm + 7, h / 2 + (posMm[2] - 1.5) * perMm);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(id, 0, 0);
+        ctx.restore();
+      }
+    }),
+    roughness: 0.4,
+  });
+  const holes = manifest.physical.mountHoles.map((m): [number, number, number] => [m.posMm[0], m.posMm[2], m.diameterMm / 2]);
+  add(pcbPlate(width, depth, holes), [top, new THREE.MeshStandardMaterial({ color, roughness: 0.5 })], 0, 0.8, 0);
+  add(rbox(manifest.pins.length * 2.54, 2.4, 2.4), HEADER_PLASTIC_MAT, 0, 2.2, manifest.pins[0].posMm[2]);
+  dress(add);
+}
+
 const CUSTOM_PART_COLOR: Record<string, string> = {
   mcu: '#1e3a8a',
   sensor: '#14532d',
@@ -2254,6 +2294,52 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       break;
     case 'input.potentiometer.10k':
       buildPotentiometer(group, part);
+      break;
+    case 'sensor.light.ky018':
+      buildSmallModule(group, part, manifest, '#15181d', (add) => {
+        add(cyl(2.55, 2.55, 2.1, 28), new THREE.MeshStandardMaterial({ color: '#d9a441', roughness: 0.5 }), 0, 4.6, -5);
+        // Trilha em zigue-zague do LDR
+        const track = new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.6 });
+        for (let i = 0; i < 5; i++) add(rbox(3.2, 0.16, 0.34), track, i % 2 ? 0.35 : -0.35, 5.7, -6.5 + i * 0.75);
+        add(rbox(1.6, 0.6, 3.2), DARK_IC_MAT, 3.6, 1.9, 1.5);
+      });
+      break;
+    case 'sensor.pir.hcsr501':
+      buildSmallModule(group, part, manifest, '#14532d', (add) => {
+        const lens = new THREE.MeshPhysicalMaterial({ color: '#f1f5f9', roughness: 0.35, transmission: 0.25, thickness: 2 });
+        add(rbox(23, 3.4, 19.6), lens, 0, 3.3, -2);
+        add(new THREE.SphereGeometry(9.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.4, flatShading: true }), 0, 5, -2).scale.y = 2;
+        for (const x of [-13.6, 13.6]) add(cyl(1.9, 1.9, 1.4, 18), new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.5 }), x, 2.3, 8);
+      });
+      break;
+    case 'sensor.ir.fc51':
+      buildSmallModule(group, part, manifest, '#1e3a8a', (add) => {
+        for (const [x, color] of [[-3.2, '#dbe4ee'], [3.2, '#17191d']] as const) {
+          const lamp = new THREE.MeshStandardMaterial({ color, roughness: 0.2 });
+          add(cyl(2.4, 2.4, 4.2, 24), lamp, x, 4, -13.2).rotation.x = Math.PI / 2;
+          add(new THREE.SphereGeometry(2.4, 20, 12), lamp, x, 4, -15.3);
+        }
+        add(rbox(6.6, 4, 6.6), new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.45 }), 0, 3.6, 3);
+        add(cyl(1.5, 1.5, 0.5, 18), BRUSHED_ALUM_MAT, 0, 5.8, 3);
+        add(rbox(4.8, 1.4, 3.8), DARK_IC_MAT, 0, 2.3, 9);
+      });
+      break;
+    case 'input.joystick.ky023':
+      buildSmallModule(group, part, manifest, '#111318', (add) => {
+        add(rbox(16, 11, 16), BRUSHED_ALUM_MAT, 0, 7.1, -2);
+        for (const [x, z] of [[-9.6, -2], [0, -11.6]]) add(rbox(x ? 3.4 : 10, 9, x ? 10 : 3.4), new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.5 }), x, 6.6, z);
+        const stick = new THREE.Group();
+        stick.position.set(0, 11, -2);
+        stick.rotation.z = -((Number(part.attrs.xPct ?? 50) - 50) / 50) * 0.42;
+        stick.rotation.x = ((Number(part.attrs.yPct ?? 50) - 50) / 50) * 0.42;
+        const press = part.attrs.pressed ? -1.2 : 0;
+        const black = new THREE.MeshStandardMaterial({ color: '#1b1e24', roughness: 0.6 });
+        stick.add(add(cyl(2, 2, 12, 20), black, 0, 6 + press, 0));
+        stick.add(add(cyl(9.5, 8.6, 4.4, 40), black, 0, 14.5 + press, 0));
+        stick.add(add(new THREE.SphereGeometry(9.5, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2), black, 0, 16.6 + press, 0));
+        stick.children[2].scale.y = 0.36;
+        group.add(stick);
+      });
       break;
     case 'driver.l298n':
       buildL298n(group, part);

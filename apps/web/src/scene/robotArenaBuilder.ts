@@ -9,6 +9,9 @@ import {
   FTC_BALL_RADIUS_M,
   FTC_TRUSS_Z_M,
   LINE_TRACK_TEMPLATES,
+  RESCUE_MM,
+  roomWalls,
+  type ArenaObject,
   RAMP_LENGTH_M,
   RAMP_START_Z_M,
   RAMP_WIDTH_M,
@@ -183,7 +186,20 @@ function getLineTrackTexture(
     ctx.restore();
 
     // Exact closed black track line matching lineTrack.ts centerline for this template!
-    const { points, visible, branches, greens } = getTrackLayout(track);
+    const { points, visible, branches, greens, room } = getTrackLayout(track);
+    for (const { color, x, z, opensZ } of room?.zones ?? []) {
+      ctx.fillStyle = color === 'green' ? '#15803d' : '#c51f1f';
+      ctx.beginPath();
+      ctx.moveTo(mmToX(x), mmToY(z));
+      ctx.lineTo(mmToX(x - RESCUE_MM.zone), mmToY(z));
+      ctx.lineTo(mmToX(x), mmToY(z + RESCUE_MM.zone * opensZ));
+      ctx.fill();
+    }
+    for (const { z, tape } of room?.doors ?? []) {
+      const [x0, x1] = [-1, 1].map((s) => mmToX(room!.minX - RESCUE_MM.wall / 2 + (s * RESCUE_MM.tape) / 2));
+      ctx.fillStyle = tape === 'silver' ? '#aab4c0' : '#14171c';
+      ctx.fillRect(x0, mmToY(z - RESCUE_MM.door / 2), x1 - x0, mmToY(RESCUE_MM.door) - mmToY(0));
+    }
     ctx.strokeStyle = '#14171c';
     ctx.lineWidth = (TRACK_LINE_WIDTH_MM / TRACK_BOARD_WIDTH_MM) * w;
     ctx.lineCap = 'round';
@@ -215,7 +231,7 @@ function getLineTrackTexture(
     ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
     ctx.font = 'bold 40px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`LAB LACOR · ${name.toUpperCase()}`, mmToX(-40), mmToY(0));
+    ctx.fillText(`LAB LACOR · ${name.toUpperCase()}`, mmToX(room ? -256 : -40), mmToY(0), room ? mmToX(640) - mmToX(0) : undefined);
   });
 }
 
@@ -1120,6 +1136,18 @@ function buildTrackRamp(deckHex: string, hasGap: boolean): THREE.Group {
   return group;
 }
 
+/** Uma vítima: esfera prateada e brilhante para a viva, preta fosca para a morta. */
+export function buildVictim({ kind, radiusMm }: Pick<ArenaObject, 'kind' | 'radiusMm'>): THREE.Mesh {
+  const material =
+    kind === 'live'
+      ? new THREE.MeshStandardMaterial({ color: '#e3e8ee', roughness: 0.24, metalness: 0.85 })
+      : new THREE.MeshStandardMaterial({ color: '#16181c', roughness: 0.7 });
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(radiusMm, 32, 22), material);
+  ball.castShadow = true;
+  ball.receiveShadow = true;
+  return ball;
+}
+
 export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   const root = new THREE.Group();
   const floor = FLOOR_MATERIALS[cfg.floorMaterial];
@@ -1160,6 +1188,14 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
       ramp.position.set(x, 0, z);
       ramp.rotation.y = yawRad;
       root.add(ramp);
+    }
+
+    for (const { x, z, size } of track.room ? roomWalls(track.room) : []) {
+      const wall = new THREE.Mesh(rbox(...size), new THREE.MeshStandardMaterial({ color: '#eef1f4', roughness: 0.65 }));
+      wall.position.set(x, size[1] / 2, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      root.add(wall);
     }
 
     // Subtle dark competition border frame

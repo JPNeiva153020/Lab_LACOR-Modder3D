@@ -5,6 +5,10 @@ interface UiState {
   setPaletteOpen: (open: boolean) => void;
   partsOpen: boolean;
   setPartsOpen: (open: boolean) => void;
+  appearanceOpen: boolean;
+  setAppearanceOpen: (open: boolean) => void;
+  aiOpen: boolean;
+  setAiOpen: (open: boolean) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -12,4 +16,8 @@ export const useUiStore = create<UiState>((set) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   partsOpen: false,
   setPartsOpen: (partsOpen) => set({ partsOpen }),
+  appearanceOpen: false,
+  setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
+  aiOpen: false,
+  setAiOpen: (aiOpen) => set({ aiOpen }),
 }));

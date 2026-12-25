@@ -10,6 +10,7 @@ import {
   Home,
   Maximize2,
   MousePointer2,
+  Palette,
   PanelLeft,
   PanelRight,
   Play,
@@ -18,6 +19,7 @@ import {
   Scissors,
   Search,
   ShieldAlert,
+  Sparkles,
   Square,
   Undo2,
 } from 'lucide-react';
@@ -82,7 +84,7 @@ function ProjectName() {
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
-      className="w-28 xl:w-36 2xl:w-44 h-8 px-2 rounded bg-transparent hover:bg-raised focus:bg-input text-[13px] font-medium text-ink truncate"
+      className="w-28 2xl:w-44 h-8 px-2 rounded bg-transparent hover:bg-raised focus:bg-input text-[13px] font-medium text-ink truncate"
     />
   );
 }
@@ -228,6 +230,8 @@ export function TopBar() {
   const openHome = useProjectStore((s) => s.openHome);
   const exportCurrent = useProjectStore((s) => s.exportCurrent);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
+  const aiOpen = useUiStore((s) => s.aiOpen);
+  const setAppearanceOpen = useUiStore((s) => s.setAppearanceOpen);
   const history = useStudioHistory((s) => s[tab]);
   const saveFailed = !persistent || saveStatus === 'error';
 
@@ -293,6 +297,12 @@ export function TopBar() {
         )}
         <IconButton label="Exportar projeto" data-testid="btn-export" onClick={exportCurrent}>
           <Download className="w-4 h-4" />
+        </IconButton>
+        <IconButton label="Assistente de IA" data-testid="btn-ai" active={aiOpen} aria-pressed={aiOpen} onClick={() => useUiStore.getState().setAiOpen(!aiOpen)}>
+          <Sparkles className="w-4 h-4" />
+        </IconButton>
+        <IconButton label="Aparência" data-testid="btn-appearance" onClick={() => setAppearanceOpen(true)}>
+          <Palette className="w-4 h-4" />
         </IconButton>
         <IconButton
           label="Buscar comandos (Ctrl+K)"
