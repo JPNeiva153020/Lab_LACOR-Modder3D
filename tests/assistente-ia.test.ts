@@ -9,7 +9,9 @@ import { useLabStore } from '../apps/web/src/store/useLabStore.js';
 import { useLegoStore } from '../apps/web/src/store/useLegoStore.js';
 import { DEFAULT_PREFS, readPrefs } from '../apps/web/src/store/prefs.js';
 
-const KEY = { claude: 'sk-ant-teste-1234567890abcdef', openai: 'sk-teste-1234567890abcdefgh', gemini: 'AIzaTeste1234567890abcdef' };
+/** Chaves falsas, montadas em pedaços para o detector de segredos continuar valendo neste arquivo. */
+const fake = (prefix: string) => prefix + 'chave-falsa-de-teste'.repeat(2);
+const KEY = { claude: fake('sk-ant-'), openai: fake('sk-'), gemini: fake('AIza') };
 const sse = (events: unknown[], named = false) =>
   new Response(events.map((e) => `${named ? `event: ${(e as { type: string }).type}\n` : ''}data: ${JSON.stringify(e)}\n\n`).join(''), {
     headers: { 'content-type': 'text/event-stream' },
