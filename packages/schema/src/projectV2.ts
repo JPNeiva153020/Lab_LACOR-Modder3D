@@ -163,6 +163,40 @@ export const ArenaSectionSchema = z.object({
   codeVersions: z.array(CodeVersionSchema).max(MAX_CODE_VERSIONS).default([]),
 });
 
+export const LEGO_HUBS = ['spike', 'ev3'] as const;
+export const LEGO_PORTS = ['A', 'B', 'C', 'D', 'E', 'F', 'S1', 'S2', 'S3', 'S4'] as const;
+export const LEGO_DEVICES = [
+  'motor_left',
+  'motor_right',
+  'color_center',
+  'color_left',
+  'color_right',
+  'distance',
+  'touch',
+  'gyro',
+] as const;
+
+/** Robô com hub LEGO: o que está em cada porta e o programa. */
+export const LegoSectionSchema = z.object({
+  hub: z.enum(LEGO_HUBS),
+  ports: z.partialRecord(z.enum(LEGO_PORTS), z.enum(LEGO_DEVICES)),
+  /** Câmera presa na frente, para visão computacional. */
+  camera: z
+    .object({
+      heightMm: z.number().min(40).max(300),
+      tiltDeg: z.number().min(10).max(90),
+      fovDeg: z.number().min(30).max(110),
+      threshold: z.number().min(1).max(99),
+    })
+    .nullable()
+    .default(null),
+  /** Id de uma pista pronta ou uma pista desenhada em texto. */
+  track: z.string().max(1000),
+  mode: z.enum(['blocks', 'python']),
+  code: z.string().max(50_000),
+  blocks: z.string().max(1_000_000).optional(),
+});
+
 export const MAX_CUSTOM_PARTS = 200;
 
 /** Peça cadastrada pela equipe. O prefixo no id impede um arquivo de trocar uma peça do catálogo. */
@@ -200,6 +234,8 @@ export const LacorProjectV2Schema = z.object({
   cad: CadSectionSchema,
   assembly: AssemblySectionSchema,
   arena: ArenaSectionSchema,
+  /** Só existe em projetos que abriram a aba LEGO. */
+  lego: LegoSectionSchema.nullable().default(null),
   /** Peças cadastradas que este projeto usa, para ele abrir em qualquer computador. */
   customParts: z.array(CustomPartSchema).max(MAX_CUSTOM_PARTS).default([]),
 });
@@ -211,6 +247,9 @@ export type CadSection = z.infer<typeof CadSectionSchema>;
 export type AssemblySection = z.infer<typeof AssemblySectionSchema>;
 export type SavedLap = z.infer<typeof SavedLapSchema>;
 export type CodeVersion = z.infer<typeof CodeVersionSchema>;
+export type LegoSection = z.infer<typeof LegoSectionSchema>;
+export type LegoDevice = (typeof LEGO_DEVICES)[number];
+export type LegoPort = (typeof LEGO_PORTS)[number];
 export type ArenaSection = z.infer<typeof ArenaSectionSchema>;
 export type LacorProjectV2 = z.infer<typeof LacorProjectV2Schema>;
 
@@ -247,6 +286,7 @@ export function createEmptyProjectV2(
       mates: [],
     },
     arena: { activeArenaId: null, config: {}, laps: [], codeVersions: [] },
+    lego: null,
     customParts: [],
   };
 }

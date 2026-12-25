@@ -27,6 +27,7 @@ interface ArenaState extends LapHistory {
   keepCode: (code: string) => void;
   progress: TrackProgress;
   recordProgress: (t: ArenaTelemetry) => void;
+  resetProgress: () => void;
   config: RobotArenaConfig;
   setConfig: (update: (prev: RobotArenaConfig) => RobotArenaConfig) => void;
 }
@@ -43,6 +44,7 @@ export const useArenaStore = create<ArenaState>((set) => ({
     }),
   keepCode: (code) => set((s) => ({ codeVersions: withCodeVersion(s, code, new Date().toISOString()).history.codeVersions })),
   progress: NO_PROGRESS,
+  resetProgress: () => set({ progress: NO_PROGRESS }),
   recordProgress: (t) =>
     set(({ progress }) => {
       const next: TrackProgress = {

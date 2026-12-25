@@ -1,0 +1,522 @@
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Camera, Download, FastForward, Play, RotateCcw, Square, StepForward } from 'lucide-react';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, encodeTrack, type ArenaTelemetry } from '@lacor/physics-arena';
+import { LEGO_HUBS, type LegoDevice } from '@lacor/schema';
+import type { PythonStatus } from '@lacor/sim-kernel';
+import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, trackOf, type LegoProgram, type ProgramId } from '../lego/config.js';
+import { LegoRobot } from '../lego/robot.js';
+import { disposeObjectTree } from '../scene/disposeUtils.js';
+import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
+import { buildArenaStageMesh } from '../scene/robotArenaBuilder.js';
+import { applyStudioLight } from '../scene/studioLight.js';
+import { useProjectStore } from '../project/useProjectStore.js';
+import { useArenaStore } from '../store/useArenaStore.js';
+import { useLegoStore } from '../store/useLegoStore.js';
+import { MissionPanel } from './MissionPanel.js';
+import { VisionPanel } from './VisionPanel.js';
+
+const LegoBlocks = lazy(() => import('./LegoBlocks.js'));
+const PythonEditor = lazy(() => import('./PythonEditor.js'));
+
+/** Altura do centro do robô parado no chão, na física. */
+const GROUND_MM = 44.3;
+const MAX_LINES = 200;
+const TICK = 1 / 60;
+
+declare global {
+  interface Window {
+    __LACOR_LEGO_DEBUG__?: { run: () => void; advance: (seconds: number) => ArenaTelemetry | null };
+  }
+}
+
+interface View {
+  telemetry: ArenaTelemetry | null;
+  status: PythonStatus | null;
+  line: number;
+  paused: boolean;
+  variables: Array<[string, string]>;
+}
+const IDLE: View = { telemetry: null, status: null, line: 0, paused: false, variables: [] };
+
+export function LegoStudio({ active }: { active: boolean }) {
+  const config = useLegoStore((s) => s.config);
+  const { update, setHub, plug, toggleCamera, loadProgram, recordProgress } = useLegoStore.getState();
+  const customTrack = useArenaStore((s) => s.config.customTrack);
+  const projectName = useProjectStore((s) => s.currentName);
+  const { hub, ports, camera, track, mode, code } = config;
+  const [running, setRunning] = useState(false);
+  const [fast, setFast] = useState(false);
+  const [follow, setFollow] = useState(true);
+  const [view, setView] = useState<View>(IDLE);
+  const [lines, setLines] = useState<string[]>([]);
+  const live = useRef({ active, running, fast, follow });
+  live.current = { active, running, fast, follow };
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const outputRef = useRef<HTMLDivElement | null>(null);
+  const world = useRef<{
+    engine: ArenaPhysicsEngine;
+    ready: boolean;
+    scene: THREE.Scene;
+    stage: THREE.Object3D | null;
+    robotMesh: LegoRobotVisual | null;
+    robot: LegoRobot | null;
+    start: [number, number];
+    output: string[];
+    /** Linhas de import do programa em uso. */
+    imports: Set<number>;
+    wake: () => void;
+    advance: (steps: number) => void;
+    push: () => void;
+  } | null>(null);
+
+  const trackRef = useMemo(() => trackOf(track) ?? 'chicane_s', [track]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#141820');
+    const eye = new THREE.PerspectiveCamera(42, 1, 5, 10000);
+    eye.position.set(-380, 330, 480);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    container.appendChild(renderer.domElement);
+    applyStudioLight(scene, renderer, { extent: 1200, exposure: 0.9 });
+    const controls = new OrbitControls(eye, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 150;
+    controls.maxDistance = 2600;
+    controls.target.set(-620, 40, 90);
+
+    const engine = new ArenaPhysicsEngine(arenaConfigOf(useLegoStore.getState().config));
+    let frame = 0;
+    let idleFrames = 4;
+    let closed = false;
+    let last = performance.now();
+    let debt = 0;
+    let pushedAt = 0;
+
+    const place = () => {
+      const t = engine.getTelemetry();
+      const mesh = state.robotMesh;
+      if (!mesh) return;
+      // Parado antes da largada, o robô já aparece com as rodas no chão
+      mesh.root.position.set(t.posMm[0], t.simTimeSec === 0 ? GROUND_MM : t.posMm[1], t.posMm[2]);
+      mesh.root.quaternion.set(...t.quat);
+      mesh.setHub(state.robot?.hub.screen ?? '', state.robot?.hub.light ?? null);
+    };
+    const push = () => {
+      const { robot } = state;
+      const telemetry = engine.getTelemetry();
+      setView({
+        telemetry,
+        status: robot?.python.status ?? null,
+        line: robot?.python.line ?? 0,
+        paused: robot?.python.paused ?? false,
+        // Só para ler: o programa continua com todas as casas
+        variables: (robot?.python.variables() ?? []).map(([name, value]) => [name, value.replace(/^(-?\d+\.\d{2})\d+$/, '$1')]),
+      });
+      setLines((old) => (old.length === state.output.length && old.at(-1) === state.output.at(-1) ? old : [...state.output]));
+    };
+    const advance = (steps: number) => {
+      const { robot } = state;
+      if (!robot) return;
+      const { imports } = state;
+      for (let i = 0; i < steps && !robot.python.paused; i++) {
+        const t = engine.step(TICK, undefined, (s, dt) => robot.step(s, dt));
+        for (const [wheel, speed] of [[state.robotMesh?.leftWheel, t.wheelAngularVelRadS[0]], [state.robotMesh?.rightWheel, t.wheelAngularVelRadS[1]]] as const) {
+          if (wheel) wheel.rotation.x -= speed * TICK;
+        }
+        // Volta em pista desenhada não conta para a missão: ela pode ser minúscula
+        if (typeof trackOf(useLegoStore.getState().config.track) === 'string') recordProgress(t, state.start, robot.used);
+        // Importar biblioteca não tem o que ver: o passo a passo pula essas linhas
+        if (robot.python.paused && imports.has(robot.python.line)) robot.python.step();
+        if (robot.python.status.state !== 'running' && Math.abs(t.speedMs) < 0.005) {
+          setRunning(false);
+          live.current.running = false;
+          break;
+        }
+      }
+      place();
+    };
+    const draw = (now: number) => {
+      frame = 0;
+      if (closed || !live.current.active || container.clientWidth === 0) return;
+      const elapsed = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (live.current.running) {
+        debt += elapsed * (live.current.fast ? 4 : 1);
+        const steps = Math.floor(debt / TICK);
+        debt -= steps * TICK;
+        advance(steps);
+        if (now - pushedAt > 120 || !live.current.running) {
+          pushedAt = now;
+          push();
+        }
+      }
+      if (live.current.follow) {
+        const [x, , z] = engine.getTelemetry().posMm;
+        const shift = new THREE.Vector3(x, 40, z).sub(controls.target).multiplyScalar(0.12);
+        controls.target.add(shift);
+        eye.position.add(shift);
+        if (shift.length() > 0.2) idleFrames = Math.max(idleFrames, 2);
+      }
+      controls.update();
+      renderer.render(scene, eye);
+      if (live.current.running || --idleFrames > 0) frame = requestAnimationFrame(draw);
+    };
+    const wake = () => {
+      idleFrames = Math.max(idleFrames, 4);
+      if (!frame && !closed) {
+        last = performance.now();
+        frame = requestAnimationFrame(draw);
+      }
+    };
+    controls.addEventListener('change', wake);
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: w, clientHeight: h } = container;
+      if (w === 0 || h === 0) return;
+      eye.aspect = w / h;
+      eye.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      wake();
+    });
+    observer.observe(container);
+
+    const state: NonNullable<typeof world.current> = {
+      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, start: [0, 0], output: [], imports: new Set(), wake, advance, push,
+    };
+    world.current = state;
+    void engine.init().then(() => {
+      if (closed) return;
+      state.ready = true;
+      place();
+      push();
+      wake();
+    });
+    return () => {
+      closed = true;
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      controls.dispose();
+      disposeObjectTree(scene);
+      renderer.dispose();
+      renderer.domElement.remove();
+      world.current = null;
+    };
+  }, []);
+
+  /** Volta à largada e desliga o programa. */
+  const rewind = () => {
+    const w = world.current;
+    if (!w) return;
+    setRunning(false);
+    w.robot = null;
+    w.output = [];
+    if (w.ready) w.engine.reset({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(useLegoStore.getState().config) });
+    const t = w.engine.getTelemetry();
+    w.start = [t.posMm[0], t.posMm[2]];
+    w.robotMesh?.root.position.set(t.posMm[0], GROUND_MM, t.posMm[2]);
+    w.robotMesh?.root.quaternion.set(...t.quat);
+    w.robotMesh?.setHub('', null);
+    setLines([]);
+    w.push();
+    w.wake();
+  };
+
+  // Trocar peça, câmera ou pista remonta o robô na largada
+  useEffect(() => {
+    const w = world.current;
+    if (!w) return;
+    for (const old of [w.stage, w.robotMesh?.root]) {
+      if (!old) continue;
+      disposeObjectTree(old);
+      w.scene.remove(old);
+    }
+    w.stage = buildArenaStageMesh({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(config) }).root;
+    w.robotMesh = buildLegoRobot(config, GROUND_MM);
+    w.scene.add(w.stage, w.robotMesh.root);
+    rewind();
+  }, [hub, ports, camera?.heightMm, camera?.tiltDeg, camera === null, track]);
+
+  useEffect(() => {
+    if (active) world.current?.wake();
+  }, [active, running]);
+  useEffect(() => {
+    const el = outputRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
+
+  const start = (stepping: boolean) => {
+    const w = world.current;
+    if (!w?.ready) return;
+    rewind();
+    const { output } = w;
+    w.imports = new Set(useLegoStore.getState().config.code.split('\n').flatMap((l, i) => (/^(from|import)\b/.test(l) ? [i + 1] : [])));
+    w.robot = new LegoRobot(useLegoStore.getState().config, (text) => {
+      output.push(text);
+      if (output.length > MAX_LINES) output.splice(0, output.length - MAX_LINES);
+    });
+    if (stepping) w.robot.python.step();
+    setRunning(true);
+    live.current.running = true;
+    w.push();
+    w.wake();
+  };
+  const step = () => {
+    const w = world.current;
+    if (!w?.robot || w.robot.python.status.state !== 'running') return start(true);
+    w.robot.python.step();
+    setRunning(true);
+    w.wake();
+  };
+  const stop = () => {
+    setRunning(false);
+    const w = world.current;
+    if (w) w.robot = null;
+    w?.push();
+  };
+
+  useEffect(() => {
+    window.__LACOR_LEGO_DEBUG__ = {
+      run: () => start(false),
+      advance: (seconds) => {
+        world.current?.advance(Math.round(seconds * 60));
+        world.current?.push();
+        world.current?.wake();
+        return world.current?.engine.getTelemetry() ?? null;
+      },
+    };
+    return () => {
+      delete window.__LACOR_LEGO_DEBUG__;
+    };
+  });
+
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([code], { type: 'text/x-python' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${projectName.normalize('NFD').replace(/[^\w-]+/g, '-').slice(0, 40) || 'programa'}.py`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const { telemetry: t, status } = view;
+  const failed = status?.state === 'error' ? status : null;
+  const mark = failed ? failed.line : running && view.paused ? view.line : null;
+  const pose = t ? { xMm: t.posMm[0], zMm: t.posMm[2], yawRad: (t.yawDeg * Math.PI) / 180 } : { xMm: -620, zMm: 140, yawRad: 0 };
+  const ownTrack = customTrack ? encodeTrack(customTrack) : null;
+  const select = 'w-full h-8 bg-input border border-line rounded px-2 text-ink';
+  const tool = 'h-8 px-2.5 rounded bg-raised hover:bg-raised/70 text-ink flex items-center gap-1.5 text-[12px]';
+
+  return (
+    <div data-testid="lego-studio" className="flex-1 flex min-h-0 min-w-0">
+      <aside className="w-[236px] shrink-0 bg-panel border-r border-line overflow-y-auto text-[12px]">
+        <div className="[&>section]:max-h-none">
+          <MissionPanel />
+        </div>
+        <div className="p-3 space-y-3">
+          <div className="grid grid-cols-2 gap-1 bg-input p-0.5 rounded border border-line" role="group" aria-label="Hub">
+            {LEGO_HUBS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`lego-hub-${id}`}
+                aria-pressed={hub === id}
+                onClick={() => setHub(id)}
+                className={`h-7 rounded ${hub === id ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}
+              >
+                {id === 'spike' ? 'SPIKE Prime' : 'EV3'}
+              </button>
+            ))}
+          </div>
+
+          <fieldset className="space-y-1.5">
+            <legend className="mb-1.5 text-ink">Portas</legend>
+            {HUBS[hub].ports.map((port) => (
+              <label key={port} className="flex items-center gap-2">
+                <span className="w-5 text-ink-2 font-mono-tech">{port}</span>
+                <select
+                  data-testid={`lego-port-${port}`}
+                  value={ports[port] ?? ''}
+                  onChange={(e) => plug(port, (e.target.value || null) as LegoDevice | null)}
+                  className={select}
+                >
+                  <option value="">Vazia</option>
+                  {devicesFor(hub, port).map((d) => (
+                    <option key={d} value={d}>
+                      {DEVICES[d]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </fieldset>
+
+          <button
+            type="button"
+            data-testid="lego-camera"
+            aria-pressed={camera !== null}
+            onClick={toggleCamera}
+            className={`w-full min-h-8 rounded flex items-center justify-center gap-1.5 ${camera ? 'bg-accent/15 text-accent-ink' : 'bg-raised text-ink'}`}
+          >
+            <Camera className="w-4 h-4" />
+            {camera ? 'Câmera ligada' : 'Ligar câmera'}
+          </button>
+
+          <label className="block space-y-1">
+            <span className="text-ink-2">Pista</span>
+            <select data-testid="lego-track" value={track} onChange={(e) => update({ track: e.target.value })} className={select}>
+              {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.name}
+                </option>
+              ))}
+              {ownTrack && <option value={ownTrack}>Minha pista da Arena</option>}
+              {typeof trackRef !== 'string' && track !== ownTrack && <option value={track}>Pista do projeto</option>}
+            </select>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-ink-2">Programas prontos</span>
+            <select
+              data-testid="lego-program"
+              value=""
+              onChange={(e) => e.target.value && loadProgram(e.target.value as ProgramId)}
+              className={select}
+            >
+              <option value="">Trocar o programa…</option>
+              {(Object.entries(PROGRAMS) as Array<[ProgramId, LegoProgram]>).map(([id, p]) => (
+                <option key={id} value={id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <p className="text-[11px] text-ink-2 leading-snug">
+            Os comandos são os da biblioteca Pybricks. LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia este laboratório.
+          </p>
+        </div>
+      </aside>
+
+      <div className="relative flex-1 min-w-0">
+        <div ref={containerRef} className="absolute inset-0" />
+        <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5">
+          {running && !view.paused ? (
+            <button type="button" data-testid="lego-stop" onClick={stop} className={tool}>
+              <Square className="w-3.5 h-3.5" /> Parar
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="lego-run"
+              title="Rodar (Ctrl+Enter)"
+              onClick={() => {
+                const robot = world.current?.robot;
+                if (running && robot) {
+                  robot.python.resume();
+                  world.current?.wake();
+                } else start(false);
+              }}
+              className="h-8 px-3 rounded bg-accent-solid hover:bg-accent-solid/85 text-white flex items-center gap-1.5 text-[12px] font-medium"
+            >
+              <Play className="w-3.5 h-3.5" /> {running ? 'Continuar' : 'Rodar'}
+            </button>
+          )}
+          <button type="button" data-testid="lego-step" onClick={step} title="Roda uma linha e para" className={tool}>
+            <StepForward className="w-3.5 h-3.5" /> Uma linha
+          </button>
+          <button type="button" data-testid="lego-reset" onClick={rewind} className={tool}>
+            <RotateCcw className="w-3.5 h-3.5" /> Largada
+          </button>
+          <button type="button" aria-pressed={fast} onClick={() => setFast(!fast)} className={`${tool} ${fast ? 'text-accent-ink' : ''}`}>
+            <FastForward className="w-3.5 h-3.5" /> 4×
+          </button>
+          <label className={`${tool} cursor-pointer`}>
+            <input type="checkbox" checked={follow} onChange={(e) => { setFollow(e.target.checked); world.current?.wake(); }} /> Seguir o robô
+          </label>
+        </div>
+        {t && (
+          <dl data-testid="lego-readout" className="absolute bottom-2 left-2 px-3 py-2 rounded bg-panel/90 grid grid-cols-[auto_auto] gap-x-3 text-[12px] tabular-nums">
+            {[
+              ['Tempo', `${t.simTimeSec.toFixed(1).replace('.', ',')} s`],
+              ['Velocidade', `${Math.round(t.speedMs * 1000)} mm/s`],
+              ['Volta', t.lapTimesSec.length > 0 ? `${t.lapTimesSec.at(-1)!.toFixed(1).replace('.', ',')} s` : `${Math.round(t.lapProgress * 100)}%`],
+            ].map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-ink-2">{label}</dt>
+                <dd className="text-ink text-right">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+
+      <section className="w-[min(500px,42vw)] shrink-0 bg-panel border-l border-line flex flex-col min-h-0">
+        <div className="h-9 shrink-0 px-2 flex items-center gap-1 border-b border-line text-[12px]">
+          {(['blocks', 'python'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`lego-mode-${id}`}
+              aria-pressed={mode === id}
+              onClick={() => update({ mode: id })}
+              className={`h-7 px-3 rounded ${mode === id ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}
+            >
+              {id === 'blocks' ? 'Blocos' : 'Python'}
+            </button>
+          ))}
+          <button type="button" onClick={download} title="Baixar o programa em .py" aria-label="Baixar o programa em .py" className="ml-auto h-7 w-7 grid place-items-center rounded text-ink-2 hover:text-ink hover:bg-raised">
+            <Download className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="flex-1 min-h-[140px]">
+          <Suspense fallback={<p className="p-3 text-[12px] text-ink-2">Carregando o editor…</p>}>
+            {mode === 'python' ? (
+              <PythonEditor code={code} line={mark} onChange={(next) => update({ code: next })} onRun={() => start(false)} />
+            ) : (
+              active && (
+                <LegoBlocks config={config} onChange={(next, blocks) => {
+                  const { config: now } = useLegoStore.getState();
+                  if (now.blocks !== blocks || (next !== null && next !== now.code)) update({ blocks, ...(next !== null && { code: next }) });
+                }} />
+              )
+            )}
+          </Suspense>
+        </div>
+        <div className="shrink-0 max-h-[52%] overflow-y-auto border-t border-line">
+          {failed && (
+            <p role="alert" data-testid="lego-error" className="px-3 py-2 text-[12px] text-danger-ink leading-snug">
+              {failed.line ? `Linha ${failed.line}: ` : ''}
+              {failed.message}
+            </p>
+          )}
+          {mode === 'blocks' && running && view.paused && (
+            <p data-testid="lego-paused-at" className="px-3 py-2 text-[12px] text-ink-2">
+              Próximo comando: <code className="text-ink font-mono-tech">{code.split('\n')[view.line - 1]?.trim()}</code>
+            </p>
+          )}
+          {view.variables.length > 0 && (
+            <dl data-testid="lego-variables" className="px-3 py-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] font-mono-tech border-b border-line">
+              {view.variables.map(([name, value]) => (
+                <div key={name} className="flex gap-1.5">
+                  <dt className="text-ink-2">{name}</dt>
+                  <dd className="text-ink">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div ref={outputRef} data-testid="lego-output" aria-label="Saída do programa" className="h-[76px] overflow-y-auto px-3 py-1.5 text-[11px] font-mono-tech text-ink whitespace-pre-wrap select-text">
+            {lines.length > 0 ? lines.join('\n') : <span className="text-ink-2">O que o programa escrever com print aparece aqui.</span>}
+          </div>
+          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} onChange={(next) => update({ camera: next })} />}
+        </div>
+      </section>
+    </div>
+  );
+}

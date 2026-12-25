@@ -76,6 +76,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 /** Abre no primeiro estúdio com conteúdo, para nunca herdar a aba do projeto anterior. */
 export function initialStudio(project: LacorProjectV2): WorkspaceTab {
   if (project.electronics.parts.length > 0) return 'electronics';
+  if (project.lego) return 'lego';
   if (project.cad.documents.length > 0) return 'cad';
   if (project.assembly.parts.length > 0) return 'assembly';
   return 'electronics';

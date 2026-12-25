@@ -1,6 +1,10 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import type { ErcReport } from '@lacor/circuit-core';
 import type { TrackProgress } from '../store/useArenaStore.js';
+import type { RobotProgress } from './useRobotProgress.js';
+import type { LegoSection } from '@lacor/schema';
+import { EMPTY_BLOCKS, defaultLego, portOf, setupCode } from '../lego/config.js';
+import type { LegoProgress } from '../store/useLegoStore.js';
 import type { ProjectTemplate } from './templates.js';
 
 /** O que uma missão pode observar. A correção é feita só com isso, sem gabarito fixo. */
@@ -12,6 +16,11 @@ export interface MissionContext {
   code: string;
   /** Só conta quando o código do aluno dirige o robô. */
   track: TrackProgress;
+  /** Só nas missões com `usesStudios`. */
+  robot?: RobotProgress | null;
+  /** A montagem do aluno está na Arena. */
+  ownRobotInArena?: boolean;
+  lego?: LegoProgress & { config: LegoSection };
 }
 
 export interface MissionStep {
@@ -24,6 +33,8 @@ export interface MissionStep {
 export interface Mission extends ProjectTemplate {
   missionId: string;
   goal: string;
+  /** Mostra os passos também no CAD e na Montagem. */
+  usesStudios?: boolean;
   steps: MissionStep[];
 }
 
@@ -66,6 +77,28 @@ const litSafely = (ctx: MissionContext) =>
 /** Baixo de propósito: em computador lento, o tempo simulado anda bem mais devagar que o relógio. */
 export const MIN_SIM_MS = 60;
 const simulated = (ctx: MissionContext) => ctx.simTimeMs >= MIN_SIM_MS;
+
+const between = (value: number | undefined, min: number, max: number) =>
+  value !== undefined && value >= min && value <= max;
+
+/** Furos abertos na peça, contando repetições e espelho. */
+const holes = ({ robot }: MissionContext) =>
+  (robot?.features ?? [])
+    .filter((f) => f.enabled && f.op === 'subtract' && (f.kind === 'cylinder' || f.kind === 'mount_cutout'))
+    .reduce(
+      (sum, f) =>
+        sum +
+        (f.kind === 'mount_cutout' ? 2 : 1) *
+          (f.pattern && f.pattern.kind !== 'none' ? f.pattern.count : 1) *
+          (f.mirrorAxis && f.mirrorAxis !== 'none' ? 2 : 1),
+      0,
+    );
+const mounted = ({ robot }: MissionContext, refId: string) => robot?.parts.some((p) => p.refId === refId) ?? false;
+
+const hasMotors = ({ lego }: MissionContext) =>
+  lego !== undefined && Boolean(portOf(lego.config, 'motor_left') && portOf(lego.config, 'motor_right'));
+const usedColor = ({ lego }: MissionContext) => lego?.used.some((u) => u.startsWith('color_')) ?? false;
+const FAST_LEGO_LAP_SEC = 45;
 
 const FAST_LAP_SEC = 8;
 const withoutComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
@@ -277,6 +310,236 @@ export const MISSIONS: Mission[] = [
         title: `Faça uma volta em menos de ${FAST_LAP_SEC} segundos`,
         hint: 'Corrija na medida do erro: quanto mais longe do centro, mais forte a curva. O exemplo “Seguidor de linha” mostra como.',
         done: ({ track }) => track.bestLapSec !== null && track.bestLapSec < FAST_LAP_SEC,
+      },
+    ],
+  },
+  {
+    id: 'mission-own-robot',
+    missionId: 'own-robot',
+    name: 'Do desenho à pista',
+    summary: 'Desenhe a base no CAD, monte o robô em cima dela e complete uma volta.',
+    goal: 'Um robô seu, do começo ao fim: base desenhada, peças montadas e volta na pista.',
+    category: 'line_follower',
+    circuitId: 'preset-line-follower-v2',
+    firmwareId: 'fw-line-follower',
+    arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
+    usesStudios: true,
+    steps: [
+      {
+        id: 'plate',
+        title: 'No CAD 3D, crie a base: uma caixa de 80 a 120 mm de largura, 100 a 160 de profundidade e 2 a 6 de altura',
+        hint: 'Abra a aba CAD 3D e adicione uma Caixa. Mude largura, altura e profundidade no painel da esquerda.',
+        done: ({ robot }) =>
+          robot?.features.some(
+            (f) =>
+              f.enabled &&
+              f.kind === 'box' &&
+              f.op === 'add' &&
+              between(f.params.width, 80, 120) &&
+              between(f.params.depth, 100, 160) &&
+              between(f.params.height, 2, 6),
+          ) ?? false,
+      },
+      {
+        id: 'holes',
+        title: 'Abra pelo menos dois furos para os parafusos',
+        hint: 'Adicione um Cilindro com raio de 1,6 mm, mais alto que a base, e mude a operação para Cortar. Ctrl+D duplica o furo.',
+        done: (ctx) => holes(ctx) >= 2,
+      },
+      {
+        id: 'insert',
+        title: 'Na Montagem 3D, insira a peça do CAD',
+        hint: 'Clique em “Inserir Peça Atual do CAD 3D”. Depois mude o Y para 12, a altura do eixo das rodas.',
+        done: ({ robot }) => robot?.parts.some((p) => p.sourceKind === 'cad_active') ?? false,
+      },
+      {
+        id: 'parts',
+        title: 'Monte uma roda de cada lado, a barra de linha e a bateria',
+        hint: 'Adicione a peça e clique em Snap: ela encaixa na base. Na segunda roda, ponha um X negativo antes do Snap.',
+        done: (ctx) => {
+          const wheels = ctx.robot?.parts.filter((p) => p.sourceKind === 'wheel') ?? [];
+          return (
+            wheels.some((w) => w.positionMm[0] < 0) &&
+            wheels.some((w) => w.positionMm[0] > 0) &&
+            mounted(ctx, 'sensor.ir.line_5ch') &&
+            BATTERIES.some((id) => mounted(ctx, id))
+          );
+        },
+      },
+      {
+        id: 'inspect',
+        title: 'Passe no gabarito Seguidor Pro sem peças se atravessando',
+        hint: 'Escolha o gabarito à direita. Se houver colisão, a lista mostra quais peças separar.',
+        done: ({ robot }) =>
+          robot !== null &&
+          robot !== undefined &&
+          robot.gaugeId === 'line_follower_pro' &&
+          robot.parts.length >= 5 &&
+          robot.gaugePassed &&
+          robot.collisions === 0,
+      },
+      {
+        id: 'launch',
+        title: 'Envie a montagem para a Arena 3D',
+        hint: 'O botão azul fica no fim do painel direito da Montagem.',
+        done: ({ ownRobotInArena }) => ownRobotInArena ?? false,
+      },
+      {
+        id: 'lap',
+        title: 'Ligue o código e complete uma volta com o seu robô',
+        hint: 'O peso e o tamanho da sua montagem valem na física. Se o robô escapar da linha, diminua a velocidade no código.',
+        done: ({ track, ownRobotInArena }) => Boolean(ownRobotInArena) && track.laps > 0,
+      },
+    ],
+  },
+  {
+    id: 'mission-lego-moves',
+    missionId: 'lego-moves',
+    name: 'LEGO: primeiros movimentos',
+    summary: 'Ligue os motores do SPIKE e monte um caminho com blocos.',
+    goal: 'Um robô que anda, vira e repete, tudo em blocos.',
+    category: 'training',
+    lego: () => {
+      const base = { ...defaultLego('spike'), ports: {}, mode: 'blocks' as const, blocks: EMPTY_BLOCKS };
+      return { ...base, code: `${setupCode(base)}\n` };
+    },
+    steps: [
+      {
+        id: 'motors',
+        title: 'Ligue o motor esquerdo e o motor direito em duas portas',
+        hint: 'No painel da esquerda, escolha Motor esquerdo na porta A e Motor direito na porta B.',
+        done: hasMotors,
+      },
+      {
+        id: 'straight',
+        title: 'Faça o robô andar pelo menos 200 mm',
+        hint: 'Em Movimento, arraste Andar para dentro de “Quando o programa começar”. Depois clique em Rodar.',
+        done: ({ lego }) => (lego?.farthestMm ?? 0) >= 190,
+      },
+      {
+        id: 'turn',
+        title: 'Junte um bloco Virar e rode de novo',
+        hint: 'Positivo vira para a direita; negativo, para a esquerda.',
+        done: ({ lego }) => Boolean(lego?.ran) && lego!.farthestMm >= 190 && lego!.config.code.includes('robo.turn('),
+      },
+      {
+        id: 'loop',
+        title: 'Coloque andar e virar dentro de um Repetir para fazer um quadrado',
+        hint: 'O bloco Repetir fica em Controle. Um quadrado tem 4 lados de 90 graus. Veja o código pronto na aba Python.',
+        done: ({ lego }) => Boolean(lego?.ran) && /for _ in range\(\d+\):\s+robo\.(straight|turn)[^\n]*\s+robo\.(straight|turn)/.test(lego!.config.code),
+      },
+    ],
+  },
+  {
+    id: 'mission-lego-line',
+    missionId: 'lego-line',
+    name: 'LEGO: seguidor de linha',
+    summary: 'Leia a luz da pista e complete uma volta com blocos ou Python.',
+    goal: 'O mesmo raciocínio das provas de robótica, com um sensor de cor.',
+    category: 'line_follower',
+    lego: () => {
+      const base = { ...defaultLego('spike'), ports: { A: 'motor_left' as const, B: 'motor_right' as const } };
+      return { ...base, code: `${setupCode(base)}\n\n# Ligue o sensor de cor no painel e escreva seu programa aqui.\n` };
+    },
+    steps: [
+      {
+        id: 'sensor',
+        title: 'Ligue um sensor de cor no centro',
+        hint: 'Escolha a porta C no painel da esquerda.',
+        done: ({ lego }) => Boolean(lego && portOf(lego.config, 'color_center')),
+      },
+      {
+        id: 'read',
+        title: 'Rode um programa que use o sensor',
+        hint: 'Em Python: print(cor.reflection()). Preto dá perto de 0 e branco, perto de 100.',
+        done: usedColor,
+      },
+      {
+        id: 'edge',
+        title: 'Siga a borda da linha por 500 mm',
+        hint: 'Se a luz passou de 50, o sensor saiu para o branco: vire para um lado. Se não, vire para o outro. Repita sem parar.',
+        done: (ctx) => usedColor(ctx) && (ctx.lego?.farthestMm ?? 0) >= 500,
+      },
+      {
+        id: 'lap',
+        title: 'Complete uma volta',
+        hint: 'Se o robô perder a linha nas curvas, diminua a velocidade. O programa pronto “Seguir linha com um sensor” mostra uma solução.',
+        done: (ctx) => usedColor(ctx) && (ctx.lego?.laps ?? 0) > 0,
+      },
+      {
+        id: 'fast',
+        title: `Faça uma volta em menos de ${FAST_LEGO_LAP_SEC} segundos`,
+        hint: 'Vire conforme o tamanho do erro, em vez de sempre o mesmo tanto. Aí dá para aumentar a velocidade.',
+        done: ({ lego }) => lego?.bestLapSec != null && lego.bestLapSec < FAST_LEGO_LAP_SEC,
+      },
+    ],
+  },
+  {
+    id: 'mission-lego-vision',
+    missionId: 'lego-vision',
+    name: 'Visão computacional: a câmera na pista',
+    summary: 'Veja a imagem virar números e dirija só com a câmera.',
+    goal: 'Entender o caminho da imagem até a decisão: foto, preto e branco, centro da linha.',
+    category: 'line_follower',
+    lego: () => {
+      const base = { ...defaultLego('spike'), ports: { A: 'motor_left' as const, B: 'motor_right' as const } };
+      return { ...base, code: `${setupCode(base)}\n` };
+    },
+    steps: [
+      {
+        id: 'camera',
+        title: 'Ligue a câmera',
+        hint: 'O botão fica no painel da esquerda, embaixo das portas. As imagens aparecem embaixo do programa.',
+        done: ({ lego }) => Boolean(lego?.config.camera),
+      },
+      {
+        id: 'print',
+        title: 'Escreva na saída a posição da linha que a câmera vê',
+        hint: 'Em Python: print(camera.line()). Nos blocos: Escrever, com “câmera: posição da linha”.',
+        done: ({ lego }) => Boolean(lego?.used.includes('camera')) && /print\(.*camera\.line\(\)/.test(lego!.config.code),
+      },
+      {
+        id: 'steer',
+        title: 'Vire o robô com esse número e ande 500 mm',
+        hint: 'robo.drive(100, camera.line()) quase resolve. Quando a linha some da imagem, camera.line() dá None: trate esse caso.',
+        done: ({ lego }) => Boolean(lego?.used.includes('camera')) && !lego!.used.some((u) => u.startsWith('color_')) && lego!.farthestMm >= 500,
+      },
+      {
+        id: 'lap',
+        title: 'Complete uma volta só com a câmera',
+        hint: 'Guarde o último valor da linha para saber para que lado girar quando ela sumir.',
+        done: ({ lego }) => Boolean(lego?.used.includes('camera')) && !lego!.used.some((u) => u.startsWith('color_')) && lego!.laps > 0,
+      },
+    ],
+  },
+  {
+    id: 'mission-event-rehearsal',
+    missionId: 'event-rehearsal',
+    name: 'Ensaio da prova de resgate',
+    summary: 'Pista no estilo OBR: uma volta limpa, depois três seguidas sem encostar no robô.',
+    goal: 'Uma volta boa pode ser sorte. Três seguidas mostram que o robô está pronto.',
+    category: 'line_follower',
+    areas: ['events'],
+    circuitId: 'preset-line-follower-sonar',
+    cadId: 'cad-line-follower-v2',
+    assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-obr',
+    arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
+    arenaConfig: { lineTrackTemplate: 'obr_completa' },
+    steps: [
+      {
+        id: 'lap',
+        title: 'Complete uma volta com o código ligado',
+        hint: 'Abra a Arena 3D e clique em “Ligar o código”. O robô passa por falhas na linha, cruzamento e obstáculo.',
+        done: ({ track }) => track.laps > 0,
+      },
+      {
+        id: 'three',
+        title: 'Complete três voltas seguidas, sem voltar à largada',
+        hint: 'Se ele falhar na segunda ou na terceira, veja em Voltas em que parte da pista o erro cresce.',
+        done: ({ track }) => track.laps >= 3,
       },
     ],
   },

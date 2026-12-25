@@ -29,6 +29,7 @@ import {
   COMPETITION_GAUGES,
   LACOR_ASSEMBLY_PRESETS,
   LACOR_CAD_PRESETS,
+  getPartAabb,
   type AssemblyAnalysisReport,
   type CadEvalResult,
 } from '@lacor/cad-kernel';
@@ -37,7 +38,9 @@ import { cyl, propellerBlade } from '../scene/partShapes.js';
 import { buildSpokedWheel } from '../scene/wheelBuilder.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { buildComponentMesh } from '../scene/componentBuilders.js';
-import { useAssemblyStore } from '../store/useAssemblyStore.js';
+import { AlignPanel } from './AlignPanel.js';
+import { RegulationReport } from './RegulationReport.js';
+import { selectedIds, useAssemblyStore } from '../store/useAssemblyStore.js';
 import { useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 
@@ -235,6 +238,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   const newBlankAssembly = useAssemblyStore((s) => s.newBlankAssembly);
   const setGaugeId = useAssemblyStore((s) => s.setGaugeId);
   const selectPart = useAssemblyStore((s) => s.selectPart);
+  const extraIds = useAssemblyStore((s) => s.extraIds);
+  const { toggleSelect, moveParts } = useAssemblyStore.getState();
+  const [reportOpen, setReportOpen] = useState(false);
   const addCatalogPart = useAssemblyStore((s) => s.addCatalogPart);
   const library = usePartsStore((s) => s.library);
   const projectParts = usePartsStore((s) => s.projectParts);
@@ -373,33 +379,53 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     });
     tc.addEventListener('change', wakeForGizmo);
     tc.addEventListener('objectChange', () => {
-      if (tc.object) setLiveSize(describeMove(tc.object, tc.mode));
+      const { object } = tc;
+      if (!object) return;
+      setLiveSize(describeMove(object, tc.mode));
+      const { doc: current, selectedPartId: id, extraIds: extra } = useAssemblyStore.getState();
+      const start = current.parts.find((p) => p.id === id)?.positionMm;
+      if (!start || tc.mode !== 'translate' || extra.length === 0) return;
+      for (const holder of partsRoot.children) {
+        const part = current.parts.find((p) => p.id === holder.userData.pickId);
+        if (!part || part.locked || !extra.includes(part.id)) continue;
+        holder.position.set(...part.positionMm).add(object.position).sub(new THREE.Vector3(...start));
+      }
+      overlayRoot.children.forEach((o) => o instanceof THREE.BoxHelper && o.update());
     });
     tc.addEventListener('mouseUp', () => {
       setLiveSize(null);
       const obj = tc.object;
       const pid = attachedPartIdRef.current;
-      if (obj && pid) useAssemblyStore.getState().updatePart(pid, readPose(obj));
+      if (!obj || !pid) return;
+      const store = useAssemblyStore.getState();
+      const start = store.doc.parts.find((p) => p.id === pid)?.positionMm;
+      const ids = selectedIds(store);
+      if (tc.mode === 'translate' && start && ids.length > 1) {
+        const { positionMm: end } = readPose(obj);
+        const move: [number, number, number] = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
+        store.moveParts(Object.fromEntries(ids.map((id) => [id, move])));
+      } else store.updatePart(pid, readPose(obj));
     });
 
-    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray) => {
-      useAssemblyStore.getState().selectPart(pickedId(firstSolidHit(ray, [partsRoot])?.object ?? null));
+    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray, add) => {
+      const id = pickedId(firstSolidHit(ray, [partsRoot])?.object ?? null);
+      const store = useAssemblyStore.getState();
+      if (add) id && store.toggleSelect(id);
+      else store.selectPart(id);
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
       if (!activeRef.current || isTyping(ev.target)) return;
       const k = ev.key.toLowerCase();
-      const { doc: current, selectedPartId: id, duplicatePart, removePart: remove, selectPart: select } =
-        useAssemblyStore.getState();
-      const locked = current.parts.find((p) => p.id === id)?.locked;
+      const { selectedPartId: id, duplicateSelected, removeSelected, selectPart: select } = useAssemblyStore.getState();
       if (ev.ctrlKey || ev.metaKey) {
         if (k !== 'd' || !id) return;
         ev.preventDefault();
-        duplicatePart(id);
+        duplicateSelected();
       } else if (k === 'g') setGizmoMode('translate');
       else if (k === 'r') setGizmoMode('rotate');
       else if (k === 'escape') select(null);
-      else if ((k === 'delete' || k === 'backspace') && id && !locked) remove(id);
+      else if ((k === 'delete' || k === 'backspace') && id) removeSelected();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -543,7 +569,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
               attrs,
             },
             manifest,
-            selected: part.id === selectedPartId,
+            selected: part.id === selectedPartId || extraIds.includes(part.id),
             alert: collidingIds.has(part.id) ? 'critical' : 'none',
             viewMode: '3d',
             baseYOffsetMm: 0,
@@ -569,6 +595,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         );
         holder.add(nodeObj);
         partsRoot.add(holder);
+        if (extraIds.length > 0 && (part.id === selectedPartId || extraIds.includes(part.id))) {
+          overlayRoot.add(new THREE.BoxHelper(holder, part.id === selectedPartId ? '#f8fafc' : '#3b82f6'));
+        }
         if (part.id === selectedPartId && !part.locked && transformRef.current) {
           attachedPartIdRef.current = part.id;
           transformRef.current.attach(holder);
@@ -631,7 +660,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     }
 
     wakeRef.current();
-  }, [doc, analysis, selectedPartId, showGauge, showCom, showMates, cadVersion, activeCadMesh]);
+  }, [doc, analysis, selectedPartId, extraIds, showGauge, showCom, showMates, cadVersion, activeCadMesh]);
 
   // Auto-frame camera cleanly when switching assembly presets
   useEffect(() => {
@@ -817,12 +846,12 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           </div>
           <div className="space-y-1 max-h-[190px] overflow-y-auto pr-0.5">
             {doc.parts.map((p) => {
-              const sel = p.id === selectedPartId;
+              const sel = p.id === selectedPartId || extraIds.includes(p.id);
               const mate = doc.mates.find((m) => m.childPartId === p.id);
               return (
                 <div
                   key={p.id}
-                  onClick={() => selectPart(p.id)}
+                  onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelect(p.id) : selectPart(p.id))}
                   className={`px-2 py-1 rounded border cursor-pointer flex items-center justify-between gap-1 ${
                     sel
                       ? 'bg-raised border-accent'
@@ -853,8 +882,17 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           </div>
         </div>
 
+        <AlignPanel
+          count={extraIds.length + 1}
+          boxes={() => {
+            const store = useAssemblyStore.getState();
+            return selectedIds(store).map((id) => ({ id, ...getPartAabb(store.doc.parts.find((p) => p.id === id)!) }));
+          }}
+          onMove={moveParts}
+        />
+
         {/* Selected Part Transform & Magnetic Mate Snap */}
-        {selectedPart && (
+        {selectedPart && extraIds.length === 0 && (
           <div className="p-2 rounded bg-input border border-line space-y-2">
             <div className="flex items-center justify-between gap-1">
               <span className="font-semibold text-ink truncate">{selectedPart.name}</span>
@@ -1004,7 +1042,9 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
             (selectedPart?.locked
               ? 'Esta peça é a base da montagem e fica fixa.'
               : selectedPart
-                ? 'Puxe as setas. Ctrl+D duplica, Delete apaga.'
+                ? extraIds.length > 0
+                  ? 'Puxe as setas para mover todas juntas. Shift+clique tira ou põe uma peça.'
+                  : 'Puxe as setas. Shift+clique escolhe mais peças. Ctrl+D duplica, Delete apaga.'
                 : 'Clique em uma peça para editar.')}
         </div>
       </div>
@@ -1165,6 +1205,14 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         <div className="mt-auto space-y-1.5 pt-2 border-t border-line">
           <button
             type="button"
+            data-testid="btn-regulation-report"
+            onClick={() => setReportOpen(true)}
+            className="w-full h-8 rounded bg-raised hover:bg-raised/70 text-ink text-[12px]"
+          >
+            Relatório para a inspeção
+          </button>
+          <button
+            type="button"
             data-testid="btn-send-assembly-to-arena"
             onClick={async () => {
               const spec = sendAssemblyToArena();
@@ -1193,6 +1241,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           )}
         </div>
       </aside>
+      {reportOpen && <RegulationReport onClose={() => setReportOpen(false)} />}
     </div>
   );
 }

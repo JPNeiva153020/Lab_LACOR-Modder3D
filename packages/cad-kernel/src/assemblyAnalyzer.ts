@@ -101,7 +101,7 @@ function getEffectiveDimensions(part: AssemblyPartNode): [number, number, number
   return [ew, eh, ed];
 }
 
-function getPartAabb(part: AssemblyPartNode): {
+export function getPartAabb(part: AssemblyPartNode): {
   min: [number, number, number];
   max: [number, number, number];
 } {

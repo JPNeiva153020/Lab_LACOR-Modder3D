@@ -75,6 +75,48 @@ const SONAR_NO_ECHO_US = 38_000;
 /** Saída do sensor de cor com o filtro cheio de luz e escala de 100%. */
 const COLOR_FULL_HZ = 100_000;
 
+/** Trecho do sinal de um pino digital: nível no começo e cada troca, em milissegundos simulados. */
+export interface PinTrace {
+  fromMs: number;
+  toMs: number;
+  startHigh: boolean;
+  edges: Array<{ ms: number; high: boolean }>;
+}
+
+const TRACE_EDGES = 16_384;
+const CYCLES_PER_MS = ATMEGA328P_FREQ_HZ / 1000;
+
+/** Últimas trocas de nível de um pino, em memória fixa. */
+class EdgeRing {
+  private readonly cycles = new Float64Array(TRACE_EDGES);
+  private readonly levels = new Uint8Array(TRACE_EDGES);
+  private count = 0;
+
+  push(cycle: number, high: boolean): void {
+    this.cycles[this.count % TRACE_EDGES] = cycle;
+    this.levels[this.count % TRACE_EDGES] = high ? 1 : 0;
+    this.count++;
+  }
+
+  read(from: number, now: number, currentHigh: boolean): PinTrace {
+    const edges: PinTrace['edges'] = [];
+    const oldest = Math.max(0, this.count - TRACE_EDGES);
+    let i = this.count - 1;
+    for (; i >= oldest && this.cycles[i % TRACE_EDGES] >= from; i--) {
+      edges.push({ ms: this.cycles[i % TRACE_EDGES] / CYCLES_PER_MS, high: this.levels[i % TRACE_EDGES] === 1 });
+    }
+    edges.reverse();
+    // Sinal rápido demais para a memória: mostra só o trecho que restou
+    const lost = i < oldest && oldest > 0 && edges.length > 0;
+    return {
+      fromMs: lost ? edges[0].ms : from / CYCLES_PER_MS,
+      toMs: now / CYCLES_PER_MS,
+      startHigh: edges.length > 0 ? !edges[0].high : currentHigh,
+      edges,
+    };
+  }
+}
+
 export interface AvrRuntimeSnapshot {
   cycles: number;
   simTimeMs: number;
@@ -117,6 +159,7 @@ export class AvrSimulationRunner {
   private readonly highSince: Record<string, number> = {};
   private readonly highCycles: Record<string, number> = {};
   private duty: Record<string, number> = {};
+  private readonly traces = new Map<string, EdgeRing>();
   private serialCallback: ((byte: number) => void) | null = null;
 
   constructor() {
@@ -164,12 +207,14 @@ export class AvrSimulationRunner {
       this.highCycles[key] = 0;
       this.duty[key] = 0;
     }
+    for (const key of this.traces.keys()) this.traces.set(key, new EdgeRing());
     this.servoAngleD9 = null;
     this.cpu.data[DATA_GPIOR0] = this.distanceCm;
   }
 
   private trackPin(key: string, high: boolean): void {
     if (this.pins[key] === high) return;
+    this.traces.get(key)?.push(this.cpu.cycles, high);
     if (high) this.highSince[key] = this.cpu.cycles;
     else this.highCycles[key] += this.cpu.cycles - this.highSince[key];
     this.pins[key] = high;
@@ -214,6 +259,21 @@ export class AvrSimulationRunner {
     }
     const halfPeriod = scale > 0 ? ATMEGA328P_FREQ_HZ / hz / 2 : CYCLES_PER_US * 500;
     this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(halfPeriod));
+  }
+
+  /** Escolhe os pinos digitais do osciloscópio. Os demais não gastam nada. */
+  watchPins(keys: string[]): void {
+    for (const key of this.traces.keys()) if (!keys.includes(key)) this.traces.delete(key);
+    for (const key of keys) if (key in this.pins && !this.traces.has(key)) this.traces.set(key, new EdgeRing());
+  }
+
+  readTrace(key: string, windowMs: number): PinTrace | null {
+    const { cycles } = this.cpu;
+    return this.traces.get(key)?.read(Math.max(0, cycles - windowMs * CYCLES_PER_MS), cycles, this.pins[key]) ?? null;
+  }
+
+  readAnalogVolts(channel: number): number {
+    return this.analogVolts[channel] ?? 0;
   }
 
   private readPin(pin: number): boolean {

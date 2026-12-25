@@ -1,6 +1,6 @@
 import { CATALOG_BY_ID, LACOR_PRESETS } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
-import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, type ArenaTelemetry, type TrackRef } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, type ArenaTelemetry, type RobotArenaConfig, type TrackRef } from '@lacor/physics-arena';
 import { AvrSimulationRunner, FIRMWARE_PRESETS, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import { wiredColors, wiredSonars } from '../../apps/web/src/sim/benchInputs.js';
 import { stepFirmwareRobot } from '../../apps/web/src/sim/firmwareRobot.js';
@@ -23,6 +23,7 @@ export async function drive(
     track = 'chicane_s' as TrackRef,
     noisePct = DEFAULT_ARENA_CONFIG.ambientLightNoisePct,
     onStep = (_t: ArenaTelemetry) => {},
+    config = {} as Partial<RobotArenaConfig>,
   } = {},
 ) {
   const compiled = compileArduinoSubsetToAvr(code);
@@ -37,6 +38,7 @@ export async function drive(
     scenario: 'line_follower',
     controlMode: 'firmware',
     ambientLightNoisePct: noisePct,
+    ...config,
     ...(typeof track === 'string' ? { lineTrackTemplate: track } : { lineTrackTemplate: 'custom', customTrack: track }),
   });
   await engine.init();

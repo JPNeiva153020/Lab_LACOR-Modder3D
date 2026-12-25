@@ -49,6 +49,7 @@ describe('modelos de projeto', () => {
     const project = await buildProjectFromTemplate(template, { projectId: 'p', now: 't' });
     expect(LacorProjectV2Schema.parse(JSON.parse(JSON.stringify(project)))).toEqual(project);
     expect(project.electronics.parts.length > 0).toBe(Boolean(template.circuitId));
+    expect(Boolean(project.lego)).toBe(Boolean(template.lego));
     expect(project.cad.documents.length > 0).toBe(Boolean(template.cadId));
     expect(project.assembly.parts.length > 0).toBe(Boolean(template.assemblyId));
     expect(Object.keys(project.electronics.firmwaresByMcuId)).toHaveLength(

@@ -229,6 +229,8 @@ export interface RobotArenaConfig {
   useCustomCadChassis?: boolean;
   customCadMassGrams?: number | null;
   compiledAssembly?: CompiledArenaRobotSpec | null;
+  /** Motores e distância entre as rodas de um robô que não usa os motores da lista. */
+  driveTrain?: { motor: Omit<MotorPreset, 'id'>; trackWidthMm: number } | null;
 }
 
 export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
@@ -288,6 +290,10 @@ export interface FirmwareSensors {
   distanceCm: number;
   /** Cor vista pelos sensores da esquerda e da direita. Só na pista de linha. */
   colors?: { left: Rgb; right: Rgb };
+  /** Onde o robô está e para onde olha, para sensores em outras posições. */
+  pose: { xMm: number; zMm: number; yawRad: number };
+  /** Muda a cada passo: serve de semente para o ruído. */
+  seed: number;
 }
 
 /** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */

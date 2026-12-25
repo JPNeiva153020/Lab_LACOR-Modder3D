@@ -11,6 +11,7 @@ import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
+import { findMission } from './project/missions.js';
 import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
 import { useUiStore } from './store/useUiStore.js';
@@ -24,6 +25,9 @@ const AssemblyStudio = lazy(() =>
 const ArenaStudio = lazy(() =>
   import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
 );
+const LegoStudio = lazy(() =>
+  import('./components/LegoStudio.js').then((m) => ({ default: m.LegoStudio })),
+);
 
 export function App() {
   const workspaceTab = useLabStore((s) => s.workspaceTab);
@@ -34,11 +38,13 @@ export function App() {
   const notice = useProjectStore((s) => s.notice);
   const dismissNotice = useProjectStore((s) => s.dismissNotice);
   const paletteOpen = useUiStore((s) => s.paletteOpen);
+  const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
   const [assemblyMounted, setAssemblyMounted] = useState(false);
   const [arenaMounted, setArenaMounted] = useState(false);
+  const [legoMounted, setLegoMounted] = useState(false);
 
   useEffect(() => {
     if (workspaceTab === 'cad' && !cadMounted) {
@@ -50,7 +56,10 @@ export function App() {
     if (workspaceTab === 'arena' && !arenaMounted) {
       setArenaMounted(true);
     }
-  }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted]);
+    if (workspaceTab === 'lego' && !legoMounted) {
+      setLegoMounted(true);
+    }
+  }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted, legoMounted]);
 
   useEffect(() => {
     void useProjectStore.getState().init();
@@ -158,6 +167,7 @@ export function App() {
                 }
               >
                 <CadStudio />
+                {studioMission && <div className="w-[250px] shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
               </Suspense>
             </main>
           )}
@@ -177,6 +187,7 @@ export function App() {
                 }
               >
                 <AssemblyStudio active={workspaceTab === 'assembly' && !homeOpen} />
+                {studioMission && <div className="w-[250px] shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
               </Suspense>
             </main>
           )}
@@ -196,6 +207,18 @@ export function App() {
                 }
               >
                 <ArenaStudio active={workspaceTab === 'arena' && !homeOpen} />
+              </Suspense>
+            </main>
+          )}
+
+          {legoMounted && (
+            <main className={`flex-1 flex min-h-0 overflow-hidden ${workspaceTab === 'lego' ? '' : 'hidden'}`}>
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-[12px] text-ink-2">Carregando a oficina LEGO…</div>
+                }
+              >
+                <LegoStudio key={currentId} active={workspaceTab === 'lego' && !homeOpen} />
               </Suspense>
             </main>
           )}

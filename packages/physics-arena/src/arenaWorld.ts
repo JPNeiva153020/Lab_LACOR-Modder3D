@@ -644,7 +644,7 @@ export class ArenaPhysicsEngine {
       this.lastFireCooldownSec = Math.max(0, this.lastFireCooldownSec - dt);
     }
 
-    const motor = MOTOR_PRESETS[this.config.motorId];
+    const motor = this.config.driveTrain?.motor ?? MOTOR_PRESETS[this.config.motorId];
     const battery = BATTERY_PRESETS[this.config.batteryId];
     const material = CHASSIS_MATERIALS[this.config.chassisMaterial];
     const floor = FLOOR_MATERIALS[this.config.floorMaterial];
@@ -662,7 +662,7 @@ export class ArenaPhysicsEngine {
 
     // Yaw heading around Y (0 faces -Z)
     const yawRad = Math.atan2(-fwd.x, -fwd.z);
-    const trackWidthM = 0.118;
+    const trackWidthM = (this.config.driveTrain?.trackWidthMm ?? 118) / 1000;
     const wheelRadiusM = motor.wheelRadiusMm / 1000;
 
     const vFwd = dot(vel, fwd);
@@ -751,6 +751,8 @@ export class ArenaPhysicsEngine {
                   this.track(),
                 )
               : undefined,
+          pose: { xMm: pos.x * 1000, zMm: pos.z * 1000, yawRad },
+          seed: this.stepCount,
         },
         dt,
       );

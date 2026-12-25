@@ -3,7 +3,7 @@ import type { LacorProjectV2 } from '@lacor/schema';
 import { customPartsOf, usePartsStore } from '../parts/usePartsStore.js';
 import type { HistoryStatus } from '../store/docHistory.js';
 
-export type StudioKey = 'electronics' | 'cad' | 'assembly' | 'arena';
+export type StudioKey = 'electronics' | 'cad' | 'assembly' | 'arena' | 'lego';
 
 export interface StudioAdapter<K extends StudioKey> {
   capture: () => LacorProjectV2[K];
@@ -28,6 +28,7 @@ export const useStudioHistory = create<Record<StudioKey, HistoryStatus>>(() => (
   cad: NO_HISTORY,
   assembly: NO_HISTORY,
   arena: NO_HISTORY,
+  lego: NO_HISTORY,
 }));
 
 export function setHistoryStatus(key: StudioKey, status: HistoryStatus): void {
@@ -74,6 +75,7 @@ export function loadIntoStudios(project: LacorProjectV2): void {
   applySection('cad', project);
   applySection('assembly', project);
   applySection('arena', project);
+  applySection('lego', project);
 }
 
 export function captureFromStudios(): LacorProjectV2 | null {
@@ -84,6 +86,7 @@ export function captureFromStudios(): LacorProjectV2 | null {
     cad: adapters.cad?.capture() ?? current.cad,
     assembly: adapters.assembly?.capture() ?? current.assembly,
     arena: adapters.arena?.capture() ?? current.arena,
+    lego: adapters.lego?.capture() ?? current.lego,
   };
   current = { ...next, customParts: customPartsOf(next) };
   return current;

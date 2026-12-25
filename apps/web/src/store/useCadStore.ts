@@ -18,6 +18,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 import { resizeFeature } from '../cad/resizeFeature.js';
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
 import { fromCadDocument, toCadDocument } from '../project/cadSection.js';
+import { shifted, toggleSelected, type Moves } from '../scene/align.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 import { attachDocHistory } from './docHistory.js';
 
@@ -60,6 +61,10 @@ function discardPendingAndEmpty(): CadEvalResult {
   };
 }
 
+/** Formas escolhidas que ainda existem; a primeira é a referência. */
+export const selectedFeatureIds = (s: Pick<CadState, 'visualDoc' | 'selectedFeatureId' | 'extraFeatureIds'>): string[] =>
+  [s.selectedFeatureId, ...s.extraFeatureIds].filter((id): id is string => s.visualDoc.features.some((f) => f.id === id));
+
 interface CadState {
   presetId: string;
   cadMode: CadMode;
@@ -69,6 +74,8 @@ interface CadState {
   evalResult: CadEvalResult | null;
   evaluating: boolean;
   selectedFeatureId: string | null;
+  /** Outras formas escolhidas junto, com Shift. */
+  extraFeatureIds: string[];
   showWireframe: boolean;
   showCom: boolean;
   showDfmOverlay: boolean;
@@ -93,13 +100,16 @@ interface CadState {
   convertVisualToCode: () => void;
 
   selectFeature: (id: string | null) => void;
+  toggleSelectFeature: (id: string) => void;
+  moveFeatures: (moves: Moves) => void;
+  removeSelectedFeatures: () => void;
+  duplicateSelectedFeatures: () => void;
   addFeature: (kind: CadFeatureKind, componentId?: string) => void;
   addSketchFeature: (presetShape?: 'hex' | 'l_bracket' | 'drone_arm') => void;
   importStlBuffer: (fileName: string, buffer: ArrayBuffer) => { ok: boolean; error?: string };
   updateFeature: (id: string, patch: Partial<CadFeatureNode>) => void;
   removeFeature: (id: string) => void;
   scaleFeature: (id: string, scale: [number, number, number]) => void;
-  duplicateFeature: (id: string) => void;
   /** Troca de lugar na árvore: a ordem decide o que é cortado. */
   moveFeature: (id: string, step: -1 | 1) => void;
   updateSlice: (patch: Partial<CadSliceConfig>) => void;
@@ -136,6 +146,7 @@ export const useCadStore = create<CadState>((set, get) => ({
   evalResult: null,
   evaluating: false,
   selectedFeatureId: initialPreset.visualDoc.features[0]?.id ?? null,
+  extraFeatureIds: [],
   showWireframe: true,
   showCom: true,
   showDfmOverlay: false,
@@ -365,7 +376,34 @@ return cad.box(larg, alt, prof);
     void get().triggerEvaluate();
   },
 
-  selectFeature: (selectedFeatureId) => set({ selectedFeatureId, selectedWorkbenchPartId: null }),
+  selectFeature: (selectedFeatureId) => set({ selectedFeatureId, extraFeatureIds: [], selectedWorkbenchPartId: null }),
+
+  toggleSelectFeature: (id) =>
+    set((s) => {
+      const [selectedFeatureId, extraFeatureIds] = toggleSelected(s.selectedFeatureId, s.extraFeatureIds, id);
+      return { selectedFeatureId, extraFeatureIds, selectedWorkbenchPartId: null };
+    }),
+
+  moveFeatures: (moves) => {
+    set((s) => ({
+      visualDoc: {
+        ...s.visualDoc,
+        features: s.visualDoc.features.map((f) =>
+          moves[f.id] ? { ...f, positionMm: shifted(f.positionMm, moves[f.id]) } : f,
+        ),
+      },
+    }));
+    void get().triggerEvaluate();
+  },
+
+  removeSelectedFeatures: () => {
+    const gone = new Set(selectedFeatureIds(get()));
+    if (gone.size === 0) return;
+    const features = get().visualDoc.features.filter((f) => !gone.has(f.id));
+    set((s) => ({ visualDoc: { ...s.visualDoc, features }, selectedFeatureId: null, extraFeatureIds: [] }));
+    if (features.length === 0) set({ evalResult: discardPendingAndEmpty(), evaluating: false });
+    else void get().triggerEvaluate();
+  },
 
   addFeature: (kind, componentId) => {
     const id = `feat_${Date.now().toString(36).slice(-5)}`;
@@ -521,22 +559,31 @@ return cad.box(larg, alt, prof);
     if (feature) get().updateFeature(id, { params: resizeFeature(feature, scale) });
   },
 
-  duplicateFeature: (id) => {
-    const { features } = get().visualDoc;
-    const index = features.findIndex((f) => f.id === id);
-    if (index < 0) return;
-    const source = features[index];
-    const [x, y, z] = source.positionMm;
-    const copy: CadFeatureNode = {
-      ...source,
-      id: `feat_${Date.now().toString(36)}`,
-      name: `${source.name.replace(/ \(cópia\)$/, '')} (cópia)`,
-      positionMm: [x + 10, y, z + 10],
-    };
+  duplicateSelectedFeatures: () => {
+    const ids = selectedFeatureIds(get());
+    if (ids.length === 0) return;
+    const stamp = Date.now().toString(36);
+    const copyId = (id: string) => `feat_${stamp}_${ids.indexOf(id)}`;
+    const features = get().visualDoc.features.flatMap((f) =>
+      ids.includes(f.id)
+        ? [
+            f,
+            {
+              ...f,
+              id: copyId(f.id),
+              name: `${f.name.replace(/ \(cópia\)$/, '')} (cópia)`,
+              positionMm: shifted(f.positionMm, [10, 0, 10]),
+            },
+          ]
+        : [f],
+    );
+    const [first, ...others] = ids.map(copyId);
     set((s) => ({
-      visualDoc: { ...s.visualDoc, features: [...features.slice(0, index + 1), copy, ...features.slice(index + 1)] },
+      visualDoc: { ...s.visualDoc, features },
+      selectedFeatureId: first,
+      extraFeatureIds: others,
+      selectedWorkbenchPartId: null,
     }));
-    get().selectFeature(copy.id);
     void get().triggerEvaluate();
   },
 
@@ -798,6 +845,17 @@ return cad.box(larg, alt, prof);
     return { ok: true, fileName };
   },
 }));
+
+// Escolher ou criar outra forma desfaz a seleção múltipla
+useCadStore.subscribe((s, prev) => {
+  if (
+    s.selectedFeatureId !== prev.selectedFeatureId &&
+    s.extraFeatureIds === prev.extraFeatureIds &&
+    s.extraFeatureIds.length > 0
+  ) {
+    useCadStore.setState({ extraFeatureIds: [] });
+  }
+});
 
 interface CadHistoryDoc {
   presetId: string;

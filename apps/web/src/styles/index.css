@@ -68,3 +68,29 @@ input[type='checkbox'] {
   scrollbar-width: thin;
   scrollbar-color: #2f3846 transparent;
 }
+
+/* O relatório de inspeção sai sozinho na folha */
+@media print {
+  body:has(.report-layer) > *:not(.report-layer),
+  .no-print {
+    display: none !important;
+  }
+  html:has(.report-layer),
+  body:has(.report-layer) {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+  .report-layer,
+  .report-box,
+  .report-page {
+    position: static !important;
+    display: block !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+}

@@ -1,0 +1,225 @@
+import {
+  TRACK_BOARD_DEPTH_MM,
+  TRACK_BOARD_WIDTH_MM,
+  TRACK_OBSTACLE_MM,
+  getTrackLayout,
+  sampleTrackColor,
+  type Rgb,
+  type TrackRef,
+} from '@lacor/physics-arena';
+import type { LegoCamera } from './config.js';
+
+export const FRAME_W = 48;
+export const FRAME_H = 36;
+/** Quanto a câmera fica à frente do centro do robô. */
+const AHEAD_MM = 70;
+const MM_PER_CELL = 4;
+const COLS = TRACK_BOARD_WIDTH_MM / MM_PER_CELL;
+const ROWS = TRACK_BOARD_DEPTH_MM / MM_PER_CELL;
+const OUTSIDE: Rgb = [0.6, 0.62, 0.66];
+const OBSTACLE: Rgb = [0.9, 0.35, 0.05];
+
+export interface Pose {
+  xMm: number;
+  zMm: number;
+  yawRad: number;
+}
+
+/** Cores de 0 a 1, três números por ponto, da esquerda para a direita e de cima para baixo. */
+export type Frame = Float32Array;
+
+const boards = new WeakMap<object, Float32Array>();
+/** A mesa vista de cima, desenhada uma vez por pista. */
+function boardOf(track: TrackRef): Float32Array {
+  const key = getTrackLayout(track);
+  let board = boards.get(key);
+  if (board) return board;
+  board = new Float32Array(COLS * ROWS * 3);
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const color = sampleTrackColor(
+        (col + 0.5) * MM_PER_CELL - TRACK_BOARD_WIDTH_MM / 2,
+        (row + 0.5) * MM_PER_CELL - TRACK_BOARD_DEPTH_MM / 2,
+        track,
+      );
+      board.set(color, (row * COLS + col) * 3);
+    }
+  }
+  boards.set(key, board);
+  return board;
+}
+
+/** Distância até a caixa, ou null se o raio passa longe. */
+function hitBox(
+  origin: [number, number, number],
+  dir: [number, number, number],
+  box: { x: number; z: number; yawRad: number },
+): number | null {
+  const [sin, cos] = [Math.sin(box.yawRad), Math.cos(box.yawRad)];
+  const [dx, dz] = [origin[0] - box.x, origin[2] - box.z];
+  // Vira tudo para o ponto de vista da caixa
+  const from = [dx * cos - dz * sin, origin[1], dx * sin + dz * cos];
+  const to = [dir[0] * cos - dir[2] * sin, dir[1], dir[0] * sin + dir[2] * cos];
+  const half = TRACK_OBSTACLE_MM.side / 2;
+  const low = [-half, 0, -half];
+  const high = [half, TRACK_OBSTACLE_MM.height, half];
+  let [near, far] = [0, Infinity];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(to[i]) < 1e-9) {
+      if (from[i] < low[i] || from[i] > high[i]) return null;
+      continue;
+    }
+    const a = (low[i] - from[i]) / to[i];
+    const b = (high[i] - from[i]) / to[i];
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  return near <= far && far > 0 ? near : null;
+}
+
+/** Tira uma foto: um raio por ponto da imagem, até o chão ou até um obstáculo. */
+export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera): Frame {
+  const board = boardOf(track);
+  const { obstacles } = getTrackLayout(track);
+  const frame = new Float32Array(FRAME_W * FRAME_H * 3);
+  const tilt = (camera.tiltDeg * Math.PI) / 180;
+  const spanX = Math.tan((camera.fovDeg * Math.PI) / 360);
+  const spanY = (spanX * FRAME_H) / FRAME_W;
+  const [sinY, cosY] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
+  const origin: [number, number, number] = [pose.xMm - sinY * AHEAD_MM, camera.heightMm, pose.zMm - cosY * AHEAD_MM];
+  for (let row = 0; row < FRAME_H; row++) {
+    const v = (1 - (2 * (row + 0.5)) / FRAME_H) * spanY;
+    const forward = Math.cos(tilt) + v * Math.sin(tilt);
+    const up = -Math.sin(tilt) + v * Math.cos(tilt);
+    for (let col = 0; col < FRAME_W; col++) {
+      const u = ((2 * (col + 0.5)) / FRAME_W - 1) * spanX;
+      const dir: [number, number, number] = [-sinY * forward + cosY * u, up, -cosY * forward - sinY * u];
+      let distance = up < -1e-3 ? camera.heightMm / -up : Infinity;
+      let color: ArrayLike<number> = OUTSIDE;
+      if (distance < Infinity) {
+        const c = Math.floor((origin[0] + dir[0] * distance + TRACK_BOARD_WIDTH_MM / 2) / MM_PER_CELL);
+        const r = Math.floor((origin[2] + dir[2] * distance + TRACK_BOARD_DEPTH_MM / 2) / MM_PER_CELL);
+        if (c >= 0 && c < COLS && r >= 0 && r < ROWS) color = board.subarray((r * COLS + c) * 3, (r * COLS + c) * 3 + 3);
+      }
+      for (const box of obstacles) {
+        const hit = hitBox(origin, dir, box);
+        if (hit !== null && hit < distance) [distance, color] = [hit, OBSTACLE];
+      }
+      frame.set([color[0], color[1], color[2]], (row * FRAME_W + col) * 3);
+    }
+  }
+  return frame;
+}
+
+/** Quanto cada ponto é claro, de 0 a 100. */
+export const brightnessAt = (frame: Frame, i: number): number =>
+  (frame[i * 3] * 0.3 + frame[i * 3 + 1] * 0.59 + frame[i * 3 + 2] * 0.11) * 100;
+
+export type ColorName = 'BLACK' | 'WHITE' | 'GREEN' | 'RED' | 'YELLOW' | 'BLUE' | 'GRAY';
+
+/** Nome da cor de um ponto, pelo matiz e pelo brilho. */
+export function nameColor([r, g, b]: Float32Array | Rgb): ColorName {
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  if (max - min > 0.2 && max > 0.2) {
+    const hue =
+      (max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4) * 60;
+    if (hue < 35 || hue >= 330) return 'RED';
+    if (hue < 75) return 'YELLOW';
+    return hue < 175 ? 'GREEN' : 'BLUE';
+  }
+  return max < 0.35 ? 'BLACK' : max > 0.7 ? 'WHITE' : 'GRAY';
+}
+
+/** Pontos escuros: 1 onde pode haver linha. */
+export function thresholdMask(frame: Frame, threshold: number): Uint8Array {
+  return Uint8Array.from({ length: FRAME_W * FRAME_H }, (_, i) => {
+    const color = nameColor(frame.subarray(i * 3, i * 3 + 3));
+    return (color === 'BLACK' || color === 'GRAY') && brightnessAt(frame, i) < threshold ? 1 : 0;
+  });
+}
+
+export interface LineView {
+  /** Onde a linha está: -100 na borda esquerda da imagem, 100 na direita. */
+  offset: number;
+  /** Para onde ela vai: graus, positivo para a direita. */
+  angle: number;
+  /** Centro em cada faixa da imagem, para desenhar. */
+  points: Array<[x: number, y: number]>;
+}
+
+/** Centro da linha em faixas da imagem, de baixo (perto do robô) para cima. */
+export function findLine(mask: Uint8Array): LineView | null {
+  const bands = 6;
+  const points: LineView['points'] = [];
+  let near = FRAME_W / 2;
+  for (let band = bands - 1; band >= 0; band--) {
+    const runs: Array<{ center: number; size: number }> = [];
+    const columns = Array.from({ length: FRAME_W }, (_, x) => {
+      let dark = 0;
+      for (let y = (band * FRAME_H) / bands; y < ((band + 1) * FRAME_H) / bands; y++) dark += mask[y * FRAME_W + x];
+      return dark;
+    });
+    let [sum, weight] = [0, 0];
+    for (let x = 0; x <= FRAME_W; x++) {
+      if (x < FRAME_W && columns[x] > 1) {
+        sum += (x + 0.5) * columns[x];
+        weight += columns[x];
+      } else if (weight > 0) {
+        if (weight >= 4) runs.push({ center: sum / weight, size: weight });
+        [sum, weight] = [0, 0];
+      }
+    }
+    if (runs.length === 0) continue;
+    // Com mais de uma linha na imagem, continua na que já vinha seguindo
+    const best = runs.reduce((a, b) => (Math.abs(b.center - near) < Math.abs(a.center - near) ? b : a));
+    near = best.center;
+    points.push([best.center, ((band + 0.5) * FRAME_H) / bands]);
+  }
+  if (points.length === 0) return null;
+  const last = points[points.length - 1];
+  return {
+    offset: Math.round((points[0][0] / FRAME_W) * 200 - 100),
+    angle: points.length < 2 ? 0 : Math.round((Math.atan2(last[0] - points[0][0], points[0][1] - last[1]) * 180) / Math.PI),
+    points,
+  };
+}
+
+export interface Blob {
+  /** Centro, de -100 a 100 na largura e de 0 (longe) a 100 (perto) na altura. */
+  x: number;
+  y: number;
+  /** Parte da imagem ocupada, em %. */
+  area: number;
+  box: [x0: number, y0: number, x1: number, y1: number];
+}
+
+/** Maior mancha de uma cor: junta os pontos vizinhos da mesma cor. */
+export function findBlob(frame: Frame, color: ColorName): Blob | null {
+  const same = Uint8Array.from({ length: FRAME_W * FRAME_H }, (_, i) => (nameColor(frame.subarray(i * 3, i * 3 + 3)) === color ? 1 : 0));
+  let best: number[] = [];
+  for (let start = 0; start < same.length; start++) {
+    if (!same[start]) continue;
+    const group = [start];
+    same[start] = 0;
+    for (let k = 0; k < group.length; k++) {
+      const [x, y] = [group[k] % FRAME_W, Math.floor(group[k] / FRAME_W)];
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        const next = ny * FRAME_W + nx;
+        if (nx < 0 || nx >= FRAME_W || ny < 0 || ny >= FRAME_H || !same[next]) continue;
+        same[next] = 0;
+        group.push(next);
+      }
+    }
+    if (group.length > best.length) best = group;
+  }
+  if (best.length < 4) return null;
+  const xs = best.map((i) => i % FRAME_W);
+  const ys = best.map((i) => Math.floor(i / FRAME_W));
+  const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / all.length + 0.5;
+  return {
+    x: Math.round((mean(xs) / FRAME_W) * 200 - 100),
+    y: Math.round((mean(ys) / FRAME_H) * 100),
+    area: Number(((best.length / same.length) * 100).toFixed(1)),
+    box: [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1],
+  };
+}
