@@ -31,6 +31,7 @@ const TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'cad', label: 'CAD 3D' },
   { id: 'assembly', label: 'Montagem 3D' },
   { id: 'arena', label: 'Arena 3D' },
+  { id: 'lego', label: 'EV3 e SPIKE' },
 ];
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
@@ -270,7 +271,7 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-0.5 shrink-0">
-        {tab !== 'arena' && (
+        {tab !== 'arena' && tab !== 'lego' && (
           <>
             <IconButton
               label="Desfazer (Ctrl+Z)"

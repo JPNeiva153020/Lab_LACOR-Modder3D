@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { CAD_MATERIAL_BY_ID, type CadMeshPart } from '@lacor/cad-kernel';
 import { CATALOG_BY_ID } from '@lacor/catalog';
-import { useCadStore } from '../store/useCadStore.js';
+import { selectedFeatureIds, useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
 import { applyStudioLight } from '../scene/studioLight.js';
@@ -131,6 +131,7 @@ export function CadViewport() {
   const viewCubeRef = useRef<ViewCubeHandle | null>(null);
   const cadMode = useCadStore((s) => s.cadMode);
   const selectedFeatureId = useCadStore((s) => s.selectedFeatureId);
+  const extraFeatureIds = useCadStore((s) => s.extraFeatureIds);
   const [liveSize, setLiveSize] = useState<string | null>(null);
   const markDirtyRef = useRef<() => void>(() => {});
   const [gizmoMode, setGizmoMode] = useState<GizmoMode>('translate');
@@ -244,6 +245,12 @@ export function CadViewport() {
           ? describeSize(feature, obj.scale.toArray())
           : describeMove(obj, tc.mode),
       );
+      if (tc.mode !== 'translate' || !feature) return;
+      const by = obj.position.clone().sub(new THREE.Vector3(...feature.positionMm));
+      for (const holder of overlayGroup.children) {
+        const extra = features.find((f) => f.id === holder.userData.extraFeatureId);
+        if (extra) holder.position.set(...extra.positionMm).add(by);
+      }
     });
     tc.addEventListener('mouseUp', () => {
       setLiveSize(null);
@@ -253,20 +260,28 @@ export function CadViewport() {
       const store = useCadStore.getState();
       if (attached.kind === 'part') store.updateWorkbenchPartPose(attached.id, readPose(obj));
       else if (tc.mode === 'scale') store.scaleFeature(attached.id, obj.scale.toArray());
-      else store.updateFeature(attached.id, readPose(obj));
+      else {
+        const ids = selectedFeatureIds(store);
+        const start = store.visualDoc.features.find((f) => f.id === attached.id)?.positionMm;
+        if (tc.mode === 'translate' && start && ids.length > 1) {
+          const { positionMm: end } = readPose(obj);
+          const move: [number, number, number] = [end[0] - start[0], end[1] - start[1], end[2] - start[2]];
+          store.moveFeatures(Object.fromEntries(ids.map((id) => [id, move])));
+        } else store.updateFeature(attached.id, readPose(obj));
+      }
     });
 
-    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray) => {
+    const stopClicks = onSceneClick(renderer.domElement, camera, tc, (ray, add) => {
       const store = useCadStore.getState();
       const workbench = overlayGroup.children.filter((o) => o.userData.pickId);
       const hit = firstSolidHit(ray, [cadGroup, ...workbench]);
       const partId = pickedId(hit?.object ?? null);
       if (partId) return store.selectWorkbenchPart(partId);
-      if (!hit) return store.selectFeature(null);
+      if (!hit) return add ? undefined : store.selectFeature(null);
       const runs = hit.object.userData.featureRuns as CadMeshPart['featureRuns'];
       const at = (hit.faceIndex ?? 0) * 3;
       const run = runs?.find((r) => at >= r.start && at < r.end);
-      if (run) store.selectFeature(run.featureId);
+      if (run) (add ? store.toggleSelectFeature : store.selectFeature)(run.featureId);
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -277,13 +292,13 @@ export function CadViewport() {
       if (ev.ctrlKey || ev.metaKey) {
         if (k !== 'd' || !feature) return;
         ev.preventDefault();
-        store.duplicateFeature(feature);
+        store.duplicateSelectedFeatures();
       } else if (k === 'g') setGizmoMode('translate');
       else if (k === 'r') setGizmoMode('rotate');
       else if (k === 's') setGizmoMode('scale');
       else if (k === 'escape') {
         store.selectFeature(null);
-      } else if ((k === 'delete' || k === 'backspace') && feature) store.removeFeature(feature);
+      } else if ((k === 'delete' || k === 'backspace') && feature) store.removeSelectedFeatures();
     };
     window.addEventListener('keydown', onKeyDown);
 
@@ -581,9 +596,10 @@ export function CadViewport() {
     }
 
     // Forma selecionada: prévia translúcida presa à alça de mover, girar e esticar
-    const feature = visualDoc.features.find((f) => f.id === selectedFeatureId && f.enabled);
-    const shape = evalResult.shapes?.find((sh) => sh.featureId === selectedFeatureId);
-    if (cadMode === 'visual' && !attachedRef.current && feature && shape && transformRef.current) {
+    for (const id of cadMode === 'visual' && !attachedRef.current ? [selectedFeatureId, ...extraFeatureIds] : []) {
+      const feature = visualDoc.features.find((f) => f.id === id && f.enabled);
+      const shape = evalResult.shapes?.find((sh) => sh.featureId === id);
+      if (!feature || !shape || !transformRef.current) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
       geo.setIndex(new THREE.BufferAttribute(shape.indices, 1));
@@ -604,8 +620,10 @@ export function CadViewport() {
         ),
       );
       overlayRoot.add(holder);
-      attachedRef.current = { kind: 'feature', id: feature.id };
-      transformRef.current.attach(holder);
+      if (id === selectedFeatureId) {
+        attachedRef.current = { kind: 'feature', id: feature.id };
+        transformRef.current.attach(holder);
+      } else holder.userData.extraFeatureId = id;
     }
 
     // Center of Mass (CoM) 3D target crosshair
@@ -634,7 +652,7 @@ export function CadViewport() {
     }
 
     markDirtyRef.current();
-  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchPartPoses, selectedWorkbenchPartId, workbenchParts, workbenchWires, selectedFeatureId, cadMode]);
+  }, [evalResult, visualDoc, showWireframe, showCom, showDfmOverlay, showElectronicsGhost, syncWorkbenchElectronics, workbenchPartPoses, selectedWorkbenchPartId, workbenchParts, workbenchWires, selectedFeatureId, extraFeatureIds, cadMode]);
 
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 
@@ -748,7 +766,9 @@ export function CadViewport() {
           (cadMode === 'code'
             ? 'Peça feita por código: mude os valores no painel.'
             : selectedFeatureId
-              ? 'Puxe as setas. Ctrl+D duplica, Delete apaga.'
+              ? extraFeatureIds.length > 0
+                ? 'Puxe as setas para mover todas juntas. Shift+clique tira ou põe uma forma.'
+                : 'Puxe as setas. Shift+clique escolhe mais formas. Ctrl+D duplica, Delete apaga.'
               : 'Clique em uma forma para editar.')}
       </div>
     </div>

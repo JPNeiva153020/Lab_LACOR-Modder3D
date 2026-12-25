@@ -19,6 +19,7 @@ import {
   type CadEvalResult,
 } from '@lacor/cad-kernel';
 
+import { shifted, toggleSelected, type Moves } from '../scene/align.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 import { attachDocHistory } from './docHistory.js';
 
@@ -28,11 +29,17 @@ function cloneAssembly(doc: RobotAssemblyDocument): RobotAssemblyDocument {
 
 const initialPreset = LACOR_ASSEMBLY_PRESETS[0];
 
+/** Peças escolhidas que ainda existem; a primeira é a referência. */
+export const selectedIds = (s: Pick<AssemblyState, 'doc' | 'selectedPartId' | 'extraIds'>): string[] =>
+  [s.selectedPartId, ...s.extraIds].filter((id): id is string => s.doc.parts.some((p) => p.id === id));
+
 interface AssemblyState {
   presetId: string;
   doc: RobotAssemblyDocument;
   analysis: AssemblyAnalysisReport;
   selectedPartId: string | null;
+  /** Outras peças escolhidas junto, com Shift. */
+  extraIds: string[];
   showGauge: boolean;
   showCom: boolean;
   showMates: boolean;
@@ -43,6 +50,10 @@ interface AssemblyState {
   newBlankAssembly: () => void;
   setGaugeId: (gaugeId: AssemblyGaugeId) => void;
   selectPart: (id: string | null) => void;
+  toggleSelect: (id: string) => void;
+  moveParts: (moves: Moves) => void;
+  removeSelected: () => void;
+  duplicateSelected: () => void;
 
   addCatalogPart: (componentId: string) => void;
   addWheelPart: (kind: 'wheel.slick' | 'wheel.offroad' | 'wheel.mecanum') => void;
@@ -52,7 +63,6 @@ interface AssemblyState {
   setActiveCadMesh: (mesh: CadEvalResult) => void;
   updatePart: (id: string, patch: Partial<AssemblyPartNode>) => void;
   removePart: (id: string) => void;
-  duplicatePart: (id: string) => void;
   snapSelectedPartToChassis: () => void;
 
   toggleGauge: () => void;
@@ -75,6 +85,7 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
   doc: cloneAssembly(initialPreset),
   analysis: analyzeRobotAssembly(initialPreset),
   selectedPartId: initialPreset.parts[0]?.id ?? null,
+  extraIds: [],
   showGauge: true,
   showCom: true,
   showMates: true,
@@ -118,7 +129,34 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
     });
   },
 
-  selectPart: (selectedPartId) => set({ selectedPartId }),
+  selectPart: (selectedPartId) => set({ selectedPartId, extraIds: [] }),
+
+  toggleSelect: (id) =>
+    set((s) => {
+      const [selectedPartId, extraIds] = toggleSelected(s.selectedPartId, s.extraIds, id);
+      return { selectedPartId, extraIds };
+    }),
+
+  moveParts: (moves) =>
+    set((s) => {
+      const doc = {
+        ...s.doc,
+        parts: s.doc.parts.map((p) => (moves[p.id] && !p.locked ? { ...p, positionMm: shifted(p.positionMm, moves[p.id]) } : p)),
+      };
+      return { doc, analysis: analyzeRobotAssembly(doc) };
+    }),
+
+  removeSelected: () =>
+    set((s) => {
+      const gone = new Set(selectedIds(s).filter((id) => !s.doc.parts.find((p) => p.id === id)?.locked));
+      if (gone.size === 0) return s;
+      const doc = {
+        ...s.doc,
+        parts: s.doc.parts.filter((p) => !gone.has(p.id)),
+        mates: s.doc.mates.filter((m) => !gone.has(m.parentPartId) && !gone.has(m.childPartId)),
+      };
+      return { doc, analysis: analyzeRobotAssembly(doc), selectedPartId: null, extraIds: [] };
+    }),
 
   addCatalogPart: (componentId) => {
     const manifest = CATALOG_BY_ID[componentId];
@@ -224,21 +262,24 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
     });
   },
 
-  duplicatePart: (id) => {
+  duplicateSelected: () =>
     set((s) => {
-      const source = s.doc.parts.find((p) => p.id === id);
-      if (!source) return s;
-      const [x, y, z] = source.positionMm;
-      const copy: AssemblyPartNode = {
-        ...source,
-        id: `asm_${Date.now().toString(36)}`,
+      const sources = selectedIds(s).flatMap((id) => s.doc.parts.filter((p) => p.id === id));
+      if (sources.length === 0) return s;
+      // Todas as cópias andam o mesmo tanto, para o conjunto manter a forma
+      const left = Math.min(...sources.map((p) => p.positionMm[0] - p.dimensionsMm[0] / 2));
+      const right = Math.max(...sources.map((p) => p.positionMm[0] + p.dimensionsMm[0] / 2));
+      const stamp = Date.now().toString(36);
+      const copies = sources.map((p, i) => ({
+        ...p,
+        id: `asm_${stamp}_${i}`,
         locked: false,
-        positionMm: [x + source.dimensionsMm[0] + 5, y, z],
-      };
-      const doc = { ...s.doc, parts: [...s.doc.parts, copy] };
-      return { doc, analysis: analyzeRobotAssembly(doc), selectedPartId: copy.id };
-    });
-  },
+        positionMm: shifted(p.positionMm, [right - left + 5, 0, 0]),
+      }));
+      const doc = { ...s.doc, parts: [...s.doc.parts, ...copies] };
+      const [first, ...others] = copies.map((p) => p.id);
+      return { doc, analysis: analyzeRobotAssembly(doc), selectedPartId: first, extraIds: others };
+    }),
 
   removePart: (id) => {
     set((s) => {
@@ -405,6 +446,13 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
     return { ok: true, fileName, bytes: blob.size };
   },
 }));
+
+// Escolher ou criar outra peça desfaz a seleção múltipla
+useAssemblyStore.subscribe((s, prev) => {
+  if (s.selectedPartId !== prev.selectedPartId && s.extraIds === prev.extraIds && s.extraIds.length > 0) {
+    useAssemblyStore.setState({ extraIds: [] });
+  }
+});
 
 function restoreAssembly(doc: RobotAssemblyDocument): void {
   const { selectedPartId } = useAssemblyStore.getState();

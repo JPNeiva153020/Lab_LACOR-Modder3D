@@ -9,7 +9,7 @@ export function onSceneClick(
   dom: HTMLElement,
   camera: THREE.Camera,
   gizmo: TransformControls,
-  onClick: (ray: THREE.Raycaster) => void,
+  onClick: (ray: THREE.Raycaster, addToSelection: boolean) => void,
 ): () => void {
   let start: { x: number; y: number } | null = null;
   const down = (ev: PointerEvent) => {
@@ -25,7 +25,7 @@ export function onSceneClick(
       new THREE.Vector2(((ev.clientX - box.left) / box.width) * 2 - 1, 1 - ((ev.clientY - box.top) / box.height) * 2),
       camera,
     );
-    onClick(ray);
+    onClick(ray, ev.shiftKey || ev.ctrlKey || ev.metaKey);
   };
   dom.addEventListener('pointerdown', down);
   dom.addEventListener('pointerup', up);

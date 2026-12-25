@@ -39,10 +39,11 @@ function buildCommands(tab: WorkspaceTab): Command[] {
     go('cad', 'CAD 3D'),
     go('assembly', 'Montagem 3D'),
     go('arena', 'Arena 3D'),
+    { ...go('lego', 'EV3 e SPIKE'), keywords: 'lego python blocos camera visao' },
     { id: 'home', group: 'Projeto', label: 'Ver todos os projetos', keywords: 'inicio home', run: () => void project.openHome() },
     { id: 'export', group: 'Projeto', label: 'Exportar projeto', keywords: 'salvar baixar arquivo', run: project.exportCurrent },
     { id: 'import', group: 'Projeto', label: 'Abrir arquivo de projeto', keywords: 'importar', run: pickProjectFile },
-    ...(tab === 'arena'
+    ...(tab === 'arena' || tab === 'lego'
       ? []
       : [
           { id: 'undo', group: 'Editar', label: 'Desfazer', shortcut: 'Ctrl+Z', run: () => undoStudio(tab) },

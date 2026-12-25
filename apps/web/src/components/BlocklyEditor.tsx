@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Blockly from 'blockly';
+import { injectWorkspace } from '../blocks/workspace.js';
 import { DEFAULT_SONAR_PINS, generateLacorCpp, type WheelPins } from '../blocks/generateCpp.js';
 
 const SONAR_PIN_OPTIONS = Array.from({ length: 12 }, (_, i) => [`D${i + 2}`, String(i + 2)]);
@@ -374,31 +375,7 @@ export function BlocklyEditor({
 
     registerLacorBlocks();
 
-    const darkTheme = Blockly.Theme.defineTheme('lacorDark', {
-      name: 'lacorDark',
-      base: Blockly.Themes.Classic,
-      componentStyles: {
-        workspaceBackgroundColour: '#111317',
-        toolboxBackgroundColour: '#16191f',
-        toolboxForegroundColour: '#e6edf3',
-        flyoutBackgroundColour: '#16191f',
-        flyoutForegroundColour: '#e6edf3',
-        flyoutOpacity: 0.96,
-        scrollbarColour: '#323b4a',
-        insertionMarkerColour: '#38bdf8',
-      },
-    });
-
-    const workspace = Blockly.inject(el, {
-      toolbox: toolbox(pinsRef.current.sonarPins),
-      theme: darkTheme,
-      grid: { spacing: 20, length: 3, colour: '#262c36', snap: true },
-      zoom: { controls: true, wheel: true, startScale: 0.84, maxScale: 1.4, minScale: 0.5 },
-      trashcan: true,
-      sounds: false,
-      // Sem isto os ícones vêm de um site externo.
-      media: `${import.meta.env.BASE_URL}blockly/`,
-    });
+    const { workspace, dispose } = injectWorkspace(el, toolbox(pinsRef.current.sonarPins));
 
     loadBlocks(workspace, initialBlocks.current, pinsRef.current.sonarPins);
     const generate = () =>
@@ -426,15 +403,9 @@ export function BlocklyEditor({
     };
     workspace.addChangeListener(changeListener);
 
-    const ro = new ResizeObserver(() => {
-      Blockly.svgResize(workspace);
-    });
-    ro.observe(el);
-
     return () => {
-      ro.disconnect();
       workspace.removeChangeListener(changeListener);
-      workspace.dispose();
+      dispose();
     };
   }, []);
 

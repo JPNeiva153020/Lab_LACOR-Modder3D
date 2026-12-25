@@ -63,6 +63,7 @@ import { useArenaStore } from '../store/useArenaStore.js';
 import { TrackLog } from '../sim/trackLog.js';
 import { trackKeyOf } from '../sim/lapHistory.js';
 import { LapPanel } from './LapPanel.js';
+import { PinScope, SerialPlot } from './SignalPlots.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
 
@@ -100,6 +101,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const [telemetry, setTelemetry] = useState<ArenaTelemetry>(() =>
     new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry(),
   );
+  const [signals, setSignals] = useState<'serial' | 'pins' | null>(null);
   const [score, setScore] = useState({ won: 0, lost: 0 });
   const { sumoResult } = telemetry;
   useEffect(() => {
@@ -607,6 +609,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     if (arenaLaunchSeq <= lastLaunchSeqRef.current || !compiledArenaSpec) return;
     lastLaunchSeqRef.current = arenaLaunchSeq;
     const spec = compiledArenaSpec;
+    // Robô novo: as voltas do anterior não contam na missão
+    useArenaStore.getState().resetProgress();
     setConfig((prev) => ({
       ...prev,
       scenario: spec.recommendedScenario,
@@ -1437,6 +1441,27 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         </div>
 
         {config.scenario === 'line_follower' && <LapPanel onExport={exportTelemetry} canExport={() => !trackLog.isEmpty} />}
+
+        {active && config.controlMode === 'firmware' && (
+          <div className="rounded border border-line bg-input">
+            <div className="flex">
+              {(['serial', 'pins'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`arena-signals-${id}`}
+                  aria-expanded={signals === id}
+                  onClick={() => setSignals(signals === id ? null : id)}
+                  className={`flex-1 h-8 ${signals === id ? 'text-ink bg-raised' : 'text-ink-2 hover:text-ink'}`}
+                >
+                  {id === 'serial' ? 'Gráfico da Serial' : 'Osciloscópio'}
+                </button>
+              ))}
+            </div>
+            {signals === 'serial' && <SerialPlot />}
+            {signals === 'pins' && <PinScope />}
+          </div>
+        )}
 
         {/* Speed & Mass */}
         <div className="grid grid-cols-2 gap-1.5 font-mono-tech">

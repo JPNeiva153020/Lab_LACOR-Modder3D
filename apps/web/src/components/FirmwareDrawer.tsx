@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { EditorView, basicSetup } from 'codemirror';
-import { EditorState, StateEffect, StateField } from '@codemirror/state';
-import { Decoration, type DecorationSet } from '@codemirror/view';
+import { EditorState } from '@codemirror/state';
 import { cpp } from '@codemirror/lang-cpp';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { Blocks, Code2, Cpu, FileCode2, Play, Snail, StepForward, Terminal, Trash2, Upload, X } from 'lucide-react';
@@ -12,6 +11,8 @@ import { wiredSonars } from '../sim/benchInputs.js';
 import { resolveRobotWiring } from '../sim/robotWiring.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import type { DebugStop } from '../sim/simController.js';
+import { lacorEditorTheme, stopAtLine, stoppedLine } from './stoppedLine.js';
+import { PinScope, SerialPlot } from './SignalPlots.js';
 import { useLabStore } from '../store/useLabStore.js';
 
 /** Pinos que a bancada ligou ao sensor de distância e à ponte H, para os blocos usarem. */
@@ -36,46 +37,6 @@ function blockPins(): { sonarPins?: { trig: string; echo: string }; wheelPins?: 
 const BlocklyEditor = lazy(() =>
   import('./BlocklyEditor.js').then((m) => ({ default: m.BlocklyEditor })),
 );
-
-const lacorEditorTheme = EditorView.theme({
-  '&': {
-    height: '100%',
-    fontSize: '12px',
-    backgroundColor: '#111317',
-  },
-  '.cm-scroller': {
-    fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
-    overflow: 'auto',
-  },
-  '.cm-stopped-line, .cm-stopped-line.cm-activeLine': {
-    backgroundColor: 'rgb(245 158 11 / 0.22)',
-    boxShadow: 'inset 3px 0 0 #f59e0b',
-  },
-  '.cm-gutters': {
-    backgroundColor: '#14171c',
-    borderRight: '1px solid #262c36',
-    color: '#6e7681',
-  },
-});
-
-/** Destaca a linha em que o passo a passo parou. */
-const setStoppedLine = StateEffect.define<number | null>();
-const stoppedLine = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(marks, tr) {
-    let next = marks.map(tr.changes);
-    for (const effect of tr.effects) {
-      if (!effect.is(setStoppedLine)) continue;
-      const line = effect.value;
-      next =
-        line !== null && line <= tr.state.doc.lines
-          ? Decoration.set([Decoration.line({ class: 'cm-stopped-line' }).range(tr.state.doc.line(line).from)])
-          : Decoration.none;
-    }
-    return next;
-  },
-  provide: (field) => EditorView.decorations.from(field),
-});
 
 export function FirmwareDrawer() {
   const drawerOpen = useLabStore((s) => s.drawerOpen);
@@ -107,6 +68,8 @@ export function FirmwareDrawer() {
 
   const savedBlocks = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.blocks);
   const projectId = useProjectStore((s) => s.currentId);
+  const workspaceTab = useLabStore((s) => s.workspaceTab);
+  const [output, setOutput] = useState<'serial' | 'plot' | 'scope'>('serial');
   const [editorMode, setEditorMode] = useState<'code' | 'blocks'>('code');
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
@@ -161,11 +124,7 @@ export function FirmwareDrawer() {
     const view = editorViewRef.current;
     if (!view) return;
     const line = stop?.line ?? null;
-    const effects: StateEffect<unknown>[] = [setStoppedLine.of(line)];
-    if (line !== null && line <= view.state.doc.lines) {
-      effects.push(EditorView.scrollIntoView(view.state.doc.line(line).from, { y: 'center' }));
-    }
-    view.dispatch({ effects });
+    view.dispatch({ effects: stopAtLine(view.state, line) });
   }, [stop, editorMode, drawerOpen]);
 
   // Auto-scroll Serial Monitor
@@ -190,7 +149,7 @@ export function FirmwareDrawer() {
   return (
     <section
       className={`${
-        editorMode === 'blocks' ? 'h-[310px]' : 'h-[235px]'
+        editorMode === 'blocks' || output !== 'serial' ? 'h-[310px]' : 'h-[235px]'
       } shrink-0 bg-panel border-t border-line flex flex-col select-none transition-[height] duration-150`}
     >
       {/* Drawer Header */}
@@ -413,7 +372,24 @@ export function FirmwareDrawer() {
           <div className="h-6 px-2.5 bg-panel border-b border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-2">
             <div className="flex items-center gap-1.5">
               <Terminal className="w-3 h-3 text-ok-ink" />
-              <span>SERIAL MONITOR · USART0 9600 bps</span>
+              {(
+                [
+                  ['serial', 'Serial'],
+                  ['plot', 'Gráfico'],
+                  ['scope', 'Osciloscópio'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`output-${id}`}
+                  aria-pressed={output === id}
+                  onClick={() => setOutput(id)}
+                  className={`px-2 h-6 ${output === id ? 'text-ink bg-raised' : 'hover:text-ink'}`}
+                >
+                  {label}
+                </button>
+              ))}
               {simRunning && (
                 <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />
               )}
@@ -429,8 +405,12 @@ export function FirmwareDrawer() {
             </button>
           </div>
 
+          {output !== 'serial' && workspaceTab === 'electronics' && (
+            <div className="flex-1 min-h-0 overflow-y-auto">{output === 'plot' ? <SerialPlot /> : <PinScope />}</div>
+          )}
           <div
             data-testid="serial-monitor-output"
+            hidden={output !== 'serial'}
             className="flex-1 overflow-y-auto p-2 font-mono-tech text-[12px] leading-relaxed space-y-0.5 select-text"
           >
             {serialLogs.length === 0 ? (

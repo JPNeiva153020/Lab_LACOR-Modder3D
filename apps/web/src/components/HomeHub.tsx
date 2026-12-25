@@ -19,7 +19,7 @@ import type { ProjectCategory } from '@lacor/schema';
 import { pickProjectFile } from '../project/openFile.js';
 import { LACOR_PRESETS } from '@lacor/catalog';
 import { MISSIONS, readCompletedMissions } from '../project/missions.js';
-import { PROJECT_TEMPLATES, type ProjectTemplate } from '../project/templates.js';
+import { PROJECT_TEMPLATES, areasOf, type HomeArea, type ProjectTemplate } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { matches } from '../project/textSearch.js';
 import { Thumb } from './Thumb.js';
@@ -36,6 +36,31 @@ const ICONS: Record<ProjectCategory, LucideIcon> = {
 };
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+const AREAS: Array<{ id: HomeArea; label: string; lead: string; start: string; missions: string }> = [
+  {
+    id: 'training',
+    label: 'Treino',
+    lead: 'Para aulas e estudo: circuitos simples, robôs EV3 ou SPIKE e missões passo a passo.',
+    start: 'Começar um projeto',
+    missions: 'Aprender com missões',
+  },
+  {
+    id: 'events',
+    label: 'Eventos LACOR',
+    lead: 'Para quem vai competir: monte o robô da prova, teste na pista e confira o regulamento.',
+    start: 'Robôs de prova',
+    missions: 'Ensaiar a prova',
+  },
+];
+const AREA_KEY = 'lacor_home_area';
+const readArea = (): HomeArea => {
+  try {
+    return localStorage.getItem(AREA_KEY) === 'events' ? 'events' : 'training';
+  } catch {
+    return 'training';
+  }
+};
 
 /** O circuito do modelo em 3D; sem circuito, o ícone da categoria. */
 function TemplateThumb({ template }: { template: ProjectTemplate }) {
@@ -61,6 +86,16 @@ export function HomeHub() {
     useProjectStore.getState();
   const [query, setQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [area, setArea] = useState(readArea);
+  const { lead, start, missions } = AREAS.find((a) => a.id === area)!;
+  const pickArea = (id: HomeArea) => {
+    setArea(id);
+    try {
+      localStorage.setItem(AREA_KEY, id);
+    } catch {
+      // Sem localStorage, a escolha vale só até recarregar.
+    }
+  };
   const completed = readCompletedMissions();
   const visible = projects.filter((p) => matches(p.name, query));
 
@@ -98,12 +133,30 @@ export function HomeHub() {
           </p>
         )}
 
-        <section aria-labelledby="novo" className="mt-8">
+        <div role="group" aria-label="Área" className="mt-7 flex gap-6 border-b border-line">
+          {AREAS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              data-testid={`area-${id}`}
+              aria-pressed={area === id}
+              onClick={() => pickArea(id)}
+              className={`h-10 -mb-px border-b-2 text-[14px] ${
+                area === id ? 'border-accent text-ink font-medium' : 'border-transparent text-ink-2 hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-4 text-[13px] text-ink-2">{lead}</p>
+
+        <section aria-labelledby="novo" className="mt-6">
           <h2 id="novo" className="text-[14px] font-medium">
-            Começar um projeto
+            {start}
           </h2>
           <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {PROJECT_TEMPLATES.map((template) => {
+            {PROJECT_TEMPLATES.filter((t) => areasOf(t).includes(area)).map((template) => {
               return (
                 <li key={template.id}>
                   <button
@@ -125,10 +178,10 @@ export function HomeHub() {
 
         <section aria-labelledby="missoes" className="mt-10">
           <h2 id="missoes" className="text-[14px] font-medium">
-            Aprender com missões
+            {missions}
           </h2>
           <ol className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {MISSIONS.map((mission) => (
+            {MISSIONS.filter((m) => areasOf(m).includes(area)).map((mission) => (
               <li key={mission.id}>
                 <button
                   type="button"
@@ -155,6 +208,12 @@ export function HomeHub() {
             ))}
           </ol>
         </section>
+
+        {area === 'events' && (
+          <p className="mt-4 text-[13px] text-ink-2">
+            Para conferir tamanho e massa, abra a aba Montagem e clique em “Relatório para a inspeção”.
+          </p>
+        )}
 
         <section aria-labelledby="meus" className="mt-10">
           <div className="flex items-center gap-3">

@@ -2,6 +2,7 @@ import {
   AvrSimulationRunner,
   compileArduinoSubsetToAvr,
   type AvrRuntimeSnapshot,
+  type PinTrace,
   type SketchDebugInfo,
   type SensorInputs,
 } from '@lacor/sim-kernel';
@@ -28,6 +29,9 @@ export const simLiveState: SimLiveRef = {
   pins: { D13: false, D9: false },
   servoAngleD9: null,
 };
+
+/** Amostras analógicas guardadas por canal. */
+const MAX_ANALOG = 3000;
 
 /** Onde o código parou no passo a passo. */
 export interface DebugStop {
@@ -56,6 +60,32 @@ class SimController {
   /** null quando o programa veio de um .hex: não há linhas para mostrar. */
   private debugInfo: SketchDebugInfo | null = null;
   private stepRafId = 0;
+  private readonly analog = new Map<number, Array<[ms: number, volts: number]>>();
+
+  /** Pinos do osciloscópio: D2 a D13 e A0 a A5. */
+  watchPins(pins: string[]): void {
+    this.runner.watchPins(pins.filter((p) => p.startsWith('D')));
+    const channels = pins.filter((p) => p.startsWith('A')).map((p) => Number(p.slice(1)));
+    for (const channel of this.analog.keys()) if (!channels.includes(channel)) this.analog.delete(channel);
+    for (const channel of channels) if (!this.analog.has(channel)) this.analog.set(channel, []);
+  }
+
+  readTrace(pin: string, windowMs: number): PinTrace | null {
+    return this.runner.readTrace(pin, windowMs);
+  }
+
+  readAnalog(pin: string): ReadonlyArray<[ms: number, volts: number]> {
+    return this.analog.get(Number(pin.slice(1))) ?? [];
+  }
+
+  private sampleAnalog(ms: number): void {
+    for (const [channel, samples] of this.analog) {
+      // Código reiniciado: o relógio voltou
+      if (samples.length > 0 && samples[samples.length - 1][0] > ms) samples.length = 0;
+      samples.push([ms, this.runner.readAnalogVolts(channel)]);
+      if (samples.length > MAX_ANALOG) samples.splice(0, MAX_ANALOG / 2);
+    }
+  }
 
   constructor() {
     this.runner.onSerialByte((byte) => {
@@ -206,6 +236,7 @@ class SimController {
 
   private advance(cycles: number): AvrRuntimeSnapshot {
     const snap = this.runner.stepCycles(cycles);
+    this.sampleAnalog(snap.simTimeMs);
     simLiveState.cycles = snap.cycles;
     simLiveState.simTimeMs = snap.simTimeMs;
     simLiveState.pins = snap.pins;

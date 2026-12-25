@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Lightbulb } from 'lucide-react';
 import { MIN_SIM_MS, MISSIONS, findMission, markMissionCompleted } from '../project/missions.js';
+import { useRobotProgress } from '../project/useRobotProgress.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { useArenaStore } from '../store/useArenaStore.js';
+import { useLegoStore } from '../store/useLegoStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 
 export function MissionPanel() {
@@ -13,10 +15,15 @@ export function MissionPanel() {
   const ran = useLabStore((s) => s.simTimeMs >= MIN_SIM_MS);
   const code = useLabStore((s) => s.firmwareCode);
   const track = useArenaStore((s) => s.progress);
+  const robot = useRobotProgress(Boolean(mission?.usesStudios));
+  const ownRobotInArena = useArenaStore((s) => Boolean(s.config.compiledAssembly));
+  const legoConfig = useLegoStore((s) => s.config);
+  const legoProgress = useLegoStore((s) => s.progress);
+  const lego = { ...legoProgress, config: legoConfig };
   const [open, setOpen] = useState(true);
   const [hintFor, setHintFor] = useState<string | null>(null);
 
-  const ctx = { parts, erc, simTimeMs: ran ? MIN_SIM_MS : 0, code, track };
+  const ctx = { parts, erc, simTimeMs: ran ? MIN_SIM_MS : 0, code, track, robot, ownRobotInArena, lego };
   const done = mission ? mission.steps.map((step) => step.done(ctx)) : [];
   const current = done.indexOf(false);
   const finished = mission !== undefined && current === -1;

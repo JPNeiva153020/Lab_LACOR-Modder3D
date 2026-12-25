@@ -229,6 +229,8 @@ export interface RobotArenaConfig {
   useCustomCadChassis?: boolean;
   customCadMassGrams?: number | null;
   compiledAssembly?: CompiledArenaRobotSpec | null;
+  /** Motores e distância entre as rodas de um robô que não usa os motores da lista. */
+  driveTrain?: { motor: Omit<MotorPreset, 'id'>; trackWidthMm: number } | null;
 }
 
 export const DEFAULT_ARENA_CONFIG: RobotArenaConfig = {
@@ -275,6 +277,8 @@ export interface FirmwarePinBridgeInput {
   d8: boolean; // Buzzer / FTC Launcher trigger (rising edge)
   /** Potência de cada roda (-1..1) resolvida pela fiação da ponte H. Sem ela valem D5, D6 e D7. */
   wheels?: { left: number; right: number };
+  /** O hub regula a velocidade dos motores, como no EV3 e no SPIKE. */
+  regulated?: boolean;
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
 
@@ -288,6 +292,10 @@ export interface FirmwareSensors {
   distanceCm: number;
   /** Cor vista pelos sensores da esquerda e da direita. Só na pista de linha. */
   colors?: { left: Rgb; right: Rgb };
+  /** Onde o robô está e para onde olha, para sensores em outras posições. */
+  pose: { xMm: number; zMm: number; yawRad: number };
+  /** Muda a cada passo: serve de semente para o ruído. */
+  seed: number;
 }
 
 /** Roda o código do aluno por dtSec com as leituras atuais e devolve os pinos. */

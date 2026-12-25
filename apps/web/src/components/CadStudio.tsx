@@ -29,6 +29,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { CAD_MATERIALS, CAD_MATERIAL_BY_ID, LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
+import { AlignPanel } from './AlignPanel.js';
+import { featureBoxes } from '../cad/featureBoxes.js';
 import { useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { CadViewport } from './CadViewport.js';
@@ -59,6 +61,8 @@ export function CadStudio() {
   const setCadMode = useCadStore((s) => s.setCadMode);
   const convertVisualToCode = useCadStore((s) => s.convertVisualToCode);
   const selectFeature = useCadStore((s) => s.selectFeature);
+  const extraFeatureIds = useCadStore((s) => s.extraFeatureIds);
+  const { toggleSelectFeature, moveFeatures } = useCadStore.getState();
   const addFeature = useCadStore((s) => s.addFeature);
   const addSketchFeature = useCadStore((s) => s.addSketchFeature);
   const importStlBuffer = useCadStore((s) => s.importStlBuffer);
@@ -506,11 +510,11 @@ export function CadStudio() {
                 Árvore Paramétrica ({visualDoc.features.length})
               </div>
               {visualDoc.features.map((feat) => {
-                const isSel = feat.id === selectedFeatureId;
+                const isSel = feat.id === selectedFeatureId || extraFeatureIds.includes(feat.id);
                 return (
                   <div
                     key={feat.id}
-                    onClick={() => selectFeature(feat.id)}
+                    onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelectFeature : selectFeature)(feat.id)}
                     className={`px-2 py-1.5 rounded border cursor-pointer flex items-center justify-between gap-1 text-[12px] ${
                       isSel
                         ? 'bg-raised border-accent'
@@ -579,6 +583,8 @@ export function CadStudio() {
                 );
               })}
             </div>
+
+            <AlignPanel count={extraFeatureIds.length + 1} boxes={featureBoxes} onMove={moveFeatures} />
 
             {/* Selected Feature Dimension / Position Editor */}
             {selectedFeat && (

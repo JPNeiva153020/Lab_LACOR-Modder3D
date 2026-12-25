@@ -11,6 +11,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { feedBenchInputs } from '../sim/benchInputs.js';
+import { serialHistory } from '../sim/signals.js';
 import { simController, type DebugStop } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
@@ -33,7 +34,7 @@ function isPartSeatedOnBreadboard(
   return dx <= halfW && dz <= halfD;
 }
 
-export type WorkspaceTab = 'electronics' | 'cad' | 'assembly' | 'arena';
+export type WorkspaceTab = 'electronics' | 'cad' | 'assembly' | 'arena' | 'lego';
 export type ViewMode = '3d' | '2d';
 export type Theme2d = 'dark' | 'light';
 export type ToolMode = 'select' | 'wire' | 'delete_wire';
@@ -283,6 +284,7 @@ let slowTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useLabStore = create<LabState>((set, get) => {
   simController.setUiHandler((snap, newLines) => {
+    serialHistory.add(newLines);
     set((s) => {
       const appended =
         newLines.length > 0
@@ -320,6 +322,7 @@ export const useLabStore = create<LabState>((set, get) => {
       });
       return false;
     }
+    serialHistory.clear();
     set({
       simRunning: false,
       debug: null,
@@ -1005,7 +1008,10 @@ export const useLabStore = create<LabState>((set, get) => {
       simController.start();
     },
 
-    clearSerial: () => set({ serialLogs: [] }),
+    clearSerial: () => {
+      serialHistory.clear();
+      set({ serialLogs: [] });
+    },
   };
 });
 

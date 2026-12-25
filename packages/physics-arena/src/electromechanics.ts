@@ -59,7 +59,7 @@ export interface MotorStepResult {
  * tau(omega) = tau_stall * (V / V_nom) * clamp(throttle - omega / omega_free, -1.5, 1.5)
  */
 export function computeMotorOutput(
-  motor: MotorPreset,
+  motor: Omit<MotorPreset, 'id'>,
   throttle: number,
   wheelOmegaRadS: number,
   supplyVoltageV: number,

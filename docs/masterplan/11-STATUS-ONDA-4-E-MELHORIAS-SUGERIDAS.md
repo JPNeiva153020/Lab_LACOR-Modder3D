@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 24/12/2026 · Ondas 4, 5A a 5D e a primeira parte da 5E já estão na `main`; a segunda parte da 5E está na branch `feat/onda-5e-obr-pecas-e-sumo`
+**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5E já estão na `main`; a 5F (sinais, regulamento, EV3 e SPIKE, visão) está na branch `feat/onda-5f-grafico-e-regulamento`
 
 ## 1. Status da Onda 4
 
@@ -114,6 +114,65 @@
 - O sumô não tem tempo limite nem empate: a rodada só acaba quando um robô sai do dojô.
 - O piloto automático segue a linha, mas não lê a marca verde; quem decide a curva é o código do aluno.
 
+### 5F — sinais, regulamento, EV3 e SPIKE, visão computacional
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Gráfico da Serial e osciloscópio | Os dois | Na bancada e na Arena, com frequência, tempo em alto e pausa |
+| Relatório para a inspeção | Competição | Medidas, peso, colisões e erros elétricos contra os limites da prova. Imprime ou salva em PDF |
+| Selecionar várias peças, alinhar e distribuir | Os dois | Shift+clique, na Montagem e no CAD |
+| Missão "Do desenho à pista" | Estudo | Base no CAD, peças na Montagem e volta na Arena com o próprio robô |
+| Aba EV3 e SPIKE | Os dois | Portas, motores e sensores de cada hub, nas mesmas pistas da Arena |
+| Peças do EV3 e do SPIKE em tamanho real | Os dois | Hubs, motores, sensores, rodas e cabos redesenhados a partir de fotos, com as medidas dos catálogos |
+| Montagem ajustável | Os dois | Rodas, motor médio ou grande, distância entre rodas, posição e altura dos sensores de cor. O programa acompanha |
+| Peso, medidas e centro de massa | Competição | Somados peça por peça e usados na física. Dá para escrever o peso medido na balança |
+| Motor do braço | Os dois | Terceiro motor, em Python (`run_until_stalled`, `stalled`) e em blocos |
+| Programar em blocos ou Python | Os dois | Comandos da biblioteca Pybricks. Os blocos geram o Python, que pode ser lido e baixado em `.py` |
+| Rodar uma linha por vez | Estudo | Marca a linha, mostra as variáveis e para o robô entre uma linha e outra |
+| Visão computacional | Os dois | Câmera simulada: foto, limiar, linha encontrada e manchas de cor, com ajuste de altura, inclinação e abertura |
+| Três missões de EV3 e SPIKE e um ensaio da prova | Os dois | Movimentos, seguidor de linha, câmera, e três voltas seguidas na pista de resgate |
+| Abas Treino e Eventos LACOR | Os dois | A tela inicial separa aulas de preparo para prova |
+
+### Segurança da 5F
+
+- O Python do aluno roda em um interpretador próprio. Ele não usa `eval`, não enxerga a página, a rede nem os arquivos, e tem limite de tamanho, de profundidade, de listas e de tempo por quadro. Um laço infinito não trava a tela.
+- O que é digitado nos blocos vira texto entre aspas ou nome de variável, nunca outro comando.
+- Um projeto recebido de outra pessoa é conferido ao abrir: portas, câmera e pista fora do esperado são recusadas ou corrigidas, e nenhum programa começa sozinho.
+- Se uma tela falhar, aparece um aviso com botão de recarregar em vez de uma página vazia.
+
+### Limites conhecidos da 5F
+
+- O Python cobre o que se usa em aula de robótica (funções, listas, dicionários, laços), sem classes, `try` nem bibliotecas externas.
+- A montagem do EV3 e do SPIKE tem ajustes, mas não é livre: não dá para colocar uma viga ou um sensor em qualquer lugar.
+- O braço se move e percebe quando encosta, mas ainda não pega nem empurra objetos, e o peso dele não muda o equilíbrio ao descer.
+- São estimados: o peso de vigas, pinos, eixos e cabos, o do braço e o da câmera, as correntes dos motores do EV3, a melhor altura do sensor de cor do EV3 e a perda de luz fora da altura certa. Vale pesar o robô pronto e escrever o valor no painel.
+- O catálogo dá 180 g para o bloco EV3 sem dizer se inclui bateria. A bateria foi somada à parte, então o peso do EV3 pode estar até 131 g acima do real.
+- `lacor.vision` só existe no simulador: o SPIKE e o EV3 não têm câmera de fábrica. Na vida real, a mesma lógica precisa de uma câmera externa.
+- Cores, motores e atrito são aproximações. Os valores de ganho e velocidade precisam de ajuste no robô real.
+- LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia o projeto. Vale revisar o uso dos nomes antes de vender.
+- As abas Treino e Eventos LACOR organizam o conteúdo no navegador de cada pessoa. Acesso separado por instituição, turma ou evento precisa de contas e servidor.
+
+### De onde vêm as medidas do EV3 e do SPIKE
+
+As fotos serviram só de referência: os modelos 3D são próprios e não levam logotipo.
+
+| Peça | Medidas (mm) | Peso (g) | Motor |
+| --- | --- | --- | --- |
+| Hub SPIKE, sem bateria | 56 × 32 × 88 | 63 | |
+| Bateria do SPIKE | 54 × 21,5 × 74 | 86,7 | |
+| Motor médio SPIKE | 37 × 24 × 79 | 49,5 | 185 rpm, 18 N·cm |
+| Motor grande SPIKE | 36 × 40 × 73 | 71 | 175 rpm, 25 N·cm |
+| Cor, distância e força SPIKE | 24 × 24 × 35, 55 × 24 × 33, 25 × 24 × 45 | 12,9, 34,4 e 18,8 | |
+| Rodas SPIKE | 56 × 14 e 88 × 14 | 14,3 e 27,2 | |
+| Bloco EV3 | 72 × 51 × 111 | 180 | |
+| Bateria do EV3 | 69 × 29 × 89 | 131,3 | |
+| Motor médio EV3 | 72 × 31,5 × 24 | 38,3 | 250 rpm, 12 N·cm |
+| Motor grande EV3 | 40 × 59 × 111 | 80,7 | 170 rpm, 42 N·cm |
+| Cor, ultrassom, toque e giroscópio EV3 | 24 × 31 × 40, 58 × 32 × 48, 24 × 31 × 44, 24 × 31 × 40 | 13,7, 24, 14,9 e 12,6 | |
+| Rodas EV3 | 43,2 × 22, 56 × 28 e 68,8 × 36 | 17,5, 23 e 39 | |
+
+Fontes: fichas técnicas do SPIKE Prime (education.lego.com, Technical Specifications), catálogo BrickLink (peças 54696c01, 54675c01, 67704c01, 37308c01, 37316c01, 37312c01, 39367pb01, 49295pb01, 95646c01, 95656, 95658, 99455, 95650, 95652, 95648, 99380, 41897, 56908, 92911 e 99948) e, para os motores do EV3, um livro da Packt sobre o kit.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -122,31 +181,29 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Missão que use CAD, Montagem e pista | As missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5F |
-| Osciloscópio e gráfico da Serial | Ver PWM, ECHO e sensores ao longo do tempo | 5F |
-| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5F |
+| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5G |
+| Garra que pega objetos e montagem livre no EV3 e no SPIKE | Provas de resgate pedem pegar e soltar objetos | 5G |
 | Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5F |
+| Usar a câmera também no robô com Arduino | Hoje a visão computacional só existe na aba EV3 e SPIKE | 5G |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Selecionar várias peças, alinhar e agrupar | É o que o Tinkercad ainda faz melhor na edição 3D | 5F |
-| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5F |
+| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5G |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **5F:** gráfico da Serial e osciloscópio, relatório de regulamento, seleção múltipla e alinhamento, missão com CAD e Montagem.
-2. **6:** contas, nuvem, turmas e equipes.
+1. **6:** contas, nuvem, turmas e equipes. É o que falta para separar de verdade LACOR, instituições e eventos.
+2. **5G:** garra que pega objetos e montagem livre no EV3 e no SPIKE, câmera no robô com Arduino, `String` e operadores de bits.
 
 ## 5. Decisões que dependem da LACOR
 

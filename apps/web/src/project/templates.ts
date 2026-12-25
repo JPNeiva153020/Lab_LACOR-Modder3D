@@ -2,12 +2,17 @@ import {
   assemblyDocToSection,
   createEmptyProjectV2,
   type LacorProjectV2,
+  type LegoSection,
   type ProjectCategory,
   type ProjectStamp,
 } from '@lacor/schema';
 import { LACOR_PRESETS } from '@lacor/catalog';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { DEFAULT_CAMERA, PROGRAMS, defaultLego } from '../lego/config.js';
 import { toCadDocument } from './cadSection.js';
+
+/** Treino em sala ou preparo para prova e evento. */
+export type HomeArea = 'training' | 'events';
 
 export interface ProjectTemplate {
   id: string;
@@ -23,7 +28,15 @@ export interface ProjectTemplate {
   arenaControl?: 'auto' | 'firmware';
   arenaConfig?: Record<string, string | number>;
   missionId?: string;
+  /** Abas da tela inicial em que aparece; sem isto, sai da categoria. */
+  areas?: HomeArea[];
+  /** Robô EV3 ou SPIKE com que o projeto abre. */
+  lego?: () => LegoSection;
 }
+
+const EVENT_CATEGORIES: ProjectCategory[] = ['line_follower', 'sumo', 'drone'];
+export const areasOf = (t: ProjectTemplate): HomeArea[] =>
+  t.areas ?? [!t.missionId && EVENT_CATEGORIES.includes(t.category) ? 'events' : 'training'];
 
 export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
@@ -116,6 +129,33 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     circuitId: 'preset-robot-drive',
     firmwareId: 'fw-robot-patrol',
   },
+  {
+    id: 'lego-spike',
+    name: 'Seguidor SPIKE',
+    summary: 'Hub, dois motores e sensor de cor, em blocos ou Python.',
+    category: 'line_follower',
+    areas: ['training', 'events'],
+    lego: () => defaultLego('spike'),
+  },
+  {
+    id: 'lego-ev3',
+    name: 'Seguidor EV3',
+    summary: 'O mesmo desafio com as portas e os sensores do EV3.',
+    category: 'line_follower',
+    areas: ['training', 'events'],
+    lego: () => defaultLego('ev3'),
+  },
+  {
+    id: 'lego-vision',
+    name: 'SPIKE com câmera',
+    summary: 'Visão computacional: acha a linha e a marca verde na imagem.',
+    category: 'line_follower',
+    areas: ['training', 'events'],
+    lego: () => {
+      const base = { ...defaultLego('spike'), camera: { ...DEFAULT_CAMERA }, track: 'obr_verde' };
+      return { ...base, code: PROGRAMS.green.code(base) };
+    },
+  },
 ];
 
 const clone = <T>(value: T): T => structuredClone(value);
@@ -166,6 +206,8 @@ export async function buildProjectFromTemplate(
     if (template.assemblyId && !assembly) throw new Error(`Modelo ausente: ${template.assemblyId}`);
     if (assembly) project.assembly = assemblyDocToSection(clone(assembly));
   }
+
+  if (template.lego) project.lego = template.lego();
 
   if (template.arenaScenario) {
     project.arena.config = {
