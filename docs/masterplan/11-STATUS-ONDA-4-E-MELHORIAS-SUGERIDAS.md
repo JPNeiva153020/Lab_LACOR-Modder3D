@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 24/12/2026 · Ondas 4, 5A a 5D e a primeira parte da 5E já estão na `main`; a segunda parte da 5E está na branch `feat/onda-5e-obr-pecas-e-sumo`
+**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5E já estão na `main`; a 5F (sinais, regulamento, LEGO e visão) está na branch `feat/onda-5f-grafico-e-regulamento`
 
 ## 1. Status da Onda 4
 
@@ -114,6 +114,37 @@
 - O sumô não tem tempo limite nem empate: a rodada só acaba quando um robô sai do dojô.
 - O piloto automático segue a linha, mas não lê a marca verde; quem decide a curva é o código do aluno.
 
+### 5F — sinais, regulamento, LEGO e visão computacional
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Gráfico da Serial e osciloscópio | Os dois | Na bancada e na Arena, com frequência, tempo em alto e pausa |
+| Relatório para a inspeção | Competição | Medidas, peso, colisões e erros elétricos contra os limites da prova. Imprime ou salva em PDF |
+| Selecionar várias peças, alinhar e distribuir | Os dois | Shift+clique, na Montagem e no CAD |
+| Missão "Do desenho à pista" | Estudo | Base no CAD, peças na Montagem e volta na Arena com o próprio robô |
+| Aba LEGO: SPIKE Prime e EV3 | Os dois | Portas, motores e sensores de cada hub, nas mesmas pistas da Arena |
+| Programar em blocos ou Python | Os dois | Comandos da biblioteca Pybricks. Os blocos geram o Python, que pode ser lido e baixado em `.py` |
+| Rodar uma linha por vez | Estudo | Marca a linha, mostra as variáveis e para o robô entre uma linha e outra |
+| Visão computacional | Os dois | Câmera simulada: foto, limiar, linha encontrada e manchas de cor, com ajuste de altura, inclinação e abertura |
+| Três missões LEGO e um ensaio da prova | Os dois | Movimentos, seguidor de linha, câmera, e três voltas seguidas na pista de resgate |
+| Abas Treino e Eventos LACOR | Os dois | A tela inicial separa aulas de preparo para prova |
+
+### Segurança da 5F
+
+- O Python do aluno roda em um interpretador próprio. Ele não usa `eval`, não enxerga a página, a rede nem os arquivos, e tem limite de tamanho, de profundidade, de listas e de tempo por quadro. Um laço infinito não trava a tela.
+- O que é digitado nos blocos vira texto entre aspas ou nome de variável, nunca outro comando.
+- Um projeto recebido de outra pessoa é conferido ao abrir: portas, câmera e pista fora do esperado são recusadas ou corrigidas, e nenhum programa começa sozinho.
+- Se uma tela falhar, aparece um aviso com botão de recarregar em vez de uma página vazia.
+
+### Limites conhecidos da 5F
+
+- O Python cobre o que se usa em aula de robótica (funções, listas, dicionários, laços), sem classes, `try` nem bibliotecas externas.
+- O robô LEGO tem uma montagem fixa. Trocam-se as peças das portas, não a posição delas, e garras ou motores extras ainda não existem.
+- `lacor.vision` só existe no simulador: o SPIKE e o EV3 não têm câmera de fábrica. Na vida real, a mesma lógica precisa de uma câmera externa.
+- Cores, motores e atrito são aproximações. Os valores de ganho e velocidade precisam de ajuste no robô real.
+- LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia o projeto. Vale revisar o uso dos nomes antes de vender.
+- As abas Treino e Eventos LACOR organizam o conteúdo no navegador de cada pessoa. Acesso separado por instituição, turma ou evento precisa de contas e servidor.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -122,31 +153,29 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Missão que use CAD, Montagem e pista | As missões cobrem Eletrônica, código e pista; falta desenhar a peça do próprio robô | 5F |
-| Osciloscópio e gráfico da Serial | Ver PWM, ECHO e sensores ao longo do tempo | 5F |
-| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5F |
+| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5G |
+| Garra, motor extra e montagem livre no LEGO | Provas de resgate pedem pegar e soltar objetos | 5G |
 | Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Conferência de regulamento (peso, medidas) antes da prova | O gabarito existe na Montagem; falta um relatório para imprimir | 5F |
+| Usar a câmera também no robô com Arduino | Hoje a visão computacional só existe na aba LEGO | 5G |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Selecionar várias peças, alinhar e agrupar | É o que o Tinkercad ainda faz melhor na edição 3D | 5F |
-| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5F |
+| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5G |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **5F:** gráfico da Serial e osciloscópio, relatório de regulamento, seleção múltipla e alinhamento, missão com CAD e Montagem.
-2. **6:** contas, nuvem, turmas e equipes.
+1. **6:** contas, nuvem, turmas e equipes. É o que falta para separar de verdade LACOR, instituições e eventos.
+2. **5G:** garra e montagem livre no LEGO, câmera no robô com Arduino, `String` e operadores de bits.
 
 ## 5. Decisões que dependem da LACOR
 
