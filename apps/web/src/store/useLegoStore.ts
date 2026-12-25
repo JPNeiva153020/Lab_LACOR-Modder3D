@@ -1,10 +1,10 @@
 import { create } from 'zustand';
 import type { ArenaTelemetry } from '@lacor/physics-arena';
-import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
+import type { LegoBuild, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, type LegoHub, type ProgramId } from '../lego/config.js';
 import { registerStudio } from '../project/studioRegistry.js';
 
-/** O que o robô LEGO já fez desde que o projeto abriu, para as missões. */
+/** O que o robô EV3 ou SPIKE já fez desde que o projeto abriu, para as missões. */
 export interface LegoProgress {
   ran: boolean;
   /** Maior distância da largada, em mm. */
@@ -24,6 +24,8 @@ interface LegoState {
   update: (patch: Partial<LegoSection>) => void;
   setHub: (hub: LegoHub) => void;
   toggleCamera: () => void;
+  /** Muda a montagem: rodas, motores, posição dos sensores. */
+  adjust: (patch: LegoBuild) => void;
   /** Uma peça fica em uma porta só; ligar em outra tira da anterior. */
   plug: (port: LegoPort, device: LegoDevice | null) => void;
   loadProgram: (id: ProgramId) => void;
@@ -39,11 +41,16 @@ export const useLegoStore = create<LegoState>((set) => ({
       config: rewire(s.config, { ...s.config, camera: s.config.camera ? null : { ...DEFAULT_CAMERA } }),
       touched: true,
     })),
+  adjust: (patch) =>
+    set((s) => {
+      const build = { ...s.config.build, ...patch };
+      return { config: rewire(s.config, { ...s.config, build }), touched: true };
+    }),
   update: (patch) => set((s) => ({ config: { ...s.config, ...patch }, touched: true })),
   setHub: (hub) =>
     set((s) => {
       if (hub === s.config.hub) return s;
-      const after = { ...s.config, hub, ports: defaultLego(hub).ports };
+      const after = { ...s.config, hub, ports: defaultLego(hub).ports, build: undefined };
       return { config: rewire(s.config, after), touched: true };
     }),
   plug: (port, device) =>

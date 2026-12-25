@@ -1,32 +1,27 @@
 import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { decodeTrack, LINE_TRACK_TEMPLATES, type RobotArenaConfig, type TrackRef } from '@lacor/physics-arena';
+import { buildOf, layoutRobot, type Assembled, type LegoHub } from './parts.js';
 
-export type LegoHub = LegoSection['hub'];
+export type { LegoHub } from './parts.js';
 export type LegoCamera = NonNullable<LegoSection['camera']>;
 
-export const HUBS: Record<
-  LegoHub,
-  { name: string; ports: LegoPort[]; motorPorts: LegoPort[]; massGrams: number; motor: { freeRpm: number; stallTorqueKgCm: number } }
-> = {
+export const HUBS: Record<LegoHub, { name: string; ports: LegoPort[]; motorPorts: LegoPort[] }> = {
   spike: {
-    name: 'SPIKE Prime',
+    name: 'SPIKE',
     ports: ['A', 'B', 'C', 'D', 'E', 'F'],
     motorPorts: ['A', 'B', 'C', 'D', 'E', 'F'],
-    massGrams: 560,
-    motor: { freeRpm: 175, stallTorqueKgCm: 2.5 },
   },
   ev3: {
-    name: 'MINDSTORMS EV3',
+    name: 'EV3',
     ports: ['A', 'B', 'C', 'D', 'S1', 'S2', 'S3', 'S4'],
     motorPorts: ['A', 'B', 'C', 'D'],
-    massGrams: 760,
-    motor: { freeRpm: 170, stallTorqueKgCm: 4 },
   },
 };
 
 export const DEVICES: Record<LegoDevice, string> = {
   motor_left: 'Motor esquerdo',
   motor_right: 'Motor direito',
+  motor_tool: 'Motor do braço',
   color_center: 'Cor, no centro',
   color_left: 'Cor, à esquerda',
   color_right: 'Cor, à direita',
@@ -35,8 +30,6 @@ export const DEVICES: Record<LegoDevice, string> = {
   gyro: 'Giroscópio',
 };
 
-export const WHEEL_DIAMETER_MM = 56;
-export const AXLE_TRACK_MM = 112;
 export const DEFAULT_CAMERA: LegoCamera = { heightMm: 110, tiltDeg: 55, fovDeg: 60, threshold: 45 };
 
 const isMotor = (device: LegoDevice) => device.startsWith('motor');
@@ -81,9 +74,14 @@ export function sanitizeLego(lego: LegoSection): LegoSection {
 export const trackOf = (track: string): TrackRef | null =>
   Object.hasOwn(LINE_TRACK_TEMPLATES, track) ? (track as keyof typeof LINE_TRACK_TEMPLATES) : decodeTrack(track);
 
-export function arenaConfigOf({ hub, track, camera }: Pick<LegoSection, 'hub' | 'track' | 'camera'>): Partial<RobotArenaConfig> {
-  const ref = trackOf(track) ?? 'chicane_s';
-  const { massGrams, motor, name } = HUBS[hub];
+/** 1 kgf·cm em N·cm. */
+const NCM_PER_KGCM = 9.80665;
+
+export function arenaConfigOf(lego: Assembled & Pick<LegoSection, 'track'>): Partial<RobotArenaConfig> {
+  const ref = trackOf(lego.track) ?? 'chicane_s';
+  const { name } = HUBS[lego.hub];
+  const { build, grams, sizeMm, comMm, frontMm, parts } = layoutRobot(lego);
+  const { motor, wheel, trackMm } = build;
   return {
     scenario: 'line_follower',
     controlMode: 'firmware',
@@ -93,30 +91,31 @@ export function arenaConfigOf({ hub, track, camera }: Pick<LegoSection, 'hub' | 
     ambientLightNoisePct: 4,
     ...(typeof ref === 'string' ? { lineTrackTemplate: ref } : { lineTrackTemplate: 'custom', customTrack: ref }),
     driveTrain: {
-      trackWidthMm: AXLE_TRACK_MM,
+      trackWidthMm: trackMm,
       motor: {
-        name,
+        name: `${motor.name} ${name}`,
         shortName: name,
-        nominalVoltageV: 7.4,
+        nominalVoltageV: motor.volts,
         freeRpm: motor.freeRpm,
-        stallTorqueKgCm: motor.stallTorqueKgCm,
-        stallCurrentA: 1.8,
-        noLoadCurrentA: 0.14,
-        massGrams: 80,
-        wheelRadiusMm: WHEEL_DIAMETER_MM / 2,
+        stallTorqueKgCm: motor.stallNcm / NCM_PER_KGCM,
+        stallCurrentA: motor.stallA,
+        noLoadCurrentA: motor.freeA,
+        massGrams: motor.grams,
+        wheelRadiusMm: wheel.diameter / 2,
       },
     },
     compiledAssembly: {
-      assemblyId: `lego-${hub}`,
+      assemblyId: `lego-${lego.hub}`,
       assemblyName: name,
-      partCount: 1,
-      totalMassGrams: massGrams + (camera ? 40 : 0),
-      comOffsetMm: [0, 34, 0],
-      bboxSizeMm: [136, 80, 170],
+      partCount: parts.length,
+      totalMassGrams: grams,
+      comOffsetMm: comMm,
+      // O casco da física é centrado no eixo: o comprimento põe a batida na frente de verdade
+      bboxSizeMm: [sizeMm[0], HULL_HEIGHT_MM, 2 * frontMm - 16],
       recommendedScenario: 'line_follower',
       wheelType: 'slick',
-      wheelRadiusMm: WHEEL_DIAMETER_MM / 2,
-      trackWidthMm: AXLE_TRACK_MM,
+      wheelRadiusMm: wheel.diameter / 2,
+      trackWidthMm: trackMm,
       batteryId: 'lipo_2s',
       motorId: 'tt_140rpm',
       hasIrBar: false,
@@ -131,8 +130,10 @@ export function arenaConfigOf({ hub, track, camera }: Pick<LegoSection, 'hub' | 
     },
   };
 }
+/** Altura fixa do casco: dela sai a altura do centro do robô parado, usada no desenho. */
+const HULL_HEIGHT_MM = 80;
 
-type Wiring = Pick<LegoSection, 'hub' | 'ports'>;
+type Wiring = Pick<LegoSection, 'hub' | 'ports' | 'build'>;
 export const portOf = ({ ports }: Pick<Wiring, 'ports'>, device: LegoDevice): LegoPort | undefined =>
   (Object.keys(ports) as LegoPort[]).find((p) => ports[p] === device);
 
@@ -143,13 +144,14 @@ export function setupCode(wiring: Wiring, camera = false): string {
   const color = (['color_center', 'color_left', 'color_right'] as const).filter(has);
   const ev3 = hub === 'ev3';
   const devices = [
-    (has('motor_left') || has('motor_right')) && 'Motor',
+    (has('motor_left') || has('motor_right') || has('motor_tool')) && 'Motor',
     color.length > 0 && 'ColorSensor',
     has('distance') && 'UltrasonicSensor',
     has('touch') && (ev3 ? 'TouchSensor' : 'ForceSensor'),
     has('gyro') && 'GyroSensor',
   ].filter(Boolean);
   const base = has('motor_left') && has('motor_right');
+  const { wheel, trackMm } = buildOf(wiring);
   const names = { color_center: 'cor', color_left: 'cor_esq', color_right: 'cor_dir' };
   return [
     `from pybricks.hubs import ${ev3 ? 'EV3Brick' : 'PrimeHub'}`,
@@ -163,7 +165,8 @@ export function setupCode(wiring: Wiring, camera = false): string {
     // No SPIKE o motor esquerdo fica espelhado
     has('motor_left') && `esquerdo = Motor(Port.${has('motor_left')}${ev3 ? '' : ', Direction.COUNTERCLOCKWISE'})`,
     has('motor_right') && `direito = Motor(Port.${has('motor_right')})`,
-    base && `robo = DriveBase(esquerdo, direito, wheel_diameter=${WHEEL_DIAMETER_MM}, axle_track=${AXLE_TRACK_MM})`,
+    base && `robo = DriveBase(esquerdo, direito, wheel_diameter=${wheel.diameter}, axle_track=${trackMm})`,
+    has('motor_tool') && `braco = Motor(Port.${has('motor_tool')})`,
     ...color.map((c) => `${names[c]} = ColorSensor(Port.${has(c)})`),
     has('distance') && `distancia = UltrasonicSensor(Port.${has('distance')})`,
     has('touch') && `toque = ${ev3 ? 'TouchSensor' : 'ForceSensor'}(Port.${has('touch')})`,
@@ -274,10 +277,23 @@ while True:
     wait(20)
 `,
   },
+  arm: {
+    name: 'Baixar e levantar o braço',
+    needs: ['motor_left', 'motor_right', 'motor_tool'],
+    code: (w) => `${setupCode(w)}
+
+# Baixa até encostar, puxa para trás e levanta de novo.
+robo.straight(100)
+graus = braco.run_until_stalled(200, duty_limit=40)
+print("O braço desceu", graus, "graus")
+robo.straight(-100)
+braco.run_target(300, 0)
+`,
+  },
 } satisfies Record<string, LegoProgram>;
 export type ProgramId = keyof typeof PROGRAMS;
 
-type Built = Pick<LegoSection, 'hub' | 'ports' | 'camera' | 'code'>;
+type Built = Pick<LegoSection, 'hub' | 'ports' | 'camera' | 'code' | 'build'>;
 /** O que vem depois da preparação das peças; null quando a pessoa mudou esse começo. */
 function afterSetup(lego: Built): string | null {
   const setup = [true, false].map((camera) => setupCode(lego, camera)).find((text) => lego.code.startsWith(`${text}\n`));

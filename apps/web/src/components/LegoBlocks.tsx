@@ -43,6 +43,7 @@ function registerBlocks(): void {
     statement('lego_turn', 'Virar %1 graus', [field('DEG', 90, { min: -3600, max: 3600 })], MOVE, 'Positivo vira para a direita.'),
     { ...statement('lego_drive', 'Dirigir a %1 mm/s virando %2 graus/s', [input('SPEED', 'Number'), input('TURN', 'Number')], MOVE, 'Continua andando até outro comando. Positivo vira para a direita.'), inputsInline: true },
     statement('lego_stop', 'Parar as rodas', [], MOVE, 'Freia os dois motores.'),
+    statement('lego_arm', '%1 o braço', [options('MOVE', [['Baixar', 'down'], ['Levantar', 'up']])], MOVE, 'Precisa do motor do braço ligado em uma porta.'),
     reporter('lego_reflection', 'luz refletida %1', [options('SENSOR', SENSOR_OPTIONS as string[][])], 'Number', SENSE, '0 é preto e 100 é branco.'),
     reporter('lego_is_color', 'sensor %1 vê %2', [options('SENSOR', SENSOR_OPTIONS as string[][]), options('COLOR', COLOR_OPTIONS)], 'Boolean', SENSE, 'Compara a cor embaixo do sensor.'),
     reporter('lego_distance', 'distância em mm', [], 'Number', SENSE, 'Até o que está na frente. Sem nada, dá 2000.'),
@@ -76,6 +77,7 @@ const toolbox = () => ({
       block('lego_turn'),
       block('lego_drive', { inputs: { SPEED: num(110), TURN: num(0) } }),
       block('lego_stop'),
+      block('lego_arm'),
     ]),
     category('Sensores', SENSE, ['lego_reflection', 'lego_is_color', 'lego_distance', 'lego_heading'].map((t) => block(t))),
     category('Câmera', VISION, ['lego_camera_line', 'lego_camera_has_line', 'lego_camera_sees'].map((t) => block(t))),
@@ -137,7 +139,7 @@ interface Props {
   onChange: (code: string | null, blocks: string) => void;
 }
 
-/** Blocos da oficina LEGO. O Python gerado aparece na outra aba. */
+/** Blocos da oficina EV3 e SPIKE. O Python gerado aparece na outra aba. */
 export default function LegoBlocks({ config, onChange }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const latest = useRef({ config, onChange });
@@ -178,9 +180,9 @@ export default function LegoBlocks({ config, onChange }: Props) {
   }, []);
 
   // Trocar uma porta ou o hub muda o começo do programa
-  const { hub, ports, camera } = config;
+  const { hub, ports, camera, build } = config;
   const hasCamera = camera !== null;
-  useEffect(() => emitRef.current(), [hub, ports, hasCamera]);
+  useEffect(() => emitRef.current(), [hub, ports, hasCamera, build]);
 
   return (
     <div className="w-full h-full flex flex-col">

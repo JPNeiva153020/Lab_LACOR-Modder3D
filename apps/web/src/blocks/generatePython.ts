@@ -22,8 +22,8 @@ export const BLOCK_SENSORS = ['color_center', 'color_left', 'color_right'] as co
 const SENSOR_NAME = { color_center: 'cor', color_left: 'cor_esq', color_right: 'cor_dir' } as const;
 const COLORS = ['BLACK', 'WHITE', 'GREEN', 'RED', 'BLUE', 'YELLOW'] as const;
 
-/** Blocos da oficina LEGO → Python, com as portas ligadas no painel. */
-export function generateLegoPython(root: BlockLike | null, config: Pick<LegoSection, 'hub' | 'ports' | 'camera'>): string {
+/** Blocos da oficina EV3 e SPIKE → Python, com as portas ligadas no painel. */
+export function generateLegoPython(root: BlockLike | null, config: Pick<LegoSection, 'hub' | 'ports' | 'camera' | 'build'>): string {
   const ev3 = config.hub === 'ev3';
   const names = new Set<string>();
 
@@ -108,6 +108,9 @@ export function generateLegoPython(root: BlockLike | null, config: Pick<LegoSect
           break;
         case 'lego_stop':
           add('robo.brake()');
+          break;
+        case 'lego_arm':
+          add(choice(block, 'MOVE', ['down', 'up']) === 'down' ? 'braco.run_until_stalled(200, duty_limit=40)' : 'braco.run_target(300, 0)');
           break;
         case 'lego_print':
           add(`print(${quoted(block.getFieldValue('TEXT'))}, ${value(block.getInputTargetBlock('VALUE'), '""')})`);

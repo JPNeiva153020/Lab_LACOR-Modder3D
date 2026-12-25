@@ -1,25 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ArenaPhysicsEngine, type ArenaTelemetry } from '@lacor/physics-arena';
 import type { LegoSection } from '@lacor/schema';
-import { PROGRAMS, arenaConfigOf, defaultLego, setupCode, type LegoHub, type ProgramId } from '../apps/web/src/lego/config.js';
-import { LegoRobot } from '../apps/web/src/lego/robot.js';
+import { PROGRAMS, defaultLego, setupCode, type LegoHub, type ProgramId } from '../apps/web/src/lego/config.js';
+import { driveLego } from './helpers/lego.js';
 
-export async function driveLego(lego: LegoSection, seconds: number, stopAtLap = true) {
-  const engine = new ArenaPhysicsEngine(arenaConfigOf(lego));
-  await engine.init();
-  const out: string[] = [];
-  const robot = new LegoRobot(lego, (line) => out.push(line));
-  let t: ArenaTelemetry = engine.getTelemetry();
-  const start = t;
-  let online = 0;
-  let steps = 0;
-  for (; steps < seconds * 60 && !(stopAtLap && t.lapCount > 0); steps++) {
-    t = engine.step(1 / 60, undefined, (s, dt) => robot.step(s, dt));
-    if (t.onLine) online++;
-    if (robot.python.status.state !== 'running' && Math.abs(t.speedMs) < 0.005) break;
-  }
-  return { start, end: t, out, robot, status: robot.python.status, onLine: online / steps, seconds: steps / 60 };
-}
 const lego = (hub: LegoHub, code: string, over: Partial<LegoSection> = {}): LegoSection => ({ ...defaultLego(hub), ...over, code });
 const withProgram = (hub: LegoHub, id: ProgramId, over: Partial<LegoSection> = {}) => {
   const base = { ...defaultLego(hub), ...over };
@@ -32,7 +15,7 @@ const fails = async (hub: LegoHub, code: string) => {
   return status.message;
 };
 
-describe('LEGO: movimento', () => {
+describe('EV3 e SPIKE: movimento', () => {
   it.each(['spike', 'ev3'] as const)('%s: anda 300 mm em linha reta e vira 90 graus', async (hub) => {
     const code = `${setupCode(defaultLego(hub))}\nrobo.straight(300)\nprint(robo.distance())\nrobo.turn(90)\nprint(robo.angle())\n`;
     const { start, end, out, status } = await driveLego(lego(hub, code), 12, false);
@@ -78,7 +61,7 @@ print(relogio.time() // 10)
   }, 30_000);
 });
 
-describe('LEGO: programas prontos completam a volta', () => {
+describe('EV3 e SPIKE: programas prontos completam a volta', () => {
   it.each([
     ['spike', 'line', {}],
     ['ev3', 'line', {}],
@@ -98,7 +81,7 @@ describe('LEGO: programas prontos completam a volta', () => {
   }, 60_000);
 });
 
-describe('LEGO: erros que ensinam', () => {
+describe('EV3 e SPIKE: erros que ensinam', () => {
   it('porta errada, peça desligada e porta repetida', async () => {
     const imports = 'from pybricks.pupdevices import Motor, ColorSensor\nfrom pybricks.parameters import Port\n';
     expect(await fails('spike', `${imports}Motor(Port.C)`)).toContain('A porta C tem cor, no centro');

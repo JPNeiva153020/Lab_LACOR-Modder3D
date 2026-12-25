@@ -396,7 +396,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'mission-lego-moves',
     missionId: 'lego-moves',
-    name: 'LEGO: primeiros movimentos',
+    name: 'SPIKE: primeiros movimentos',
     summary: 'Ligue os motores do SPIKE e monte um caminho com blocos.',
     goal: 'Um robô que anda, vira e repete, tudo em blocos.',
     category: 'training',
@@ -434,7 +434,7 @@ export const MISSIONS: Mission[] = [
   {
     id: 'mission-lego-line',
     missionId: 'lego-line',
-    name: 'LEGO: seguidor de linha',
+    name: 'SPIKE: seguidor de linha',
     summary: 'Leia a luz da pista e complete uma volta com blocos ou Python.',
     goal: 'O mesmo raciocínio das provas de robótica, com um sensor de cor.',
     category: 'line_follower',

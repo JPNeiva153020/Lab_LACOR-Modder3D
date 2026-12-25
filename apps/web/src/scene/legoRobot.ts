@@ -1,135 +1,147 @@
 import * as THREE from 'three';
-import type { LegoSection } from '@lacor/schema';
-import { AXLE_TRACK_MM, WHEEL_DIAMETER_MM, portOf } from '../lego/config.js';
-import { can, rbox } from './partShapes.js';
-import { buildSpokedWheel } from './wheelBuilder.js';
-
-const mat = (color: string, roughness = 0.42, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+import type { LegoPort, LegoSection } from '@lacor/schema';
+import { layoutRobot, type PlacedPart } from '../lego/parts.js';
+import { CABLE_COLOR, FRAME_COLOR, LegoKit, buildCaster, buildHub, buildMotor, buildSensor, buildWheel } from './legoParts.js';
+import { can } from './partShapes.js';
 
 export interface LegoRobotVisual {
   root: THREE.Group;
-  leftWheel: THREE.Object3D;
-  rightWheel: THREE.Object3D;
+  /** Gira a roda e o disco do motor dela. */
+  spin: (side: -1 | 1, rad: number) => void;
   /** Escreve na tela do hub e acende a luz. */
   setHub: (screen: string, light: string | null) => void;
+  /** Quanto o braço desceu, em graus. */
+  setArm: (deg: number) => void;
 }
 
-/** Desenho próprio de um robô de blocos de encaixe. O chão fica em y = -groundMm. Frente para -Z. */
-export function buildLegoRobot({ hub, ports, camera }: LegoSection, groundMm: number): LegoRobotVisual {
+/** O robô EV3 ou SPIKE montado, peça por peça. O chão fica em y = -groundMm. Frente para -Z. */
+export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVisual {
+  const { hub, ports, camera } = lego;
+  const { parts, build, frameY, armPivot } = layoutRobot(lego);
+  const kit = new LegoKit();
   const root = new THREE.Group();
   const body = new THREE.Group();
   body.position.y = -groundMm;
   root.add(body);
-  const spike = hub === 'spike';
-  const [white, gray, dark, accent] = [mat('#eef1f4'), mat('#9aa3ad'), mat('#23272e'), mat(spike ? '#f6c700' : '#c8302b')];
-  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
+  const place = <T extends THREE.Object3D>(object: T, part: PlacedPart): T => {
+    object.position.set(...part.at);
+    body.add(object);
+    return object;
+  };
+
+  const [frameColor, crossColor] = FRAME_COLOR[hub];
+  /** Viga no lugar; o tamanho vem da distância, em módulos de 8 mm. */
+  const beam = (from: number, to: number, along: 'x' | 'y' | 'z', at: [number, number, number], through: 'x' | 'y' | 'z', color = frameColor) => {
+    const mesh = kit.beam(Math.max(2, Math.round((to - from) / 8)), along, through, color);
+    mesh.position.set(...at);
+    mesh.position[along] = (from + to) / 2;
     body.add(mesh);
-    return mesh;
-  };
-  /** Viga com furos redondos, em X ou em Z. */
-  const beam = (holes: number, along: 'x' | 'z', x: number, y: number, z: number, material: THREE.Material) => {
-    const length = holes * 8;
-    add(along === 'x' ? rbox(length, 7.4, 7.4, 3) : rbox(7.4, 7.4, length, 3), material, x, y, z);
-    const hole = new THREE.InstancedMesh(new THREE.CylinderGeometry(2.4, 2.4, 7.6, 18), dark, holes);
-    const at = new THREE.Matrix4();
-    for (let i = 0; i < holes; i++) {
-      const offset = (i - (holes - 1) / 2) * 8;
-      hole.setMatrixAt(i, at.makeTranslation(x + (along === 'x' ? offset : 0), y, z + (along === 'z' ? offset : 0)));
-    }
-    body.add(hole);
   };
 
-  const axleY = WHEEL_DIAMETER_MM / 2;
-  // Base: duas vigas ao longo e duas atravessadas
-  for (const side of [-1, 1]) beam(15, 'z', side * 28, axleY + 16, -14, gray);
-  beam(9, 'x', 0, axleY + 16, -70, accent);
-  beam(9, 'x', 0, axleY + 16, 42, accent);
+  const { root: hubMesh, set: setHub } = buildHub(kit, hub);
+  const turning: Record<-1 | 1, THREE.Object3D[]> = { [-1]: [], 1: [] };
+  /** Onde o cabo sai de cada peça. */
+  const outlets = new Map<string, { from: [number, number, number]; out: [number, number, number] }>();
+  let arm: THREE.Group | null = null;
 
-  // Hub
-  const [w, h, d] = spike ? [56, 32, 88] : [72, 42, 104];
-  const hubY = axleY + 20 + h / 2;
-  add(rbox(w, h * 0.55, d, 5), spike ? white : gray, 0, hubY - h * 0.22, 6);
-  add(rbox(w, h * 0.5, d, 5), white, 0, hubY + h * 0.2, 6);
-  add(rbox(w + 0.8, 4, d + 0.8, 2), spike ? accent : dark, 0, hubY - h * 0.02, 6);
-  const top = hubY + h * 0.45;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const screenSize = spike ? 34 : 46;
-  const screenMesh = add(
-    new THREE.PlaneGeometry(screenSize, spike ? 34 : 34),
-    new THREE.MeshBasicMaterial({ map: texture }),
-    0,
-    top + 0.5,
-    spike ? -8 : -12,
-  );
-  screenMesh.rotation.x = -Math.PI / 2;
-  const lightMat = new THREE.MeshStandardMaterial({ color: '#d8dee6', roughness: 0.3 });
-  add(new THREE.TorusGeometry(6.5, 1.4, 10, 28).rotateX(Math.PI / 2), lightMat, 0, top + 0.6, 26);
-  add(can(5, 2), dark, 0, top + 0.6, 26);
-  if (!spike) for (const x of [-16, 16]) add(rbox(10, 2.4, 8, 1), dark, x, top + 0.6, 26);
-
-  // Motores e rodas
-  const tire = mat('#1b1e23', 0.85);
-  const wheel = (side: -1 | 1) => {
-    const group = buildSpokedWheel(WHEEL_DIAMETER_MM / 2, spike ? 15 : 24, tire, spike ? mat('#4aa8dd') : mat('#c9ced5'));
-    group.position.set((side * AXLE_TRACK_MM) / 2, axleY, 6);
-    body.add(group);
-    return group;
-  };
-  for (const [device, side] of [['motor_left', -1], ['motor_right', 1]] as const) {
-    if (!portOf({ ports }, device)) continue;
-    const motorBody = add(can(13, 30, 1.5).rotateZ(Math.PI / 2), spike ? white : gray, side * 24, axleY, 6);
-    motorBody.castShadow = true;
-    add(rbox(28, 22, 40, 4), spike ? white : gray, side * 24, axleY, 28);
-    add(can(11, 3, 0.6).rotateZ(Math.PI / 2), spike ? mat('#4aa8dd') : accent, side * 40, axleY, 6);
-  }
-  // Rodízio de esfera atrás
-  add(new THREE.SphereGeometry(8, 24, 16), mat('#c5ccd4', 0.2, 0.7), 0, 8, 58);
-  add(rbox(24, 22, 24, 3), gray, 0, 26, 58);
-
-  /** Suporte e olho de um sensor de cor, virado para o chão. */
-  const colorSensor = (x: number) => {
-    add(rbox(23, 23, 23, 3), spike ? white : gray, x, 22, -78);
-    add(can(9, 2.5), dark, x, 10, -78);
-    add(can(4, 1), new THREE.MeshBasicMaterial({ color: '#fef3c7' }), x, 8.4, -78);
-    beam(3, 'z', x, axleY + 9, -72, gray);
-  };
-  const crowded = portOf({ ports }, 'color_left') || portOf({ ports }, 'color_right');
-  if (portOf({ ports }, 'color_center')) colorSensor(0);
-  if (portOf({ ports }, 'color_left')) colorSensor(-26);
-  if (portOf({ ports }, 'color_right')) colorSensor(26);
-  if (portOf({ ports }, 'distance')) {
-    add(rbox(56, 24, 20, 4), spike ? white : gray, 0, axleY + 32, -78);
-    for (const x of [-15, 15]) {
-      const eye = add(can(10, 5, 1), dark, x, axleY + 32, -89);
-      eye.rotation.x = Math.PI / 2;
-      const ring = add(new THREE.TorusGeometry(8, 1.2, 8, 28), spike ? mat('#e5f2fb', 0.25) : accent, x, axleY + 32, -91.5);
-      ring.castShadow = false;
+  for (const part of parts) {
+    const { kind, side = 1, at, size } = part;
+    const [x, y, z] = at;
+    const outlet = (from: [number, number, number], out: [number, number, number]) => part.device && outlets.set(part.device, { from, out });
+    if (kind === 'hub') place(hubMesh, part);
+    else if (kind === 'wheel') {
+      const spinning = new THREE.Group();
+      spinning.add(buildWheel(kit, hub, build.wheelId, build.wheel.diameter, build.wheel.width));
+      turning[side].push(place(spinning, part));
+      // Eixo de aço ou plástico até o motor
+      const axle = kit.disc(spinning, 2, build.wheel.width + 10, 'x', '#2a2e33', [-side * 4, 0, 0], 0.2);
+      axle.castShadow = true;
+    } else if (kind === 'motor') {
+      const { root: motor, output } = buildMotor(kit, hub, build.motorSize);
+      motor.scale.x = side;
+      place(motor, part);
+      if (hub === 'ev3' && build.motorSize === 'medium') outlet([x - (side * size[0]) / 2, y, z], [-side, 0, 0.4]);
+      else outlet([x, y, z + size[2] / 2], [0, 0.4, 1]);
+      turning[side].push(output);
+    } else if (kind === 'caster') {
+      place(buildCaster(kit), part);
+      if (frameY - size[1] > 6) beam(size[1], frameY + 4, 'y', [0, 0, z], 'x');
+    } else if (kind === 'color') {
+      place(buildSensor(kit, hub, 'color'), part).rotation.x = -Math.PI / 2;
+      // Preso por trás a uma viga que desce da estrutura
+      beam(Math.min(y + size[1] / 2 - 20, frameY - 12), frameY + 4, 'y', [x, 0, z + size[2] / 2 + 4], 'z');
+      outlet([x, y + size[1] / 2, z], [0, 1, 0.2]);
+    } else if (kind === 'distance' || kind === 'touch' || kind === 'gyro') {
+      place(buildSensor(kit, hub, kind), part);
+      outlet([x, y, z + size[2] / 2], [x === 0 ? 0.6 : Math.sign(x), 0.4, 1]);
+      if (kind === 'distance') for (const s of [-1, 1]) beam(frameY - 4, y, 'y', [s * 20, 0, z + size[2] / 2 + 3], 'z');
+    } else if (kind === 'tool') {
+      const { root: motor } = buildMotor(kit, hub, hub === 'spike' ? 'large' : 'medium');
+      // O do SPIKE fica em pé, com o eixo em cima
+      if (hub === 'spike') motor.rotation.x = Math.PI / 2;
+      place(motor, part);
+      outlet(hub === 'spike' ? [x, y - size[1] / 2, z] : [x - size[0] / 2, y, z], hub === 'spike' ? [0.8, 0, -0.3] : [-1, 0, 0.3]);
+    } else if (kind === 'arm') {
+      arm = new THREE.Group();
+      arm.position.set(...armPivot);
+      const reach = size[1];
+      const holes = Math.round(reach / 8);
+      for (const s of [-1, 1]) {
+        const rail = kit.beam(holes, 'y', 'x', crossColor);
+        rail.position.set(s * 44, reach / 2 - 4, 0);
+        arm.add(rail);
+      }
+      kit.disc(arm, 2.3, 92, 'x', '#2a2e33', [0, 0, 0], 0.2);
+      const tray = kit.beam(11, 'x', 'y', crossColor);
+      tray.position.set(0, reach - 8, -1);
+      const lip = kit.beam(11, 'x', 'z', frameColor);
+      lip.position.set(0, reach - 16, 7);
+      arm.add(tray, lip);
+      body.add(arm);
     }
   }
-  if (portOf({ ports }, 'touch')) {
-    add(rbox(20, 20, 24, 3), spike ? white : gray, crowded ? 0 : -34, axleY + 2, -76);
-    const button = add(can(6, 10, 1), accent, crowded ? 0 : -34, axleY + 2, -92);
-    button.rotation.x = Math.PI / 2;
+
+  // Duas vigas ao longo e as atravessadas que seguram os sensores e a esfera
+  const casterZ = parts.find((p) => p.kind === 'caster')!.at[2];
+  const front = -(build.colorAheadMm - 18);
+  for (const side of [-1, 1]) beam(front - 4, casterZ + 4, 'z', [side * 20, frameY, 0], 'x');
+  const eyes = parts.filter((p) => p.kind === 'color').map((p) => Math.abs(p.at[0]));
+  const span = Math.max(24, ...eyes.map((x) => x + 8));
+  beam(-span, span, 'x', [0, frameY, front], 'z', crossColor);
+  beam(-24, 24, 'x', [0, frameY, casterZ], 'y', crossColor);
+
+  // Cabos até as portas certas
+  const brick = parts.find((p) => p.kind === 'hub')!;
+  for (const port of Object.keys(ports) as LegoPort[]) {
+    const outlet = outlets.get(ports[port]!);
+    if (!outlet) continue;
+    const [hx, hy, hz] = brick.at;
+    if (hub === 'spike') {
+      const i = 'ABCDEF'.indexOf(port);
+      const side = i % 2 === 0 ? -1 : 1;
+      kit.cable(body, outlet.from, outlet.out, [hx + side * 28, hy + 2.5, hz + (Math.floor(i / 2) - 1) * 26], [side, 0, 0], CABLE_COLOR.spike);
+    } else {
+      const sensor = port.startsWith('S');
+      const i = sensor ? Number(port[1]) - 1 : 'ABCD'.indexOf(port);
+      const end = sensor ? 1 : -1;
+      // Do outro lado do bloco, o cabo dá a volta pela lateral
+      const [fromX, , fromZ] = outlet.from;
+      const s = Math.sign(fromX) || (i < 2 ? -1 : 1);
+      const lane = hx + s * (42 + (i % 2) * 5);
+      const around = (fromZ - hz) * end < 0 ? [-1, 1].map((k) => [lane, hy - 12, hz + k * end * 44] as const) : [];
+      kit.cable(body, outlet.from, outlet.out, [hx - 24 + i * 16, hy - 1, hz + end * 55.6], [0, 0, end], CABLE_COLOR.ev3, around);
+    }
   }
-  if (portOf({ ports }, 'gyro')) add(rbox(24, 16, 24, 3), gray, 0, axleY + 28, 72);
 
   if (camera) {
-    const mastHeight = Math.max(10, camera.heightMm - axleY - 16);
-    add(rbox(7.4, mastHeight, 7.4, 3), dark, 0, axleY + 16 + mastHeight / 2, -62);
+    const dark = kit.mat('#23272e');
+    beam(frameY, Math.max(frameY + 16, camera.heightMm - 6), 'y', [0, 0, -66], 'z', '#2a2e33');
     const head = new THREE.Group();
-    head.position.set(0, camera.heightMm, -70);
+    head.position.set(0, camera.heightMm, -76);
     head.rotation.x = -(camera.tiltDeg * Math.PI) / 180;
-    head.add(new THREE.Mesh(rbox(26, 20, 12, 3), mat('#1f7a5a')));
-    const lens = new THREE.Mesh(can(7, 9, 1).rotateX(Math.PI / 2), dark);
-    lens.position.z = -9;
-    const glass = new THREE.Mesh(new THREE.CircleGeometry(5, 28).rotateY(Math.PI), mat('#3b82f6', 0.1, 0.4));
-    glass.position.z = -13.8;
-    head.add(lens, glass);
+    kit.box(head, [26, 20, 12], '#1f7a5a', [0, 0, 0], 2);
+    kit.add(head, can(7, 9, 1).rotateX(Math.PI / 2), dark, [0, 0, -9]);
+    kit.add(head, new THREE.CircleGeometry(5, 28).rotateY(Math.PI), kit.mat('#3b82f6', 0.1, 0.4), [0, 0, -13.8]);
     body.add(head);
   }
 
@@ -139,32 +151,16 @@ export function buildLegoRobot({ hub, ports, camera }: LegoSection, groundMm: nu
       o.receiveShadow = true;
     }
   });
-
-  const [leftWheel, rightWheel] = [wheel(-1), wheel(1)];
   let shown = '\0';
-  const setHub = (screen: string, light: string | null) => {
+  const show = (screen: string, light: string | null) => {
     if (`${screen}|${light}` === shown) return;
     shown = `${screen}|${light}`;
-    const g = canvas.getContext('2d')!;
-    g.fillStyle = spike ? '#f1f5f9' : '#aeb8a4';
-    g.fillRect(0, 0, 128, 128);
-    if (screen || !spike) {
-      g.fillStyle = spike ? '#e0a800' : '#1f2937';
-      const text = screen || 'EV3';
-      g.font = `600 ${Math.min(80, Math.floor(190 / Math.max(1, text.length)))}px "Inter Variable", system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(text, 64, 68, 120);
-    } else {
-      // Matriz 5×5 apagada
-      g.fillStyle = '#d5dbe3';
-      for (let i = 0; i < 25; i++) g.fillRect(12 + (i % 5) * 22, 12 + Math.floor(i / 5) * 22, 15, 15);
-    }
-    texture.needsUpdate = true;
-    lightMat.color.set(light ?? '#d8dee6');
-    lightMat.emissive.set(light ?? '#000000');
-    lightMat.emissiveIntensity = light ? 1.4 : 0;
+    setHub(screen, light);
   };
-  setHub('', null);
-  return { root, leftWheel, rightWheel, setHub };
+  show('', null);
+  const setArm = (deg: number) => {
+    if (arm) arm.rotation.x = -(deg * Math.PI) / 180;
+  };
+  const spin = (side: -1 | 1, rad: number) => turning[side].forEach((o) => (o.rotation.x += rad));
+  return { root, spin, setHub: show, setArm };
 }

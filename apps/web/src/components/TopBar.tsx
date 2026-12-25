@@ -31,7 +31,7 @@ const TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'cad', label: 'CAD 3D' },
   { id: 'assembly', label: 'Montagem 3D' },
   { id: 'arena', label: 'Arena 3D' },
-  { id: 'lego', label: 'LEGO' },
+  { id: 'lego', label: 'EV3 e SPIKE' },
 ];
 
 const SAVE_LABEL: Record<SaveStatus, string> = {

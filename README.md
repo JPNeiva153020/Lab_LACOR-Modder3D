@@ -20,7 +20,7 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
 5. **Projetos:** tela inicial com modelos, vários projetos salvos no navegador (IndexedDB), desfazer/refazer de 100 níveis e um único arquivo `.lacorproj.json` v2 para Eletrônica, CAD, Montagem e Arena. Arquivos v1 são convertidos ao abrir. Limpar os dados do site apaga os projetos: exporte os importantes.
 6. **Missões guiadas:** desafios com dicas, do primeiro LED ao robô desenhado, montado e levado à pista pelo aluno. Cada passo é conferido no circuito, no ERC, no CAD, na simulação ou na pista. A tela inicial separa **Treino** e **Eventos LACOR**.
 7. **Peças da equipe:** cadastro por formulário, sem programar, com conferência de tensão, contagem do armário e lista para exportar e importar.
-8. **Robôs LEGO e visão computacional:** SPIKE Prime e EV3 nas mesmas pistas, programados em blocos ou Python (comandos da biblioteca Pybricks), linha por linha se quiser, e com uma câmera simulada que mostra a foto, o limiar e a linha encontrada. LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia este projeto.
+8. **Robôs EV3 e SPIKE e visão computacional:** peças com medida, peso e motor dos catálogos, montagem ajustável (rodas, motores, sensores, braço), nas mesmas pistas, programados em blocos ou Python (comandos da biblioteca Pybricks), linha por linha se quiser, e com uma câmera simulada que mostra a foto, o limiar e a linha encontrada. LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia este projeto.
 9. **Sem internet:** depois da primeira visita ao site publicado, tudo abre e simula sem rede.
 
 ---

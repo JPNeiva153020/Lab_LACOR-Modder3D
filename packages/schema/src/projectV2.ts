@@ -168,6 +168,7 @@ export const LEGO_PORTS = ['A', 'B', 'C', 'D', 'E', 'F', 'S1', 'S2', 'S3', 'S4']
 export const LEGO_DEVICES = [
   'motor_left',
   'motor_right',
+  'motor_tool',
   'color_center',
   'color_left',
   'color_right',
@@ -176,7 +177,21 @@ export const LEGO_DEVICES = [
   'gyro',
 ] as const;
 
-/** Robô com hub LEGO: o que está em cada porta e o programa. */
+export const LEGO_WHEELS = ['w43', 'w56', 'w69', 'w88'] as const;
+
+/** Ajustes da montagem. O que falta usa o padrão do hub; o estúdio limita ao que as peças permitem. */
+export const LegoBuildSchema = z.object({
+  wheel: z.enum(LEGO_WHEELS).optional(),
+  motor: z.enum(['medium', 'large']).optional(),
+  axleTrackMm: z.number().min(60).max(300).optional(),
+  colorAheadMm: z.number().min(20).max(200).optional(),
+  colorHeightMm: z.number().min(1).max(60).optional(),
+  colorSideMm: z.number().min(5).max(100).optional(),
+  /** Peso do robô de verdade na balança. Vale no lugar da soma das peças. */
+  weighedGrams: z.number().min(100).max(5000).optional(),
+});
+
+/** Robô com hub EV3 ou SPIKE: o que está em cada porta e o programa. */
 export const LegoSectionSchema = z.object({
   hub: z.enum(LEGO_HUBS),
   ports: z.partialRecord(z.enum(LEGO_PORTS), z.enum(LEGO_DEVICES)),
@@ -190,6 +205,7 @@ export const LegoSectionSchema = z.object({
     })
     .nullable()
     .default(null),
+  build: LegoBuildSchema.optional(),
   /** Id de uma pista pronta ou uma pista desenhada em texto. */
   track: z.string().max(1000),
   mode: z.enum(['blocks', 'python']),
@@ -248,6 +264,7 @@ export type AssemblySection = z.infer<typeof AssemblySectionSchema>;
 export type SavedLap = z.infer<typeof SavedLapSchema>;
 export type CodeVersion = z.infer<typeof CodeVersionSchema>;
 export type LegoSection = z.infer<typeof LegoSectionSchema>;
+export type LegoBuild = z.infer<typeof LegoBuildSchema>;
 export type LegoDevice = (typeof LEGO_DEVICES)[number];
 export type LegoPort = (typeof LEGO_PORTS)[number];
 export type ArenaSection = z.infer<typeof ArenaSectionSchema>;

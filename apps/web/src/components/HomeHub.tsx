@@ -41,7 +41,7 @@ const AREAS: Array<{ id: HomeArea; label: string; lead: string; start: string; m
   {
     id: 'training',
     label: 'Treino',
-    lead: 'Para aulas e estudo: circuitos simples, robôs LEGO e missões passo a passo.',
+    lead: 'Para aulas e estudo: circuitos simples, robôs EV3 ou SPIKE e missões passo a passo.',
     start: 'Começar um projeto',
     missions: 'Aprender com missões',
   },

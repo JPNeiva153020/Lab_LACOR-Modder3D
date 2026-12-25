@@ -2,7 +2,8 @@ import type { FirmwarePinBridgeInput, FirmwareSensors, Rgb, TrackRef } from '@la
 import { sampleTrackColor } from '@lacor/physics-arena';
 import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { PyError, PyFloat, PyHost, PyObject, PyTuple, PythonRunner, float, show, toNumber, typeName, type PyValue } from '@lacor/sim-kernel';
-import { AXLE_TRACK_MM, DEVICES, HUBS, WHEEL_DIAMETER_MM, trackOf } from './config.js';
+import { DEVICES, HUBS, trackOf } from './config.js';
+import { BEST_COLOR_HEIGHT, layoutRobot, type RobotLayout } from './parts.js';
 import {
   FRAME_H,
   FRAME_W,
@@ -16,14 +17,14 @@ import {
   type Frame,
 } from './vision.js';
 
-/** Posição dos sensores de cor: à frente do centro e para o lado, em mm. */
-const COLOR_AHEAD_MM = 78;
-const COLOR_SIDE: Partial<Record<LegoDevice, number>> = { color_left: -26, color_center: 0, color_right: 26 };
-/** O sensor enxerga um círculo, não um ponto: por isso a borda da linha dá valores no meio. */
-const SPOT_MM = 7;
+/** O sensor enxerga um círculo de raio 1, não um ponto: por isso a borda da linha dá valores no meio. */
 const SPOT: Array<[number, number]> = [[0, 0]];
-for (let i = 0; i < 6; i++) SPOT.push([Math.cos((i * Math.PI) / 3) * SPOT_MM * 0.55, Math.sin((i * Math.PI) / 3) * SPOT_MM * 0.55]);
-for (let i = 0; i < 12; i++) SPOT.push([Math.cos((i * Math.PI) / 6) * SPOT_MM, Math.sin((i * Math.PI) / 6) * SPOT_MM]);
+for (let i = 0; i < 6; i++) SPOT.push([Math.cos((i * Math.PI) / 3) * 0.55, Math.sin((i * Math.PI) / 3) * 0.55]);
+for (let i = 0; i < 12; i++) SPOT.push([Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]);
+/** Raio do círculo para cada mm de altura: 7 mm a 16 mm do chão. */
+const SPOT_PER_MM = 0.44;
+/** De onde a física mede o ultrassom, à frente do eixo. */
+const SONAR_NOSE_MM = 76;
 
 const DEG = 180 / Math.PI;
 const noise = (seed: number) => {
@@ -36,7 +37,7 @@ type Command =
   | { kind: 'coast' }
   | { kind: 'brake' }
   | { kind: 'dc'; duty: number }
-  | { kind: 'speed'; dps: number }
+  | { kind: 'speed'; dps: number; limit?: number }
   | { kind: 'position'; target: number; dps: number; then: Stop; done: boolean };
 
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
@@ -50,7 +51,11 @@ class Motor {
   private integral = 0;
   private held: number | null = null;
   private current: Command = { kind: 'coast' };
-  constructor(readonly maxDps: number) {}
+  private blockedMs = 0;
+  constructor(
+    readonly maxDps: number,
+    private readonly wheelMm = 0,
+  ) {}
 
   get command(): Command {
     return this.current;
@@ -60,19 +65,32 @@ class Motor {
     this.held = null;
     this.current = next;
   }
+  /** Pediu para girar e quase não saiu do lugar por 0,15 s. */
+  get stalled(): boolean {
+    return this.blockedMs >= 150;
+  }
   get idle(): boolean {
     return this.current.kind !== 'position' || this.current.done;
   }
 
   /** Sensor de giro do motor: quanto a roda andou no chão. */
   measure(mm: number, dt: number): void {
-    const degrees = (mm / (Math.PI * WHEEL_DIAMETER_MM)) * 360;
+    const degrees = (mm / (Math.PI * this.wheelMm)) * 360;
     this.angle += degrees;
     this.dps = degrees / dt;
   }
 
+  /** Motor do braço: sem rodas no chão, só os batentes param o giro. */
+  swing(limit: number, dt: number): void {
+    const before = this.angle;
+    const dps = this.dps + (this.power * this.maxDps - this.dps) * Math.min(1, dt / 0.04);
+    this.angle = Math.max(0, Math.min(limit, before + dps * dt));
+    this.dps = (this.angle - before) / dt;
+  }
+
   update(dt: number): void {
     const { current } = this;
+    this.blockedMs = Math.abs(this.power) > 0.08 && Math.abs(this.dps) < 12 && current.kind !== 'brake' ? this.blockedMs + dt * 1000 : 0;
     if (current.kind === 'coast' || current.kind === 'dc') {
       this.reference = this.dps;
       this.power = current.kind === 'dc' ? clamp(current.duty / 100, 1) : 0;
@@ -93,7 +111,7 @@ class Motor {
     const error = this.reference - this.dps;
     this.integral = clamp(this.integral + error * dt, 80);
     // O motor já se regula sozinho pela tensão: a correção é pequena, senão ele treme
-    this.power = clamp(this.reference / this.maxDps + error * 0.0003 + this.integral * 0.005, 1);
+    this.power = clamp(this.reference / this.maxDps + error * 0.0003 + this.integral * 0.005, (current.kind === 'speed' && current.limit) || 1);
   }
 }
 
@@ -123,7 +141,7 @@ const pick = (group: PyObject, name: string) => group.attrs.get(name)!;
 const isOne = (group: PyObject, v: PyValue): v is PyObject => v instanceof PyObject && [...group.attrs.values()].includes(v);
 
 /**
- * O robô LEGO: liga o programa em Python às rodas e aos sensores da simulação.
+ * O robô EV3 ou SPIKE: liga o programa em Python às rodas e aos sensores da simulação.
  * Os nomes seguem a biblioteca Pybricks, que roda nos hubs de verdade.
  */
 export class LegoRobot {
@@ -133,6 +151,8 @@ export class LegoRobot {
   readonly used = new Set<LegoDevice | 'camera' | 'drive'>();
   private readonly left: Motor;
   private readonly right: Motor;
+  private readonly tool: Motor;
+  private readonly layout: RobotLayout;
   private readonly track: TrackRef;
   private sensors: FirmwareSensors | null = null;
   private lastPose: FirmwareSensors['pose'] | null = null;
@@ -147,12 +167,19 @@ export class LegoRobot {
     private readonly config: LegoSection,
     onPrint: (line: string) => void,
   ) {
-    const maxDps = HUBS[config.hub].motor.freeRpm * 6;
-    this.left = new Motor(maxDps);
-    this.right = new Motor(maxDps);
+    this.layout = layoutRobot(config);
+    const { motor, toolMotor, wheel } = this.layout.build;
+    this.left = new Motor(motor.freeRpm * 6, wheel.diameter);
+    this.right = new Motor(motor.freeRpm * 6, wheel.diameter);
+    this.tool = new Motor(toolMotor.freeRpm * 6);
     this.track = trackOf(config.track) ?? 'chicane_s';
     this.threshold = config.camera?.threshold ?? 45;
     this.python = new PythonRunner(config.code, { modules: this.modules(), onPrint });
+  }
+
+  /** Quanto o braço já desceu, em graus. */
+  get armDeg(): number {
+    return this.tool.angle;
   }
 
   /** Um passo: sensores → programa → força nas rodas. */
@@ -166,18 +193,20 @@ export class LegoRobot {
     this.turnRate = (clockwise * DEG) / dtSec;
     // Quanto cada roda andou desde o passo anterior
     const ahead = -(pose.xMm - last.xMm) * Math.sin(pose.yawRad) - (pose.zMm - last.zMm) * Math.cos(pose.yawRad);
-    const across = (clockwise * AXLE_TRACK_MM) / 2;
+    const across = (clockwise * this.layout.build.trackMm) / 2;
     this.left.measure(ahead + across, dtSec);
     this.right.measure(ahead - across, dtSec);
     this.python.tick(dtSec * 1000);
     if (this.python.status.state !== 'running') {
       // O programa acabou: os motores param, como no hub
       this.drive = null;
-      for (const motor of [this.left, this.right]) if (motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
+      for (const motor of [this.left, this.right, this.tool]) if (motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
     }
     this.drive?.(dtSec);
     this.left.update(dtSec);
     this.right.update(dtSec);
+    this.tool.update(dtSec);
+    this.tool.swing(this.layout.armLimitDeg, dtSec);
     return {
       running: true,
       d5: false,
@@ -186,6 +215,7 @@ export class LegoRobot {
       d8: false,
       servoAngleD9: null,
       wheels: { left: this.left.power, right: this.right.power },
+      regulated: true,
     };
   }
 
@@ -194,18 +224,27 @@ export class LegoRobot {
     return this.sensors;
   }
 
+  /** Do ponto do robô a frontMm do eixo até o que está na frente. */
+  private ahead(frontMm: number): number {
+    return Math.max(0, Math.round(this.now().distanceCm * 10) + SONAR_NOSE_MM - frontMm);
+  }
+
   /** Cor média do círculo embaixo de um sensor, com um pouco de ruído. */
   readColor(device: LegoDevice): Rgb {
     const { pose, seed } = this.now();
     const [sin, cos] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
-    const side = COLOR_SIDE[device] ?? 0;
+    const { colorAheadMm, colorSideMm, colorHeightMm } = this.layout.build;
+    const side = device === 'color_left' ? -colorSideMm : device === 'color_right' ? colorSideMm : 0;
+    const spot = colorHeightMm * SPOT_PER_MM;
     const sum = [0, 0, 0];
     for (const [a, b] of SPOT) {
-      const [ahead, across] = [COLOR_AHEAD_MM + a, side + b];
+      const [ahead, across] = [colorAheadMm + a * spot, side + b * spot];
       const c = sampleTrackColor(pose.xMm - sin * ahead + cos * across, pose.zMm - cos * ahead - sin * across, this.track);
       c.forEach((v, i) => (sum[i] += v / SPOT.length));
     }
-    const gain = 1 + noise(seed * 9.17 + side) * 0.03;
+    // Longe da altura certa, volta menos luz
+    const off = (colorHeightMm - BEST_COLOR_HEIGHT[this.config.hub]) / 18;
+    const gain = (1 + noise(seed * 9.17 + side) * 0.03) / (1 + off * off);
     return sum.map((v) => Math.max(0, Math.min(1, v * gain))) as Rgb;
   }
 
@@ -260,16 +299,18 @@ export class LegoRobot {
     };
 
     const makeMotor = host('Motor', ['port', ['positive_direction', pick(Direction, 'CLOCKWISE')], ['gears', null]], (port, direction) => {
-      const device = plug(port, ['motor_left', 'motor_right'], 'um motor');
-      const motor = device === 'motor_left' ? this.left : this.right;
+      const device = plug(port, ['motor_left', 'motor_right', 'motor_tool'], 'um motor');
+      const motor = device === 'motor_tool' ? this.tool : device === 'motor_left' ? this.left : this.right;
       // No SPIKE o motor esquerdo é montado espelhado: sem inverter, ele anda para trás
       const mounted = hub === 'spike' && device === 'motor_left' ? -1 : 1;
       const sign = mounted * (direction === pick(Direction, 'COUNTERCLOCKWISE') ? -1 : 1);
       let zero = 0;
       const angle = () => (motor.angle * sign) - zero;
       const set = (command: Command) => {
-        this.drive = null;
-        this.used.add('drive');
+        if (motor !== this.tool) {
+          this.drive = null;
+          this.used.add('drive');
+        }
         motor.command = command;
         return null;
       };
@@ -305,6 +346,17 @@ export class LegoRobot {
         run_target: host('run_target', ['speed', 'target_angle', ['then', hold], ['wait', true]], (v, target, then, block) =>
           goTo(toNumber(target), speedOf(v), then, block),
         ),
+        run_until_stalled: host('run_until_stalled', ['speed', ['then', pick(StopMode, 'COAST')], ['duty_limit', null]], (v, then, duty) => {
+          const limit = duty === null ? 1 : Math.max(0.1, Math.min(1, toNumber(duty) / 100));
+          set({ kind: 'speed', dps: speedOf(v) * sign, limit });
+          const { command } = motor;
+          return (function* (python: PythonRunner) {
+            yield* python.until(() => motor.command !== command || motor.stalled);
+            if (motor.command === command) finish(motor, stopKind(then));
+            return Math.round(angle());
+          })(this.python);
+        }),
+        stalled: host('stalled', [], () => motor.stalled),
         stop: host('stop', [], () => set({ kind: 'coast' })),
         brake: host('brake', [], () => set({ kind: 'brake' })),
         hold: host('hold', [], () => set({ kind: 'brake' })),
@@ -324,6 +376,7 @@ export class LegoRobot {
       const pair = [l, r].map((m) => (m instanceof PyObject ? motors.get(m) : undefined));
       const [left, right] = pair;
       if (!left || !right) throw new PyError('DriveBase precisa dos dois motores, criados antes com Motor().');
+      if (left.motor === this.tool || right.motor === this.tool) throw new PyError('DriveBase usa os motores das rodas, não o do braço.');
       if (left.motor === right.motor) throw new PyError('DriveBase precisa de dois motores diferentes.');
       const perDegree = (Math.PI * toNumber(wheel)) / 360;
       const track = toNumber(axle);
@@ -426,10 +479,14 @@ export class LegoRobot {
     const makeDistance = host('UltrasonicSensor', ['port'], (port) => {
       plug(port, ['distance'], 'um sensor de distância');
       return new PyObject('UltrasonicSensor', {
-        distance: slow('distance', [], () => Math.min(2000, Math.round(this.now().distanceCm * 10))),
+        distance: slow('distance', [], () => {
+          const mm = this.ahead(this.layout.distanceFrontMm);
+          // Alcance da ficha: 50 a 2000 mm no SPIKE, 30 a 2550 mm no EV3
+          return hub === 'spike' ? Math.max(50, Math.min(2000, mm)) : mm >= 1950 ? 2550 : Math.max(30, mm);
+        }),
       });
     });
-    const touching = () => this.now().distanceCm <= 3;
+    const touching = () => this.ahead(this.layout.touchFrontMm) <= 12;
     const makeTouch = host(hub === 'ev3' ? 'TouchSensor' : 'ForceSensor', ['port'], (port) => {
       plug(port, ['touch'], 'um sensor de toque');
       return new PyObject('Sensor de toque', {

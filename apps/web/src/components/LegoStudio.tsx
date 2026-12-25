@@ -15,6 +15,7 @@ import { useProjectStore } from '../project/useProjectStore.js';
 import { useArenaStore } from '../store/useArenaStore.js';
 import { useLegoStore } from '../store/useLegoStore.js';
 import { MissionPanel } from './MissionPanel.js';
+import { RobotSetup } from './RobotSetup.js';
 import { VisionPanel } from './VisionPanel.js';
 
 const LegoBlocks = lazy(() => import('./LegoBlocks.js'));
@@ -45,7 +46,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const { update, setHub, plug, toggleCamera, loadProgram, recordProgress } = useLegoStore.getState();
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
-  const { hub, ports, camera, track, mode, code } = config;
+  const { hub, ports, camera, track, mode, code, build } = config;
   const [running, setRunning] = useState(false);
   const [fast, setFast] = useState(false);
   const [follow, setFollow] = useState(true);
@@ -108,6 +109,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       mesh.root.position.set(t.posMm[0], t.simTimeSec === 0 ? GROUND_MM : t.posMm[1], t.posMm[2]);
       mesh.root.quaternion.set(...t.quat);
       mesh.setHub(state.robot?.hub.screen ?? '', state.robot?.hub.light ?? null);
+      mesh.setArm(state.robot?.armDeg ?? 0);
     };
     const push = () => {
       const { robot } = state;
@@ -128,9 +130,8 @@ export function LegoStudio({ active }: { active: boolean }) {
       const { imports } = state;
       for (let i = 0; i < steps && !robot.python.paused; i++) {
         const t = engine.step(TICK, undefined, (s, dt) => robot.step(s, dt));
-        for (const [wheel, speed] of [[state.robotMesh?.leftWheel, t.wheelAngularVelRadS[0]], [state.robotMesh?.rightWheel, t.wheelAngularVelRadS[1]]] as const) {
-          if (wheel) wheel.rotation.x -= speed * TICK;
-        }
+        state.robotMesh?.spin(-1, -t.wheelAngularVelRadS[0] * TICK);
+        state.robotMesh?.spin(1, -t.wheelAngularVelRadS[1] * TICK);
         // Volta em pista desenhada não conta para a missão: ela pode ser minúscula
         if (typeof trackOf(useLegoStore.getState().config.track) === 'string') recordProgress(t, state.start, robot.used);
         // Importar biblioteca não tem o que ver: o passo a passo pula essas linhas
@@ -223,6 +224,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.robotMesh?.root.position.set(t.posMm[0], GROUND_MM, t.posMm[2]);
     w.robotMesh?.root.quaternion.set(...t.quat);
     w.robotMesh?.setHub('', null);
+    w.robotMesh?.setArm(0);
     setLines([]);
     w.push();
     w.wake();
@@ -241,7 +243,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.robotMesh = buildLegoRobot(config, GROUND_MM);
     w.scene.add(w.stage, w.robotMesh.root);
     rewind();
-  }, [hub, ports, camera?.heightMm, camera?.tiltDeg, camera === null, track]);
+  }, [hub, ports, camera?.heightMm, camera?.tiltDeg, camera === null, track, build]);
 
   useEffect(() => {
     if (active) world.current?.wake();
@@ -330,7 +332,7 @@ export function LegoStudio({ active }: { active: boolean }) {
                 onClick={() => setHub(id)}
                 className={`h-7 rounded ${hub === id ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}
               >
-                {id === 'spike' ? 'SPIKE Prime' : 'EV3'}
+                {HUBS[id].name}
               </button>
             ))}
           </div>
@@ -367,6 +369,8 @@ export function LegoStudio({ active }: { active: boolean }) {
             <Camera className="w-4 h-4" />
             {camera ? 'Câmera ligada' : 'Ligar câmera'}
           </button>
+
+          <RobotSetup config={config} />
 
           <label className="block space-y-1">
             <span className="text-ink-2">Pista</span>

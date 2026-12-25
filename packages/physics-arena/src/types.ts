@@ -277,6 +277,8 @@ export interface FirmwarePinBridgeInput {
   d8: boolean; // Buzzer / FTC Launcher trigger (rising edge)
   /** Potência de cada roda (-1..1) resolvida pela fiação da ponte H. Sem ela valem D5, D6 e D7. */
   wheels?: { left: number; right: number };
+  /** O hub regula a velocidade dos motores, como no EV3 e no SPIKE. */
+  regulated?: boolean;
   servoAngleD9: number | null; // Maps 0..180 deg -> launcher elevation 25..65 deg
 }
 

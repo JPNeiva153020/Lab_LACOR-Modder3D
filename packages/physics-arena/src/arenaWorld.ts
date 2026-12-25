@@ -71,6 +71,10 @@ export const SUMO_DOHYO_RADIUS_M = 0.48;
 export const SUMO_DOHYO_HEIGHT_M = 0.04;
 /** Faixa branca pintada na borda do dojô: raio de dentro e de fora. */
 const SUMO_EDGE_M = [0.434, 0.468] as const;
+/** Limita um empurrão ao que leva até a velocidade pedida, quando os dois são para o mesmo lado. */
+const withoutOvershoot = (push: number, needed: number): number =>
+  push * needed > 0 && Math.abs(push) > Math.abs(needed) ? needed : push;
+
 /** Posição do ultrassom no robô, a partir do centro. Fica acima da borda da mesa, para não confundi-la com um obstáculo. */
 const SONAR_NOSE_M = 0.076;
 const SONAR_HEIGHT_M = 0.07;
@@ -115,6 +119,7 @@ export class ArenaPhysicsEngine {
   private wheelThrottle: [number, number] = [0, 0];
   private lineBar = [0, 0, 0, 0, 0];
   private firmwareRunning = false;
+  private regulatedWheels = false;
   private wheelOmegaL = 0;
   private wheelOmegaR = 0;
   private prevLinVel: Vec3 = { x: 0, y: 0, z: 0 };
@@ -757,6 +762,7 @@ export class ArenaPhysicsEngine {
         dt,
       );
       this.firmwareRunning = Boolean(firmwareInput?.running);
+      this.regulatedWheels = Boolean(firmwareInput?.regulated);
       if (firmwareInput?.running && firmwareInput.wheels) {
         leftThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.left));
         rightThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.right));
@@ -875,8 +881,18 @@ export class ArenaPhysicsEngine {
     const comOffset = this.config.compiledAssembly?.comOffsetMm ?? [0, 18, 0];
     // Weight transfer factor: low/forward CoM improves front-wedge traction; rearward/high CoM adds pitch-back torque on acceleration/ramps
     const forwardTractionBias = 1 + Math.max(-0.18, Math.min(0.18, (-comOffset[2] / 120) - (comOffset[1] - 18) / 220));
-    const netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor * forwardTractionBias;
-    const yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45 * damageFactor;
+    let netFwdForceN = (mL.driveForceN + mR.driveForceN) * damageFactor * forwardTractionBias;
+    let yawTorqueNm = (mR.driveForceN - mL.driveForceN) * (trackWidthM / 2) * 1.45 * damageFactor;
+    if (this.regulatedWheels) {
+      // Motor com controle de velocidade: em um passo ele passaria da velocidade pedida e o robô tremeria parado.
+      // O empurrão para nela. Os outros robôs seguem a curva simples, com que os exemplos foram calibrados.
+      const freeSpeedMs =
+        ((motor.freeRpm * 2 * Math.PI) / 60) * Math.max(0.2, vPass1.voltageV / motor.nominalVoltageV) * wheelRadiusM;
+      const forwardMs = ((leftThrottle + rightThrottle) / 2) * freeSpeedMs;
+      const turnRadS = ((rightThrottle - leftThrottle) * freeSpeedMs) / trackWidthM;
+      netFwdForceN = withoutOvershoot(netFwdForceN, ((forwardMs - vFwd) * totalMassKg) / dt);
+      yawTorqueNm = withoutOvershoot(yawTorqueNm, ((turnRadS - omegaYaw) * this.robotBody.principalInertia().y) / dt);
+    }
 
     // Apply lateral tire grip (or Mecanum holonomic strafe force when Mecanum wheels active!)
     const maxLatForceN = floor.frictionMu * totalNormalN;

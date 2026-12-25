@@ -30,7 +30,7 @@ export interface ProjectTemplate {
   missionId?: string;
   /** Abas da tela inicial em que aparece; sem isto, sai da categoria. */
   areas?: HomeArea[];
-  /** Robô LEGO com que o projeto abre. */
+  /** Robô EV3 ou SPIKE com que o projeto abre. */
   lego?: () => LegoSection;
 }
 
@@ -131,7 +131,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
   {
     id: 'lego-spike',
-    name: 'Seguidor LEGO SPIKE',
+    name: 'Seguidor SPIKE',
     summary: 'Hub, dois motores e sensor de cor, em blocos ou Python.',
     category: 'line_follower',
     areas: ['training', 'events'],
@@ -139,7 +139,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
   {
     id: 'lego-ev3',
-    name: 'Seguidor LEGO EV3',
+    name: 'Seguidor EV3',
     summary: 'O mesmo desafio com as portas e os sensores do EV3.',
     category: 'line_follower',
     areas: ['training', 'events'],

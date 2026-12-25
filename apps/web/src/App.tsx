@@ -215,7 +215,7 @@ export function App() {
             <main className={`flex-1 flex min-h-0 overflow-hidden ${workspaceTab === 'lego' ? '' : 'hidden'}`}>
               <Suspense
                 fallback={
-                  <div className="flex-1 flex items-center justify-center text-[12px] text-ink-2">Carregando a oficina LEGO…</div>
+                  <div className="flex-1 flex items-center justify-center text-[12px] text-ink-2">Carregando a oficina EV3 e SPIKE…</div>
                 }
               >
                 <LegoStudio key={currentId} active={workspaceTab === 'lego' && !homeOpen} />

@@ -41,7 +41,7 @@ async function run(lego: LegoSection, seconds: number) {
   return { t, out, robot };
 }
 
-describe('LEGO: blocos viram Python', () => {
+describe('EV3 e SPIKE: blocos viram Python', () => {
   it.each(['spike', 'ev3'] as const)('%s: o exemplo inicial dá uma volta', async (hub) => {
     const config = defaultLego(hub);
     const turn = (deg: number): Spec => ({ type: 'lego_drive', inputs: { SPEED: n(70), TURN: n(deg) } });
@@ -89,11 +89,14 @@ describe('LEGO: blocos viram Python', () => {
               { type: 'lego_print', fields: { TEXT: 'verde' }, inputs: { VALUE: [{ type: 'lego_camera_sees', fields: { COLOR: 'GREEN' } }] } },
             ]
           : []),
+        { type: 'lego_arm', fields: { MOVE: 'down' } },
+        { type: 'lego_arm', fields: { MOVE: 'up' } },
         { type: 'lego_wait', fields: { MS: 50 } },
         { type: 'lego_stop' },
       );
     for (const hub of ['spike', 'ev3'] as const) {
-      const config = { ...defaultLego(hub), camera: DEFAULT_CAMERA };
+      const base = defaultLego(hub);
+      const config = { ...base, ports: { ...base.ports, [hub === 'spike' ? 'E' : 'D']: 'motor_tool' as const }, camera: DEFAULT_CAMERA };
       const { out, robot } = await run({ ...config, code: generateLegoPython(all(true), config) }, 20);
       expect(robot.python.status).toEqual({ state: 'done' });
       expect(robot.hub.screen).toContain('7');
@@ -150,7 +153,7 @@ describe('visão computacional', () => {
   });
 });
 
-describe('oficina LEGO: peças, missões e abas', () => {
+describe('oficina EV3 e SPIKE: peças, missões e abas', () => {
   beforeEach(() => useLegoStore.setState({ config: defaultLego('spike'), touched: false }));
   const store = () => useLegoStore.getState();
 
@@ -201,7 +204,7 @@ describe('oficina LEGO: peças, missões e abas', () => {
     expect(bad.track).toBe('chicane_s');
   });
 
-  it('as missões LEGO fecham com o que o robô fez', () => {
+  it('as missões de EV3 e SPIKE fecham com o que o robô fez', () => {
     const ctx = (config: LegoSection, over: object) =>
       ({ lego: { ran: true, farthestMm: 600, used: [], laps: 1, bestLapSec: 40, config, ...over } }) as unknown as MissionContext;
     const done = (id: string, c: MissionContext) => findMission(id)!.steps.map((s) => s.done(c));
