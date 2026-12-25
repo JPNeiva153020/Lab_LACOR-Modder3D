@@ -157,6 +157,8 @@ interface LabState {
   toggleRight: () => void;
 
   addPart: (componentId: string) => void;
+  /** Põe várias peças e fios de uma vez, em um só passo de desfazer. */
+  addCircuit: (parts: CircuitPartInstance[], wires: ProjectDocument['circuit']['wires']) => void;
   duplicateSelectedPart: () => void;
   movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
   rotatePart: (partId: string, deltaDeg?: number) => void;
@@ -519,6 +521,22 @@ export const useLabStore = create<LabState>((set, get) => {
       if (manifest.category === 'mcu' && !get().activeMcuPartId) {
         get().setActiveMcuPartId(instanceId);
       }
+    },
+
+    addCircuit: (newParts, newWires) => {
+      get().pushHistorySnapshot();
+      const { project } = get();
+      const parts = [...project.circuit.parts, ...newParts];
+      const wires = [...project.circuit.wires, ...newWires];
+      set({
+        project: { ...project, circuit: { parts, wires } },
+        ercReport: runErc(parts, wires, CATALOG_BY_ID),
+        selectedPartId: null,
+        selectedWireId: null,
+      });
+      const mcu = newParts.find((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
+      if (mcu && !get().activeMcuPartId) get().setActiveMcuPartId(mcu.instanceId);
+      get().requestFitAll();
     },
 
     duplicateSelectedPart: () => {

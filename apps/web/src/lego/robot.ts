@@ -1,13 +1,14 @@
-import type { FirmwarePinBridgeInput, FirmwareSensors, Rgb, TrackRef } from '@lacor/physics-arena';
+import type { ArenaObject, FirmwarePinBridgeInput, FirmwareSensors, Rgb, TrackRef } from '@lacor/physics-arena';
 import { sampleTrackColor } from '@lacor/physics-arena';
 import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { PyError, PyFloat, PyHost, PyObject, PyTuple, PythonRunner, float, show, toNumber, typeName, type PyValue } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, trackOf } from './config.js';
-import { BEST_COLOR_HEIGHT, layoutRobot, type RobotLayout } from './parts.js';
+import { BEST_COLOR_HEIGHT, CLAW, clawGapMm, gripPoint, layoutRobot, type RobotLayout } from './parts.js';
 import {
   FRAME_H,
   FRAME_W,
   brightnessAt,
+  findBall,
   findBlob,
   findLine,
   nameColor,
@@ -80,7 +81,7 @@ class Motor {
     this.dps = degrees / dt;
   }
 
-  /** Motor do braço: sem rodas no chão, só os batentes param o giro. */
+  /** Motor do braço ou da garra: sem rodas no chão, só os batentes param o giro. */
   swing(limit: number, dt: number): void {
     const before = this.angle;
     const dps = this.dps + (this.power * this.maxDps - this.dps) * Math.min(1, dt / 0.04);
@@ -152,6 +153,7 @@ export class LegoRobot {
   private readonly left: Motor;
   private readonly right: Motor;
   private readonly tool: Motor;
+  private readonly claw: Motor;
   private readonly layout: RobotLayout;
   private readonly track: TrackRef;
   private sensors: FirmwareSensors | null = null;
@@ -159,7 +161,7 @@ export class LegoRobot {
   /** Graus girados desde o início, positivo no sentido horário. */
   private heading = 0;
   private turnRate = 0;
-  private frame: { at: number; pixels: Frame } | null = null;
+  private frame: { at: number; pixels: Frame; labels: Uint8Array; objects: ArenaObject[] } | null = null;
   private threshold: number;
   private drive: ((dt: number) => void) | null = null;
 
@@ -168,10 +170,12 @@ export class LegoRobot {
     onPrint: (line: string) => void,
   ) {
     this.layout = layoutRobot(config);
-    const { motor, toolMotor, wheel } = this.layout.build;
+    const { motor, toolMotor, clawMotor, wheel } = this.layout.build;
     this.left = new Motor(motor.freeRpm * 6, wheel.diameter);
     this.right = new Motor(motor.freeRpm * 6, wheel.diameter);
     this.tool = new Motor(toolMotor.freeRpm * 6);
+    this.claw = new Motor(clawMotor.freeRpm * 6);
+    if (this.layout.armFixed) this.tool.angle = this.layout.armLimitDeg;
     this.track = trackOf(config.track) ?? 'chicane_s';
     this.threshold = config.camera?.threshold ?? 45;
     this.python = new PythonRunner(config.code, { modules: this.modules(), onPrint });
@@ -180,6 +184,10 @@ export class LegoRobot {
   /** Quanto o braço já desceu, em graus. */
   get armDeg(): number {
     return this.tool.angle;
+  }
+  /** Quanto a garra já fechou, em graus. */
+  get clawDeg(): number {
+    return this.claw.angle;
   }
 
   /** Um passo: sensores → programa → força nas rodas. */
@@ -200,13 +208,16 @@ export class LegoRobot {
     if (this.python.status.state !== 'running') {
       // O programa acabou: os motores param, como no hub
       this.drive = null;
-      for (const motor of [this.left, this.right, this.tool]) if (motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
+      for (const motor of [this.left, this.right, this.tool, this.claw]) if (motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
     }
     this.drive?.(dtSec);
     this.left.update(dtSec);
     this.right.update(dtSec);
     this.tool.update(dtSec);
-    this.tool.swing(this.layout.armLimitDeg, dtSec);
+    if (!this.layout.armFixed) this.tool.swing(this.layout.armLimitDeg, dtSec);
+    this.claw.update(dtSec);
+    // Os dedos param quando encostam no que está entre eles
+    this.claw.swing(sensors.betweenMm ? CLAW.openMm - sensors.betweenMm : CLAW.degrees, dtSec);
     return {
       running: true,
       d5: false,
@@ -216,6 +227,7 @@ export class LegoRobot {
       servoAngleD9: null,
       wheels: { left: this.left.power, right: this.right.power },
       regulated: true,
+      gripper: this.layout.clawArmMm === null ? undefined : { ...gripPoint(this.layout, this.armDeg), gapMm: clawGapMm(this.clawDeg) },
     };
   }
 
@@ -248,14 +260,16 @@ export class LegoRobot {
     return sum.map((v) => Math.max(0, Math.min(1, v * gain))) as Rgb;
   }
 
-  private photo(): Frame {
+  private photo(): NonNullable<typeof this.frame> {
     if (!this.config.camera) throw new PyError('O robô está sem câmera. Ligue a câmera no painel da esquerda.');
     const { nowMs } = this.python;
     // A câmera tira 20 fotos por segundo
     if (!this.frame || nowMs - this.frame.at >= 50) {
-      this.frame = { at: nowMs, pixels: renderFrame(this.track, this.now().pose, this.config.camera) };
+      const labels = new Uint8Array(FRAME_W * FRAME_H);
+      const { pose, objects = [] } = this.now();
+      this.frame = { at: nowMs, pixels: renderFrame(this.track, pose, this.config.camera, objects, labels), labels, objects };
     }
-    return this.frame.pixels;
+    return this.frame;
   }
 
   private modules(): Map<string, PyObject> {
@@ -299,15 +313,15 @@ export class LegoRobot {
     };
 
     const makeMotor = host('Motor', ['port', ['positive_direction', pick(Direction, 'CLOCKWISE')], ['gears', null]], (port, direction) => {
-      const device = plug(port, ['motor_left', 'motor_right', 'motor_tool'], 'um motor');
-      const motor = device === 'motor_tool' ? this.tool : device === 'motor_left' ? this.left : this.right;
+      const device = plug(port, ['motor_left', 'motor_right', 'motor_tool', 'motor_claw'], 'um motor');
+      const motor = device === 'motor_tool' ? this.tool : device === 'motor_claw' ? this.claw : device === 'motor_left' ? this.left : this.right;
       // No SPIKE o motor esquerdo é montado espelhado: sem inverter, ele anda para trás
       const mounted = hub === 'spike' && device === 'motor_left' ? -1 : 1;
       const sign = mounted * (direction === pick(Direction, 'COUNTERCLOCKWISE') ? -1 : 1);
       let zero = 0;
       const angle = () => (motor.angle * sign) - zero;
       const set = (command: Command) => {
-        if (motor !== this.tool) {
+        if (motor === this.left || motor === this.right) {
           this.drive = null;
           this.used.add('drive');
         }
@@ -376,7 +390,7 @@ export class LegoRobot {
       const pair = [l, r].map((m) => (m instanceof PyObject ? motors.get(m) : undefined));
       const [left, right] = pair;
       if (!left || !right) throw new PyError('DriveBase precisa dos dois motores, criados antes com Motor().');
-      if (left.motor === this.tool || right.motor === this.tool) throw new PyError('DriveBase usa os motores das rodas, não o do braço.');
+      if ([left, right].some(({ motor }) => motor === this.tool || motor === this.claw)) throw new PyError('DriveBase usa os motores das rodas, não o do braço nem o da garra.');
       if (left.motor === right.motor) throw new PyError('DriveBase precisa de dois motores diferentes.');
       const perDegree = (Math.PI * toNumber(wheel)) / 360;
       const track = toNumber(axle);
@@ -590,7 +604,7 @@ export class LegoRobot {
     const makeCamera = host('Camera', [], () => {
       if (!this.config.camera) throw new PyError('O robô está sem câmera. Ligue a câmera no painel da esquerda.');
       this.used.add('camera');
-      const line = () => findLine(thresholdMask(this.photo(), this.threshold));
+      const line = () => findLine(thresholdMask(this.photo().pixels, this.threshold));
       const coordinate = (v: PyValue, size: number, what: string) => {
         const n = toNumber(v);
         if (!Number.isInteger(n) || n < 0 || n >= size) throw new PyError(`${what} vai de 0 a ${size - 1}.`);
@@ -601,11 +615,16 @@ export class LegoRobot {
         angle: slow('angle', [], () => line()?.angle ?? null),
         blob: slow('blob', ['color'], (color) => {
           if (!isOne(Color, color)) throw new PyError(`Escreva a cor como Color.GREEN, não ${typeName(color)}.`);
-          const blob = findBlob(this.photo(), color.label.slice(6) as ColorName);
+          const blob = findBlob(this.photo().pixels, color.label.slice(6) as ColorName);
           return blob && new PyTuple([blob.x, blob.y, new PyFloat(blob.area)]);
         }),
+        ball: slow('ball', [], () => {
+          const { labels, objects } = this.photo();
+          const ball = findBall(labels, objects);
+          return ball && new PyTuple([ball.x, ball.y, new PyFloat(ball.area), pick(Color, ball.kind === 'live' ? 'GRAY' : 'BLACK')]);
+        }),
         brightness: host('brightness', ['x', 'y'], (x, y) =>
-          Math.round(brightnessAt(this.photo(), coordinate(y, FRAME_H, 'y') * FRAME_W + coordinate(x, FRAME_W, 'x'))),
+          Math.round(brightnessAt(this.photo().pixels, coordinate(y, FRAME_H, 'y') * FRAME_W + coordinate(x, FRAME_W, 'x'))),
         ),
         threshold: host('threshold', ['value'], (v) => {
           this.threshold = Math.max(1, Math.min(99, toNumber(v)));

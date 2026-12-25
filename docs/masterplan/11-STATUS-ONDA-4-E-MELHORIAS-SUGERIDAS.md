@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5E já estão na `main`; a 5F (sinais, regulamento, EV3 e SPIKE, visão) está na branch `feat/onda-5f-grafico-e-regulamento`
+**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5F já estão na `main`; a 5G (garra e Sala de Resgate, assistente de IA, aparência) está na branch `feat/onda-5g-garra-cores-ia`
 
 ## 1. Status da Onda 4
 
@@ -17,7 +17,7 @@
 | Peça nova nasce em espaço livre | Feito | `apps/web/src/store/freeSpot.ts` |
 | Enquadrar mostra todas as peças | Feito | Calculado pelas medidas reais, em 3D e 2D |
 | Pacote separado `@lacor/ui` | Falta | Só compensa quando existir um segundo app |
-| Tema claro | Falta | |
+| Tema claro | Feito | Onda 5G, com cor de destaque |
 | Painéis retráteis com `[Tab]` | Parcial | Há botões na Eletrônica. `Tab` conflita com a navegação por teclado; escolher outra tecla |
 | Desfazer/refazer com 100 níveis | Feito | Eletrônica, CAD e Montagem. Texto do firmware usa o histórico do próprio editor |
 | Clique direto 3D no CAD e na Montagem, ViewCube, reordenar árvore CSG | Feito | Onda 5E |
@@ -144,9 +144,7 @@
 
 - O Python cobre o que se usa em aula de robótica (funções, listas, dicionários, laços), sem classes, `try` nem bibliotecas externas.
 - A montagem do EV3 e do SPIKE tem ajustes, mas não é livre: não dá para colocar uma viga ou um sensor em qualquer lugar.
-- O braço se move e percebe quando encosta, mas ainda não pega nem empurra objetos, e o peso dele não muda o equilíbrio ao descer.
-- São estimados: o peso de vigas, pinos, eixos e cabos, o do braço e o da câmera, as correntes dos motores do EV3, a melhor altura do sensor de cor do EV3 e a perda de luz fora da altura certa. Vale pesar o robô pronto e escrever o valor no painel.
-- O catálogo dá 180 g para o bloco EV3 sem dizer se inclui bateria. A bateria foi somada à parte, então o peso do EV3 pode estar até 131 g acima do real.
+- O peso é a soma das peças que o modelo usa. Reforços a mais não entram: vale pesar o robô pronto e escrever o valor no painel.
 - `lacor.vision` só existe no simulador: o SPIKE e o EV3 não têm câmera de fábrica. Na vida real, a mesma lógica precisa de uma câmera externa.
 - Cores, motores e atrito são aproximações. Os valores de ganho e velocidade precisam de ajuste no robô real.
 - LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia o projeto. Vale revisar o uso dos nomes antes de vender.
@@ -173,6 +171,43 @@ As fotos serviram só de referência: os modelos 3D são próprios e não levam 
 
 Fontes: fichas técnicas do SPIKE Prime (education.lego.com, Technical Specifications), catálogo BrickLink (peças 54696c01, 54675c01, 67704c01, 37308c01, 37316c01, 37312c01, 39367pb01, 49295pb01, 95646c01, 95656, 95658, 99455, 95650, 95652, 95648, 99380, 41897, 56908, 92911 e 99948) e, para os motores do EV3, um livro da Packt sobre o kit.
 
+### 5G — Sala de Resgate, assistente de IA, cores e peças novas
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Garra que pega e solta | Os dois | Motor próprio, dedos paralelos de 86 mm e braço. A vítima é segurada, erguida e solta na física |
+| Sala de Resgate | Competição | Pista com entrada, saída, triângulos e três vítimas, nas medidas do manual da OBR 2026. Conta entregas e mostra o multiplicador |
+| Sortear vítimas | Competição | Muda as posições a cada rodada, para o programa não decorar o lugar |
+| Câmera acha vítimas | Os dois | `camera.ball()` em Python e blocos, com posição, tamanho e se é viva ou morta |
+| Assistente de IA | Os dois | Claude, ChatGPT ou Gemini leem a aba aberta, orientam e sugerem programa, código, montagem ou circuito. Só muda o projeto quando a pessoa escolhe usar, e dá para desfazer |
+| Aparência | Os dois | Tema claro, escuro ou do computador, cinco cores de destaque, lado e largura do editor |
+| Cores do robô | Os dois | Estrutura, detalhes e rodas, em cores do catálogo. Vão no arquivo do projeto |
+| Quatro peças de bancada | Estudo | Luz KY-018, presença HC-SR501, obstáculo FC-51 e joystick KY-023, com controles no simulador |
+| Peso viga por viga | Competição | Vigas, pinos, eixos e cabos pesam o que diz o catálogo. A tela avisa quando o robô pode tombar |
+
+### Segurança da 5G
+
+- A chave de IA fica só na memória da página. Não vai para o disco, para o projeto, para o endereço nem para mensagens de erro, e some ao fechar.
+- A página só pode falar com `api.anthropic.com`, `api.openai.com` e `generativelanguage.googleapis.com`. Qualquer outro endereço é bloqueado pelo navegador.
+- "O que é enviado" mostra o texto exato antes do envio. O nome do projeto não vai. Os nomes dados às peças no CAD e na montagem vão.
+- A resposta da IA é tratada como texto de um estranho: não vira página, link nem imagem. Programa, código e circuito só ganham botão depois de passar no compilador e nas mesmas regras de quem monta à mão.
+- A IA não tem comando nenhum sobre o projeto. Ordens escondidas em um projeto recebido podem, no máximo, piorar o conselho.
+
+### Limites conhecidos da 5G
+
+- Assinaturas do Claude, do ChatGPT e do Gemini não podem ser ligadas a outros sites. O uso direto pede chave de API, cobrada à parte. Sem chave, há o modo copiar e colar.
+- A resposta com chave válida foi testada com respostas simuladas; no serviço real só foi conferida a recusa de chaves falsas.
+- O Claude Opus 5.6, modelo inicial do Claude, exige que a conta guarde os dados por 30 dias. Se ele recusar um pedido por engano, a própria API tenta em outro modelo.
+- Chave no navegador serve para uso individual. Para turmas, a chamada precisa passar por um servidor com limite por aluno (onda 6).
+- O programa pronto de resgate entrega as três vítimas no lugar certo em 46 de 60 sorteios. Melhorar isso é o desafio da missão.
+- A garra fechada atravessa uma vítima que não esteja entre os dedos, e os triângulos não têm a borda física.
+- O robô desequilibrado gera aviso, mas não tomba na simulação.
+- `camera.ball()` imita um detector treinado. Na câmera real é preciso treinar ou ajustar um.
+- Continuam estimados: engrenagens da garra (12 g), peso do HC-SR501, correntes dos motores do EV3, perda de luz fora da altura ideal e a curva do sensor de luz.
+- O sensor infravermelho do EV3 e a matriz de luz do SPIKE ficaram de fora por falta de medida e peso confiáveis.
+
+Fontes: manual da OBR 2026 (sala, vítimas e multiplicadores), catálogo BrickLink (vigas, pinos, eixos e cabos), fichas do HC-SR501, do KY-018 e do KY-023 (joy-it) e medidas do FC-51 publicadas por quem testou o módulo.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -181,29 +216,29 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5G |
-| Garra que pega objetos e montagem livre no EV3 e no SPIKE | Provas de resgate pedem pegar e soltar objetos | 5G |
+| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5H |
+| Montagem livre no EV3 e no SPIKE | Hoje os ajustes são por medida, não viga por viga | 5H |
 | Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Usar a câmera também no robô com Arduino | Hoje a visão computacional só existe na aba EV3 e SPIKE | 5G |
+| Usar a câmera também no robô com Arduino | Hoje a visão computacional só existe na aba EV3 e SPIKE | 5H |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5G |
+| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5H |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
 1. **6:** contas, nuvem, turmas e equipes. É o que falta para separar de verdade LACOR, instituições e eventos.
-2. **5G:** garra que pega objetos e montagem livre no EV3 e no SPIKE, câmera no robô com Arduino, `String` e operadores de bits.
+2. **5H:** montagem livre no EV3 e no SPIKE, câmera no robô com Arduino, `String` e operadores de bits.
 
 ## 5. Decisões que dependem da LACOR
 

@@ -148,6 +148,22 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
     summary: 'Linear 10 kΩ · 5 g',
     tip: 'Ligue VCC/GND nas extremidades e Wiper (SIG) em A0–A5; gire o knob pelo Inspetor.',
   },
+  'sensor.light.ky018': {
+    summary: 'LDR · analógico · 1 g',
+    tip: 'Ligue S em A0–A5. Mais luz dá leitura menor; mude a luz no Inspetor.',
+  },
+  'sensor.pir.hcsr501': {
+    summary: 'Presença até 7 m · 6 g',
+    tip: 'OUT entrega 3,3V com movimento: serve para o Arduino e para o ESP32.',
+  },
+  'sensor.ir.fc51': {
+    summary: 'Obstáculo 2–30 cm · 3,4 g',
+    tip: 'OUT é invertido: LOW quer dizer que há algo perto.',
+  },
+  'input.joystick.ky023': {
+    summary: '2 eixos + botão · 12 g',
+    tip: 'VRx e VRy em portas analógicas; SW em uma digital com INPUT_PULLUP.',
+  },
   'driver.l298n': {
     summary: 'Ponte H Dupla · 2A/canal · 26 g',
     tip: 'Alimente +12V/6V na bateria externa e compartilhe GND com o Arduino; IN1/IN2 controlam sentido.',

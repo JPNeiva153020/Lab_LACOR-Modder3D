@@ -1,3 +1,4 @@
+import { RESCUE_ROOM, roomFloorColor, type RescueRoom } from './rescueRoom.js';
 import type { LineTrackTemplateId, Rgb } from './types.js';
 
 export interface TrackPoint2D {
@@ -16,6 +17,8 @@ export interface TrackControlPoint extends TrackPoint2D {
   green?: boolean;
   /** Uma rampa que sobe e desce, no meio do trecho reto que sai deste ponto. */
   ramp?: boolean;
+  /** Sem linha no trecho todo que sai deste ponto, como dentro da Sala de Resgate. */
+  hidden?: boolean;
 }
 
 export interface CustomTrack {
@@ -33,7 +36,7 @@ type ReadyTrackId = Exclude<LineTrackTemplateId, 'custom'>;
 
 export const LINE_TRACK_TEMPLATES: Record<
   ReadyTrackId,
-  { id: ReadyTrackId; name: string; controlPoints: TrackControlPoint[] }
+  { id: ReadyTrackId; name: string; controlPoints: TrackControlPoint[]; room?: RescueRoom }
 > = {
   chicane_s: {
     id: 'chicane_s',
@@ -138,7 +141,24 @@ export const LINE_TRACK_TEMPLATES: Record<
       { x: -620, z: 440, sharp: true },
     ],
   },
+  obr_resgate: {
+    id: 'obr_resgate',
+    name: 'Sala de Resgate com vítimas (estilo OBR)',
+    room: RESCUE_ROOM,
+    controlPoints: [
+      { x: -620, z: 240, sharp: true },
+      { x: -620, z: -440, sharp: true },
+      { x: 108, z: -440, sharp: true, hidden: true },
+      { x: 560, z: -440, sharp: true, hidden: true },
+      { x: 560, z: 440, sharp: true, hidden: true },
+      { x: 108, z: 440, sharp: true },
+      { x: -620, z: 440, sharp: true },
+    ],
+  },
 };
+
+/** Pistas só de linha. A Sala de Resgate precisa de um robô com garra. */
+export const LINE_ONLY_TRACKS = Object.values(LINE_TRACK_TEMPLATES).filter((t) => !t.room);
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const t2 = t * t;
@@ -165,6 +185,7 @@ export interface TrackLayout {
   greens: Array<TrackPoint2D & { yawRad: number }>;
   /** Centro de cada rampa; yawRad aponta para onde o robô segue. */
   ramps: Array<TrackPoint2D & { yawRad: number }>;
+  room: RescueRoom | null;
 }
 
 /** Medidas da rampa: subida, topo plano e descida. Dá uma inclinação de 15°. */
@@ -189,6 +210,9 @@ const controlPointsOf = (track: TrackRef): TrackControlPoint[] => {
   if (typeof track !== 'string') return track.points;
   return (track === 'custom' ? LINE_TRACK_TEMPLATES.chicane_s : LINE_TRACK_TEMPLATES[track]).controlPoints;
 };
+
+const roomOf = (track: TrackRef): RescueRoom | null =>
+  typeof track === 'string' && track !== 'custom' ? (LINE_TRACK_TEMPLATES[track].room ?? null) : null;
 
 /** Cruzamento em que a linha segue reto e para os dois lados; o verde diz qual lado vale. */
 function greenCrossing(from: TrackPoint2D, at: TrackPoint2D, to: TrackPoint2D) {
@@ -264,10 +288,10 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
     }
     for (let s = 0; s < SAMPLES_PER_SEGMENT; s++) {
       points.push(segment[s]);
-      visible.push(!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM);
+      visible.push(!p1.hidden && (!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM));
     }
   }
-  const layout = { points, visible, obstacles, branches, greens, ramps };
+  const layout = { points, visible, obstacles, branches, greens, ramps, room: roomOf(track) };
   if (typeof track === 'string') layouts.set(track, layout);
   else customLayouts.set(track, layout);
   return layout;
@@ -378,7 +402,7 @@ const WHITE: Rgb = [0.95, 0.95, 0.95];
 const BLACK: Rgb = [0.08, 0.08, 0.08];
 const GREEN: Rgb = [0.12, 0.55, 0.22];
 
-/** Cor do piso em um ponto: branco, linha preta ou marca verde. */
+/** Cor do piso em um ponto: branco, linha preta, marca verde ou o que há na Sala de Resgate. */
 export function sampleTrackColor(xMm: number, zMm: number, track: TrackRef = 'chicane_s'): Rgb {
   const inGreen = getTrackLayout(track).greens.some(({ x, z, yawRad }) => {
     const [dx, dz] = [xMm - x, zMm - z];
@@ -387,6 +411,9 @@ export function sampleTrackColor(xMm: number, zMm: number, track: TrackRef = 'ch
     return Math.max(Math.abs(along), Math.abs(across)) <= TRACK_GREEN_MM / 2;
   });
   if (inGreen) return GREEN;
+  const { room } = getTrackLayout(track);
+  const painted = room && roomFloorColor(room, xMm, zMm);
+  if (painted) return painted;
   const { onBlack } = sampleTrackReflectance(xMm, zMm, track);
   return WHITE.map((w, i) => w + (BLACK[i] - w) * onBlack) as Rgb;
 }

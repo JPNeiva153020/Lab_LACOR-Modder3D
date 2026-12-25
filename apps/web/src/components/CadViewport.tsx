@@ -691,7 +691,7 @@ export function CadViewport() {
                 aria-pressed={mode === id}
                 onClick={() => setGizmoMode(id)}
                 className={`px-2 py-0.5 rounded ${
-                  mode === id ? 'bg-accent/25 text-accent-ink font-semibold' : 'text-ink-2 hover:text-white'
+                  mode === id ? 'bg-accent/25 text-accent-ink font-semibold' : 'text-ink-2 hover:text-ink'
                 }`}
               >
                 {label}
@@ -704,7 +704,7 @@ export function CadViewport() {
           type="button"
           onClick={() => useCadStore.getState().toggleWireframe()}
           className={`px-2 py-0.5 rounded ${
-            showWireframe ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+            showWireframe ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
           }`}
         >
           Arestas
@@ -713,7 +713,7 @@ export function CadViewport() {
           type="button"
           onClick={() => useCadStore.getState().toggleCom()}
           className={`px-2 py-0.5 rounded ${
-            showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+            showCom ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
           }`}
         >
           CoM
@@ -724,7 +724,7 @@ export function CadViewport() {
           title="Destacar faces de Overhang (>45°) que exigem suporte na impressão 3D"
           onClick={() => useCadStore.getState().toggleDfmOverlay()}
           className={`px-2 py-0.5 rounded ${
-            showDfmOverlay ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-white'
+            showDfmOverlay ? 'bg-accent/20 text-accent-ink' : 'text-ink-2 hover:text-ink'
           }`}
         >
           DFM
@@ -736,7 +736,7 @@ export function CadViewport() {
             className={`px-2 py-0.5 rounded ${
               showElectronicsGhost
                 ? 'bg-accent/20 text-accent-ink'
-                : 'text-ink-2 hover:text-white'
+                : 'text-ink-2 hover:text-ink'
             }`}
           >
             Eletrônica
@@ -745,7 +745,7 @@ export function CadViewport() {
         <button
           type="button"
           onClick={() => useCadStore.getState().requestCamera('iso')}
-          className="px-2 py-0.5 rounded text-ink-2 hover:text-white"
+          className="px-2 py-0.5 rounded text-ink-2 hover:text-ink"
         >
           Iso
         </button>

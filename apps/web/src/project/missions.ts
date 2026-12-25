@@ -514,6 +514,50 @@ export const MISSIONS: Mission[] = [
     ],
   },
   {
+    id: 'mission-lego-rescue',
+    missionId: 'lego-rescue',
+    name: 'Sala de Resgate: pegar e soltar',
+    summary: 'Monte a garra, ache as vítimas com a câmera e entregue cada uma na área certa.',
+    goal: 'Juntar tudo de uma prova: sensor, câmera, braço e garra em um programa só.',
+    category: 'line_follower',
+    lego: () => {
+      const base = { ...defaultLego('spike'), track: 'obr_resgate' };
+      return { ...base, code: `${setupCode(base)}\n\n# Ligue os motores do braço e da garra no painel e escreva seu programa aqui.\n` };
+    },
+    steps: [
+      {
+        id: 'claw',
+        title: 'Ligue o motor do braço e o da garra',
+        hint: 'Use as portas E e F no painel da esquerda. O braço e a garra aparecem no robô.',
+        done: ({ lego }) => Boolean(lego && portOf(lego.config, 'motor_tool') && portOf(lego.config, 'motor_claw')),
+      },
+      {
+        id: 'camera',
+        title: 'Ligue a câmera e veja uma vítima com ela',
+        hint: 'Com a inclinação em 30°, a câmera enxerga mais longe. Em Python: print(camera.ball()) dá lado, altura, tamanho e cor.',
+        done: ({ lego }) => Boolean(lego?.config.camera && lego.used.includes('camera')) && lego!.config.code.includes('camera.ball()'),
+      },
+      {
+        id: 'grab',
+        title: 'Pegue uma vítima',
+        hint: 'Pare com a esfera entre os dedos, baixe o braço e feche com garra.run_until_stalled(200, then=Stop.HOLD, duty_limit=50).',
+        done: ({ lego }) => lego?.held ?? false,
+      },
+      {
+        id: 'deliver',
+        title: 'Entregue uma vítima na área certa',
+        hint: 'Prateada é viva e vai para o verde. Preta é morta e vai para o vermelho. Só conta com a esfera inteira dentro e solta.',
+        done: ({ lego }) => (lego?.rescuedRight ?? 0) >= 1,
+      },
+      {
+        id: 'all',
+        title: 'Entregue as três na área certa, na mesma tentativa',
+        hint: 'O programa pronto “Resgatar as vítimas” mostra uma solução. Depois clique em Sortear vítimas e veja se ele ainda acerta.',
+        done: ({ lego }) => (lego?.rescuedRight ?? 0) >= 3,
+      },
+    ],
+  },
+  {
     id: 'mission-event-rehearsal',
     missionId: 'event-rehearsal',
     name: 'Ensaio da prova de resgate',

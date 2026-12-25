@@ -42,6 +42,8 @@ function buildCommands(tab: WorkspaceTab): Command[] {
     { ...go('lego', 'EV3 e SPIKE'), keywords: 'lego python blocos camera visao' },
     { id: 'home', group: 'Projeto', label: 'Ver todos os projetos', keywords: 'inicio home', run: () => void project.openHome() },
     { id: 'export', group: 'Projeto', label: 'Exportar projeto', keywords: 'salvar baixar arquivo', run: project.exportCurrent },
+    { id: 'appearance', group: 'Projeto', label: 'Aparência: tema, cores e layout', keywords: 'claro escuro cor destaque personalizar', run: () => useUiStore.getState().setAppearanceOpen(true) },
+    { id: 'ai', group: 'Projeto', label: 'Assistente de IA', keywords: 'claude chatgpt gemini ajuda orientacao', run: () => useUiStore.getState().setAiOpen(true) },
     { id: 'import', group: 'Projeto', label: 'Abrir arquivo de projeto', keywords: 'importar', run: pickProjectFile },
     ...(tab === 'arena' || tab === 'lego'
       ? []

@@ -15,7 +15,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  // Além da própria página, só as três IAs que a pessoa pode ligar (src/ai/providers.ts)
+  "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com",
   "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'none'",

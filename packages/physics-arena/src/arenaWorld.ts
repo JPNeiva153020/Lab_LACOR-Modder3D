@@ -5,7 +5,9 @@ import {
   DEFAULT_ARENA_CONFIG,
   FLOOR_MATERIALS,
   MOTOR_PRESETS,
+  type ArenaObject,
   type ArenaTelemetry,
+  type FirmwarePinBridgeInput,
   type FirmwareStep,
   type FtcBallTelemetry,
   type ManualControlInput,
@@ -32,6 +34,7 @@ import {
   type TrackRef,
 } from './lineTrack.js';
 
+import { VICTIM, placeVictims, roomWalls, zoneOf } from './rescueRoom.js';
 import { SUMO_RIVALS, SumoBrain } from './sumoRival.js';
 
 let rapierInitPromise: Promise<void> | null = null;
@@ -89,6 +92,18 @@ interface FtcBallEntry {
   launched: boolean;
 }
 
+interface VictimEntry extends Pick<ArenaObject, 'id' | 'kind' | 'rescued'> {
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
+  held: boolean;
+  /** Há quanto tempo está parada dentro de uma área. */
+  restSec: number;
+}
+/** Altura do centro do robô parado no chão. */
+const ROBOT_REST_M = 0.0443;
+/** Quanto o centro da esfera pode estar fora do centro da garra, na altura e no comprimento. */
+const GRIP_REACH_MM = 16;
+
 const RIVAL_HALF_HEIGHT_M = 0.024;
 /** De frente, de lado e de costas, como nas largadas de campeonato. */
 const RIVAL_STARTS = [
@@ -103,6 +118,8 @@ export class ArenaPhysicsEngine {
   private sumoBoxBody: RAPIER.RigidBody | null = null;
   private ftcOpponentBody: RAPIER.RigidBody | null = null;
   private ftcBalls: FtcBallEntry[] = [];
+  private victims: VictimEntry[] = [];
+  private gripper: FirmwarePinBridgeInput['gripper'];
   private brokenPartBody: RAPIER.RigidBody | null = null;
   private partDetached = false;
   private ftcScore = 0;
@@ -191,6 +208,7 @@ export class ArenaPhysicsEngine {
         prev.customCadMassGrams !== this.config.customCadMassGrams ||
         prev.lineTrackTemplate !== this.config.lineTrackTemplate ||
         prev.customTrack !== this.config.customTrack ||
+        prev.victimRound !== this.config.victimRound ||
         prev.wheelType !== this.config.wheelType ||
         prev.showSumoBlade !== this.config.showSumoBlade ||
         prev.showUltrasonicSensor !== this.config.showUltrasonicSensor ||
@@ -221,6 +239,7 @@ export class ArenaPhysicsEngine {
       this.sumoBoxBody = null;
       this.ftcOpponentBody = null;
       this.ftcBalls = [];
+      this.victims = [];
       this.brokenPartBody = null;
       this.partDetached = false;
     }
@@ -279,6 +298,8 @@ export class ArenaPhysicsEngine {
     this.sumoResult = null;
     this.ftcOpponentBody = null;
     this.ftcBalls = [];
+    this.victims = [];
+    this.gripper = undefined;
     this.brokenPartBody = null;
     this.partDetached = false;
     this.ftcScore = 0;
@@ -365,6 +386,32 @@ export class ArenaPhysicsEngine {
             .setRotation({ x: 0, y: Math.sin(yawRad / 2), z: 0, w: Math.cos(yawRad / 2) })
             .setFriction(0.05),
         );
+      }
+
+      const { room } = getTrackLayout(this.track());
+      if (room) {
+        for (const { x, z, size } of roomWalls(room)) {
+          world.createCollider(
+            RAPIER.ColliderDesc.cuboid(size[0] / 2000, size[1] / 2000, size[2] / 2000)
+              .setTranslation(x / 1000, size[1] / 2000, z / 1000)
+              .setFriction(0.05),
+          );
+        }
+        for (const { id, kind, xMm, zMm } of placeVictims(room, this.config.victimRound)) {
+          const body = world.createRigidBody(
+            RAPIER.RigidBodyDesc.dynamic()
+              .setTranslation(xMm / 1000, VICTIM.radiusMm / 1000, zMm / 1000)
+              .setLinearDamping(0.8)
+              // O centro de massa deslocado faz a esfera parar logo, em vez de rolar pela sala
+              .setAngularDamping(6)
+              .setCcdEnabled(true),
+          );
+          const collider = world.createCollider(
+            RAPIER.ColliderDesc.ball(VICTIM.radiusMm / 1000).setMass(VICTIM.grams / 1000).setFriction(0.5).setRestitution(0.15),
+            body,
+          );
+          this.victims.push({ id, kind, body, collider, held: false, rescued: null, restSec: 0 });
+        }
       }
 
       const start = getTrackStartPose(this.track());
@@ -639,6 +686,78 @@ export class ArenaPhysicsEngine {
     return this.lastTelemetry;
   }
 
+  /** Onde a esfera está em relação ao centro da garra, em mm: para o lado, para cima e para a frente. */
+  private fromGrip(body: RAPIER.RigidBody): Vec3 {
+    const { gripper, robotBody } = this;
+    if (!gripper || !robotBody) return { x: Infinity, y: Infinity, z: Infinity };
+    const [p, q, o] = [robotBody.translation(), robotBody.rotation(), body.translation()];
+    const back = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+    const local = rotateVecByQuat({ x: o.x - p.x, y: o.y - p.y, z: o.z - p.z }, back);
+    return { x: local.x * 1000, y: (local.y + ROBOT_REST_M) * 1000 - gripper.heightMm, z: -local.z * 1000 - gripper.aheadMm };
+  }
+
+  private between(): VictimEntry | undefined {
+    const held = this.victims.find((v) => v.held);
+    if (held || !this.gripper) return held;
+    const side = (this.gripper.gapMm - 2 * VICTIM.radiusMm) / 2 + 2;
+    return this.victims.find((v) => {
+      if (v.rescued) return false;
+      const d = this.fromGrip(v.body);
+      return Math.abs(d.x) <= side && Math.abs(d.y) <= GRIP_REACH_MM && Math.abs(d.z) <= GRIP_REACH_MM;
+    });
+  }
+
+  /** Fecha e abre a garra: a esfera presa segue os dedos; solta, volta a cair e rolar. */
+  private moveGripper(next: FirmwarePinBridgeInput['gripper']): void {
+    const robot = this.robotBody!;
+    this.gripper = next;
+    const width = 2 * VICTIM.radiusMm;
+    const victim = this.between();
+    if (!victim) return;
+    if (victim.held && (!next || next.gapMm > width + 4)) {
+      victim.held = false;
+      victim.body.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+      victim.collider.setEnabled(true);
+      const v = robot.linvel();
+      victim.body.setLinvel({ x: v.x, y: 0, z: v.z }, true);
+      victim.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      robot.setAdditionalMass(0, true);
+    } else if (!victim.held && next && next.gapMm <= width + 1) {
+      victim.held = true;
+      victim.body.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+      // Presa, ela não esbarra no próprio robô nem aparece no ultrassom
+      victim.collider.setEnabled(false);
+      robot.setAdditionalMass(VICTIM.grams / 1000, true);
+    }
+    if (!victim.held || !next) return;
+    const [p, q] = [robot.translation(), robot.rotation()];
+    const at = rotateVecByQuat({ x: 0, y: next.heightMm / 1000 - ROBOT_REST_M, z: -next.aheadMm / 1000 }, q);
+    victim.body.setNextKinematicTranslation({ x: p.x + at.x, y: Math.max(VICTIM.radiusMm / 1000, p.y + at.y), z: p.z + at.z });
+  }
+
+  /** Resgate vale quando a esfera está inteira na área, parada e fora da garra. O juiz então a retira. */
+  private judgeVictims(dt: number): void {
+    const { room } = getTrackLayout(this.track());
+    if (!room) return;
+    for (const v of this.victims) {
+      if (v.rescued) continue;
+      const [p, vel] = [v.body.translation(), v.body.linvel()];
+      const zone = v.held ? null : zoneOf(room, p.x * 1000, p.z * 1000, VICTIM.radiusMm);
+      v.restSec = zone && p.y < 0.03 && Math.hypot(vel.x, vel.y, vel.z) < 0.05 ? v.restSec + dt : 0;
+      if (v.restSec < 0.3) continue;
+      v.rescued = zone;
+      v.collider.setEnabled(false);
+      v.body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    }
+  }
+
+  private victimViews(): ArenaObject[] {
+    return this.victims.map(({ id, kind, body, held, rescued }) => {
+      const [p, q] = [body.translation(), body.rotation()];
+      return { id, kind, radiusMm: VICTIM.radiusMm, posMm: [p.x * 1000, p.y * 1000, p.z * 1000], quat: [q.x, q.y, q.z, q.w], held, rescued };
+    });
+  }
+
   private stepFixed(
     dt: number,
     manualInput?: ManualControlInput,
@@ -654,7 +773,8 @@ export class ArenaPhysicsEngine {
     const material = CHASSIS_MATERIALS[this.config.chassisMaterial];
     const floor = FLOOR_MATERIALS[this.config.floorMaterial];
     const isFtc = this.config.scenario === 'ftc_modular';
-    const totalMassKg = computeRobotMassGrams(this.config) / 1000 + (isFtc ? 0.42 : 0);
+    const carriedKg = this.victims.some((v) => v.held) ? VICTIM.grams / 1000 : 0;
+    const totalMassKg = computeRobotMassGrams(this.config) / 1000 + (isFtc ? 0.42 : 0) + carriedKg;
 
     const pos = this.robotBody.translation();
     const q = this.robotBody.rotation();
@@ -757,12 +877,15 @@ export class ArenaPhysicsEngine {
                 )
               : undefined,
           pose: { xMm: pos.x * 1000, zMm: pos.z * 1000, yawRad },
+          objects: this.victims.length > 0 ? this.victimViews() : undefined,
+          betweenMm: this.between() ? 2 * VICTIM.radiusMm : null,
           seed: this.stepCount,
         },
         dt,
       );
       this.firmwareRunning = Boolean(firmwareInput?.running);
       this.regulatedWheels = Boolean(firmwareInput?.regulated);
+      this.moveGripper(firmwareInput?.gripper);
       if (firmwareInput?.running && firmwareInput.wheels) {
         leftThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.left));
         rightThrottle = Math.max(-1, Math.min(1, firmwareInput.wheels.right));
@@ -935,6 +1058,7 @@ export class ArenaPhysicsEngine {
     this.world.step();
     this.simTimeSec += dt;
     this.stepCount += 1;
+    this.judgeVictims(dt);
 
     // Check FTC scoring baskets (Red at x=-0.34, Blue at x=+0.34, y~0.42, z=-0.78)
     if (isFtc) {
@@ -1274,6 +1398,7 @@ export class ArenaPhysicsEngine {
       sumoBoxDisplacementMm,
       rampHeightReachedMm: this.rampMaxHeightMm,
       rampClimbed,
+      objects: this.victimViews(),
       ftcBalls,
       ftcOpponentPosMm,
       ftcOpponentQuat,
@@ -1328,6 +1453,7 @@ export class ArenaPhysicsEngine {
       sumoBoxDisplacementMm: 0,
       rampHeightReachedMm: 0,
       rampClimbed: false,
+      objects: [],
       ftcBalls: [],
       ftcOpponentPosMm: null,
       ftcOpponentQuat: null,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LINE_TRACK_TEMPLATES,
+  LINE_ONLY_TRACKS,
+  type LINE_TRACK_TEMPLATES,
   MAX_TRACK_POINTS,
   MIN_RAMP_SEGMENT_MM,
   MIN_TRACK_POINTS,
@@ -145,7 +146,7 @@ export function TrackEditor({ initial, onApply, onClose }: TrackEditorProps) {
             <option value="" disabled>
               Escolha um modelo
             </option>
-            {Object.values(LINE_TRACK_TEMPLATES).map((t) => (
+            {LINE_ONLY_TRACKS.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>

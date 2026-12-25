@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
-import type { TrackRef } from '@lacor/physics-arena';
+import type { ArenaObject, TrackRef } from '@lacor/physics-arena';
 import type { LegoCamera } from '../lego/config.js';
-import { FRAME_H, FRAME_W, findBlob, findLine, renderFrame, thresholdMask, type Pose } from '../lego/vision.js';
+import { FRAME_H, FRAME_W, findBall, findBlob, findLine, renderFrame, thresholdMask, type Pose } from '../lego/vision.js';
 
 const SCALE = 6;
 const SLIDERS = [
   ['threshold', 'Limiar', 5, 90, '%'],
   ['tiltDeg', 'Inclinação', 20, 85, '°'],
-  ['heightMm', 'Altura', 60, 220, ' mm'],
+  ['heightMm', 'Altura', 90, 220, ' mm'],
   ['fovDeg', 'Abertura', 35, 100, '°'],
 ] as const;
 
@@ -16,16 +16,21 @@ export function VisionPanel({
   camera,
   track,
   pose,
+  objects,
   onChange,
 }: {
   camera: LegoCamera;
   track: TrackRef;
   pose: Pose;
+  /** Vítimas da Sala de Resgate. */
+  objects: ArenaObject[];
   onChange: (camera: LegoCamera) => void;
 }) {
   const photoRef = useRef<HTMLCanvasElement | null>(null);
   const resultRef = useRef<HTMLCanvasElement | null>(null);
-  const frame = renderFrame(track, pose, camera);
+  const labels = new Uint8Array(FRAME_W * FRAME_H);
+  const frame = renderFrame(track, pose, camera, objects, labels);
+  const ball = findBall(labels, objects);
   const mask = thresholdMask(frame, camera.threshold);
   const line = findLine(mask);
   const green = findBlob(frame, 'GREEN');
@@ -48,9 +53,10 @@ export function VisionPanel({
     const g = paint(resultRef.current, (i) => (mask[i] ? [235, 240, 246] : [24, 28, 35]));
     if (!g) return;
     g.lineWidth = 3;
-    if (green) {
-      const [x0, y0, x1, y1] = green.box;
-      g.strokeStyle = '#22c55e';
+    for (const [blob, color] of [[green, '#22c55e'], [ball, '#f59e0b']] as const) {
+      if (!blob) continue;
+      const [x0, y0, x1, y1] = blob.box;
+      g.strokeStyle = color;
       g.strokeRect(x0 * SCALE, y0 * SCALE, (x1 - x0) * SCALE, (y1 - y0) * SCALE);
     }
     if (line) {
@@ -77,6 +83,7 @@ export function VisionPanel({
       <p data-testid="vision-values" className="text-ink tabular-nums">
         camera.line() = {line ? line.offset : 'None'} · camera.angle() = {line ? line.angle : 'None'} · verde ={' '}
         {green ? `(${green.x}, ${green.y}, ${green.area})` : 'None'}
+        {objects.length > 0 && ` · camera.ball() = ${ball ? `(${ball.x}, ${ball.y}, ${ball.area}, Color.${ball.kind === 'live' ? 'GRAY' : 'BLACK'})` : 'None'}`}
       </p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1">
         {SLIDERS.map(([key, label, min, max, unit]) => (

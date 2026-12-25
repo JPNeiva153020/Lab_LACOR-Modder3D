@@ -7,6 +7,7 @@ import {
   FilePlus2,
   FolderOpen,
   GraduationCap,
+  Palette,
   Route,
   Search,
   Swords,
@@ -22,6 +23,7 @@ import { MISSIONS, readCompletedMissions } from '../project/missions.js';
 import { PROJECT_TEMPLATES, areasOf, type HomeArea, type ProjectTemplate } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { matches } from '../project/textSearch.js';
+import { useUiStore } from '../store/useUiStore.js';
 import { Thumb } from './Thumb.js';
 
 const ICONS: Record<ProjectCategory, LucideIcon> = {
@@ -113,6 +115,16 @@ export function HomeHub() {
           >
             <FolderOpen className="w-4 h-4" />
             Abrir arquivo
+          </button>
+          <button
+            type="button"
+            data-testid="btn-home-appearance"
+            aria-label="Aparência"
+            title="Aparência"
+            onClick={() => useUiStore.getState().setAppearanceOpen(true)}
+            className="w-9 h-9 rounded grid place-items-center bg-raised hover:bg-raised/70"
+          >
+            <Palette className="w-4 h-4" />
           </button>
           {currentId && (
             <button

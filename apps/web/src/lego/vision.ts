@@ -3,7 +3,10 @@ import {
   TRACK_BOARD_WIDTH_MM,
   TRACK_OBSTACLE_MM,
   getTrackLayout,
+  roomWalls,
   sampleTrackColor,
+  type ArenaObject,
+  type Box,
   type Rgb,
   type TrackRef,
 } from '@lacor/physics-arena';
@@ -18,6 +21,10 @@ const COLS = TRACK_BOARD_WIDTH_MM / MM_PER_CELL;
 const ROWS = TRACK_BOARD_DEPTH_MM / MM_PER_CELL;
 const OUTSIDE: Rgb = [0.6, 0.62, 0.66];
 const OBSTACLE: Rgb = [0.9, 0.35, 0.05];
+const WALL: Rgb = [0.84, 0.85, 0.87];
+const VICTIM_COLOR: Record<ArenaObject['kind'], Rgb> = { live: [0.66, 0.68, 0.72], dead: [0.07, 0.07, 0.08] };
+/** Menos pontos que isto e a esfera ainda está longe demais para ser reconhecida. */
+const MIN_BALL_PIXELS = 4;
 
 export interface Pose {
   xMm: number;
@@ -53,16 +60,16 @@ function boardOf(track: TrackRef): Float32Array {
 function hitBox(
   origin: [number, number, number],
   dir: [number, number, number],
-  box: { x: number; z: number; yawRad: number },
+  box: Box,
 ): number | null {
   const [sin, cos] = [Math.sin(box.yawRad), Math.cos(box.yawRad)];
   const [dx, dz] = [origin[0] - box.x, origin[2] - box.z];
   // Vira tudo para o ponto de vista da caixa
   const from = [dx * cos - dz * sin, origin[1], dx * sin + dz * cos];
   const to = [dir[0] * cos - dir[2] * sin, dir[1], dir[0] * sin + dir[2] * cos];
-  const half = TRACK_OBSTACLE_MM.side / 2;
-  const low = [-half, 0, -half];
-  const high = [half, TRACK_OBSTACLE_MM.height, half];
+  const [w, h, d] = box.size;
+  const low = [-w / 2, 0, -d / 2];
+  const high = [w / 2, h, d / 2];
   let [near, far] = [0, Infinity];
   for (let i = 0; i < 3; i++) {
     if (Math.abs(to[i]) < 1e-9) {
@@ -77,10 +84,33 @@ function hitBox(
   return near <= far && far > 0 ? near : null;
 }
 
-/** Tira uma foto: um raio por ponto da imagem, até o chão ou até um obstáculo. */
-export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera): Frame {
+/** Distância até a esfera e quanto o ponto olha para cima, para o sombreado. */
+function hitBall(origin: [number, number, number], dir: [number, number, number], { posMm, radiusMm }: ArenaObject): [distance: number, up: number] | null {
+  const from = origin.map((v, i) => v - posMm[i]);
+  const a = dir[0] ** 2 + dir[1] ** 2 + dir[2] ** 2;
+  const b = from[0] * dir[0] + from[1] * dir[1] + from[2] * dir[2];
+  const inside = b * b - a * (from[0] ** 2 + from[1] ** 2 + from[2] ** 2 - radiusMm ** 2);
+  if (inside < 0) return null;
+  const distance = (-b - Math.sqrt(inside)) / a;
+  return distance > 0 ? [distance, (from[1] + dir[1] * distance) / radiusMm] : null;
+}
+
+/** Vítimas que a câmera pode ver: a que está na garra e as que o juiz já retirou ficam de fora. */
+const visibleVictims = (objects: ArenaObject[]) => objects.filter((o) => !o.held && !o.rescued);
+
+/**
+ * Tira uma foto: um raio por ponto da imagem, até o chão, um obstáculo, uma parede ou uma vítima.
+ * Em labels, se vier, fica o número da vítima vista em cada ponto (0 = nenhuma).
+ */
+export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array): Frame {
   const board = boardOf(track);
-  const { obstacles } = getTrackLayout(track);
+  const { obstacles, room } = getTrackLayout(track);
+  const { side, height } = TRACK_OBSTACLE_MM;
+  const solids: Array<[Box, Rgb]> = [
+    ...obstacles.map((o): [Box, Rgb] => [{ ...o, size: [side, height, side] }, OBSTACLE]),
+    ...(room ? roomWalls(room).map((w): [Box, Rgb] => [w, WALL]) : []),
+  ];
+  const balls = visibleVictims(objects);
   const frame = new Float32Array(FRAME_W * FRAME_H * 3);
   const tilt = (camera.tiltDeg * Math.PI) / 180;
   const spanX = Math.tan((camera.fovDeg * Math.PI) / 360);
@@ -101,10 +131,19 @@ export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera): Fr
         const r = Math.floor((origin[2] + dir[2] * distance + TRACK_BOARD_DEPTH_MM / 2) / MM_PER_CELL);
         if (c >= 0 && c < COLS && r >= 0 && r < ROWS) color = board.subarray((r * COLS + c) * 3, (r * COLS + c) * 3 + 3);
       }
-      for (const box of obstacles) {
+      for (const [box, paint] of solids) {
         const hit = hitBox(origin, dir, box);
-        if (hit !== null && hit < distance) [distance, color] = [hit, OBSTACLE];
+        if (hit !== null && hit < distance) [distance, color] = [hit, paint];
       }
+      let label = 0;
+      for (const ball of balls) {
+        const hit = hitBall(origin, dir, ball);
+        if (!hit || hit[0] >= distance) continue;
+        distance = hit[0];
+        label = ball.id;
+        color = VICTIM_COLOR[ball.kind].map((v) => v * (0.8 + 0.3 * hit[1]));
+      }
+      if (labels) labels[row * FRAME_W + col] = label;
       frame.set([color[0], color[1], color[2]], (row * FRAME_W + col) * 3);
     }
   }
@@ -193,6 +232,20 @@ export interface Blob {
   box: [x0: number, y0: number, x1: number, y1: number];
 }
 
+export interface BallView extends Blob {
+  kind: ArenaObject['kind'];
+}
+
+/** Vítima que ocupa mais a imagem, a mais próxima. Faz o papel do detector treinado que as equipes põem na câmera. */
+export function findBall(labels: Uint8Array, objects: ArenaObject[]): BallView | null {
+  let best: BallView | null = null;
+  for (const { id, kind } of visibleVictims(objects)) {
+    const spots = [...labels.keys()].filter((i) => labels[i] === id);
+    if (spots.length >= MIN_BALL_PIXELS && spots.length / labels.length > (best?.area ?? 0) / 100) best = { ...describe(spots), kind };
+  }
+  return best;
+}
+
 /** Maior mancha de uma cor: junta os pontos vizinhos da mesma cor. */
 export function findBlob(frame: Frame, color: ColorName): Blob | null {
   const same = Uint8Array.from({ length: FRAME_W * FRAME_H }, (_, i) => (nameColor(frame.subarray(i * 3, i * 3 + 3)) === color ? 1 : 0));
@@ -212,14 +265,18 @@ export function findBlob(frame: Frame, color: ColorName): Blob | null {
     }
     if (group.length > best.length) best = group;
   }
-  if (best.length < 4) return null;
+  return best.length < 4 ? null : describe(best);
+}
+
+/** Centro, área e contorno de um grupo de pontos. */
+function describe(best: number[]): Blob {
   const xs = best.map((i) => i % FRAME_W);
   const ys = best.map((i) => Math.floor(i / FRAME_W));
   const mean = (all: number[]) => all.reduce((a, b) => a + b, 0) / all.length + 0.5;
   return {
     x: Math.round((mean(xs) / FRAME_W) * 200 - 100),
     y: Math.round((mean(ys) / FRAME_H) * 100),
-    area: Number(((best.length / same.length) * 100).toFixed(1)),
+    area: Number(((best.length / (FRAME_W * FRAME_H)) * 100).toFixed(1)),
     box: [Math.min(...xs), Math.min(...ys), Math.max(...xs) + 1, Math.max(...ys) + 1],
   };
 }

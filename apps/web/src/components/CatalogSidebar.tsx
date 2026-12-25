@@ -72,7 +72,7 @@ export function CatalogSidebar() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Pesquisar peça (LED, ESP32, L298N...)"
-            className="w-full h-7 pl-7 pr-6 rounded bg-input border border-line text-[12px] text-ink placeholder-[#6e7681] focus:outline-none focus:border-accent"
+            className="w-full h-7 pl-7 pr-6 rounded bg-input border border-line text-[12px] text-ink placeholder-ink-3 focus:outline-none focus:border-accent"
           />
           {query && (
             <button

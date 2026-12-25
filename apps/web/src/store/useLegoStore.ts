@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { ArenaTelemetry } from '@lacor/physics-arena';
 import type { LegoBuild, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
-import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, type LegoHub, type ProgramId } from '../lego/config.js';
+import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, type LegoHub, type LegoProgram, type ProgramId } from '../lego/config.js';
 import { registerStudio } from '../project/studioRegistry.js';
 
 /** O que o robô EV3 ou SPIKE já fez desde que o projeto abriu, para as missões. */
@@ -13,14 +13,21 @@ export interface LegoProgress {
   used: string[];
   laps: number;
   bestLapSec: number | null;
+  /** Mais vítimas entregues em uma mesma tentativa, e quantas delas na área certa. */
+  rescued: number;
+  rescuedRight: number;
+  /** A garra já segurou uma vítima. */
+  held: boolean;
 }
-const NO_PROGRESS: LegoProgress = { ran: false, farthestMm: 0, used: [], laps: 0, bestLapSec: null };
+const NO_PROGRESS: LegoProgress = { ran: false, farthestMm: 0, used: [], laps: 0, bestLapSec: null, rescued: 0, rescuedRight: 0, held: false };
 
 interface LegoState {
   config: LegoSection;
   /** false enquanto o projeto nunca usou a aba: aí nada vai para o arquivo. */
   touched: boolean;
   progress: LegoProgress;
+  /** O que o último programa escreveu e o erro que o parou, para o assistente explicar. */
+  lastRun: { output: string[]; error: string | null };
   update: (patch: Partial<LegoSection>) => void;
   setHub: (hub: LegoHub) => void;
   toggleCamera: () => void;
@@ -36,6 +43,7 @@ export const useLegoStore = create<LegoState>((set) => ({
   config: defaultLego(),
   touched: false,
   progress: NO_PROGRESS,
+  lastRun: { output: [], error: null },
   toggleCamera: () =>
     set((s) => ({
       config: rewire(s.config, { ...s.config, camera: s.config.camera ? null : { ...DEFAULT_CAMERA } }),
@@ -73,22 +81,28 @@ export const useLegoStore = create<LegoState>((set) => ({
         const free = fits.find((p) => !ports[p]) ?? fits.find((p) => !(program.needs as string[]).includes(ports[p]!));
         if (free) ports[free] = device;
       }
+      const { view, track = s.config.track }: LegoProgram = program;
       const config = {
         ...s.config,
         ports,
-        camera: 'camera' in program ? (s.config.camera ?? { ...DEFAULT_CAMERA }) : s.config.camera,
+        track,
+        camera: 'camera' in program ? { ...(s.config.camera ?? DEFAULT_CAMERA), ...view } : s.config.camera,
       };
       return { config: { ...config, mode: 'python', code: program.code(config) }, touched: true };
     }),
   recordProgress: (t, start, used) =>
     set(({ progress }) => {
       const farthestMm = Math.max(progress.farthestMm, Math.round(Math.hypot(t.posMm[0] - start[0], t.posMm[2] - start[1]) / 10) * 10);
+      const saved = t.objects.filter((o) => o.rescued);
       const next: LegoProgress = {
         ran: true,
         farthestMm,
         used: [...new Set([...progress.used, ...used])],
         laps: Math.max(progress.laps, t.lapCount),
         bestLapSec: t.bestLapSec === null ? progress.bestLapSec : Math.min(progress.bestLapSec ?? Infinity, t.bestLapSec),
+        rescued: Math.max(progress.rescued, saved.length),
+        rescuedRight: Math.max(progress.rescuedRight, saved.filter((o) => (o.kind === 'live') === (o.rescued === 'green')).length),
+        held: progress.held || t.objects.some((o) => o.held),
       };
       return JSON.stringify(next) === JSON.stringify(progress) ? {} : { progress: next };
     }),
@@ -104,6 +118,7 @@ registerStudio('lego', {
       config: lego ? sanitizeLego(lego) : defaultLego(),
       touched: Boolean(lego),
       progress: NO_PROGRESS,
+      lastRun: { output: [], error: null },
     });
   },
   subscribe: (onChange) => {

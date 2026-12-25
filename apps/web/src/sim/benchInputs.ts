@@ -73,6 +73,13 @@ export function wiredColors(parts: CircuitPartInstance[], netlist: NetlistResult
   });
 }
 
+/** Fração da alimentação no pino S: de 1 lux no escuro a 10 mil sob o sol, com o LDR em 10 kΩ a 10 lux. */
+export function ldrShare(lightPct: number): number {
+  const lux = 10 ** (lightPct / 25);
+  const kohm = 10 * (lux / 10) ** -0.7;
+  return kohm / (kohm + 10);
+}
+
 /** Leva ao código os sensores da bancada pelos fios que o aluno ligou. */
 export function feedBenchInputs(
   runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput'>,
@@ -81,17 +88,36 @@ export function feedBenchInputs(
 ): void {
   if (!parts.some((p) => p.componentId === 'board.arduino.uno')) return;
   const { net, unoPins } = unoFinder(parts, netlist);
+  /** Tensão em um pino de sinal, para a porta analógica e para a digital. */
+  const setVolts = (part: CircuitPartInstance, pinId: string, volts: number) => {
+    for (const pin of unoPins(net(part, pinId))) {
+      if (pin >= 14) runner.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
+      runner.setExternalPinInput(pin, volts > 2.5);
+    }
+  };
 
   for (const part of parts) {
+    const supply = net(part, 'VCC');
+    const powered = Boolean(supply?.hasPower && net(part, 'GND')?.hasGround);
+    const vcc = Math.min(5, supply?.maxSupplyVoltageV ?? 0);
     if (part.componentId === 'sensor.hcsr04') {
       runner.setSensorInputs({ distanceCm: Number(part.attrs.distanceCm ?? 28) });
     } else if (part.componentId === 'input.potentiometer.10k') {
-      if (!net(part, 'VCC')?.hasPower || !net(part, 'GND')?.hasGround) continue;
-      const volts = (Number(part.attrs.valuePct ?? 50) / 100) * Math.min(5, net(part, 'VCC')!.maxSupplyVoltageV);
-      for (const pin of unoPins(net(part, 'SIG'))) {
-        if (pin >= 14) runner.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
-        runner.setExternalPinInput(pin, volts > 2.5);
+      if (powered) setVolts(part, 'SIG', (Number(part.attrs.valuePct ?? 50) / 100) * vcc);
+    } else if (part.componentId === 'sensor.light.ky018') {
+      if (powered) setVolts(part, 'SIG', vcc * ldrShare(Number(part.attrs.lightPct ?? 60)));
+    } else if (part.componentId === 'sensor.pir.hcsr501') {
+      if (powered) setVolts(part, 'OUT', part.attrs.motion ? 3.3 : 0);
+    } else if (part.componentId === 'sensor.ir.fc51') {
+      const near = Number(part.attrs.distanceCm ?? 20) <= Number(part.attrs.rangeCm ?? 10);
+      if (powered) setVolts(part, 'OUT', near ? 0 : vcc);
+    } else if (part.componentId === 'input.joystick.ky023') {
+      if (powered) {
+        setVolts(part, 'VRX', (Number(part.attrs.xPct ?? 50) / 100) * vcc);
+        setVolts(part, 'VRY', (Number(part.attrs.yPct ?? 50) / 100) * vcc);
       }
+      // O botão só fecha contra o GND: solto, vale o INPUT_PULLUP
+      if (net(part, 'GND')?.hasGround) for (const pin of unoPins(net(part, 'SW'))) runner.setExternalPinInput(pin, !part.attrs.pressed);
     } else if (part.componentId === 'input.button.tactile') {
       const sides = [
         [net(part, '1A'), net(part, '1B')],
