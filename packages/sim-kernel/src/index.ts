@@ -16,5 +16,22 @@ export {
   type SonarInput,
   type WireLevel,
   type AvrRuntimeSnapshot,
+  type PinTrace,
 } from './avrRunner.js';
 export { FIRMWARE_PRESETS, type FirmwarePreset } from './firmwarePresets.js';
+export {
+  PyFloat,
+  PyHost,
+  PyList,
+  PyObject,
+  PyTuple,
+  PythonRunner,
+  float,
+  show,
+  toNumber,
+  typeName,
+  type HostResult,
+  type PyValue,
+  type PythonStatus,
+} from './python/runtime.js';
+export { MAX_SOURCE_CHARS, PyError, parsePython } from './python/syntax.js';
