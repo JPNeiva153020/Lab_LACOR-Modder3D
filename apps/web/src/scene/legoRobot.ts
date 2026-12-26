@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import type { LegoPort, LegoSection } from '@lacor/schema';
 import { CLAW, clawGapMm, layoutRobot, type PlacedPart } from '../lego/parts.js';
-import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildSensor, buildWheel } from './legoParts.js';
+import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildPiece, buildSensor, buildWheel } from './legoParts.js';
+import { pickId } from '../lego/freeBuild.js';
 import { can } from './partShapes.js';
 
 export interface LegoRobotVisual {
   root: THREE.Group;
+  /** Onde as peças estão presas: chão em y = 0, frente para -Z. */
+  body: THREE.Group;
+  /** Peças que a equipe pode escolher na montagem livre. */
+  pickable: Map<string, THREE.Object3D>;
   /** Gira a roda e o disco do motor dela. */
   spin: (side: -1 | 1, rad: number) => void;
   /** Escreve na tela do hub e acende a luz. */
@@ -25,9 +30,15 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   const body = new THREE.Group();
   body.position.y = -groundMm;
   root.add(body);
+  const pickable = new Map<string, THREE.Object3D>();
   const place = <T extends THREE.Object3D>(object: T, part: PlacedPart): T => {
     object.position.set(...part.at);
     body.add(object);
+    const id = part.extra === undefined ? part.slot : pickId(part.extra);
+    if (id) {
+      object.userData.pickId = id;
+      pickable.set(id, object);
+    }
     return object;
   };
 
@@ -55,6 +66,10 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     const [x, y, z] = at;
     const outlet = (from: [number, number, number], out: [number, number, number]) => part.device && outlets.set(part.device, { from, out });
     if (kind === 'hub') place(hubMesh, part);
+    else if (part.extra !== undefined) {
+      const { piece, turn = [0, 0, 0], color } = lego.build!.extras![part.extra];
+      place(buildPiece(kit, piece, color ? LEGO_HEX[color] : frameColor), part).rotation.set(...(turn.map((q) => (q * Math.PI) / 2) as [number, number, number]));
+    }
     else if (kind === 'wheel') {
       const spinning = new THREE.Group();
       spinning.add(buildWheel(kit, hub, build.wheelId, build.wheel.diameter, build.wheel.width, lego.build?.wheelColor));
@@ -185,5 +200,5 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   setArm(0);
   setClaw(0);
   const spin = (side: -1 | 1, rad: number) => turning[side].forEach((o) => (o.rotation.x += rad));
-  return { root, spin, setHub: show, setArm, setClaw };
+  return { root, body, pickable, spin, setHub: show, setArm, setClaw };
 }

@@ -736,7 +736,38 @@ function buildCustomCadChassisGroup(
 export function buildArenaRobotMesh(
   cfg: RobotArenaConfig,
   customCadResult?: CadEvalResult | null,
+  camera?: { heightMm: number; tiltDeg: number } | null,
 ): ArenaRobotVisual {
+  const visual = buildArenaRobotBody(cfg, customCadResult);
+  if (camera && cfg.scenario === 'line_follower') addCameraMast(visual.root, camera);
+  return visual;
+}
+
+/** Câmera em um mastro, na altura e na inclinação escolhidas na bancada. */
+function addCameraMast(root: THREE.Group, { heightMm, tiltDeg }: { heightMm: number; tiltDeg: number }): void {
+  const floor = new THREE.Box3().setFromObject(root).min.y;
+  const mat = (color: string, roughness = 0.5) => new THREE.MeshStandardMaterial({ color, roughness });
+  const add = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, at: [number, number, number]) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(...at);
+    mesh.castShadow = true;
+    parent.add(mesh);
+  };
+  const head = new THREE.Group();
+  head.position.set(0, floor + heightMm, -70);
+  head.rotation.x = -(tiltDeg * Math.PI) / 180;
+  add(head, rbox(36, 45, 1.6), mat('#16181c'), [0, 0, 0]);
+  add(head, rbox(16, 16, 5), mat('#23272e'), [0, 4, -3]);
+  add(head, new THREE.CylinderGeometry(7, 7, 12, 32).rotateX(Math.PI / 2), mat('#23272e'), [0, 4, -11]);
+  add(head, new THREE.CylinderGeometry(5, 5, 0.4, 28).rotateX(Math.PI / 2), mat('#3b82f6', 0.1), [0, 4, -17.1]);
+  root.add(head);
+  const deck = -4;
+  const top = floor + heightMm;
+  for (const x of [-11, 11]) add(root, rbox(4, top - deck, 4), mat('#f97316', 0.4), [x, (top + deck) / 2, -62]);
+  add(root, rbox(26, 4, 12), mat('#f97316', 0.4), [0, top - 2, -65]);
+}
+
+function buildArenaRobotBody(cfg: RobotArenaConfig, customCadResult?: CadEvalResult | null): ArenaRobotVisual {
   if (cfg.scenario === 'ftc_modular') {
     return buildFtcRobotMesh(cfg, customCadResult);
   }
@@ -1091,7 +1122,7 @@ export interface ArenaStageVisual {
 /**
  * Builds the 3D arena floor/ramp/dohyo/FTC stage matching Rapier3D's exact geometry in mm (1 unit = 1 mm).
  */
-const lineTrackOf = ({ lineTrackTemplate = 'chicane_s', customTrack }: RobotArenaConfig): TrackRef =>
+export const lineTrackOf = ({ lineTrackTemplate = 'chicane_s', customTrack }: RobotArenaConfig): TrackRef =>
   lineTrackTemplate === 'custom' ? (customTrack ?? 'chicane_s') : lineTrackTemplate;
 
 /** Rampa com a linha por cima. O pedaço some quando há uma falha no mesmo trecho. */

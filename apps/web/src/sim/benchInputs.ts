@@ -10,7 +10,7 @@ const pinNumber = (pinId: string): number | null => {
 };
 
 /** Pinos do Uno ligados a um pino de uma peça da bancada. */
-function unoFinder(parts: CircuitPartInstance[], netlist: NetlistResult) {
+export function unoFinder(parts: CircuitPartInstance[], netlist: NetlistResult) {
   const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
   const net = (part: CircuitPartInstance, pin: string): ElectricalNet | undefined =>
     netlist.netById[netlist.pinToNetId[makePinKey(part.instanceId, pin)]];

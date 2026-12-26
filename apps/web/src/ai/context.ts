@@ -56,7 +56,8 @@ function bench({ parts, wires, issues, firmware, firmwareError }: LabSnapshot): 
 }
 
 function legoRobot({ lego, legoRun }: LabSnapshot): string {
-  const { grams, sizeMm, build } = layoutRobot(lego);
+  const { grams, sizeMm, build, eyes, parts, issues } = layoutRobot(lego);
+  const loose = parts.filter((p) => p.extra !== undefined).map((p) => `${p.spec.name} em ${p.at.map(Math.round).join(', ')}`);
   const track = trackOf(lego.track) ?? 'chicane_s';
   const { room } = getTrackLayout(track);
   return [
@@ -65,7 +66,11 @@ function legoRobot({ lego, legoRun }: LabSnapshot): string {
     ...Object.entries(lego.ports).map(([port, device]) => `- ${port}: ${device} (${DEVICES[device]})`),
     `Rodas de ${build.wheel.diameter} mm, ${Math.round(build.trackMm)} mm entre elas. Motores ${build.motor.name}.`,
     `Peso ${Math.round(grams)} g; ${sizeMm.map((v) => Math.round(v)).join(' × ')} mm (largura, altura, comprimento).`,
-    `Sensor de cor a ${Math.round(build.colorAheadMm)} mm à frente do eixo e ${build.colorHeightMm} mm do chão.`,
+    ...Object.entries(eyes).map(
+      ([device, e]) => `Sensor ${device}: ${Math.round(e.aheadMm)} mm à frente do eixo, ${Math.round(e.sideMm)} mm para a direita, ${Math.round(e.heightMm)} mm do chão.`,
+    ),
+    loose.length ? `Peças soltas (lado, altura, profundidade em mm; frente negativa): ${loose.join('; ')}.` : '',
+    issues.length ? `Avisos da montagem: ${issues.slice(0, 8).join(' ')}` : '',
     lego.camera ? `Câmera ligada: ${compact(lego.camera)}` : 'Câmera desligada.',
     `Pista: ${typeof track === 'string' ? track : 'desenhada pela equipe'}${room ? ', com Sala de Resgate (2 vítimas vivas prateadas e 1 morta preta)' : ''}.`,
     'Programa em Python (Pybricks):',
@@ -103,7 +108,8 @@ Para mudar a montagem, mande um bloco \`\`\`json assim, só com o que muda:
 {"lego":{"ports":{"E":"motor_tool"},"build":{"wheel":"w56","motor":"medium","axleTrackMm":112,"colorAheadMm":80,"colorHeightMm":16},"camera":{"heightMm":110,"tiltDeg":30,"fovDeg":60,"threshold":45}}}
 Em ports, use null para esvaziar uma porta. Peças: ${Object.keys(DEVICES).join(', ')}.`;
 
-const BENCH = `Bancada de eletrônica. O código vai em um bloco \`\`\`cpp para Arduino Uno. O compilador do laboratório aceita o básico do C++: funções, vetores, if, for, while, switch, int, long, float, bool, millis, analogRead, analogWrite, digitalRead, tone, pulseIn, Servo e Serial.print. Não aceita String, classes próprias nem outras bibliotecas.
+const BENCH = `Bancada de eletrônica. O código vai em um bloco \`\`\`cpp para Arduino Uno. O compilador do laboratório aceita o básico do C++: funções, vetores, if, for, while, switch, int, long, float, bool, millis, analogRead, analogWrite, digitalRead, tone, pulseIn, Servo, operadores de bits, char, String (até 63 letras: +, +=, ==, length, charAt, indexOf, substring, toInt, toFloat, trim, startsWith, endsWith, toUpperCase, toLowerCase), Serial.print (com HEX e BIN), available, read, parseInt e readStringUntil. Não aceita struct, classes próprias, ponteiros além de const char*, sprintf nem outras bibliotecas.
+A peça sensor.camera.serial (TX no D0) manda, a 115200 bps, uma linha por foto da pista, como L-12 A5 G999 V999: posição da linha de -100 a 100, ângulo dela, marca verde e vítima; 999 é não achou.
 Para acrescentar peças e fios, mande um bloco \`\`\`json assim:
 {"circuit":{"parts":[{"id":"led1","model":"indicator.led.5mm"}],"wires":["uno_ab12:D13 > led1:ANODE"]}}
 Em wires, use os nomes internos das peças que já existem ou os id novos, e só pinos da lista. Repita apenas o que é novo.

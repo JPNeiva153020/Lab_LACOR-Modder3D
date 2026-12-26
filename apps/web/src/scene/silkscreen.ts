@@ -31,7 +31,7 @@ function makeTexture(
  * Coordinates map linearly: u = (x + 34.3)/68.6, v_canvas = (z + 26.7)/53.4.
  */
 export function getArduinoUnoSilkscreen(): THREE.CanvasTexture {
-  return makeTexture('uno_r3_hd_v2', 2048, 1592, (ctx, w, h) => {
+  return makeTexture('uno_r3_hd_v3', 2048, 1592, (ctx, w, h) => {
     const mmToX = (xMm: number) => ((xMm + 34.3) / 68.6) * w;
     const mmToY = (zMm: number) => ((zMm + 26.7) / 53.4) * h;
 
@@ -88,7 +88,7 @@ export function getArduinoUnoSilkscreen(): THREE.CanvasTexture {
     const topLabels: Array<[string, number]> = [
       ['GND', -12.7], ['13', -10.16], ['12', -7.62], ['~11', -5.08],
       ['~10', -2.54], ['~9', 0], ['8', 2.54], ['7', 6.35],
-      ['~6', 8.89], ['~5', 11.43], ['4', 13.97], ['~3', 16.51], ['2', 19.05],
+      ['~6', 8.89], ['~5', 11.43], ['4', 13.97], ['~3', 16.51], ['2', 19.05], ['TX1', 21.59], ['RX0', 24.13],
     ];
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 30px monospace';

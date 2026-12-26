@@ -1217,6 +1217,42 @@ const followerWithColor = {
   },
 };
 
-export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar, followerWithColor].map((p) =>
+/** A câmera no lugar da barra de sensores: o texto dela chega no D0. */
+const followerWithCamera = {
+  ...follower,
+  id: 'preset-line-follower-camera',
+  name: 'Seguidor de Linha com Câmera — Visão no Arduino',
+  description: 'O seguidor de linha com uma câmera com visão ligada ao D0 (RX). Ela manda a posição da linha pela Serial.',
+  circuit: {
+    parts: [
+      ...follower.circuit.parts.filter((p) => p.instanceId !== 'ir_bar'),
+      {
+        instanceId: 'cam_1',
+        componentId: 'sensor.camera.serial',
+        label: 'CAM1 · Câmera com visão',
+        positionMm: [62, 40],
+        rotationDeg: 0,
+        attrs: { heightMm: 110, tiltDeg: 55, fovDeg: 60, threshold: 45 },
+      },
+    ],
+    wires: [
+      ...follower.circuit.wires.filter((w) => w.from.partId !== 'ir_bar' && w.to.partId !== 'ir_bar'),
+      ...(
+        [
+          ['5V', 'VCC', '#ef4444'],
+          ['GND_2', 'GND', '#1f2937'],
+          ['D0', 'TX', '#22c55e'],
+        ] as const
+      ).map(([uno, pin, color]) => ({
+        id: `wl_cam_${pin.toLowerCase()}`,
+        from: { partId: 'uno_1', pinId: uno },
+        to: { partId: 'cam_1', pinId: pin },
+        color,
+      })),
+    ],
+  },
+};
+
+export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar, followerWithColor, followerWithCamera].map((p) =>
   ProjectDocumentSchema.parse(p),
 );

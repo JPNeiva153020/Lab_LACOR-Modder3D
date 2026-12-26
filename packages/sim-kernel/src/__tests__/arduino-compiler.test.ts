@@ -143,7 +143,7 @@ describe('compilador Arduino', () => {
     ['void setup() {\n  digitalWrite(13, HIGH)\n}\nvoid loop() {}', 'Linha 2: faltou ";"'],
     ['void setup() {}\nvoid loop() { velo = 3; }', 'Linha 2: "velo" não foi declarado.'],
     ['void setup() {}\nvoid loop() { analogWrite(7, 90); }', 'não tem PWM'],
-    ['String k = "a";\nvoid setup() {}\nvoid loop() {}', 'Linha 1: "String" ainda não funciona aqui'],
+    ['struct K { int a; };\nvoid setup() {}\nvoid loop() {}', 'Linha 1: "struct" ainda não funciona aqui'],
     ['float k = 0.5;\nvoid setup() { k = k % 2; }\nvoid loop() {}', 'números inteiros'],
     ['void setup() { delay(1000 * 60); }\nvoid loop() {}', '60000L'],
     ['void setup() { switch (1) { case 1: delay(1); }\nvoid loop() {}', 'não'],

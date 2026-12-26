@@ -42,8 +42,8 @@ export interface DebugStop {
 /** Tempo simulado por quadro enquanto um comando demorado, como delay, não termina. */
 const STEP_CYCLES_PER_FRAME = 1_600_000;
 
-const formatValue = (value: number, type: string): string =>
-  type === 'bool' ? (value ? 'true' : 'false') : type === 'float' ? String(Number(value.toFixed(4))) : String(value);
+const formatValue = (value: number | string, type: string): string =>
+  typeof value === 'string' ? value : type === 'bool' ? (value ? 'true' : 'false') : type === 'float' ? String(Number(value.toFixed(4))) : String(value);
 
 type UiTickHandler = (snap: AvrRuntimeSnapshot, newLines: Array<{ tsMs: number; line: string }>) => void;
 
@@ -222,6 +222,16 @@ class SimController {
   setExternalPinInput(arduinoPin: number, high: boolean): void {
     this.runner.setExternalPinInput(arduinoPin, high);
     simLiveState.pins[`D${arduinoPin}`] = high;
+  }
+
+  /** Texto digitado no monitor serial, com Enter no fim. */
+  sendSerial(text: string): void {
+    this.runner.sendSerial(`${text}\n`);
+  }
+
+  /** Uma linha de uma peça que manda sempre, como a câmera. */
+  offerSerial(text: string): void {
+    this.runner.offerSerial(`${text}\n`);
   }
 
   setSensorInputs(inputs: SensorInputs): void {

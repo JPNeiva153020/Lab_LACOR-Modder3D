@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5F já estão na `main`; a 5G (garra e Sala de Resgate, assistente de IA, aparência) está na branch `feat/onda-5g-garra-cores-ia`
+**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5G já estão na `main`; a 5H (montagem livre, câmera no Arduino, texto e bits) está na branch `feat/onda-5h-montagem-camera-arduino`
 
 ## 1. Status da Onda 4
 
@@ -208,6 +208,28 @@ Fontes: fichas técnicas do SPIKE Prime (education.lego.com, Technical Specifica
 
 Fontes: manual da OBR 2026 (sala, vítimas e multiplicadores), catálogo BrickLink (vigas, pinos, eixos e cabos), fichas do HC-SR501, do KY-018 e do KY-023 (joy-it) e medidas do FC-51 publicadas por quem testou o módulo.
 
+### 5H — Montagem livre, câmera no Arduino e linguagem mais completa
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Montagem livre no EV3 e no SPIKE | Os dois | Vigas, eixo, placa, contrapeso e esfera em qualquer lugar; hub, sensores e esfera de trás saem do lugar. Arrasta na tela ou digita a medida, com passo de 8, 4 ou 1 mm, giro, cor, cópia, desfazer e refazer |
+| A montagem muda o robô de verdade | Competição | Peso, centro de massa, tamanho e batida contam cada peça. O sensor de cor lê onde foi parar, e uma peça na frente do sensor de distância é medida por ele |
+| Avisos de montagem | Estudo | Peça dentro de outra, solta, no chão, tapando o sensor ou robô que tomba. Avisa, mas não impede |
+| Câmera no robô com Arduino | Os dois | Módulo com processador próprio que manda pela Serial `L-12 A5 G999 V999`: desvio da linha, ângulo, distância da falha e do verde. A Arena mostra a foto e o limiar |
+| Modelo "Seguidor com câmera" | Competição | Circuito, programa e pista prontos |
+| Mandar texto ao Arduino | Estudo | Campo no monitor serial, para programas com `Serial.read()` |
+| `String`, `char`, bits e bases | Estudo | `& \| ^ ~ << >>`, `HEX`, `BIN`, `bitRead`, `strcmp`, `Serial.readStringUntil` e parecidos |
+
+### Limites conhecidos da 5H
+
+- Na montagem livre, a conferência usa a caixa em volta de cada peça. Ela não confere se os furos batem nem se os pinos aguentam.
+- Motores, rodas, braço e garra continuam ajustados por medida. O sensor de distância e o de toque só andam para a frente e para cima, porque a simulação os lê no centro do robô.
+- Uma peça solta não pega nem empurra a vítima com a própria forma: a física usa a caixa do robô inteiro.
+- O peso da placa de 5 × 11 (8 g) é estimado. O contrapeso de 50 g é uma peça genérica, não do catálogo.
+- Textos do Arduino vão até 63 letras, em memória fixa; o que passar é cortado. Não há `struct`, classes próprias, `sprintf` nem `replace`.
+- A câmera só enxerga na pista de seguir linha da Arena. Na bancada, imite-a mandando texto pelo monitor serial.
+- No Arduino Uno real, solte o fio do pino D0 para gravar o programa. O módulo de câmera precisa ser programado para mandar as mesmas mensagens.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -216,29 +238,26 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| `String`, `char`, operadores de bits e `HEX` | Completa os exemplos de display e comunicação | 5H |
-| Montagem livre no EV3 e no SPIKE | Hoje os ajustes são por medida, não viga por viga | 5H |
 | Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Usar a câmera também no robô com Arduino | Hoje a visão computacional só existe na aba EV3 e SPIKE | 5H |
 | Equipe no mesmo projeto e ranking | Depende de contas | 6 |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | 5H |
+| Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | Quando a lista chegar |
 | Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
 1. **6:** contas, nuvem, turmas e equipes. É o que falta para separar de verdade LACOR, instituições e eventos.
-2. **5H:** montagem livre no EV3 e no SPIKE, câmera no robô com Arduino, `String` e operadores de bits.
+2. **Peças do armário da LACOR:** cadastrar assim que a liga mandar a lista.
 
 ## 5. Decisões que dependem da LACOR
 

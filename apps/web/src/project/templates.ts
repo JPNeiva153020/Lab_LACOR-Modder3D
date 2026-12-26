@@ -26,7 +26,7 @@ export interface ProjectTemplate {
   arenaScenario?: string;
   /** Quem dirige o robô ao abrir a Arena. */
   arenaControl?: 'auto' | 'firmware';
-  arenaConfig?: Record<string, string | number>;
+  arenaConfig?: Record<string, string | number | boolean>;
   missionId?: string;
   /** Abas da tela inicial em que aparece; sem isto, sai da categoria. */
   areas?: HomeArea[];
@@ -89,6 +89,19 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     arenaScenario: 'line_follower',
     arenaControl: 'firmware',
     arenaConfig: { lineTrackTemplate: 'obr_verde' },
+  },
+  {
+    id: 'line-camera',
+    name: 'Seguidor com câmera',
+    summary: 'Visão computacional no Arduino: a câmera acha a linha e avisa pela Serial.',
+    category: 'line_follower',
+    circuitId: 'preset-line-follower-camera',
+    cadId: 'cad-line-follower-v2',
+    assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-line-camera',
+    arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
+    arenaConfig: { showIrBar: false },
   },
   {
     id: 'mini-sumo',

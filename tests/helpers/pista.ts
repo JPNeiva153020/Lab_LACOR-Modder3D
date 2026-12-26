@@ -5,6 +5,7 @@ import { AvrSimulationRunner, FIRMWARE_PRESETS, compileArduinoSubsetToAvr } from
 import { wiredColors, wiredSonars } from '../../apps/web/src/sim/benchInputs.js';
 import { stepFirmwareRobot } from '../../apps/web/src/sim/firmwareRobot.js';
 import { resolveRobotWiring } from '../../apps/web/src/sim/robotWiring.js';
+import { SerialCamera } from '../../apps/web/src/sim/serialCamera.js';
 
 export const { circuit } = LACOR_PRESETS.find((p) => p.id === 'preset-line-follower-v2')!;
 export const codeOf = (id: string) => FIRMWARE_PRESETS.find((f) => f.id === id)!.code;
@@ -48,12 +49,17 @@ export async function drive(
     setExternalPinInput: runner.setExternalPinInput.bind(runner),
     step: (dt: number) => runner.stepCycles(Math.round(dt * 16_000_000)),
   };
+  const serialCamera = new SerialCamera();
+  const { camera } = wiring;
+  const watch: Parameters<typeof stepFirmwareRobot>[6] = (sensors, dt) => {
+    if (camera && !camera.missing) serialCamera.step((line) => runner.offerSerial(`${line}\n`), track, sensors, camera.view, dt);
+  };
   let onLine = 0;
   let steps = 0;
   let t = start;
   while (steps < seconds * 60 && t.lapCount === 0) {
     steps++;
-    t = engine.step(1 / 60, undefined, (s, dt) => stepFirmwareRobot(bridge, wiring, s, dt, true, colors.map((c) => c.side)));
+    t = engine.step(1 / 60, undefined, (s, dt) => stepFirmwareRobot(bridge, wiring, s, dt, true, colors.map((c) => c.side), watch));
     if (t.onLine) onLine++;
     onStep(t);
   }

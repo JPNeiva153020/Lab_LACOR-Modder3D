@@ -126,6 +126,10 @@ export interface AvrRuntimeSnapshot {
   servoAngleD9: number | null;
 }
 
+const UCSR0A = 0xc0;
+const RX_COMPLETE = 0x80;
+const SERIAL_QUEUE = 256;
+
 export class AvrSimulationRunner {
   private readonly flashBytes = new Uint8Array(0x8000); // 32 KB ATmega328P Flash
   private readonly flashWords = new Uint16Array(this.flashBytes.buffer);
@@ -160,6 +164,8 @@ export class AvrSimulationRunner {
   private readonly highCycles: Record<string, number> = {};
   private duty: Record<string, number> = {};
   private readonly traces = new Map<string, EdgeRing>();
+  /** Letras digitadas no monitor serial que a placa ainda não leu. */
+  private serialQueue: number[] = [];
   private serialCallback: ((byte: number) => void) | null = null;
 
   constructor() {
@@ -198,6 +204,7 @@ export class AvrSimulationRunner {
 
     for (const color of this.colors) this.pulseColor(color);
 
+    this.serialQueue = [];
     this.usart.onByteTransmit = (byte: number) => {
       this.serialCallback?.(byte);
     };
@@ -281,6 +288,22 @@ export class AvrSimulationRunner {
     return port.pinState(bit) === PinState.High;
   }
 
+  /** Manda texto para a placa, no ritmo da Serial. O que ela não ler a tempo espera na fila. */
+  sendSerial(text: string): void {
+    for (const c of text.slice(0, SERIAL_QUEUE - this.serialQueue.length)) this.serialQueue.push(c.charCodeAt(0) & 0xff);
+  }
+
+  /** Como sendSerial, mas só se a placa já leu tudo: quem manda sempre, como a câmera, não acumula atraso. */
+  offerSerial(text: string): void {
+    if (this.serialQueue.length === 0) this.sendSerial(text);
+  }
+
+  /** A próxima letra só entra depois que o código leu a anterior. */
+  private feedSerial(): void {
+    if (this.usart.rxBusy || (this.cpu.data[UCSR0A] & RX_COMPLETE) !== 0) return;
+    if (this.usart.writeByte(this.serialQueue[0])) this.serialQueue.shift();
+  }
+
   onSerialByte(cb: (byte: number) => void): void {
     this.serialCallback = cb;
   }
@@ -357,17 +380,24 @@ export class AvrSimulationRunner {
   }
 
   /** Valor de uma variável do código, lido da memória da placa. */
-  readVariable({ address, type, length, constant }: DebugVariable): number | number[] {
+  readVariable({ address, type, length, stride, constant }: DebugVariable): number | string | Array<number | string> {
     if (constant !== null) return constant;
-    const wide = type === 'long' || type === 'ulong' || type === 'float';
     const { dataView } = this.cpu;
+    const text = (a: number, max: number) => {
+      let out = '';
+      for (let i = a; i < a + max && dataView.getUint8(i) !== 0; i++) out += String.fromCharCode(dataView.getUint8(i));
+      return `"${out}"`;
+    };
+    if (type === 'char' && length !== null) return text(address, length);
     const at = (a: number) => {
+      if (type === 'string') return text(a, stride);
+      if (type === 'char') return `'${String.fromCharCode(dataView.getUint8(a))}'`;
       if (type === 'float') return dataView.getFloat32(a, true);
       if (type === 'long') return dataView.getInt32(a, true);
       if (type === 'ulong') return dataView.getUint32(a, true);
       return type === 'uint' ? dataView.getUint16(a, true) : dataView.getInt16(a, true);
     };
-    return length === null ? at(address) : Array.from({ length }, (_, i) => at(address + i * (wide ? 4 : 2)));
+    return length === null ? at(address) : Array.from({ length }, (_, i) => at(address + i * stride));
   }
 
   stepCycles(cyclesToRun: number): AvrRuntimeSnapshot {
@@ -385,6 +415,7 @@ export class AvrSimulationRunner {
     while (this.cpu.cycles < target && !stop()) {
       avrInstruction(this.cpu);
       this.cpu.tick();
+      if (this.serialQueue.length > 0) this.feedSerial();
     }
     const elapsed = Math.max(1, this.cpu.cycles - start);
     for (const [key, high] of Object.entries(this.pins)) {

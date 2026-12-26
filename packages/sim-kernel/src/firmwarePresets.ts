@@ -388,6 +388,63 @@ void loop() {
 `,
   },
   {
+    id: 'fw-line-camera',
+    name: 'Seguidor de linha com câmera (visão)',
+    description: 'Lê o texto que a câmera manda pela Serial e vira conforme a posição e o ângulo da linha na foto.',
+    code: `// A câmera manda uma linha por foto, como: L-12 A5 G999 V999
+// L = linha (-100 esquerda, 100 direita), A = ângulo, G = marca verde, V = vítima. 999 = não achou.
+// Na placa real, solte o fio do D0 para gravar o código.
+const int ESQ_FRENTE = 5;
+const int ESQ_RE     = 6;
+const int DIR_FRENTE = 9;
+const int DIR_RE     = 10;
+
+const int BASE = 110;        // 0 a 255
+const float KP = 1.5;        // força da posição da linha
+const float KA = 0.8;        // força do ângulo da linha
+
+int lado = 1;                // para onde a linha foi vista por último
+unsigned long ultimaFoto = 0;
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  analogWrite(frente, max(forca, 0));
+  analogWrite(re, max(-forca, 0));
+}
+
+void andar(int esquerda, int direita) {
+  roda(ESQ_FRENTE, ESQ_RE, esquerda);
+  roda(DIR_FRENTE, DIR_RE, direita);
+}
+
+// O número que vem depois de uma letra do texto
+int valor(const String& foto, char letra) {
+  return foto.substring(foto.indexOf(letra) + 1).toInt();
+}
+
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  if (Serial.available()) {
+    String foto = Serial.readStringUntil('\\n');
+    ultimaFoto = millis();
+    int linha = valor(foto, 'L');
+    int angulo = valor(foto, 'A');
+    if (linha != 999) {
+      lado = linha < 0 ? -1 : 1;
+      int curva = linha * KP + angulo * KA;
+      andar(BASE + curva, BASE - curva);
+    } else {
+      andar(110 * lado, -110 * lado);   // perdeu a linha: gira para o último lado
+    }
+  }
+  if (millis() - ultimaFoto > 500) andar(0, 0);   // câmera desligada: pare
+}
+`,
+  },
+  {
     id: 'fw-obr',
     name: 'Resgate estilo OBR: falhas, cruzamento e obstáculo',
     description:

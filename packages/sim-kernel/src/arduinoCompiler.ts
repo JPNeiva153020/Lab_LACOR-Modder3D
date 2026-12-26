@@ -37,6 +37,8 @@ export interface DebugVariable {
   address: number;
   /** Tamanho da lista, ou null quando é um valor só. */
   length: number | null;
+  /** Bytes de um item da lista para o seguinte. */
+  stride: number;
   /** Valor fixo: o compilador não reservou memória para ele. */
   constant: number | null;
   from: number;
@@ -114,7 +116,16 @@ const CONSTANTS: Record<string, number> = {
   A3: 17,
   A4: 18,
   A5: 19,
+  DEC: 10,
+  HEX: 16,
+  OCT: 8,
+  BIN: 2,
+  /** Para o comum while (!Serial). */
+  Serial: 1,
 };
+
+/** Um texto guardado em variável tem até 63 letras: o Uno tem só 2 KB para tudo. */
+const TEXT_BYTES = 64;
 
 const FLOAT_CONSTANTS: Record<string, number> = { PI: Math.fround(Math.PI) };
 
@@ -125,12 +136,16 @@ const KIND_OF: Record<VarType, Kind> = {
   int: 'int',
   byte: 'int',
   bool: 'int',
+  char: 'int',
+  string: 'int',
   uint: 'long',
   long: 'long',
   ulong: 'ulong',
   float: 'float',
 };
 const sizeOf = (type: VarType): 2 | 4 => (type === 'long' || type === 'ulong' || type === 'float' ? 4 : 2);
+/** Espaço na memória. No cálculo, até um char ocupa um int. */
+const memorySize = (type: VarType): 1 | 2 | 4 => (type === 'char' ? 1 : sizeOf(type));
 const wider = (...kinds: Kind[]): Kind =>
   (['float', 'ulong', 'long'] as const).find((k) => kinds.includes(k)) ?? 'int';
 
@@ -138,6 +153,8 @@ const RANGE: Record<VarType, [number, number, string] | null> = {
   int: [-32768, 32767, 'um int'],
   byte: null,
   bool: null,
+  char: null,
+  string: null,
   uint: [0, 65535, 'um unsigned int'],
   long: [-(2 ** 31), 2 ** 31 - 1, 'um long'],
   ulong: [0, 2 ** 32 - 1, 'um unsigned long'],
@@ -150,13 +167,26 @@ const TIMER0_OVERFLOW_VECTOR = 0x20;
 type Sym =
   | { kind: 'const'; value: number; as: Kind }
   | { kind: 'var'; address: number; type: VarType; readonly: boolean }
-  | { kind: 'array'; address: number; type: VarType; length: number };
+  | { kind: 'array'; address: number; type: VarType; length: number }
+  /** String ou const char*; length só existe em lista de textos. */
+  | { kind: 'text'; address: number; bytes: number; length: number | null; readonly: boolean };
+
+/** Um pedaço de texto, na ordem em que sai. */
+type TextPart =
+  | { kind: 'literal'; text: string }
+  | { kind: 'value'; e: Expr; format?: Expr }
+  | { kind: 'call'; name: string; args: Expr[] }
+  | { kind: 'choice'; cond: Expr; then: TextPart[]; else: TextPart[] };
+
+type MethodCall = Extract<Expr, { kind: 'method' }>;
 
 interface FunctionInfo {
   decl: FunctionDecl;
   label: Label;
   params: Array<{ address: number; type: VarType }>;
   calls: Map<string, number>;
+  /** Onde fica o texto devolvido, quando a função devolve String. */
+  textAt: number;
 }
 
 type Routine =
@@ -178,6 +208,9 @@ type Routine =
   | 'analogWrite'
   | 'servoWrite';
 
+const BIT_OPS: ReadonlySet<BinaryOp> = new Set<BinaryOp>(['&', '|', '^', '<<', '>>']);
+const num = (value: number, line: number): Expr => ({ kind: 'num', value, line });
+
 class Compiler {
   private readonly asm = new AvrAssembler();
   private readonly features = new Set<string>();
@@ -195,14 +228,19 @@ class Compiler {
   private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [] };
   private readonly debugBySymbol = new Map<Sym, DebugVariable>();
   private readonly staticInits: Array<() => void> = [];
+  /** Para onde vão as letras: endereço (0 = Serial) e quantas ainda cabem. */
+  private readonly sink: number | null;
+  private readonly scratch: number[] = [];
+  private hoisted = 0;
   private readonly sketch;
 
   constructor(source: string) {
     this.sketch = parseSketch(source);
     this.usesPwm = /\banalogWrite\b/.test(source);
-    this.clock = /\b(millis|micros|pulseIn)\b/.test(source)
+    this.clock = /\b(millis|micros|pulseIn|readString\w*|parseInt)\b/.test(source)
       ? { ms: this.allocate(4, 1), fraction: this.allocate(1, 1), overflows: this.allocate(4, 1) }
       : null;
+    this.sink = /\b(String|char)\b/.test(source) ? this.allocate(3, 1) : null;
   }
 
   compile(): { words: Uint16Array; features: string[]; debug: SketchDebugInfo } {
@@ -233,6 +271,10 @@ class Compiler {
     asm.ldi(16, 0x08);
     asm.sts(SPH, 16);
     this.startTimers();
+    if (this.sink !== null) {
+      asm.ldi(16, 0);
+      asm.sts(this.sink + 1, 16);
+    }
     const staticInit = asm.label();
     asm.call(staticInit);
     sketch.globals.forEach((v) => this.declare(v));
@@ -265,8 +307,9 @@ class Compiler {
     const info: FunctionInfo = {
       decl: fn,
       label: this.asm.label(),
-      params: fn.params.map((p) => ({ address: this.allocate(sizeOf(p.type), fn.line), type: p.type })),
+      params: fn.params.map((p) => ({ address: this.allocate(p.type === 'string' ? TEXT_BYTES : sizeOf(p.type), fn.line), type: p.type })),
       calls: new Map(),
+      textAt: fn.returns === 'string' ? this.allocate(TEXT_BYTES, fn.line) : 0,
     };
     this.functions.set(fn.name, info);
     fn.body.forEach((s) => this.collectAssigned(s));
@@ -285,6 +328,14 @@ class Compiler {
       this.staticInits.push(() => {
         this.load(1, 'ulong');
         this.store(address, 'ulong');
+      });
+    }
+    if (/^__(available|peekSerial|read|parseInt)$/.test(name) && !this.scopes[0].has('__held')) {
+      const address = this.allocate(2, 1);
+      this.scopes[0].set('__held', { kind: 'var', address, type: 'int', readonly: false });
+      this.staticInits.push(() => {
+        this.load(0, 'int');
+        this.store(address, 'int');
       });
     }
     return this.register(decl);
@@ -340,7 +391,8 @@ class Compiler {
       name,
       type,
       address: sym.kind === 'const' ? 0 : sym.address,
-      length: sym.kind === 'array' ? sym.length : null,
+      length: sym.kind === 'array' || sym.kind === 'text' ? sym.length : null,
+      stride: sym.kind === 'text' ? sym.bytes : memorySize(type),
       constant: sym.kind === 'const' ? sym.value : null,
       from: this.scopes.length === 1 ? 0 : this.asm.pc,
       to: Infinity,
@@ -368,6 +420,11 @@ class Compiler {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(v.name)) throw new SketchError(`"${v.name}" já foi declarado.`, v.line);
 
+    if (v.type === 'string') {
+      this.declareText(v);
+      return;
+    }
+
     /** Valor inicial: na hora, ou uma única vez antes do setup() quando é static. */
     const initialize = (address: number, init: Expr | null | undefined) => {
       if (!v.isStatic) {
@@ -393,19 +450,19 @@ class Compiler {
       if (length === null || !Number.isInteger(length) || length < 1 || length < init.length) {
         throw new SketchError(`o tamanho da lista "${v.name}" não está certo.`, v.line);
       }
-      const address = this.allocate(length * sizeOf(v.type), v.line);
-      for (let i = 0; i < length; i++) initialize(address + i * sizeOf(v.type), init[i]);
+      const address = this.allocate(length * memorySize(v.type), v.line);
+      for (let i = 0; i < length; i++) initialize(address + i * memorySize(v.type), init[i]);
       this.define(v.name, { kind: 'array', address, type: v.type, length }, v.type);
       return;
     }
 
     const known = v.init ? this.constant(v.init) : null;
-    if (known !== null && !this.assigned.has(v.name) && v.type !== 'byte' && v.type !== 'bool') {
+    if (known !== null && !this.assigned.has(v.name) && v.type !== 'byte' && v.type !== 'bool' && v.type !== 'char') {
       this.define(v.name, { kind: 'const', value: this.coerce(known, v.type, v.line), as: KIND_OF[v.type] }, v.type);
       return;
     }
     if (v.isConst && !v.init) throw new SketchError(`falta o valor da constante "${v.name}".`, v.line);
-    const address = this.allocate(sizeOf(v.type), v.line);
+    const address = this.allocate(memorySize(v.type), v.line);
     initialize(address, v.init);
     this.define(v.name, { kind: 'var', address, type: v.type, readonly: v.isConst }, v.type);
   }
@@ -416,6 +473,7 @@ class Compiler {
     if (type === 'bool') return value === 0 ? 0 : 1;
     const whole = Math.trunc(value) + 0;
     if (type === 'byte') return whole & 0xff;
+    if (type === 'char') return (whole << 24) >> 24;
     const range = RANGE[type];
     if (range && !(whole >= range[0] && whole <= range[1])) {
       const tip = type === 'int' ? ' Use long, ou escreva L depois do número (60000L).' : '';
@@ -431,7 +489,7 @@ class Compiler {
         return e.type ?? (e.value > 2 ** 31 - 1 ? 'ulong' : e.value > 32767 ? 'long' : 'int');
       case 'var': {
         const sym = this.lookup(e.name, e.line);
-        return sym.kind === 'const' ? sym.as : KIND_OF[sym.type];
+        return sym.kind === 'const' ? sym.as : sym.kind === 'text' ? 'int' : KIND_OF[sym.type];
       }
       case 'index': {
         const sym = this.lookup(e.name, e.line);
@@ -444,14 +502,18 @@ class Compiler {
       case 'ternary':
         return wider(this.kindOf(e.then), this.kindOf(e.else));
       case 'binary':
-        return ['+', '-', '*', '/', '%'].includes(e.op) ? wider(this.kindOf(e.left), this.kindOf(e.right)) : 'int';
+        if (e.op === '<<' || e.op === '>>') return this.kindOf(e.left);
+        return ['+', '-', '*', '/', '%', '&', '|', '^'].includes(e.op) ? wider(this.kindOf(e.left), this.kindOf(e.right)) : 'int';
       case 'call': {
         const own = this.functions.get(e.name) ?? null;
         if (own) return own.decl.returns ? KIND_OF[own.decl.returns] : 'int';
         if (['min', 'max', 'constrain', 'abs'].includes(e.name)) return wider(...e.args.map((a) => this.kindOf(a)));
         if (['millis', 'micros', 'pulseIn'].includes(e.name)) return 'ulong';
-        return ['map', 'random', 'round'].includes(e.name) ? 'long' : 'int';
+        if (e.name === 'atof') return 'float';
+        return ['map', 'random', 'round', 'atoi'].includes(e.name) ? 'long' : 'int';
       }
+      case 'method':
+        return e.name === 'toFloat' ? 'float' : e.name === 'toInt' || e.name === 'parseInt' ? 'long' : 'int';
       default:
         return 'int';
     }
@@ -464,19 +526,25 @@ class Compiler {
       const sym = this.lookup(e.name, e.line);
       return sym.kind === 'const' ? sym.value : null;
     }
+    if (e.kind === 'call' && e.name === 'sizeof') return this.sizeInBytes(e);
     if (e.kind === 'cast') {
       const arg = this.constant(e.arg);
       if (arg === null) return null;
       if (e.type === 'float') return Math.fround(arg);
       if (e.type === 'bool') return arg === 0 ? 0 : 1;
       const whole = BigInt(Math.trunc(Number.isFinite(arg) ? arg : 0));
-      const bits = e.type === 'byte' ? 8 : sizeOf(e.type) * 8;
+      const bits = e.type === 'byte' || e.type === 'char' ? 8 : sizeOf(e.type) * 8;
       return Number(['byte', 'uint', 'ulong'].includes(e.type) ? BigInt.asUintN(bits, whole) : BigInt.asIntN(bits, whole));
     }
     if (e.kind === 'unary') {
       const arg = this.constant(e.arg);
       if (arg === null) return null;
       if (e.op === '!') return arg === 0 ? 1 : 0;
+      if (e.op === '~') {
+        const kind = this.kindOf(e.arg);
+        if (kind === 'float') throw new SketchError('~ só funciona com números inteiros.', e.line);
+        return kind === 'ulong' ? Number(BigInt.asUintN(32, ~BigInt(arg))) : ~arg;
+      }
       return this.kindOf(e.arg) === 'ulong' ? Number(BigInt.asUintN(32, -BigInt(arg))) : 0 - arg;
     }
     if (e.kind !== 'binary') return null;
@@ -484,6 +552,7 @@ class Compiler {
     const b = this.constant(e.right);
     if (a === null || b === null) return null;
     const kind = wider(this.kindOf(e.left), this.kindOf(e.right));
+    if (BIT_OPS.has(e.op)) return this.constantBits(e.op, a, b, e);
     if ((e.op === '/' || e.op === '%') && b === 0) throw new SketchError('divisão por zero.', e.line);
     if (kind === 'float') {
       const [x, y] = [Math.fround(a), Math.fround(b)];
@@ -501,6 +570,34 @@ class Compiler {
     return this.coerce(Number(result), 'int', e.line);
   }
 
+  /** sizeof de verdade no Uno, para o comum sizeof(lista) / sizeof(lista[0]). */
+  private sizeInBytes(e: Extract<Expr, { kind: 'call' }>): number {
+    this.arity(e, 1);
+    const [arg] = e.args;
+    if (arg.kind !== 'var' && arg.kind !== 'index') throw new SketchError('sizeof() recebe o nome de uma variável ou lista.', e.line);
+    const sym = this.lookup(arg.name, e.line);
+    if (sym.kind === 'const') return sizeOf(sym.as === 'int' ? 'int' : sym.as);
+    const one = sym.kind === 'text' ? 6 : ['char', 'byte', 'bool'].includes(sym.type) ? 1 : sizeOf(sym.type);
+    return arg.kind === 'var' && sym.kind !== 'var' && sym.length !== null ? one * sym.length : one;
+  }
+
+  private constantBits(op: BinaryOp, a: number, b: number, e: Extract<Expr, { kind: 'binary' }>): number {
+    const shift = op === '<<' || op === '>>';
+    const kind = shift ? this.kindOf(e.left) : wider(this.kindOf(e.left), this.kindOf(e.right));
+    this.rejectFloatBits(op, e);
+    if (shift && (b < 0 || b > 31)) throw new SketchError('o deslocamento de bits vai de 0 a 31.', e.line);
+    const [x, y] = [BigInt(a), BigInt(b)];
+    const result = op === '&' ? x & y : op === '|' ? x | y : op === '^' ? x ^ y : op === '<<' ? x << y : x >> y;
+    if (kind === 'ulong') return Number(BigInt.asUintN(32, result));
+    return Number(BigInt.asIntN(kind === 'long' ? 32 : 16, result));
+  }
+
+  private rejectFloatBits(op: string, { left, right }: { left: Expr; right: Expr }): void {
+    if (this.kindOf(left) === 'float' || this.kindOf(right) === 'float') {
+      throw new SketchError(`${op} só funciona com números inteiros.`, left.line);
+    }
+  }
+
   // ---------- valores ----------
 
   /** Põe um valor já ajustado em r24:r25 (e r26:r27). */
@@ -510,11 +607,16 @@ class Compiler {
   }
 
   private store(address: number, type: VarType): void {
+    for (let i = 0; i < memorySize(type); i++) this.asm.sts(address + i, 24 + i);
+  }
+
+  /** Parâmetros ocupam sempre o tamanho de cálculo. */
+  private storeWhole(address: number, type: VarType): void {
     for (let i = 0; i < sizeOf(type); i++) this.asm.sts(address + i, 24 + i);
   }
 
   private fetch(address: number, type: VarType): Kind {
-    for (let i = 0; i < sizeOf(type); i++) this.asm.lds(24 + i, address + i);
+    for (let i = 0; i < memorySize(type); i++) this.asm.lds(24 + i, address + i);
     this.fit(type);
     return KIND_OF[type];
   }
@@ -527,9 +629,14 @@ class Compiler {
     for (let i = size - 1; i >= 0; i--) this.asm.pop(24 + i);
   }
 
-  /** Corta o que não cabe em byte e unsigned int. */
+  /** Corta o que não cabe em byte, char e unsigned int. */
   private fit(type: VarType): void {
     if (type === 'byte') this.asm.ldi(25, 0);
+    if (type === 'char') {
+      this.asm.ldi(25, 0);
+      this.asm.sbrc(24, 7);
+      this.asm.com(25);
+    }
     if (type === 'uint') {
       this.asm.ldi(26, 0);
       this.asm.ldi(27, 0);
@@ -629,6 +736,9 @@ class Compiler {
   /** Gera o código de e no tipo natural dela, que é o de kindOf(e). */
   private emit(e: Expr): Kind {
     const { asm } = this;
+    if (this.isText(e)) {
+      throw new SketchError('aqui vai um número, e não um texto. Para converter, use texto.toInt() ou texto.toFloat().', e.line);
+    }
     const kind = this.kindOf(e);
     const known = this.constant(e);
     if (known !== null) {
@@ -637,9 +747,8 @@ class Compiler {
     }
     switch (e.kind) {
       case 'num':
-        break;
       case 'str':
-        throw new SketchError('texto só funciona dentro de Serial.print ou Serial.println.', e.line);
+        break;
       case 'var': {
         const sym = this.lookup(e.name, e.line);
         if (sym.kind !== 'var') throw new SketchError(`"${e.name}" é uma lista: use ${e.name}[posição].`, e.line);
@@ -647,8 +756,13 @@ class Compiler {
         break;
       }
       case 'index': {
+        const text = this.lookup(e.name, e.line);
+        if (text.kind === 'text') {
+          this.library('__charAt', [this.textAddress(e.name, null, e.line), e.index], e.line);
+          break;
+        }
         const type = this.elementAddress(e);
-        for (let i = 0; i < sizeOf(type); i++) asm.ldZ(24 + i, i);
+        for (let i = 0; i < memorySize(type); i++) asm.ldZ(24 + i, i);
         this.fit(type);
         break;
       }
@@ -659,6 +773,9 @@ class Compiler {
         if (e.op === '!') {
           this.truth(e.arg);
           this.boolFrom('eq');
+        } else if (e.op === '~') {
+          if (this.emit(e.arg) === 'float') throw new SketchError('~ só funciona com números inteiros.', e.line);
+          for (const r of kind === 'int' ? [24, 25] : [24, 25, 26, 27]) asm.com(r);
         } else {
           this.emit(e.arg);
           this.negate(kind);
@@ -682,7 +799,7 @@ class Compiler {
         if (!this.call(e)) throw new SketchError(`${e.name}() não devolve um valor.`, e.line);
         break;
       case 'method':
-        throw new SketchError(`${e.object}.${e.name}() não devolve um valor aqui.`, e.line);
+        if (!this.method(e)) throw new SketchError(`${e.object}.${e.name}() não devolve um valor aqui.`, e.line);
     }
     return kind;
   }
@@ -712,12 +829,46 @@ class Compiler {
       asm.place(end);
       return;
     }
+    if (this.isText(left) || this.isText(right)) {
+      this.compareTexts(op, left, right);
+      return;
+    }
+    if (BIT_OPS.has(op)) this.rejectFloatBits(op, { left, right });
+    if (op === '<<' || op === '>>') {
+      const wide = this.kindOf(left) !== 'int';
+      this.value(left, this.kindOf(left));
+      this.push(wide ? 4 : 2);
+      this.value(right);
+      this.popLeft(wide);
+      this.shift(op, this.kindOf(left));
+      return;
+    }
     const kind = wider(this.kindOf(left), this.kindOf(right));
     if (op === '%' && kind === 'float') {
       throw new SketchError('% só funciona com números inteiros.', left.line);
     }
     this.pair(left, right, kind);
     this.operate(op, kind);
+  }
+
+  /** Desloca o valor da esquerda de popLeft() pelos r24 bits. */
+  private shift(op: '<<' | '>>', kind: Kind): void {
+    const { asm } = this;
+    const again = asm.label();
+    const end = asm.label();
+    const wide = kind !== 'int';
+    asm.mov(18, 24);
+    asm.movw(24, 22);
+    if (wide) asm.movw(26, 20);
+    asm.place(again);
+    asm.cpi(18, 0);
+    asm.br('eq', end);
+    const bytes = wide ? [24, 25, 26, 27] : [24, 25];
+    if (op === '<<') bytes.forEach((r, i) => (i === 0 ? asm.add(r, r) : asm.adc(r, r)));
+    else bytes.reverse().forEach((r, i) => (i > 0 ? asm.ror(r) : kind === 'ulong' ? asm.lsr(r) : asm.asr(r)));
+    asm.dec(18);
+    asm.jmp(again);
+    asm.place(end);
   }
 
   /** Compara o par (ou o par trocado) e deixa o resultado nas flags. Devolve a condição de "menor". */
@@ -764,6 +915,13 @@ class Compiler {
       return;
     }
     switch (op) {
+      case '&':
+      case '|':
+      case '^': {
+        const apply = op === '&' ? asm.and : op === '|' ? asm.or : asm.eor;
+        [22, 23, 20, 21].slice(0, wide ? 4 : 2).forEach((r, i) => apply(24 + i, r));
+        return;
+      }
       case '+':
         asm.add(24, 22);
         asm.adc(25, 23);
@@ -810,7 +968,7 @@ class Compiler {
       throw new SketchError(`a lista "${e.name}" vai de 0 a ${sym.length - 1}.`, e.line);
     }
     this.value(e.index);
-    for (let size = sizeOf(sym.type); size > 1; size /= 2) {
+    for (let size: number = memorySize(sym.type); size > 1; size /= 2) {
       asm.add(24, 24);
       asm.adc(25, 25);
     }
@@ -855,14 +1013,20 @@ class Compiler {
     if (own) {
       this.arity(e, own.params.length);
       this.current?.calls.set(e.name, e.line);
+      const isNumber = (i: number) => own.params[i].type !== 'string';
       e.args.forEach((arg, i) => {
+        if (!isNumber(i)) return;
         this.valueFor(arg, own.params[i].type);
         this.push(sizeOf(own.params[i].type));
       });
-      [...own.params].reverse().forEach((p) => {
+      // Textos por último: calcular um deles pode chamar outras funções
+      const texts = own.params.flatMap((p, i) => (isNumber(i) ? [] : [{ at: p.address, parts: this.prepare(this.textParts(this.asText(e.args[i]))) }]));
+      [...own.params.keys()].reverse().filter(isNumber).forEach((i) => {
+        const p = own.params[i];
         this.pop(sizeOf(p.type));
-        this.store(p.address, p.type);
+        this.storeWhole(p.address, p.type);
       });
+      for (const { at, parts } of texts) this.writeText(parts, at, TEXT_BYTES);
       asm.call(own.label);
       return own.decl.returns !== null;
     }
@@ -875,6 +1039,50 @@ class Compiler {
     }
 
     switch (e.name) {
+      // Uso interno da biblioteca: memória, saída e entrada da Serial
+      case '__peek':
+        this.value(e.args[0]);
+        asm.movw(30, 24);
+        asm.ldZ(24, 0);
+        this.fit('char');
+        return true;
+      case '__poke':
+        this.pair(e.args[0], e.args[1]);
+        asm.movw(30, 22);
+        asm.stZ(24, 0);
+        return false;
+      case '__put':
+        this.value(e.args[0]);
+        asm.call(this.routine('putc'));
+        return false;
+      case '__arrived':
+        asm.lds(24, UCSR0A);
+        asm.andi(24, 0x80);
+        this.boolFrom('ne');
+        return true;
+      case '__receive':
+        asm.lds(24, UDR0);
+        asm.ldi(25, 0);
+        return true;
+      case 'strlen':
+      case 'atoi':
+      case 'atof':
+        this.arity(e, 1);
+        this.library(e.name === 'strlen' ? '__length' : e.name === 'atoi' ? '__toInt' : '__toFloat', [this.textInMemory(e.args[0], 0)], e.line);
+        return true;
+      case 'strcmp':
+        this.arity(e, 2);
+        this.compareInMemory(e.args[0], e.args[1]);
+        return true;
+      case 'strcpy':
+      case 'strcat': {
+        this.arity(e, 2);
+        const [to, from] = e.args;
+        const sym = to.kind === 'var' ? this.lookup(to.name, to.line) : null;
+        if (sym?.kind !== 'array' || sym.type !== 'char') throw new SketchError(`${e.name}() guarda o texto em uma lista de char.`, e.line);
+        this.saveText([...(e.name === 'strcat' ? this.textParts(to) : []), ...this.textParts(this.asText(from))], num(sym.address, e.line), sym.length);
+        return false;
+      }
       case 'pinMode': {
         this.arity(e, 2);
         this.notePin(this.pinConstant(e.args[0]));
@@ -999,8 +1207,10 @@ class Compiler {
     asm.place(keep);
   }
 
-  private method(e: Extract<Expr, { kind: 'method' }>): void {
+  /** Devolve true quando deixa um valor em r24:r25. */
+  private method(e: MethodCall): boolean {
     const { asm } = this;
+    if (e.on || (e.object !== 'Serial' && !this.sketch.servos.has(e.object))) return this.textMethod(e);
     if (e.object === 'Serial') {
       if (e.name === 'begin') {
         this.arity(e, 1);
@@ -1013,22 +1223,46 @@ class Compiler {
         asm.sts(UBRR0H, 16);
         asm.ldi(16, ubrr & 0xff);
         asm.sts(UBRR0L, 16);
-        asm.ldi(16, 0x08);
+        // Liga a transmissão e a recepção
+        asm.ldi(16, 0x18);
         asm.sts(UCSR0B, 16);
         this.features.add(`UART ${baud}bps`);
-        return;
+        return false;
       }
       if (e.name === 'print' || e.name === 'println') {
         if (e.name === 'print') this.arity(e, 1, 2);
         else this.arity(e, 0, 1, 2);
         this.features.add('Serial Monitor');
         const [arg, format] = e.args;
-        if (arg?.kind === 'str') this.printText(arg.value + (e.name === 'println' ? '\n' : ''));
+        const end = e.name === 'println' ? '\n' : '';
+        if (arg?.kind === 'str') this.printText(arg.value + end);
         else {
-          if (arg) this.printNumber(arg, format);
-          if (e.name === 'println') this.printText('\n');
+          if (arg && this.isText(arg)) this.render(this.prepare(this.textParts(arg)));
+          else if (arg) this.printNumber(arg, format);
+          this.printText(end);
         }
-        return;
+        return false;
+      }
+      switch (e.name) {
+        case 'write':
+          this.arity(e, 1);
+          this.features.add('Serial Monitor');
+          if (this.isText(e.args[0])) this.render(this.prepare(this.textParts(e.args[0])));
+          else {
+            this.value(e.args[0]);
+            asm.call(this.routine('putc'));
+          }
+          return false;
+        case 'flush':
+          this.arity(e, 0);
+          return false;
+        case 'available':
+        case 'peek':
+        case 'read':
+        case 'parseInt':
+          this.arity(e, 0);
+          this.library(e.name === 'peek' ? '__peekSerial' : `__${e.name}`, [], e.line);
+          return true;
       }
     } else if (this.sketch.servos.has(e.object)) {
       if (e.name === 'attach') {
@@ -1038,17 +1272,15 @@ class Compiler {
         }
         asm.sbi(0x04, 1);
         this.features.add('Servo PWM D9');
-        return;
+        return false;
       }
       if (e.name === 'write') {
         this.arity(e, 1);
         this.value(e.args[0]);
         asm.call(this.routine('servoWrite'));
         this.features.add('Servo PWM');
-        return;
+        return false;
       }
-    } else {
-      throw new SketchError(`"${e.object}" não foi declarado.`, e.line);
     }
     throw new SketchError(`${e.object}.${e.name}() ainda não funciona aqui.`, e.line);
   }
@@ -1056,7 +1288,22 @@ class Compiler {
   private printNumber(arg: Expr, format: Expr | undefined): void {
     const kind = this.kindOf(arg);
     if (format && kind !== 'float') {
-      throw new SketchError('o segundo valor do print só funciona com float: é o número de casas depois da vírgula.', format.line);
+      const base = this.constant(format);
+      if (base === null || base < 2 || base > 16) {
+        throw new SketchError('o segundo valor do print é HEX, BIN, OCT ou DEC; com float, é o número de casas depois da vírgula.', format.line);
+      }
+      if (base !== 10) {
+        // Como no Arduino: um negativo aparece com os 32 bits
+        this.library('__printBase', [{ kind: 'cast', type: 'ulong', arg, line: arg.line }, format], arg.line);
+        return;
+      }
+      format = undefined;
+      if (this.isChar(arg)) arg = { kind: 'cast', type: 'int', arg, line: arg.line };
+    }
+    if (this.isChar(arg)) {
+      this.value(arg);
+      this.asm.call(this.routine('putc'));
+      return;
     }
     if (kind === 'int') {
       this.value(arg);
@@ -1077,6 +1324,375 @@ class Compiler {
     this.asm.call(this.routine('puts'));
   }
 
+  // ---------- textos ----------
+
+  private library(name: string, args: Expr[], line: number): void {
+    this.call({ kind: 'call', name, args, line });
+  }
+
+  /** É um char? Decide se o print mostra a letra ou o número. */
+  private isChar(e: Expr): boolean {
+    switch (e.kind) {
+      case 'num':
+        return e.char === true;
+      case 'cast':
+        return e.type === 'char';
+      case 'ternary':
+        return this.isChar(e.then) && this.isChar(e.else);
+      case 'call':
+        return this.functions.get(e.name)?.decl.returns === 'char';
+      case 'method':
+        return e.name === 'charAt';
+      case 'var':
+      case 'index': {
+        const sym = this.lookup(e.name, e.line);
+        return (sym.kind === 'text' && sym.length === null && e.kind === 'index') || (sym.kind === (e.kind === 'var' ? 'var' : 'array') && sym.type === 'char');
+      }
+      default:
+        return false;
+    }
+  }
+
+  private isText(e: Expr): boolean {
+    if (e.kind === 'str') return true;
+    if (e.kind === 'var') {
+      const sym = this.lookup(e.name, e.line);
+      return (sym.kind === 'array' && sym.type === 'char') || this.isString(e);
+    }
+    if (e.kind === 'ternary') return this.isText(e.then) || this.isText(e.else);
+    return this.isString(e);
+  }
+
+  /** Só uma String soma textos; "a" + 1, no C++, faz conta com endereço. */
+  private isString(e: Expr): boolean {
+    switch (e.kind) {
+      case 'var':
+      case 'index': {
+        const sym = this.lookup(e.name, e.line);
+        return sym.kind === 'text' && (sym.length === null) === (e.kind === 'var');
+      }
+      case 'call':
+        return e.name === 'String' || this.functions.get(e.name)?.decl.returns === 'string';
+      case 'method':
+        return ['substring', 'readString', 'readStringUntil'].includes(e.name);
+      case 'ternary':
+        return this.isString(e.then) && this.isString(e.else);
+      case 'binary':
+        return e.op === '+' && (this.isText(e.left) || this.isText(e.right));
+      default:
+        return false;
+    }
+  }
+
+  private asText(e: Expr): Expr {
+    if (this.isText(e)) return e;
+    throw new SketchError('aqui vai um texto. Para converter um número, use String(valor).', e.line);
+  }
+
+  private textParts(e: Expr): TextPart[] {
+    const { line } = e;
+    switch (e.kind) {
+      case 'str':
+        return e.value ? [{ kind: 'literal', text: e.value }] : [];
+      case 'var':
+      case 'index':
+        if (!this.isText(e)) break;
+        return [{ kind: 'call', name: '__printText', args: [this.textAddress(e.name, e.kind === 'index' ? e.index : null, line)] }];
+      case 'ternary':
+        if (!this.isText(e)) break;
+        return [{ kind: 'choice', cond: e.cond, then: this.textParts(this.asText(e.then)), else: this.textParts(this.asText(e.else)) }];
+      case 'binary':
+        if (!this.isText(e)) break;
+        if (!this.isString(e.left) && !this.isString(e.right)) {
+          throw new SketchError('para juntar um texto entre aspas com outro valor, comece com String("...").', line);
+        }
+        return [...this.textParts(e.left), ...this.textParts(e.right)];
+      case 'call':
+        if (e.name === 'String') {
+          this.arity(e, 0, 1, 2);
+          const [arg, format] = e.args;
+          if (!arg) return [];
+          return format ? [{ kind: 'value', e: arg, format }] : this.textParts(arg);
+        }
+        break;
+      case 'method': {
+        const [a, b] = e.args;
+        if (e.name === 'substring') {
+          this.arity(e, 1, 2);
+          return [{ kind: 'call', name: '__printPiece', args: [this.receiver(e), a, b ?? num(32767, line)] }];
+        }
+        if (e.object === 'Serial' && e.name.startsWith('readString')) {
+          this.arity(e, e.name === 'readString' ? 0 : 1);
+          return [{ kind: 'call', name: '__readUntil', args: [a ?? num(-1, line)] }];
+        }
+      }
+    }
+    return [{ kind: 'value', e }];
+  }
+
+  /**
+   * Calcula antes tudo o que pode chamar outra função ou montar outro texto. Depois disso,
+   * escrever as partes só lê valores prontos.
+   */
+  private prepare(parts: TextPart[]): TextPart[] {
+    const used = new Set<string>();
+    const ready = (part: TextPart): TextPart => {
+      if (part.kind === 'literal') return part;
+      if (part.kind === 'call') return { ...part, args: part.args.map((a) => this.hoist(a)) };
+      if (part.kind === 'choice') {
+        const cond = this.hoist(part.cond);
+        for (const p of [...part.then, ...part.else]) {
+          if ((p.kind === 'value' && this.isBusy(p.e)) || p.kind === 'choice') {
+            throw new SketchError('este texto com ? : ficou complexo demais. Use if, ou guarde o valor antes.', part.cond.line);
+          }
+        }
+        return { ...part, cond };
+      }
+      if (part.e.kind === 'call' && this.isText(part.e)) {
+        const { name, line } = part.e;
+        if (used.has(name)) throw new SketchError(`chame ${name}() uma vez por texto: guarde o primeiro resultado em uma String.`, line);
+        used.add(name);
+        this.call(part.e);
+        return { kind: 'call', name: '__printText', args: [num(this.functions.get(name)!.textAt, line)] };
+      }
+      return { ...part, e: this.hoist(part.e), format: part.format && this.hoist(part.format) };
+    };
+    return parts.map(ready);
+  }
+
+  /** Calcular e pode chamar função do aluno ou montar outro texto? */
+  private isBusy(e: Expr): boolean {
+    switch (e.kind) {
+      case 'method':
+        return true;
+      case 'call':
+        return this.functions.has(e.name) || e.name.startsWith('str') || e.name.startsWith('ato') || e.args.some((a) => this.isBusy(a));
+      case 'index':
+        return this.isBusy(e.index);
+      case 'cast':
+      case 'unary':
+        return this.isBusy(e.arg);
+      case 'binary':
+        return this.isText(e.left) || this.isText(e.right) || this.isBusy(e.left) || this.isBusy(e.right);
+      case 'ternary':
+        return [e.cond, e.then, e.else].some((x) => this.isBusy(x));
+      default:
+        return false;
+    }
+  }
+
+  private hoist(e: Expr): Expr {
+    if (!this.isBusy(e)) return e;
+    const kind = this.kindOf(e);
+    const type: VarType = this.isChar(e) ? 'char' : kind;
+    const address = this.allocate(memorySize(type), e.line);
+    this.value(e, kind);
+    this.store(address, type);
+    const name = `#${this.hoisted++}`;
+    this.scopes[0].set(name, { kind: 'var', address, type, readonly: true });
+    return { kind: 'var', name, line: e.line };
+  }
+
+  /** Escreve as partes já preparadas no destino atual: Serial ou memória. */
+  private render(parts: TextPart[]): void {
+    const { asm } = this;
+    for (const part of parts) {
+      if (part.kind === 'literal') this.printText(part.text);
+      else if (part.kind === 'value') this.printNumber(part.e, part.format);
+      else if (part.kind === 'call') this.library(part.name, part.args, 1);
+      else {
+        const otherwise = asm.label();
+        const end = asm.label();
+        this.jumpIfFalse(part.cond, otherwise);
+        this.render(part.then);
+        asm.jmp(end);
+        asm.place(otherwise);
+        this.render(part.else);
+        asm.place(end);
+      }
+    }
+  }
+
+  /** Escreve as partes na memória e fecha com zero. O que passar do espaço é cortado. */
+  private writeText(parts: TextPart[], address: number, bytes: number): void {
+    const { asm } = this;
+    const sink = this.sink!;
+    const set = (at: number, value: number) => {
+      asm.ldi(18, value);
+      asm.sts(at, 18);
+    };
+    set(sink, address & 0xff);
+    set(sink + 1, address >> 8);
+    set(sink + 2, bytes - 1);
+    this.render(parts);
+    asm.lds(30, sink);
+    asm.lds(31, sink + 1);
+    asm.ldi(18, 0);
+    asm.stZ(18, 0);
+    asm.sts(sink + 1, 18);
+  }
+
+  private scratchAt(slot: 0 | 1, line: number): number {
+    return (this.scratch[slot] ??= this.allocate(TEXT_BYTES, line));
+  }
+
+  /** Guarda em uma variável. Passa por um rascunho, porque o texto novo pode usar o antigo. */
+  private saveText(parts: TextPart[], to: Expr, bytes: number): void {
+    const scratch = this.scratchAt(0, to.line);
+    this.writeText(this.prepare(parts), scratch, TEXT_BYTES);
+    this.library('__copy', [num(scratch, to.line), to, num(bytes - 1, to.line)], to.line);
+  }
+
+  private textAddress(name: string, index: Expr | null, line: number): Expr {
+    const sym = this.lookup(name, line);
+    if (sym.kind === 'array' && sym.type === 'char' && !index) return num(sym.address, line);
+    if (sym.kind !== 'text') throw new SketchError(`"${name}" não é um texto.`, line);
+    if ((sym.length === null) !== (index === null)) throw new SketchError(`"${name}" é uma lista de textos: use ${name}[posição].`, line);
+    if (!index) return num(sym.address, line);
+    const known = this.constant(index);
+    if (known !== null && (known < 0 || known >= sym.length!)) {
+      throw new SketchError(`a lista "${name}" vai de 0 a ${sym.length! - 1}.`, line);
+    }
+    const offset: Expr = { kind: 'binary', op: '*', left: { kind: 'cast', type: 'int', arg: index, line }, right: num(sym.bytes, line), line };
+    return { kind: 'binary', op: '+', left: num(sym.address, line), right: offset, line };
+  }
+
+  /** Endereço de um texto pronto para ler; o que ainda não está na memória vai para o rascunho. */
+  private textInMemory(e: Expr, slot: 0 | 1): Expr {
+    const text = this.asText(e);
+    if (text.kind === 'var' || text.kind === 'index') return this.textAddress(text.name, text.kind === 'index' ? text.index : null, e.line);
+    const at = this.scratchAt(slot, e.line);
+    this.writeText(this.prepare(this.textParts(text)), at, TEXT_BYTES);
+    return num(at, e.line);
+  }
+
+  private receiver(e: MethodCall): Expr {
+    return e.on ? this.textInMemory(e.on, 1) : this.textAddress(e.object, null, e.line);
+  }
+
+  private compareTexts(op: BinaryOp, left: Expr, right: Expr): void {
+    if (!['==', '!=', '<', '>', '<=', '>='].includes(op)) {
+      throw new SketchError(`${op} não funciona com texto.`, left.line);
+    }
+    if (!this.isString(left) && !this.isString(right)) {
+      throw new SketchError('para comparar listas de char, use strcmp(a, b) == 0. Com String, == funciona.', left.line);
+    }
+    this.compareInMemory(left, right);
+    this.push(2);
+    this.load(0, 'int');
+    this.popLeft(false);
+    this.operate(op, 'int');
+  }
+
+  /** Menor que zero, zero ou maior que zero, como strcmp. */
+  private compareInMemory(left: Expr, right: Expr): void {
+    // O da direita pode usar o rascunho 0 enquanto é montado, então o da esquerda espera no 1
+    const b = this.textInMemory(right, 0);
+    if (left.kind === 'var' || left.kind === 'index') {
+      this.library('__compare', [this.textInMemory(left, 1), b], left.line);
+      return;
+    }
+    if (b.kind === 'num' && b.value === this.scratch[0] && this.textParts(left).some((p) => (p.kind === 'value' && this.isBusy(p.e)) || p.kind === 'choice')) {
+      throw new SketchError('esta comparação ficou complexa demais. Guarde um dos textos em uma String antes.', left.line);
+    }
+    this.library('__compare', [this.textInMemory(left, 1), b], left.line);
+  }
+
+  private textMethod(e: MethodCall): boolean {
+    const { line, args: list } = e;
+    const [a, b] = list;
+    const target = e.on ?? ({ kind: 'var', name: e.object, line } as const);
+    if (!this.isString(target)) {
+      if (target.kind === 'var') this.lookup(target.name, line);
+      throw new SketchError(`.${e.name}() só funciona com String.`, line);
+    }
+    const run = (name: string, ...more: Expr[]) => {
+      this.library(name, [this.receiver(e), ...more], line);
+      return true;
+    };
+    switch (e.name) {
+      case 'length':
+      case 'toInt':
+      case 'toFloat':
+        this.arity(e, 0);
+        return run(`__${e.name}`);
+      case 'charAt':
+        this.arity(e, 1);
+        return run('__charAt', a);
+      case 'equals':
+      case 'compareTo':
+        this.arity(e, 1);
+        if (e.name === 'equals') this.compareTexts('==', target, this.asText(a));
+        else this.compareInMemory(target, a);
+        return true;
+      case 'indexOf': {
+        this.arity(e, 1, 2);
+        const from = b ?? num(0, line);
+        return this.isText(a) ? run('__find', this.textInMemory(a, 0), from) : run('__findChar', a, from);
+      }
+      case 'startsWith':
+      case 'endsWith':
+        this.arity(e, 1);
+        return run(`__${e.name}`, this.textInMemory(this.isChar(a) ? { kind: 'call', name: 'String', args: [a], line } : a, 0));
+      case 'toUpperCase':
+      case 'toLowerCase':
+      case 'trim':
+        this.arity(e, 0);
+        this.writable(target);
+        run(`__${e.name}`);
+        return false;
+      case 'setCharAt':
+        this.arity(e, 2);
+        this.writable(target);
+        run('__setCharAt', a, b);
+        return false;
+      case 'concat':
+        this.arity(e, 1);
+        this.writable(target);
+        this.saveText([...this.textParts(target), ...this.textParts(a)], this.receiver(e), this.bytesOf(target));
+        return false;
+      case 'reserve':
+        return false;
+    }
+    throw new SketchError(`.${e.name}() ainda não funciona aqui.`, line);
+  }
+
+  private bytesOf(e: Expr): number {
+    const sym = e.kind === 'var' || e.kind === 'index' ? this.lookup(e.name, e.line) : null;
+    return sym?.kind === 'text' ? sym.bytes : TEXT_BYTES;
+  }
+
+  private writable(e: Expr): void {
+    const sym = e.kind === 'var' || e.kind === 'index' ? this.lookup(e.name, e.line) : null;
+    if (sym?.kind !== 'text') throw new SketchError('guarde o texto em uma String antes de mudar ele.', e.line);
+    if (sym.readonly) throw new SketchError(`"${(e as { name: string }).name}" é constante e não pode mudar.`, e.line);
+  }
+
+  private declareText(v: VarDecl): void {
+    const inits = v.array ? v.array.init : v.init ? [v.init] : [];
+    const length = v.array ? (v.array.size ? this.constant(v.array.size) : inits.length) : 1;
+    if (length === null || !Number.isInteger(length) || length < 1 || length < inits.length) {
+      throw new SketchError(`o tamanho da lista "${v.name}" não está certo.`, v.line);
+    }
+    const literals = inits.every((i) => i.kind === 'str');
+    if (v.isStatic && !literals) {
+      throw new SketchError(`"${v.name}" é static: comece com um texto fixo e mude o valor depois.`, v.line);
+    }
+    if (v.isConst && inits.length === 0) throw new SketchError(`falta o valor da constante "${v.name}".`, v.line);
+    // Um texto que nunca muda ocupa só o tamanho dele
+    const bytes = v.isConst && literals ? Math.max(...inits.map((i) => (i as { value: string }).value.length)) + 1 : TEXT_BYTES;
+    const address = this.allocate(length * bytes, v.line);
+    const write = () => {
+      for (let i = 0; i < length; i++) {
+        const init = inits[i];
+        this.writeText(init ? this.prepare(this.textParts(this.asText(init))) : [], address + i * bytes, Math.min(bytes, 256));
+      }
+    };
+    if (v.isStatic) this.staticInits.push(write);
+    else write();
+    this.define(v.name, { kind: 'text', address, bytes, length: v.array ? length : null, readonly: v.isConst }, 'string');
+  }
+
   // ---------- comandos ----------
 
   private emitFunction(fn: FunctionInfo): void {
@@ -1086,8 +1702,13 @@ class Compiler {
     // Assim o passo a passo também para em um loop() vazio
     if (fn.decl.name === 'loop') this.markLine(fn.decl.line);
     fn.params.forEach(({ address, type }, i) =>
-      this.define(fn.decl.params[i].name, { kind: 'var', address, type, readonly: false }, type),
+      this.define(
+        fn.decl.params[i].name,
+        type === 'string' ? { kind: 'text', address, bytes: TEXT_BYTES, length: null, readonly: false } : { kind: 'var', address, type, readonly: false },
+        type,
+      ),
     );
+    if (fn.textAt) this.writeText([], fn.textAt, TEXT_BYTES);
     this.block(fn.decl.body);
     this.closeScope();
     if (fn.decl.returns) this.load(0, KIND_OF[fn.decl.returns]);
@@ -1168,7 +1789,8 @@ class Compiler {
             s.line,
           );
         }
-        if (s.value && returns) this.valueFor(s.value, returns);
+        if (s.value && returns === 'string') this.writeText(this.prepare(this.textParts(this.asText(s.value))), this.current!.textAt, TEXT_BYTES);
+        else if (s.value && returns) this.valueFor(s.value, returns);
         asm.ret();
       }
     }
@@ -1178,8 +1800,19 @@ class Compiler {
     const { asm } = this;
     const { target } = s;
     const sym = this.lookup(target.name, target.line);
-    if (sym.kind === 'const' || (sym.kind === 'var' && sym.readonly)) {
+    if (sym.kind === 'const' || ((sym.kind === 'var' || sym.kind === 'text') && sym.readonly)) {
       throw new SketchError(`"${target.name}" é constante e não pode mudar.`, s.line);
+    }
+    if (sym.kind === 'text') {
+      if (sym.length === null && target.kind === 'index') {
+        if (s.op) throw new SketchError('em uma letra do texto só funciona "=".', s.line);
+        this.library('__setCharAt', [num(sym.address, s.line), target.index, s.value], s.line);
+        return;
+      }
+      const at = this.textAddress(target.name, target.kind === 'index' ? target.index : null, s.line);
+      if (s.op && s.op !== '+') throw new SketchError(`${s.op}= não funciona com texto.`, s.line);
+      this.saveText([...(s.op ? this.textParts(target) : []), ...this.textParts(s.op ? s.value : this.asText(s.value))], at, sym.bytes);
+      return;
     }
     if ((target.kind === 'var') !== (sym.kind === 'var')) {
       throw new SketchError(
@@ -1200,7 +1833,7 @@ class Compiler {
     this.push(sizeOf(sym.type));
     this.elementAddress(target);
     this.pop(sizeOf(sym.type));
-    for (let i = 0; i < sizeOf(sym.type); i++) asm.stZ(24 + i, i);
+    for (let i = 0; i < memorySize(sym.type); i++) asm.stZ(24 + i, i);
   }
 
   private switchStatement(s: Extract<Stmt, { kind: 'switch' }>): void {
@@ -1452,6 +2085,34 @@ class Compiler {
       case 'putc': {
         const wait = asm.label();
         const ready = asm.label();
+        if (this.sink !== null) {
+          const serial = asm.label();
+          const full = asm.label();
+          asm.lds(18, this.sink + 1);
+          asm.cpi(18, 0);
+          asm.brFar('eq', serial);
+          asm.push(19);
+          asm.lds(19, this.sink + 2);
+          asm.cpi(19, 0);
+          asm.br('eq', full);
+          asm.dec(19);
+          asm.sts(this.sink + 2, 19);
+          asm.push(30);
+          asm.push(31);
+          asm.lds(30, this.sink);
+          asm.mov(31, 18);
+          asm.stZ(24, 0);
+          asm.subi(30, 0xff);
+          asm.sbci(31, 0xff);
+          asm.sts(this.sink, 30);
+          asm.sts(this.sink + 1, 31);
+          asm.pop(31);
+          asm.pop(30);
+          asm.place(full);
+          asm.pop(19);
+          asm.ret();
+          asm.place(serial);
+        }
         asm.place(wait);
         asm.lds(18, UCSR0A);
         asm.andi(18, 0x20);

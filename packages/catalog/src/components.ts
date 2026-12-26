@@ -80,7 +80,7 @@ function buildArduinoUnoPins(): PinSpec[] {
   const botZ = 24.16;
   const pins: PinSpec[] = [];
 
-  // Top header: GND, D13..D8, gap, D7..D2
+  // Top header: GND, D13..D8, gap, D7..D0
   const topOrder: Array<{ id: string; name: string; type: PinSpec['type']; x: number }> = [
     { id: 'GND_3', name: 'GND', type: 'ground', x: -12.7 },
     { id: 'D13', name: 'D13 (LED)', type: 'digital', x: -10.16 },
@@ -95,6 +95,8 @@ function buildArduinoUnoPins(): PinSpec[] {
     { id: 'D4', name: 'D4', type: 'digital', x: 13.97 },
     { id: 'D3', name: 'D3 (PWM)', type: 'pwm', x: 16.51 },
     { id: 'D2', name: 'D2', type: 'digital', x: 19.05 },
+    { id: 'D1', name: 'D1 (TX Serial)', type: 'digital', x: 21.59 },
+    { id: 'D0', name: 'D0 (RX Serial)', type: 'digital', x: 24.13 },
   ];
 
   for (const p of topOrder) {
@@ -522,6 +524,33 @@ const rawCatalog: ComponentManifest[] = [
       { id: 'OUT', name: 'OUT (Pulsos)', type: 'digital', logicVoltageV: 5.0, posMm: [7.62, 2.5, 14.0] },
     ],
     defaultAttrs: { side: 'esquerda', surface: 'branco' },
+  },
+  {
+    id: 'sensor.camera.serial',
+    version: '1.0.0',
+    name: 'Câmera com Visão (Serial)',
+    shortName: 'Câmera Serial',
+    description:
+      'Câmera que acha a linha, a marca verde e as vítimas e manda os números pela Serial, 20 vezes por segundo, a 115200 bps.',
+    category: 'sensor',
+    tier: 'free',
+    physical: {
+      dimensionsMm: { width: 36.0, depth: 45.0, height: 30.0 },
+      massGrams: 19.0,
+      centerOfMassMm: [0, 9.0, -4.0],
+      mountHoles: [
+        { id: 'h1', posMm: [-14.0, 0, -18.5], diameterMm: 3.0 },
+        { id: 'h2', posMm: [14.0, 0, -18.5], diameterMm: 3.0 },
+      ],
+      cadCutoutProfile: { type: 'rect', widthMm: 36.6, depthMm: 45.6, toleranceMm: 0.3 },
+    },
+    electrical: { vccMinV: 3.6, vccMaxV: 5.5, logicLevelV: 3.3, maxCurrentMa: 200 },
+    pins: [
+      { id: 'VCC', name: 'VCC (5V)', type: 'power', posMm: [-2.54, 2.5, 20.0] },
+      { id: 'GND', name: 'GND', type: 'ground', posMm: [0, 2.5, 20.0] },
+      { id: 'TX', name: 'TX (3,3V)', type: 'digital', logicVoltageV: 3.3, logicMaxV: 5.5, posMm: [2.54, 2.5, 20.0] },
+    ],
+    defaultAttrs: { heightMm: 110, tiltDeg: 55, fovDeg: 60, threshold: 45 },
   },
   {
     id: 'input.potentiometer.10k',

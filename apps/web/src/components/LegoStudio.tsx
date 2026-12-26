@@ -17,6 +17,10 @@ import { useArenaStore } from '../store/useArenaStore.js';
 import { useLegoStore } from '../store/useLegoStore.js';
 import { MissionPanel } from './MissionPanel.js';
 import { RobotSetup } from './RobotSetup.js';
+import { FreeBuildPanel } from './FreeBuildPanel.js';
+import { layoutRobot } from '../lego/parts.js';
+import type { Pick } from '../lego/freeBuild.js';
+import { createFreeBuildTool, type FreeBuildTool } from '../scene/freeBuildTool.js';
 import { VisionPanel } from './VisionPanel.js';
 
 const LegoBlocks = lazy(() => import('./LegoBlocks.js'));
@@ -54,8 +58,9 @@ export function LegoStudio({ active }: { active: boolean }) {
   const [follow, setFollow] = useState(true);
   const [view, setView] = useState<View>(IDLE);
   const [lines, setLines] = useState<string[]>([]);
-  const live = useRef({ active, running, fast, follow });
-  live.current = { active, running, fast, follow };
+  const [building, setBuilding] = useState(false);
+  const live = useRef({ active, running, fast, follow, building });
+  live.current = { active, running, fast, follow, building };
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -73,10 +78,16 @@ export function LegoStudio({ active }: { active: boolean }) {
     output: string[];
     /** Linhas de import do programa em uso. */
     imports: Set<number>;
+    tool: FreeBuildTool;
+    /** Aproxima a vista do robô. */
+    zoom: () => void;
     wake: () => void;
     advance: (steps: number) => void;
     push: () => void;
   } | null>(null);
+
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [stepMm, setStepMm] = useState(8);
 
   /** Rodada das vítimas: 0 é a posição de treino, as outras são sorteadas. */
   const round = useRef(0);
@@ -177,7 +188,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           push();
         }
       }
-      if (live.current.follow) {
+      if (live.current.follow && !live.current.building) {
         const [x, , z] = engine.getTelemetry().posMm;
         const shift = new THREE.Vector3(x, 40, z).sub(controls.target).multiplyScalar(0.12);
         controls.target.add(shift);
@@ -206,8 +217,23 @@ export function LegoStudio({ active }: { active: boolean }) {
     });
     observer.observe(container);
 
+    const tool = createFreeBuildTool({
+      scene,
+      eye,
+      dom: renderer.domElement,
+      controls,
+      wake,
+      onPick: setPick,
+      onMove: (picked, delta) => useLegoStore.getState().movePick(picked, delta),
+    });
+    const zoom = () => {
+      const [x, , z] = engine.getTelemetry().posMm;
+      controls.target.set(x, 50, z);
+      eye.position.set(x - 230, 220, z - 270);
+      wake();
+    };
     const state: NonNullable<typeof world.current> = {
-      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, victims: [], start: [0, 0], output: [], imports: new Set(), wake, advance, push,
+      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, victims: [], start: [0, 0], output: [], imports: new Set(), tool, zoom, wake, advance, push,
     };
     world.current = state;
     void engine.init().then(() => {
@@ -221,6 +247,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       closed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      tool.dispose();
       controls.dispose();
       disposeObjectTree(scene);
       renderer.dispose();
@@ -259,6 +286,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.wake();
   };
 
+  const layout = useMemo(() => layoutRobot({ hub, ports, camera, build }), [hub, ports, camera, build]);
   // Trocar peça, câmera ou pista remonta o robô na largada
   useEffect(() => {
     const w = world.current;
@@ -274,6 +302,18 @@ export function LegoStudio({ active }: { active: boolean }) {
     rewind();
   }, [hub, ports, camera?.heightMm, camera?.tiltDeg, camera === null, track, build]);
 
+  // As alças voltam para a peça depois que o robô é redesenhado
+  useEffect(() => {
+    world.current?.tool.show(building ? world.current.robotMesh : null, layout, pick, stepMm);
+  }, [building, layout, pick, stepMm, track]);
+  const toggleBuilding = (on: boolean) => {
+    setBuilding(on);
+    setPick(null);
+    if (!on) return;
+    rewind();
+    world.current?.zoom();
+  };
+
   useEffect(() => {
     if (active) world.current?.wake();
   }, [active, running]);
@@ -285,6 +325,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const start = (stepping: boolean) => {
     const w = world.current;
     if (!w?.ready) return;
+    setBuilding(false);
     rewind();
     const { output } = w;
     w.imports = new Set(useLegoStore.getState().config.code.split('\n').flatMap((l, i) => (/^(from|import)\b/.test(l) ? [i + 1] : [])));
@@ -403,6 +444,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           </button>
 
           <RobotSetup config={config} />
+          <FreeBuildPanel config={config} building={building && active} pick={pick} step={stepMm} onBuilding={toggleBuilding} onPick={setPick} onStep={setStepMm} />
 
           <label className="block space-y-1">
             <span className="text-ink-2">Pista</span>
