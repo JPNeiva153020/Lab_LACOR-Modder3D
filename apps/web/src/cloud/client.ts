@@ -1,0 +1,97 @@
+import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
+import { SESSION_KEY, sessionStore } from './session.js';
+import { RemoteError, type RemoteErrorKind, type RemoteProjects } from './syncEngine.js';
+
+const TIMEOUT_MS = 20_000;
+
+export interface CloudProfile {
+  termsVersion: string;
+  termsAcceptedAt: string;
+  adultDeclaredAt: string;
+}
+
+export interface CloudClient {
+  sendCode: (email: string) => Promise<void>;
+  verifyCode: (email: string, code: string) => Promise<{ id: string; email: string }>;
+  profile: () => Promise<CloudProfile | null>;
+  acceptTerms: (version: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
+  projects: RemoteProjects;
+}
+
+const withTimeout: typeof fetch = (input, init) =>
+  fetch(input, {
+    ...init,
+    signal: init?.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(TIMEOUT_MS)])
+      : AbortSignal.timeout(TIMEOUT_MS),
+  });
+
+const KIND_BY_MESSAGE: Record<string, RemoteErrorKind> = {
+  project_too_large: 'too_large',
+  account_full: 'full',
+  no_profile: 'no_profile',
+  not_signed_in: 'auth',
+};
+
+export function createCloudClient(url: string, key: string): CloudClient {
+  const supabase: SupabaseClient = createClient(url, key, {
+    auth: {
+      storage: sessionStore,
+      storageKey: SESSION_KEY,
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+    },
+    global: { fetch: withTimeout },
+  });
+
+  const rpc = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+    const { data: auth, error: authError } = await supabase.auth.getSession();
+    if (authError && isAuthRetryableFetchError(authError)) throw new RemoteError('offline');
+    if (!auth.session) throw new RemoteError('auth');
+    const { data, error, status } = await supabase.rpc(name, args);
+    if (!error) return data as T;
+    // status 0: o pedido nem chegou. 5xx e 429: o servidor não deu conta; tenta depois.
+    if (status === 0 || status === 429 || status >= 500) throw new RemoteError('offline', error.message);
+    const kind = KIND_BY_MESSAGE[error.message] ?? (status === 401 ? 'auth' : 'other');
+    throw new RemoteError(kind, error.message);
+  };
+
+  return {
+    sendCode: async (email) => {
+      const { error } = await supabase.auth.signInWithOtp({ email });
+      if (!error) return;
+      if (isAuthRetryableFetchError(error)) throw new Error('Sem conexão com a nuvem. Tente de novo em instantes.');
+      if (error.message.includes('invite_required')) {
+        throw new Error('Este e-mail ainda não tem convite. Peça a quem cuida do laboratório.');
+      }
+      if (error.status === 429) throw new Error('Muitos pedidos seguidos. Espere um minuto e tente de novo.');
+      throw new Error('Não foi possível enviar o código. Confira o e-mail e tente de novo.');
+    },
+    verifyCode: async (email, code) => {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+      if (error && isAuthRetryableFetchError(error)) {
+        throw new Error('Sem conexão com a nuvem. Tente de novo em instantes.');
+      }
+      if (error || !data.user) throw new Error('Código errado ou vencido. Confira ou peça outro.');
+      return { id: data.user.id, email: data.user.email ?? email };
+    },
+    profile: () => rpc('my_profile'),
+    acceptTerms: async (version) => {
+      await rpc('accept_terms', { p_terms_version: version, p_adult: true });
+    },
+    signOut: async () => {
+      await supabase.auth.signOut({ scope: 'local' });
+      await supabase.auth.stopAutoRefresh();
+    },
+    deleteAccount: () => rpc('delete_my_account'),
+    projects: {
+      list: () => rpc('list_projects'),
+      get: (id) => rpc('get_project', { p_id: id }),
+      put: (doc, rev) => rpc('put_project', { p_id: doc.projectId, p_doc: doc, p_expected_rev: rev }),
+      remove: (id, rev) => rpc('delete_project', { p_id: id, p_expected_rev: rev }),
+    },
+  };
+}

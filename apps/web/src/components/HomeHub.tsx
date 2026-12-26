@@ -2,6 +2,9 @@ import { useState } from 'react';
 import {
   Bot,
   Check,
+  CircleUser,
+  Cloud,
+  CloudUpload,
   Copy,
   Fan,
   FilePlus2,
@@ -23,6 +26,8 @@ import { MISSIONS, readCompletedMissions } from '../project/missions.js';
 import { PROJECT_TEMPLATES, areasOf, type HomeArea, type ProjectTemplate } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { matches } from '../project/textSearch.js';
+import { cloudAvailable } from '../cloud/config.js';
+import { useCloudStore, type SyncState } from '../cloud/useCloudStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { Thumb } from './Thumb.js';
 
@@ -64,6 +69,13 @@ const readArea = (): HomeArea => {
   }
 };
 
+const SYNC_LABEL: Record<SyncState, { text: string; tone: string }> = {
+  synced: { text: 'Conta em dia', tone: 'text-ink-2' },
+  syncing: { text: 'Sincronizando…', tone: 'text-ink-2' },
+  offline: { text: 'Sem conexão. Salvo neste computador.', tone: 'text-warn-ink' },
+  problem: { text: 'Algo não subiu. Veja em Minha conta.', tone: 'text-warn-ink' },
+};
+
 /** O circuito do modelo em 3D; sem circuito, o ícone da categoria. */
 function TemplateThumb({ template }: { template: ProjectTemplate }) {
   const Icon = ICONS[template.category];
@@ -82,6 +94,10 @@ function TemplateThumb({ template }: { template: ProjectTemplate }) {
 export function HomeHub() {
   const projects = useProjectStore((s) => s.projects);
   const currentId = useProjectStore((s) => s.currentId);
+  const cloud = useProjectStore((s) => s.cloud);
+  const hiddenCount = useProjectStore((s) => s.hiddenCount);
+  const signedIn = useCloudStore((s) => s.phase === 'ready');
+  const sync = useCloudStore((s) => s.sync);
   const persistent = useProjectStore((s) => s.persistent);
   const busy = useProjectStore((s) => s.busy);
   const { closeHome, openProject, createFromTemplate, duplicateProject, deleteProject } =
@@ -116,6 +132,17 @@ export function HomeHub() {
             <FolderOpen className="w-4 h-4" />
             Abrir arquivo
           </button>
+          {cloudAvailable && (
+            <button
+              type="button"
+              data-testid="btn-account"
+              onClick={() => useCloudStore.getState().setDialogOpen(true)}
+              className="h-9 px-3 rounded bg-raised hover:bg-raised/70 text-[13px] flex items-center gap-2"
+            >
+              <CircleUser className="w-4 h-4" />
+              {signedIn ? 'Minha conta' : 'Entrar'}
+            </button>
+          )}
           <button
             type="button"
             data-testid="btn-home-appearance"
@@ -233,6 +260,11 @@ export function HomeHub() {
               Meus projetos
             </h2>
             <div className="flex-1" />
+            {signedIn && (
+              <span data-testid="sync-status" role="status" className={`text-[12px] ${SYNC_LABEL[sync].tone}`}>
+                {SYNC_LABEL[sync].text}
+              </span>
+            )}
             {projects.length > 0 && (
               <label className="h-9 w-56 px-2.5 rounded bg-input border border-line flex items-center gap-2">
                 <Search className="w-4 h-4 text-ink-3" />
@@ -248,10 +280,18 @@ export function HomeHub() {
             )}
           </div>
 
+          {hiddenCount > 0 && (
+            <p data-testid="hidden-projects" className="mt-3 text-[13px] text-ink-2">
+              {hiddenCount === 1 ? 'Há 1 projeto' : `Há ${hiddenCount} projetos`} de{' '}
+              {signedIn ? 'outra conta' : 'uma conta'} neste navegador.{' '}
+              {signedIn ? 'Só quem é da conta pode abrir.' : 'Entre na conta para abrir.'}
+            </p>
+          )}
+
           {visible.length === 0 ? (
             <p className="mt-3 text-[13px] text-ink-2">
               {projects.length === 0
-                ? 'Nada salvo ainda. O que você criar fica guardado neste navegador.'
+                ? `Nada salvo ainda. O que você criar fica guardado ${signedIn ? 'na sua conta' : 'neste navegador'}.`
                 : `Nenhum projeto com “${query}”.`}
             </p>
           ) : (
@@ -275,6 +315,16 @@ export function HomeHub() {
                         fallback={<Icon className="w-4 h-4 text-ink-2" />}
                       />
                       <span className="flex-1 truncate text-[13px]">{p.name}</span>
+                      {signedIn && (
+                        <span className="text-[12px] text-ink-2 flex items-center gap-1">
+                          {cloud[p.projectId] === 'synced' && <Cloud className="w-3.5 h-3.5" />}
+                          {!cloud[p.projectId]
+                            ? 'Só neste computador'
+                            : cloud[p.projectId] === 'synced'
+                              ? 'Na conta'
+                              : 'Falta enviar'}
+                        </span>
+                      )}
                       <span className="text-[12px] text-ink-2 tabular-nums">
                         {p.partCount} {p.partCount === 1 ? 'peça' : 'peças'}
                       </span>
@@ -301,11 +351,22 @@ export function HomeHub() {
                           }}
                           className="h-9 px-3 rounded text-[12px] text-danger-ink bg-danger/15 hover:bg-danger/25"
                         >
-                          Excluir de vez
+                          {cloud[p.projectId] ? 'Excluir da conta' : 'Excluir de vez'}
                         </button>
                       </>
                     ) : (
                       <>
+                        {signedIn && !cloud[p.projectId] && (
+                          <button
+                            type="button"
+                            aria-label={`Guardar ${p.name} na conta`}
+                            title="Guardar na conta"
+                            onClick={() => void useCloudStore.getState().uploadLocal([p.projectId])}
+                            className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+                          >
+                            <CloudUpload className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Duplicar ${p.name}`}

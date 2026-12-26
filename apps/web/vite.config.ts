@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { cloudOriginOf } from './cloudOrigin.js';
 
 /**
  * Só no build: o servidor de desenvolvimento precisa de script embutido para recarregar.
@@ -21,16 +22,20 @@ const CSP = [
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
-].join('; ');
+];
 
-const contentSecurityPolicy: Plugin = {
+/** A nuvem das contas só entra na lista quando o build tem uma (.env.example). */
+const csp = (cloudOrigin: string) =>
+  CSP.map((rule) => (cloudOrigin && rule.startsWith('connect-src') ? `${rule} ${cloudOrigin}` : rule)).join('; ');
+
+const contentSecurityPolicy = (cloudOrigin: string): Plugin => ({
   name: 'lacor-csp',
   apply: 'build',
   transformIndexHtml: () => [
-    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' },
+    { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp(cloudOrigin) }, injectTo: 'head-prepend' },
     { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
   ],
-};
+});
 
 /** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
 const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
@@ -68,8 +73,8 @@ const offline: Plugin = {
   },
 };
 
-export default defineConfig({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy, offline],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), offline],
   optimizeDeps: {
     exclude: ['manifold-3d'],
   },
@@ -95,4 +100,4 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
   },
-});
+}));

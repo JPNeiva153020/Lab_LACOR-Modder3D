@@ -8,6 +8,7 @@ import {
   ProjectConflictError,
   createMemoryRepository,
   openIndexedDbRepository,
+  type CloudLink,
   type ProjectRepository,
   type ProjectSummary,
 } from './projectDb.js';
@@ -20,6 +21,7 @@ import {
   updateCurrentProject,
 } from './studioRegistry.js';
 import { buildProjectFromTemplate, type ProjectTemplate } from './templates.js';
+import type { SyncResult } from '../cloud/syncEngine.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
 
 const LEGACY_AUTOSAVE_KEY = 'lacor_modder3d_autosave_v1';
@@ -35,7 +37,12 @@ interface ProjectState {
   persistent: boolean;
   homeOpen: boolean;
   busy: boolean;
+  /** Projetos sem conta e os da conta que entrou; os de outra conta ficam de fora. */
   projects: ProjectSummary[];
+  /** Situação na nuvem dos projetos da conta que entrou. */
+  cloud: Record<string, 'synced' | 'pending'>;
+  /** Guardados aqui por uma conta que não é a que entrou. */
+  hiddenCount: number;
   currentId: string | null;
   currentName: string;
   currentMissionId: string | null;
@@ -56,9 +63,35 @@ interface ProjectState {
   importText: (text: string) => Promise<void>;
   exportCurrent: () => void;
   flush: () => Promise<void>;
+  refresh: () => Promise<void>;
+  /** Projetos novos passam a nascer ligados a esta conta. */
+  setAccount: (userId: string | null, keepOpen?: boolean) => Promise<void>;
+  /** Mostra o que a sincronização trocou, inclusive no projeto aberto. */
+  applySync: (result: SyncResult) => Promise<void>;
 }
 
 let repo: ProjectRepository = createMemoryRepository();
+let accountId: string | null = null;
+let onLocalChange: () => void = () => undefined;
+
+/** Antes do init: assim o projeto que estava aberto volta ao recarregar. */
+export function presetAccount(userId: string | null): void {
+  accountId = userId;
+}
+
+export const projectRepository = (): ProjectRepository => repo;
+/** Avisado quando um projeto da conta foi gravado, criado ou excluído neste navegador. */
+export function setLocalChangeListener(listener: () => void): void {
+  onLocalChange = listener;
+}
+
+/** Liga à conta que entrou; o envio acontece na próxima sincronização. */
+export async function linkToAccount(projectId: string): Promise<void> {
+  const userId = accountId;
+  if (!userId) return;
+  await repo.editLink(projectId, (prev) => prev ?? { projectId, userId, rev: 0, syncedAt: null });
+  onLocalChange();
+}
 let initializing: Promise<void> | null = null;
 let dirty = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -96,7 +129,27 @@ function rememberOpen(projectId: string | null): void {
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => {
-  const refresh = async () => set({ projects: await repo.list() });
+  const refresh = async () => {
+    const [all, links] = await Promise.all([repo.list(), repo.links()]);
+    const linkOf = new Map<string, CloudLink>(links.map((l) => [l.projectId, l]));
+    const cloud: ProjectState['cloud'] = {};
+    const projects = all.filter((p) => {
+      const link = linkOf.get(p.projectId);
+      if (!link) return true;
+      if (link.userId !== accountId) return false;
+      cloud[p.projectId] = link.syncedAt === p.updatedAt ? 'synced' : 'pending';
+      return true;
+    });
+    set({ projects, cloud, hiddenCount: all.length - projects.length });
+  };
+
+  const closeCurrent = () => {
+    if (timer) clearTimeout(timer);
+    dirty = false;
+    closeCurrentProject();
+    rememberOpen(null);
+    set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved' });
+  };
 
   const saveNow = async (): Promise<void> => {
     if (!dirty) return;
@@ -124,6 +177,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
           },
         };
         await repo.put(copy, null);
+        await linkToAccount(copy.projectId);
         updateCurrentProject({ projectId: copy.projectId, metadata: copy.metadata });
         rememberOpen(copy.projectId);
         set({
@@ -137,6 +191,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       const latest = getCurrentProject();
       if (latest) updateCurrentProject({ metadata: { ...latest.metadata, updatedAt: now } });
       set({ saveStatus: dirty ? 'dirty' : 'saved' });
+      onLocalChange();
     } catch (err) {
       dirty = true;
       set({
@@ -174,6 +229,15 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       saveStatus: 'saved',
       homeOpen: false,
     });
+  };
+
+  /** Troca o conteúdo sem tirar a pessoa da aba ou da tela inicial em que ela está. */
+  const activateKeepingHome = (project: LacorProjectV2) => {
+    const { homeOpen } = get();
+    const tab = useLabStore.getState().workspaceTab;
+    activate(project);
+    useLabStore.getState().setWorkspaceTab(tab);
+    set({ homeOpen });
   };
 
   /** Trocar de projeto só é permitido quando o atual está gravado. */
@@ -221,6 +285,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     homeOpen: true,
     busy: false,
     projects: [],
+    cloud: {},
+    hiddenCount: 0,
     currentId: null,
     currentName: '',
     currentMissionId: null,
@@ -278,6 +344,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         if (!(await leaveCurrent())) return;
         const project = await buildProjectFromTemplate(template, newStamp());
         await repo.put(project, null);
+        await linkToAccount(project.projectId);
         activate(project);
       }),
 
@@ -308,6 +375,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
           },
           null,
         );
+        await linkToAccount(stamp.projectId);
         await refresh();
       }),
 
@@ -316,12 +384,12 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         if (projectId === get().currentId) {
           if (timer) clearTimeout(timer);
           await saveChain;
-          dirty = false;
-          closeCurrentProject();
-          rememberOpen(null);
-          set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved' });
+          closeCurrent();
         }
+        // A marca vem antes: se a aba fechar no meio, a exclusão continua depois.
+        await repo.editLink(projectId, (link) => link && { ...link, deleted: true });
         await repo.remove(projectId);
+        onLocalChange();
         await refresh();
       }),
 
@@ -334,6 +402,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         // Id novo sempre: importar nunca sobrescreve um projeto já salvo.
         const project = { ...parsed.project, projectId: stamp.projectId };
         await repo.put(project, null);
+        await linkToAccount(project.projectId);
         activate(project);
         if (parsed.migratedFrom) {
           set({ notice: 'Arquivo antigo convertido para o formato v2.' });
@@ -360,6 +429,40 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     },
 
     flush,
+    refresh,
+
+    setAccount: async (userId, keepOpen = false) => {
+      accountId = userId;
+      await refresh();
+      const { currentId, projects } = get();
+      if (!keepOpen && currentId && !projects.some((p) => p.projectId === currentId)) closeCurrent();
+    },
+
+    applySync: async (result) => {
+      const id = get().currentId;
+      // Com mudança ainda não gravada, a própria gravação detecta a troca e salva uma cópia.
+      const swap = async (nextId: string, notice: string) => {
+        const next = await readProject(nextId);
+        if (get().currentId !== id || dirty) return;
+        activateKeepingHome(next);
+        set({ notice });
+      };
+      if (id && !dirty) {
+        const copyId = result.moved[id];
+        if (copyId) {
+          await swap(
+            copyId,
+            'Este projeto também foi alterado em outro aparelho. O que você fez aqui ficou em uma cópia separada.',
+          );
+        } else if (result.pulled.includes(id)) {
+          await swap(id, 'Projeto atualizado com o que foi feito em outro aparelho.');
+        } else if (result.removed.includes(id)) {
+          closeCurrent();
+          set({ notice: 'Este projeto foi excluído em outro aparelho.' });
+        }
+      }
+      await refresh();
+    },
   };
 });
 

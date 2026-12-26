@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 25/12/2026 · Ondas 4 e 5A a 5G já estão na `main`; a 5H (montagem livre, câmera no Arduino, texto e bits) está na branch `feat/onda-5h-montagem-camera-arduino`
+**Atualizado em:** 25/12/2026 · Ondas 4 e 5 já estão na `main`; a 6A (contas e projetos na nuvem) está na branch `feat/onda-6a-contas-nuvem`
 
 ## 1. Status da Onda 4
 
@@ -27,7 +27,7 @@
 
 - O STL importado vai dentro do JSON, então o teto de importação é 64 MB, e não os 10 MB do capítulo 01.
 - Chassi do CAD e montagem enviados à Arena não são restaurados ao reabrir; é preciso enviá-los de novo.
-- Os projetos ficam só no navegador. Limpar os dados do site apaga tudo; exportar é a cópia de segurança até a Onda 6.
+- Sem conta, os projetos ficam só no navegador. Limpar os dados do site apaga tudo; exportar é a cópia de segurança. A conta da Onda 6A resolve isso.
 
 ## 2. O que entrou na Onda 5
 
@@ -229,6 +229,28 @@ Fontes: manual da OBR 2026 (sala, vítimas e multiplicadores), catálogo BrickLi
 - Textos do Arduino vão até 63 letras, em memória fixa; o que passar é cortado. Não há `struct`, classes próprias, `sprintf` nem `replace`.
 - A câmera só enxerga na pista de seguir linha da Arena. Na bancada, imite-a mandando texto pelo monitor serial.
 - No Arduino Uno real, solte o fio do pino D0 para gravar o programa. O módulo de câmera precisa ser programado para mandar as mesmas mensagens.
+
+### 6A — Contas por convite e projetos na nuvem
+
+A hospedagem planejada mudou de servidor próprio (capítulos 03 e 04) para Supabase em São Paulo com o site na Cloudflare. O passo a passo está em `docs/nuvem/CONFIGURAR-SUPABASE.md`.
+
+| Item | Onde |
+| --- | --- |
+| Entrada por código no e-mail, sem senha, só para convidados | `supabase/migrations`, `apps/web/src/cloud` |
+| Projetos sincronizados, com trabalho sem internet e cópia quando mudam em dois aparelhos | `apps/web/src/cloud/syncEngine.ts` |
+| Baixar os dados e apagar a conta | `apps/web/src/components/AccountDialog.tsx` |
+| Nuvem de ensaio neste computador, com a migração de verdade | `npm run dev:nuvem` |
+
+Regra da sincronização: nada do que a pessoa fez some sem ela pedir. Se um projeto muda nos dois lados, o deste aparelho vira uma cópia. Sem `VITE_CLOUD_URL` no build, nada de conta aparece e o sistema funciona como antes.
+
+### Limites conhecidos da 6A
+
+- Ainda não foi testada em um projeto Supabase de verdade: os testes usam a mesma migração em um Postgres embutido e o cliente oficial.
+- A idade é declarada pela pessoa. Quem tem até 16 anos usa sem conta até existir o vínculo com o responsável (6C).
+- O texto do que a conta guarda precisa de revisão jurídica antes de abrir para o público.
+- Em computador dividido, quem não clicar em Sair deixa os projetos guardados no navegador. Eles somem da tela, mas não estão criptografados.
+- Não há histórico de versões nem lixeira: excluir um projeto da conta é definitivo.
+- Cada conta guarda até 200 projetos, 5 MB por projeto e 50 MB no total.
 
 ## 3. O que falta para ser um bom sistema
 
