@@ -27,6 +27,8 @@ export function stepFirmwareRobot(
   followWiring: boolean,
   /** Lado de cada sensor de cor ligado, na ordem da bancada. */
   colorSides: Array<'left' | 'right'> = [],
+  /** Câmera ligada ao D0, na pista de linha. */
+  watch?: (sensors: FirmwareSensors, dtSec: number) => void,
 ): FirmwarePinBridgeInput {
   const analogVolts: AnalogVolts = {};
   if (followWiring) {
@@ -45,6 +47,7 @@ export function stepFirmwareRobot(
     colorValues: colors && colorSides.map((side) => colors[side]),
   });
 
+  watch?.(sensors, dtSec);
   const { pins, duty, servoAngleD9 } = runner.step(dtSec);
   const power = (pin: string | null) => (pin ? (duty[pin] ?? 0) : 0);
   const { motors } = wiring;

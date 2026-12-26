@@ -10,7 +10,7 @@ import type { WheelPins } from '../blocks/generateCpp.js';
 import { wiredSonars } from '../sim/benchInputs.js';
 import { resolveRobotWiring } from '../sim/robotWiring.js';
 import { useProjectStore } from '../project/useProjectStore.js';
-import type { DebugStop } from '../sim/simController.js';
+import { simController, type DebugStop } from '../sim/simController.js';
 import { lacorEditorTheme, stopAtLine, stoppedLine } from './stoppedLine.js';
 import { PinScope, SerialPlot } from './SignalPlots.js';
 import { useLabStore } from '../store/useLabStore.js';
@@ -73,6 +73,7 @@ export function FirmwareDrawer() {
   const [editorMode, setEditorMode] = useState<'code' | 'blocks'>('code');
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
+  const [serialInput, setSerialInput] = useState('');
   const serialEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -429,6 +430,30 @@ export function FirmwareDrawer() {
             )}
             <div ref={serialEndRef} />
           </div>
+          {output === 'serial' && workspaceTab === 'electronics' && (
+            <form
+              className="flex shrink-0 border-t border-line"
+              onSubmit={(e) => {
+                e.preventDefault();
+                simController.sendSerial(serialInput);
+                setSerialInput('');
+              }}
+            >
+              <input
+                data-testid="serial-input"
+                aria-label="Mandar texto para o Arduino"
+                placeholder={simRunning ? 'Mandar para o Arduino' : 'Ligue a simulação para mandar texto'}
+                disabled={!simRunning}
+                maxLength={200}
+                value={serialInput}
+                onChange={(e) => setSerialInput(e.target.value)}
+                className="flex-1 min-w-0 h-7 px-2 bg-input text-[12px] font-mono-tech text-ink placeholder:text-ink-3"
+              />
+              <button type="submit" disabled={!simRunning} className="px-3 text-[12px] text-accent-ink hover:bg-raised disabled:text-ink-3">
+                Enviar
+              </button>
+            </form>
+          )}
         </div>
       </div>
     </section>

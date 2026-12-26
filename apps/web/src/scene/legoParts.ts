@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LegoColor } from '@lacor/schema';
+import type { LegoColor, LegoPiece } from '@lacor/schema';
 import type { LegoHub, MotorSize, WheelId } from '../lego/parts.js';
 import { can, rbox, tire } from './partShapes.js';
 
@@ -389,6 +389,30 @@ export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: nu
 }
 
 /** Esfera de aço de 18 mm no suporte. */
+/** Peça da montagem livre, deitada e apontada para a frente. */
+export function buildPiece(kit: LegoKit, piece: LegoPiece, color: string): THREE.Group {
+  const root = new THREE.Group();
+  const holes = /^beam(\d+)$/.exec(piece);
+  if (holes) root.add(kit.beam(Number(holes[1]), 'z', 'y', color));
+  else if (piece === 'caster') root.add(buildCaster(kit));
+  else if (piece === 'axle8') {
+    kit.box(root, [4.8, 1.8, 64], '#2a2e33', [0, 0, 0], 0.3);
+    kit.box(root, [1.8, 4.8, 64], '#2a2e33', [0, 0, 0], 0.3);
+  } else if (piece === 'panel') {
+    kit.box(root, [39.4, 3.2, 87.4], color, [0, 2.2, 0], 1);
+    // Bordas com furos, por onde ela é presa
+    for (const s of [-1, 1]) {
+      const rail = kit.beam(5, 'x', 'y', color);
+      rail.position.z = s * 40;
+      root.add(rail);
+    }
+  } else {
+    kit.disc(root, 12, 12, 'y', '#aeb4ba', [0, 0, 0], 0.8);
+    kit.pins(root, 'y', [[0, 6, 0]], '#7d848b');
+  }
+  return root;
+}
+
 export function buildCaster(kit: LegoKit): THREE.Group {
   const caster = new THREE.Group();
   kit.add(caster, new THREE.SphereGeometry(9, 32, 20), kit.mat('#cfd4d9', 0.16, 0.9), [0, -4, 0]);

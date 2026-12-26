@@ -8,22 +8,24 @@ export class SketchError extends Error {
   }
 }
 
-export type BinaryOp = '+' | '-' | '*' | '/' | '%' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||';
+export type BinaryOp = '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '<<' | '>>' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&&' | '||';
 
 export type Expr = { line: number } & (
-  | { kind: 'num'; value: number; type?: 'long' | 'ulong' | 'float' }
+  | { kind: 'num'; value: number; type?: 'long' | 'ulong' | 'float'; char?: true }
   | { kind: 'str'; value: string }
   | { kind: 'var'; name: string }
   | { kind: 'index'; name: string; index: Expr }
   | { kind: 'call'; name: string; args: Expr[] }
-  | { kind: 'method'; object: string; name: string; args: Expr[] }
+  /** on: o texto em que o método age, quando não é só o nome de um objeto. */
+  | { kind: 'method'; object: string; on?: Expr; name: string; args: Expr[] }
   | { kind: 'cast'; type: VarType; arg: Expr }
-  | { kind: 'unary'; op: '-' | '!'; arg: Expr }
+  | { kind: 'unary'; op: '-' | '!' | '~'; arg: Expr }
   | { kind: 'binary'; op: BinaryOp; left: Expr; right: Expr }
   | { kind: 'ternary'; cond: Expr; then: Expr; else: Expr }
 );
 
-export type VarType = 'int' | 'byte' | 'bool' | 'uint' | 'long' | 'ulong' | 'float';
+/** 'string' vale para String e para const char*. */
+export type VarType = 'int' | 'byte' | 'bool' | 'char' | 'uint' | 'long' | 'ulong' | 'float' | 'string';
 
 export interface VarDecl {
   name: string;
@@ -65,7 +67,7 @@ export interface Sketch {
 }
 
 interface Token {
-  kind: 'num' | 'str' | 'id' | 'op' | 'eof';
+  kind: 'num' | 'str' | 'chr' | 'id' | 'op' | 'eof';
   text: string;
   line: number;
 }
@@ -86,11 +88,12 @@ const TYPES: Record<string, VarType> = {
   size_t: 'uint',
   float: 'float',
   double: 'float',
+  char: 'char',
+  int8_t: 'char',
+  String: 'string',
 };
 
 const UNSUPPORTED: Record<string, string> = {
-  String: '"String" ainda não funciona aqui. Escreva o texto direto no Serial.print("...").',
-  char: '"char" ainda não funciona aqui. Escreva o texto direto no Serial.print("...").',
   struct: '"struct" ainda não funciona aqui.',
 };
 
@@ -100,7 +103,7 @@ function tokenize(source: string): { tokens: Token[]; defines: Map<string, Token
   const scan = (text: string, firstLine: number): Token[] => {
     const out: Token[] = [];
     const re =
-      /(\n)|([ \t\r]+)|(0[xX][0-9a-fA-F]+[uUlL]*|(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?|\d+[eE][-+]?\d+[fF]?|\d+[uUlL]*)|"((?:[^"\\\n]|\\.)*)"|([A-Za-z_]\w*)|(\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||[-+*/%<>=!?:;,.(){}[\]])/y;
+      /(\n)|([ \t\r]+)|(0[xX][0-9a-fA-F]+[uUlL]*|0[bB][01]+[uUlL]*|(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fF]?|\d+[eE][-+]?\d+[fF]?|\d+[uUlL]*)|"((?:[^"\\\n]|\\.)*)"|([A-Za-z_]\w*)|(<<=|>>=|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|<=|>=|==|!=|&&|\|\||[-+*/%<>=!?:;,.(){}[\]&|^~])|'([^'\\\n]|\\.)'/y;
     let line = firstLine;
     while (re.lastIndex < text.length) {
       const at = re.lastIndex;
@@ -111,13 +114,14 @@ function tokenize(source: string): { tokens: Token[]; defines: Map<string, Token
       else if (m[4] !== undefined) out.push({ kind: 'str', text: m[4], line });
       else if (m[5]) out.push({ kind: 'id', text: m[5], line });
       else if (m[6]) out.push({ kind: 'op', text: m[6], line });
+      else if (m[7]) out.push({ kind: 'chr', text: m[7], line });
     }
     return out;
   };
 
   // Troca comentários por espaços sem mexer na contagem de linhas nem no texto entre aspas.
-  const clean = source.replace(/"(?:[^"\\\n]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) =>
-    m[0] === '"' ? m : m.replace(/[^\n]/g, ' '),
+  const clean = source.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) =>
+    m[0] === '"' || m[0] === "'" ? m : m.replace(/[^\n]/g, ' '),
   );
   const code = clean
     .split('\n')
@@ -146,21 +150,29 @@ function expandDefines(tokens: Token[], defines: Map<string, Token[]>, depth = 0
 const PRECEDENCE: Record<string, number> = {
   '||': 1,
   '&&': 2,
-  '==': 3,
-  '!=': 3,
-  '<': 4,
-  '>': 4,
-  '<=': 4,
-  '>=': 4,
-  '+': 5,
-  '-': 5,
-  '*': 6,
-  '/': 6,
-  '%': 6,
+  '|': 3,
+  '^': 4,
+  '&': 5,
+  '==': 6,
+  '!=': 6,
+  '<': 7,
+  '>': 7,
+  '<=': 7,
+  '>=': 7,
+  '<<': 8,
+  '>>': 8,
+  '+': 9,
+  '-': 9,
+  '*': 10,
+  '/': 10,
+  '%': 10,
 };
 
+const unescape = (text: string) =>
+  text.replace(/\\(.)/g, (_, c: string) => ({ n: '\n', t: '\t', r: '\r', 0: '\0' })[c] ?? c);
+
 function numberLiteral(text: string): Pick<Extract<Expr, { kind: 'num' }>, 'value' | 'type'> {
-  if (!/^0[xX]/.test(text) && /[.eEfF]/.test(text)) {
+  if (!/^0[xXbB]/.test(text) && /[.eEfF]/.test(text)) {
     return { value: Math.fround(Number(text.replace(/[fF]$/, ''))), type: 'float' };
   }
   const suffix = /[uUlL]+$/.exec(text)?.[0].toLowerCase() ?? '';
@@ -217,6 +229,7 @@ export function parseSketch(source: string): Sketch {
     const type = TYPES[t.text];
     if (type === 'long' && peek().text === 'int') pos++;
     if (!unsigned) return type;
+    if (type === 'char') return 'byte';
     return type === 'int' ? 'uint' : type === 'long' ? 'ulong' : type;
   };
 
@@ -230,37 +243,76 @@ export function parseSketch(source: string): Sketch {
     return list;
   };
 
+  /** Um valor e os métodos chamados nele: Serial.readString().toInt() */
   const primary = (): Expr => {
+    let e = single();
+    while (isOp('.') && peek(1).kind === 'id') {
+      const { line } = next();
+      e = { kind: 'method', object: '', on: e, name: identifier().text, args: args(), line };
+    }
+    return e;
+  };
+
+  /** Funções de bits do Arduino, escritas com os operadores. */
+  const bitCall = ({ text: name, line }: Token, list: Expr[]): Expr | null => {
+    const number = (value: number, type?: 'ulong'): Expr => ({ kind: 'num', value, type, line });
+    const join = (op: BinaryOp, left: Expr, right: Expr): Expr => ({ kind: 'binary', op, left, right, line });
+    const [x, n] = list;
+    if (name === 'bitRead' && list.length === 2) return join('&', join('>>', x, n), number(1));
+    if (name === 'bit' && list.length === 1) return join('<<', number(1, 'ulong'), x);
+    if (name === 'lowByte' && list.length === 1) return join('&', x, number(255));
+    if (name === 'highByte' && list.length === 1) return join('&', join('>>', x, number(8)), number(255));
+    return null;
+  };
+
+  const single = (): Expr => {
     rejectUnsupported();
     const t = next();
     const { line } = t;
     if (t.kind === 'num') return { kind: 'num', ...numberLiteral(t.text), line };
     if (t.kind === 'str') {
-      const value = t.text.replace(/\\(.)/g, (_, c: string) => ({ n: '\n', t: '\t', r: '\r' })[c] ?? c);
+      let value = unescape(t.text);
+      // Dois textos seguidos são um só
+      while (peek().kind === 'str') value += unescape(next().text);
       return { kind: 'str', value, line };
+    }
+    if (t.kind === 'chr') {
+      const code = unescape(t.text).charCodeAt(0);
+      if (code > 255) throw new SketchError(`o símbolo '${t.text}' não cabe em um char.`, line);
+      return { kind: 'num', value: (code << 24) >> 24, char: true, line };
     }
     if (t.kind === 'op' && t.text === '(') {
       if (atType()) {
         const type = typeWords();
         expect(')');
+        if (type === 'string') return { kind: 'call', name: 'String', args: [primary()], line };
         return { kind: 'cast', type, arg: primary(), line };
       }
       const inner = expression();
       expect(')');
       return inner;
     }
-    if (t.kind === 'op' && (t.text === '-' || t.text === '!')) {
+    if (t.kind === 'op' && (t.text === '-' || t.text === '!' || t.text === '~')) {
       return { kind: 'unary', op: t.text, arg: primary(), line };
     }
     if (t.kind === 'op' && t.text === '+') return primary();
     if (t.kind === 'id') {
+      if (t.text === 'String') return { kind: 'call', name: 'String', args: args(), line };
+      if (t.text === 'F' && isOp('(')) {
+        const [text, ...rest] = args();
+        if (text?.kind !== 'str' || rest.length) throw new SketchError('F() recebe um texto entre aspas.', line);
+        return text;
+      }
       if (Object.hasOwn(TYPES, t.text)) {
         expect('(');
         const arg = expression();
         expect(')');
         return { kind: 'cast', type: TYPES[t.text], arg, line };
       }
-      if (isOp('(')) return { kind: 'call', name: t.text, args: args(), line };
+      if (isOp('(')) {
+        const list = args();
+        return bitCall(t, list) ?? { kind: 'call', name: t.text, args: list, line };
+      }
       if (accept('.')) return { kind: 'method', object: t.text, name: identifier().text, args: args(), line };
       if (accept('[')) {
         const index = expression();
@@ -307,13 +359,22 @@ export function parseSketch(source: string): Sketch {
     const words = new Set<string>();
     while (['const', 'static', 'volatile'].includes(peek().text)) words.add(next().text);
     rejectUnsupported();
-    return { type: typeWords(), isConst: words.has('const'), isStatic: words.has('static') && depth > 0 };
+    const type = typeWords();
+    if (peek().text === 'const') pos++;
+    const isStatic = words.has('static') && depth > 0;
+    if (accept('*')) {
+      if (type !== 'char') throw new SketchError('ponteiros (*) só funcionam com char, para guardar texto.', peek().line);
+      // O texto é fixo, mas o ponteiro pode passar a apontar para outro
+      return { type: 'string', isConst: false, isStatic };
+    }
+    return { type, isConst: words.has('const'), isStatic };
   };
 
   /** Continua uma declaração depois do tipo e consome o ";" final. */
   const declarators = ({ type, isConst, isStatic }: Declared): VarDecl[] => {
     const vars: VarDecl[] = [];
     do {
+      if (type === 'string') accept('*');
       const { text: name, line } = identifier();
       let array: VarDecl['array'] = null;
       let init: Expr | null = null;
@@ -322,6 +383,14 @@ export function parseSketch(source: string): Sketch {
         expect(']');
         const values: Expr[] = [];
         if (accept('=')) {
+          if (peek().kind === 'str' && type === 'char') {
+            const { line: at } = peek();
+            const text = single() as Extract<Expr, { kind: 'str' }>;
+            for (const c of [...text.value, '\0']) values.push({ kind: 'num', value: (c.charCodeAt(0) << 24) >> 24, line: at });
+            array = { size, init: values };
+            vars.push({ name, type, isConst, isStatic, init, array, line });
+            continue;
+          }
           expect('{');
           while (!isOp('}')) {
             values.push(expression());
@@ -354,10 +423,20 @@ export function parseSketch(source: string): Sketch {
     for (const op of ['+', '-'] as const) {
       if (accept(op + op)) return { kind: 'assign', target: asTarget(expr), op, value: one, line };
     }
-    for (const op of [null, '+', '-', '*', '/', '%'] as const) {
+    for (const op of [null, '+', '-', '*', '/', '%', '&', '|', '^', '<<', '>>'] as const) {
       if (accept(`${op ?? ''}=`)) {
         return { kind: 'assign', target: asTarget(expr), op, value: expression(), line };
       }
+    }
+    if (expr.kind === 'call' && ['bitSet', 'bitClear', 'bitWrite'].includes(expr.name)) {
+      const [x, n, on] = expr.args;
+      if (expr.args.length !== (expr.name === 'bitWrite' ? 3 : 2)) throw new SketchError(`${expr.name}() recebeu valores de mais ou de menos.`, line);
+      const target = asTarget(x);
+      const mask: Expr = { kind: 'binary', op: '<<', left: { ...one, type: 'ulong' }, right: n, line };
+      const set: Expr = { kind: 'binary', op: '|', left: target, right: mask, line };
+      const clear: Expr = { kind: 'binary', op: '&', left: target, right: { kind: 'unary', op: '~', arg: mask, line }, line };
+      const value: Expr = expr.name === 'bitSet' ? set : expr.name === 'bitClear' ? clear : { kind: 'ternary', cond: on, then: set, else: clear, line };
+      return { kind: 'assign', target, op: null, value, line };
     }
     if (expr.kind !== 'call' && expr.kind !== 'method') {
       throw new SketchError('este comando não faz nada. Faltou "=" ou "()"?', line);
@@ -482,7 +561,10 @@ export function parseSketch(source: string): Sketch {
     expect('(');
     if (peek().text === 'void') pos++;
     while (!accept(')')) {
-      const { type } = typeName();
+      const { type, isConst } = typeName();
+      if (accept('&') && !isConst) {
+        throw new SketchError('parâmetro com & ainda não muda a variável de fora. Devolva o valor com return, ou use const.', name.line);
+      }
       params.push({ name: identifier().text, type });
       if (!isOp(')')) expect(',');
     }

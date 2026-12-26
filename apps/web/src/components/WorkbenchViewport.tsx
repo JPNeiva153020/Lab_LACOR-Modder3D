@@ -144,6 +144,10 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
     summary: 'Cor do piso · 3–5V · 8 g',
     tip: 'S0 no 5V e S1 no GND para a escala de 20%. S2 e S3 escolhem a cor; leia OUT com pulseIn().',
   },
+  'sensor.camera.serial': {
+    summary: 'Visão · 115200 bps · 19 g',
+    tip: 'TX no D0 (RX) do Arduino. Na placa real, solte esse fio para gravar o código.',
+  },
   'input.potentiometer.10k': {
     summary: 'Linear 10 kΩ · 5 g',
     tip: 'Ligue VCC/GND nas extremidades e Wiper (SIG) em A0–A5; gire o knob pelo Inspetor.',

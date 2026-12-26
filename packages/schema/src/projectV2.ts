@@ -183,6 +183,23 @@ export const LEGO_COLORS = ['azure', 'yellow', 'red', 'orange', 'green', 'blue',
 
 export const LEGO_WHEELS = ['w43', 'w56', 'w69', 'w88'] as const;
 
+/** Peças soltas que a equipe põe onde quiser. O tamanho e o peso de cada uma ficam no estúdio. */
+export const LEGO_PIECES = ['beam3', 'beam5', 'beam7', 'beam9', 'beam11', 'beam13', 'beam15', 'axle8', 'panel', 'weight50', 'caster'] as const;
+/** Peças do robô que podem sair do lugar de fábrica. */
+export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro'] as const;
+export const MAX_LEGO_EXTRAS = 80;
+
+const Mm = z.number().min(-400).max(400);
+const QuarterTurns = z.number().int().min(0).max(3);
+export const LegoExtraSchema = z.object({
+  piece: z.enum(LEGO_PIECES),
+  /** Centro em mm: lado (direita positiva), altura do chão e profundidade (frente negativa). */
+  at: z.tuple([Mm, Mm, Mm]),
+  /** Quartos de volta em X, Y e Z. */
+  turn: z.tuple([QuarterTurns, QuarterTurns, QuarterTurns]).optional(),
+  color: z.enum(LEGO_COLORS).optional(),
+});
+
 /** Ajustes da montagem. O que falta usa o padrão do hub; o estúdio limita ao que as peças permitem. */
 export const LegoBuildSchema = z.object({
   wheel: z.enum(LEGO_WHEELS).optional(),
@@ -196,6 +213,9 @@ export const LegoBuildSchema = z.object({
   frameColor: z.enum(LEGO_COLORS).optional(),
   accentColor: z.enum(LEGO_COLORS).optional(),
   wheelColor: z.enum(LEGO_COLORS).optional(),
+  /** Quanto cada peça saiu do lugar, em mm. */
+  moves: z.partialRecord(z.enum(LEGO_SLOTS), z.tuple([Mm, Mm, Mm])).optional(),
+  extras: z.array(LegoExtraSchema).max(MAX_LEGO_EXTRAS).optional(),
 });
 
 /** Robô com hub EV3 ou SPIKE: o que está em cada porta e o programa. */
@@ -275,6 +295,9 @@ export type LegoBuild = z.infer<typeof LegoBuildSchema>;
 export type LegoColor = (typeof LEGO_COLORS)[number];
 export type LegoDevice = (typeof LEGO_DEVICES)[number];
 export type LegoPort = (typeof LEGO_PORTS)[number];
+export type LegoPiece = (typeof LEGO_PIECES)[number];
+export type LegoSlot = (typeof LEGO_SLOTS)[number];
+export type LegoExtra = z.infer<typeof LegoExtraSchema>;
 export type ArenaSection = z.infer<typeof ArenaSectionSchema>;
 export type LacorProjectV2 = z.infer<typeof LacorProjectV2Schema>;
 

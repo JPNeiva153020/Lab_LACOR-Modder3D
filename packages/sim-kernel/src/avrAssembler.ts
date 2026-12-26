@@ -46,6 +46,7 @@ export class AvrAssembler {
   adc = (d: number, r: number) => this.two(0x1c00, d, r);
   sub = (d: number, r: number) => this.two(0x1800, d, r);
   sbc = (d: number, r: number) => this.two(0x0800, d, r);
+  and = (d: number, r: number) => this.two(0x2000, d, r);
   or = (d: number, r: number) => this.two(0x2800, d, r);
   eor = (d: number, r: number) => this.two(0x2400, d, r);
   mov = (d: number, r: number) => this.two(0x2c00, d, r);
@@ -77,6 +78,8 @@ export class AvrAssembler {
   sbrc = (r: number, bit: number) => this.emit(0xfc00 | (r << 4) | bit);
   /** Desloca para a direita; o bit que sai fica no carry. */
   lsr = (d: number) => this.emit(0x9406 | (d << 4));
+  /** Como lsr, mas repete o sinal. */
+  asr = (d: number) => this.emit(0x9405 | (d << 4));
   /** Como lsr, mas o carry entra pela esquerda. */
   ror = (d: number) => this.emit(0x9407 | (d << 4));
   nop = () => this.emit(0);

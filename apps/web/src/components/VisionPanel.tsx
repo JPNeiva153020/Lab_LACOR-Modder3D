@@ -17,6 +17,7 @@ export function VisionPanel({
   track,
   pose,
   objects,
+  reading,
   onChange,
 }: {
   camera: LegoCamera;
@@ -24,6 +25,8 @@ export function VisionPanel({
   pose: Pose;
   /** Vítimas da Sala de Resgate. */
   objects: ArenaObject[];
+  /** O que a câmera responde, quando não é a biblioteca Python. */
+  reading?: string;
   onChange: (camera: LegoCamera) => void;
 }) {
   const photoRef = useRef<HTMLCanvasElement | null>(null);
@@ -34,6 +37,11 @@ export function VisionPanel({
   const mask = thresholdMask(frame, camera.threshold);
   const line = findLine(mask);
   const green = findBlob(frame, 'GREEN');
+
+  const pythonReading =
+    `camera.line() = ${line ? line.offset : 'None'} · camera.angle() = ${line ? line.angle : 'None'} · verde = ` +
+    (green ? `(${green.x}, ${green.y}, ${green.area})` : 'None') +
+    (objects.length > 0 ? ` · camera.ball() = ${ball ? `(${ball.x}, ${ball.y}, ${ball.area}, Color.${ball.kind === 'live' ? 'GRAY' : 'BLACK'})` : 'None'}` : '');
 
   useEffect(() => {
     const paint = (canvas: HTMLCanvasElement | null, color: (i: number) => [number, number, number]) => {
@@ -81,9 +89,7 @@ export function VisionPanel({
         </figure>
       </div>
       <p data-testid="vision-values" className="text-ink tabular-nums">
-        camera.line() = {line ? line.offset : 'None'} · camera.angle() = {line ? line.angle : 'None'} · verde ={' '}
-        {green ? `(${green.x}, ${green.y}, ${green.area})` : 'None'}
-        {objects.length > 0 && ` · camera.ball() = ${ball ? `(${ball.x}, ${ball.y}, ${ball.area}, Color.${ball.kind === 'live' ? 'GRAY' : 'BLACK'})` : 'None'}`}
+        {reading ?? pythonReading}
       </p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1">
         {SLIDERS.map(([key, label, min, max, unit]) => (

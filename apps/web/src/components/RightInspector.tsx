@@ -24,6 +24,12 @@ const BENCH_SLIDERS: Record<string, Array<[key: string, label: string, min: numb
     ['distanceCm', 'Distância do objeto', 1, 60, ' cm'],
     ['rangeCm', 'Alcance ajustado', 2, 30, ' cm'],
   ],
+  'sensor.camera.serial': [
+    ['heightMm', 'Altura', 90, 220, ' mm'],
+    ['tiltDeg', 'Inclinação', 20, 85, '°'],
+    ['fovDeg', 'Abertura', 35, 100, '°'],
+    ['threshold', 'Limiar do escuro', 5, 90, '%'],
+  ],
   'input.joystick.ky023': [
     ['xPct', 'Eixo X', 0, 100, '%'],
     ['yPct', 'Eixo Y', 0, 100, '%'],
@@ -453,6 +459,13 @@ export function RightInspector() {
                   </label>
                   <p className="text-ink-2 leading-snug">Na Arena, ele lê a cor da pista embaixo do robô.</p>
                 </div>
+              )}
+
+              {selectedPart.componentId === 'sensor.camera.serial' && (
+                <p className="text-[12px] text-ink-2 leading-snug">
+                  Na pista da Arena, a câmera manda uma linha por foto, como L-12 A5 G999 V999: linha, ângulo, verde e vítima.
+                  999 quer dizer que não achou. Na bancada, imite a câmera escrevendo essa linha no monitor serial.
+                </p>
               )}
 
               {selectedPart.componentId === 'input.potentiometer.10k' && (

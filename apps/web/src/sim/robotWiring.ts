@@ -1,5 +1,6 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type NetlistResult } from '@lacor/circuit-core';
+import { wiredCamera, type WiredCamera } from './serialCamera.js';
 
 const UNO = 'board.arduino.uno';
 const DRIVER = 'driver.l298n';
@@ -18,6 +19,8 @@ export interface RobotWiring {
   motors: { left: MotorChannel; right: MotorChannel } | null;
   /** Pino do Arduino em que cada sensor S1..S5 chega. */
   line: Array<string | null>;
+  /** Câmera com visão, se houver uma na bancada. */
+  camera: WiredCamera | null;
   /** O que falta ligar, em ordem de importância. */
   missing: string[];
 }
@@ -71,7 +74,11 @@ export function resolveRobotWiring(
   }
 
   let line: RobotWiring['line'] = [null, null, null, null, null];
-  if (!bar) missing.push('Coloque a barra de 5 sensores para ler a linha');
+  const camera = wiredCamera(parts, netlist);
+  if (camera?.missing) missing.push(camera.missing);
+  if (!bar) {
+    if (!camera) missing.push('Coloque a barra de 5 sensores ou a câmera para ler a linha');
+  }
   else {
     const powered = net(bar, 'VCC')?.hasPower ?? false;
     if (!powered || !grounded(bar)) missing.push('Alimente a barra de sensores: VCC no 5V e GND no GND');
@@ -81,7 +88,7 @@ export function resolveRobotWiring(
       if (loose.length) missing.push(`Ligue ${loose.join(', ')} a pinos do Arduino`);
     }
   }
-  return { motors, line, missing };
+  return { motors, line, camera, missing };
 }
 
 /** Tensão do TCRT5000: perto de 0,4 V no branco e de 4,4 V no preto. */

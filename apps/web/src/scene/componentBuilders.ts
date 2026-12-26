@@ -106,7 +106,7 @@ const SOLDER_MAT = new THREE.MeshStandardMaterial({
 });
 
 /** Placas pequenas com barra de pinos macho. */
-const SMALL_MODULES = new Set(['sensor.light.ky018', 'sensor.pir.hcsr501', 'sensor.ir.fc51', 'input.joystick.ky023']);
+const SMALL_MODULES = new Set(['sensor.light.ky018', 'sensor.pir.hcsr501', 'sensor.ir.fc51', 'input.joystick.ky023', 'sensor.camera.serial']);
 
 const LED_CRYSTAL_HEX: Record<string, string> = {
   red: '#dc2626',
@@ -455,7 +455,7 @@ function buildArduinoUno(group: THREE.Group, part: CircuitPartInstance): void {
     group.add(h);
   };
   addHeaderBlock(-5.08, -24.16, 18.2);
-  addHeaderBlock(12.7, -24.16, 15.6);
+  addHeaderBlock(15.24, -24.16, 20.6);
   addHeaderBlock(-2.54, 24.16, 18.2);
   addHeaderBlock(16.51, 24.16, 15.6);
 
@@ -2322,6 +2322,17 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
         add(rbox(6.6, 4, 6.6), new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.45 }), 0, 3.6, 3);
         add(cyl(1.5, 1.5, 0.5, 18), BRUSHED_ALUM_MAT, 0, 5.8, 3);
         add(rbox(4.8, 1.4, 3.8), DARK_IC_MAT, 0, 2.3, 9);
+      });
+      break;
+    case 'sensor.camera.serial':
+      buildSmallModule(group, part, manifest, '#16181c', (add) => {
+        const barrel = new THREE.MeshStandardMaterial({ color: '#23272e', roughness: 0.55 });
+        add(rbox(16, 5, 16), barrel, 0, 4.1, -5);
+        add(cyl(7, 7, 12, 36), barrel, 0, 12.5, -5);
+        add(cyl(7.5, 7.5, 3, 36), barrel, 0, 17, -5);
+        add(cyl(5, 5, 0.3, 32), new THREE.MeshPhysicalMaterial({ color: '#3b82f6', roughness: 0.08, clearcoat: 1 }), 0, 18.6, -5);
+        add(rbox(9, 2, 9), DARK_IC_MAT, 0, 2.6, 11);
+        for (const x of [-13, 13]) add(rbox(3, 1.2, 1.6), new THREE.MeshStandardMaterial({ color: '#e2e8f0', emissive: '#e0f2fe', emissiveIntensity: 0.4 }), x, 2.2, -12);
       });
       break;
     case 'input.joystick.ky023':

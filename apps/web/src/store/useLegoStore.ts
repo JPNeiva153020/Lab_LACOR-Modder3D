@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ArenaTelemetry } from '@lacor/physics-arena';
 import type { LegoBuild, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, type LegoHub, type LegoProgram, type ProgramId } from '../lego/config.js';
+import { clampMove, type Pick } from '../lego/freeBuild.js';
 import { registerStudio } from '../project/studioRegistry.js';
 
 /** O que o robô EV3 ou SPIKE já fez desde que o projeto abriu, para as missões. */
@@ -33,13 +34,43 @@ interface LegoState {
   toggleCamera: () => void;
   /** Muda a montagem: rodas, motores, posição dos sensores. */
   adjust: (patch: LegoBuild) => void;
+  /** Montagens anteriores e desfeitas. */
+  past: Array<LegoBuild | undefined>;
+  future: Array<LegoBuild | undefined>;
+  undoBuild: () => void;
+  redoBuild: () => void;
+  /** Leva uma peça da montagem livre para o lado, para cima ou para a frente. */
+  movePick: (pick: Pick, delta: [number, number, number]) => void;
   /** Uma peça fica em uma porta só; ligar em outra tira da anterior. */
   plug: (port: LegoPort, device: LegoDevice | null) => void;
   loadProgram: (id: ProgramId) => void;
   recordProgress: (t: ArenaTelemetry, start: [number, number], used: ReadonlySet<string>) => void;
 }
 
-export const useLegoStore = create<LegoState>((set) => ({
+const MAX_UNDO = 60;
+const round = (v: number) => Math.round(Math.min(400, Math.max(-400, v)) * 10) / 10;
+
+export const useLegoStore = create<LegoState>((set, get) => ({
+  past: [],
+  future: [],
+  undoBuild: () =>
+    set((s) => {
+      if (s.past.length === 0) return s;
+      const build = s.past[s.past.length - 1];
+      return { past: s.past.slice(0, -1), future: [...s.future, s.config.build], config: rewire(s.config, { ...s.config, build }), touched: true };
+    }),
+  redoBuild: () =>
+    set((s) => {
+      if (s.future.length === 0) return s;
+      const build = s.future[s.future.length - 1];
+      return { future: s.future.slice(0, -1), past: [...s.past, s.config.build], config: rewire(s.config, { ...s.config, build }), touched: true };
+    }),
+  movePick: (pick, delta) => {
+    const { moves = {}, extras = [] } = get().config.build ?? {};
+    const shifted = (from: [number, number, number]) => from.map((v, k) => round(v + delta[k])) as [number, number, number];
+    if (typeof pick === 'number') get().adjust({ extras: extras.map((e, i) => (i === pick ? { ...e, at: shifted(e.at) } : e)) });
+    else get().adjust({ moves: { ...moves, [pick]: clampMove(pick, shifted(clampMove(pick, moves[pick] ?? [0, 0, 0]))) } });
+  },
   config: defaultLego(),
   touched: false,
   progress: NO_PROGRESS,
@@ -52,14 +83,14 @@ export const useLegoStore = create<LegoState>((set) => ({
   adjust: (patch) =>
     set((s) => {
       const build = { ...s.config.build, ...patch };
-      return { config: rewire(s.config, { ...s.config, build }), touched: true };
+      return { config: rewire(s.config, { ...s.config, build }), touched: true, past: [...s.past, s.config.build].slice(-MAX_UNDO), future: [] };
     }),
   update: (patch) => set((s) => ({ config: { ...s.config, ...patch }, touched: true })),
   setHub: (hub) =>
     set((s) => {
       if (hub === s.config.hub) return s;
       const after = { ...s.config, hub, ports: defaultLego(hub).ports, build: undefined };
-      return { config: rewire(s.config, after), touched: true };
+      return { config: rewire(s.config, after), touched: true, past: [], future: [] };
     }),
   plug: (port, device) =>
     set((s) => {
@@ -119,6 +150,8 @@ registerStudio('lego', {
       touched: Boolean(lego),
       progress: NO_PROGRESS,
       lastRun: { output: [], error: null },
+      past: [],
+      future: [],
     });
   },
   subscribe: (onChange) => {

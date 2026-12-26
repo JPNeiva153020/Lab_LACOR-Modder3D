@@ -22,7 +22,7 @@ const COLOR_NAME: Record<LegoColor, string> = {
   blue: 'Azul', purple: 'Roxo', white: 'Branco', gray: 'Cinza', black: 'Preto',
 };
 
-function Swatches({ id, label, value, onChange }: { id: string; label: string; value: LegoColor | undefined; onChange: (color: LegoColor) => void }) {
+export function Swatches({ id, label, value, onChange }: { id: string; label: string; value: LegoColor | undefined; onChange: (color: LegoColor) => void }) {
   return (
     <div role="group" aria-label={`Cor: ${label}`} data-testid={id}>
       <span className="text-ink-2">{label}</span>
@@ -167,7 +167,7 @@ export function RobotSetup({ config }: { config: LegoSection }) {
             ))}
           </tbody>
         </table>
-        <p className="mt-1 text-[11px] text-ink-2 leading-snug">Cada peça tem o peso publicado dela; o sinal ≈ marca as que não têm. Reforços que a equipe puser não entram na soma. Pese o robô pronto e escreva o valor acima para a simulação usar o real.</p>
+        <p className="mt-1 text-[11px] text-ink-2 leading-snug">Cada peça tem o peso publicado dela; o sinal ≈ marca as que não têm. O que a equipe puser na montagem livre entra na soma. Pese o robô pronto e escreva o valor acima para a simulação usar o real.</p>
       </details>
     </fieldset>
   );

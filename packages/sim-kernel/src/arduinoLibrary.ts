@@ -56,6 +56,142 @@ void __printFloat(float valor, int casas) {
     resto -= digito;
   }
 }
+void __printBase(unsigned long valor, int base) {
+  byte digitos[32];
+  int n = 0;
+  int bits = base == 16 ? 4 : base == 8 ? 3 : base == 2 ? 1 : 0;
+  do {
+    digitos[n] = bits ? valor & (base - 1) : valor % base;
+    n++;
+    valor = bits ? valor >> bits : valor / base;
+  } while (valor > 0);
+  while (n > 0) { n--; __put(digitos[n] < 10 ? '0' + digitos[n] : 'A' - 10 + digitos[n]); }
+}
+int __length(int t) {
+  int n = 0;
+  while (__peek(t + n) != 0) n++;
+  return n;
+}
+void __printText(int t) {
+  char c = __peek(t);
+  while (c != 0) { __put(c); t++; c = __peek(t); }
+}
+void __printPiece(int t, int de, int ate) {
+  if (de > ate) { int x = de; de = ate; ate = x; }
+  int n = __length(t);
+  if (de < 0) de = 0;
+  if (ate > n) ate = n;
+  while (de < ate) { __put(__peek(t + de)); de++; }
+}
+void __copy(int de, int para, int cabem) {
+  char c = __peek(de);
+  while (c != 0 && cabem > 0) { __poke(para, c); de++; para++; cabem--; c = __peek(de); }
+  __poke(para, 0);
+}
+int __compare(int a, int b) {
+  while (__peek(a) != 0 && __peek(a) == __peek(b)) { a++; b++; }
+  return (__peek(a) & 255) - (__peek(b) & 255);
+}
+int __charAt(int t, int i) {
+  if (i < 0 || i >= __length(t)) return 0;
+  return __peek(t + i);
+}
+void __setCharAt(int t, int i, char c) {
+  if (i >= 0 && i < __length(t)) __poke(t + i, c);
+}
+int __findChar(int t, char c, int de) {
+  int n = __length(t);
+  for (int i = max(de, 0); i < n; i++) if (__peek(t + i) == c) return i;
+  return -1;
+}
+int __find(int t, int busca, int de) {
+  int n = __length(t) - __length(busca);
+  for (int i = max(de, 0); i <= n; i++) {
+    int j = 0;
+    while (__peek(busca + j) != 0 && __peek(t + i + j) == __peek(busca + j)) j++;
+    if (__peek(busca + j) == 0) return i;
+  }
+  return -1;
+}
+int __startsWith(int t, int busca) {
+  while (__peek(busca) != 0) {
+    if (__peek(t) != __peek(busca)) return 0;
+    t++;
+    busca++;
+  }
+  return 1;
+}
+int __endsWith(int t, int busca) {
+  int sobra = __length(t) - __length(busca);
+  return sobra >= 0 && __compare(t + sobra, busca) == 0;
+}
+void __toUpperCase(int t) {
+  for (char c = __peek(t); c != 0; c = __peek(t)) { if (c >= 'a' && c <= 'z') __poke(t, c - 32); t++; }
+}
+void __toLowerCase(int t) {
+  for (char c = __peek(t); c != 0; c = __peek(t)) { if (c >= 'A' && c <= 'Z') __poke(t, c + 32); t++; }
+}
+int __isSpace(char c) { return c == ' ' || (c >= 9 && c <= 13); }
+void __trim(int t) {
+  int de = 0;
+  while (__isSpace(__peek(t + de))) de++;
+  int n = __length(t);
+  while (n > de && __isSpace(__peek(t + n - 1))) n--;
+  for (int i = de; i < n; i++) __poke(t + i - de, __peek(t + i));
+  __poke(t + n - de, 0);
+}
+long __toInt(int t) {
+  while (__isSpace(__peek(t))) t++;
+  bool menos = __peek(t) == '-';
+  if (menos || __peek(t) == '+') t++;
+  long valor = 0;
+  while (__isDigit(__peek(t))) { valor = valor * 10 + (__peek(t) - '0'); t++; }
+  return menos ? -valor : valor;
+}
+float __toFloat(int t) {
+  while (__isSpace(__peek(t))) t++;
+  bool menos = __peek(t) == '-';
+  if (menos || __peek(t) == '+') t++;
+  float valor = 0;
+  float casa = 1;
+  while (__isDigit(__peek(t))) { valor = valor * 10 + (__peek(t) - '0'); t++; }
+  if (__peek(t) == '.') t++;
+  while (__isDigit(__peek(t))) { valor = valor * 10 + (__peek(t) - '0'); casa = casa * 10; t++; }
+  valor = valor / casa;
+  return menos ? -valor : valor;
+}
+int __isDigit(char c) { return c >= '0' && c <= '9'; }
+int __isAlpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+// A letra que peek() e parseInt() olharam sem gastar, mais 1; 0 = nenhuma
+int __available() { return __held > 0 || __arrived(); }
+int __peekSerial() {
+  if (__held == 0 && __arrived()) __held = __receive() + 1;
+  return __held - 1;
+}
+int __read() {
+  int c = __peekSerial();
+  __held = 0;
+  return c;
+}
+int __wait() {
+  unsigned long inicio = millis();
+  while (!__available()) if (millis() - inicio >= 1000) return -1;
+  return __read();
+}
+void __readUntil(int fim) {
+  int c = __wait();
+  while (c >= 0 && c != fim) { __put(c); c = __wait(); }
+}
+long __parseInt() {
+  int c = __wait();
+  while (c >= 0 && c != '-' && !__isDigit(c)) c = __wait();
+  bool menos = c == '-';
+  if (menos) c = __wait();
+  long valor = 0;
+  while (__isDigit(c)) { valor = valor * 10 + (c - '0'); c = __wait(); }
+  if (c >= 0) __held = c + 1;
+  return menos ? -valor : valor;
+}
 `;
 
 let parsed: Map<string, FunctionDecl> | null = null;
@@ -70,5 +206,8 @@ export const LIBRARY_CALLS: Record<string, { name: string; params: number; defau
   map: { name: '__map', params: 5 },
   round: { name: '__round', params: 1 },
   randomSeed: { name: '__randomSeed', params: 1 },
+  isDigit: { name: '__isDigit', params: 1 },
+  isAlpha: { name: '__isAlpha', params: 1 },
+  isSpace: { name: '__isSpace', params: 1 },
   pulseIn: { name: '__pulseIn', params: 3, defaults: [1_000_000] },
 };

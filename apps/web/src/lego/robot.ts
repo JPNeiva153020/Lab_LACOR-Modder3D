@@ -245,8 +245,7 @@ export class LegoRobot {
   readColor(device: LegoDevice): Rgb {
     const { pose, seed } = this.now();
     const [sin, cos] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
-    const { colorAheadMm, colorSideMm, colorHeightMm } = this.layout.build;
-    const side = device === 'color_left' ? -colorSideMm : device === 'color_right' ? colorSideMm : 0;
+    const { aheadMm: colorAheadMm, sideMm: side, heightMm: colorHeightMm } = this.layout.eyes[device]!;
     const spot = colorHeightMm * SPOT_PER_MM;
     const sum = [0, 0, 0];
     for (const [a, b] of SPOT) {
@@ -494,7 +493,7 @@ export class LegoRobot {
       plug(port, ['distance'], 'um sensor de distância');
       return new PyObject('UltrasonicSensor', {
         distance: slow('distance', [], () => {
-          const mm = this.ahead(this.layout.distanceFrontMm);
+          const mm = Math.min(this.ahead(this.layout.distanceFrontMm), this.layout.blockedMm ?? Infinity);
           // Alcance da ficha: 50 a 2000 mm no SPIKE, 30 a 2550 mm no EV3
           return hub === 'spike' ? Math.max(50, Math.min(2000, mm)) : mm >= 1950 ? 2550 : Math.max(30, mm);
         }),

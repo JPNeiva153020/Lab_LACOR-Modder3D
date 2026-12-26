@@ -39,6 +39,7 @@ import {
   type LineTrackTemplateId,
   type MotorPresetId,
   type RobotArenaConfig,
+  type FirmwareSensors,
   type FirmwareStep,
   type SumoRivalId,
   type WheelTypeId,
@@ -46,6 +47,7 @@ import {
 import {
   buildArenaRobotMesh,
   buildArenaStageMesh,
+  lineTrackOf,
   type ArenaRobotVisual,
   type ArenaStageVisual,
 } from '../scene/robotArenaBuilder.js';
@@ -53,6 +55,7 @@ import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { wiredColors } from '../sim/benchInputs.js';
 import { followsWiring, stepFirmwareRobot } from '../sim/firmwareRobot.js';
 import { lineVolts, resolveRobotWiring } from '../sim/robotWiring.js';
+import { describeView, SerialCamera } from '../sim/serialCamera.js';
 import { simController, simLiveState } from '../sim/simController.js';
 import { LACOR_CAD_PRESETS } from '@lacor/cad-kernel';
 import { useProjectStore } from '../project/useProjectStore.js';
@@ -63,6 +66,7 @@ import { useArenaStore } from '../store/useArenaStore.js';
 import { TrackLog } from '../sim/trackLog.js';
 import { trackKeyOf } from '../sim/lapHistory.js';
 import { LapPanel } from './LapPanel.js';
+import { VisionPanel } from './VisionPanel.js';
 import { PinScope, SerialPlot } from './SignalPlots.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
@@ -261,7 +265,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       scene.remove(stageVisRef.current.root);
     }
     const stageVis = buildArenaStageMesh(cfg);
-    const robotVis = buildArenaRobotMesh(cfg, cadEvalRef.current);
+    const robotVis = buildArenaRobotMesh(cfg, cadEvalRef.current, wiringRef.current.camera?.view);
     scene.add(stageVis.root);
     scene.add(robotVis.root);
     stageVisRef.current = stageVis;
@@ -331,6 +335,13 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     let lastTime = performance.now();
     let lastUiPush = 0;
 
+    const serialCamera = new SerialCamera();
+    const watchTrack = (sensors: FirmwareSensors, dtSec: number) => {
+      const { camera } = wiringRef.current;
+      if (!camera || camera.missing || configRef.current.scenario !== 'line_follower') return;
+      serialCamera.step((line) => simController.offerSerial(line), lineTrackOf(configRef.current), sensors, camera.view, dtSec);
+    };
+
     const firmwareStep: FirmwareStep = (sensors, dtSec) =>
       simLiveState.running
         ? stepFirmwareRobot(
@@ -340,6 +351,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             dtSec,
             followsWiring(wiringRef.current, configRef.current.scenario),
             colorSidesRef.current,
+            watchTrack,
           )
         : { running: false, d5: false, d6: false, d7: false, d8: false, servoAngleD9: null };
 
@@ -602,6 +614,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     config.customCadMassGrams,
     config.compiledAssembly,
     cadEvalResult,
+    wiring.camera?.view.heightMm,
+    wiring.camera?.view.tiltDeg,
   ]);
 
   // Receive 1-click compiled Robot Assembly from Montagem 3D -> Rapier3D Arena!
@@ -681,6 +695,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     if (configRef.current.controlMode === 'firmware') handleReset();
   }, [firmwareCode]);
 
+  const updatePartAttr = useLabStore((s) => s.updatePartAttr);
+  const { camera } = wiring;
+  const camPose = { xMm: telemetry.posMm[0], zMm: telemetry.posMm[2], yawRad: (telemetry.yawDeg * Math.PI) / 180 };
   const wired = followsWiring(wiring, config.scenario);
   const duel = config.scenario === 'sumo_push' && (config.sumoRival ?? 'box') !== 'box';
   const codeDrivesWheels = config.controlMode === 'firmware' && wired && wiring.motors !== null;
@@ -1441,6 +1458,25 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         </div>
 
         {config.scenario === 'line_follower' && <LapPanel onExport={exportTelemetry} canExport={() => !trackLog.isEmpty} />}
+
+        {active && camera && config.scenario === 'line_follower' && config.controlMode === 'firmware' && (
+          <div data-testid="arena-camera" className="rounded border border-line bg-input">
+            <VisionPanel
+              camera={camera.view}
+              track={lineTrackOf(config)}
+              pose={camPose}
+              objects={telemetry.objects}
+              reading={
+                camera.missing ?? `Serial: ${describeView(lineTrackOf(config), { pose: camPose, objects: telemetry.objects }, camera.view)}`
+              }
+              onChange={(next) => {
+                for (const key of ['heightMm', 'tiltDeg', 'fovDeg', 'threshold'] as const) {
+                  if (next[key] !== camera.view[key]) updatePartAttr(camera.partId, key, next[key]);
+                }
+              }}
+            />
+          </div>
+        )}
 
         {active && config.controlMode === 'firmware' && (
           <div className="rounded border border-line bg-input">

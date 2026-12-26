@@ -10,7 +10,7 @@ import {
 
 describe('@lacor/catalog', () => {
   it('contains every detailed component with valid physical dimensions and mass', () => {
-    expect(CATALOG_COMPONENTS).toHaveLength(26);
+    expect(CATALOG_COMPONENTS).toHaveLength(27);
     for (const comp of CATALOG_COMPONENTS) {
       expect(comp.physical.dimensionsMm.width).toBeGreaterThan(0);
       expect(comp.physical.dimensionsMm.depth).toBeGreaterThan(0);
@@ -38,7 +38,7 @@ describe('@lacor/catalog', () => {
   });
 
   it('validates all LACOR presets reference existing catalog components and pins', () => {
-    expect(LACOR_PRESETS).toHaveLength(9);
+    expect(LACOR_PRESETS).toHaveLength(10);
     for (const preset of LACOR_PRESETS) {
       const partMap = new Map(preset.circuit.parts.map((p) => [p.instanceId, p]));
       for (const part of preset.circuit.parts) {

@@ -9,6 +9,7 @@ describe('fiação do robô', () => {
   it('o modelo de seguidor está completo', () => {
     expect(wiringOf()).toEqual({
       motors: { left: { forward: 'D5', reverse: 'D6' }, right: { forward: 'D9', reverse: 'D10' } },
+      camera: null,
       line: ['A0', 'A1', 'A2', 'A3', 'A4'],
       missing: [],
     });
