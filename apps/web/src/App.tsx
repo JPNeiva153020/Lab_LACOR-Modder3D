@@ -9,7 +9,9 @@ import { StatusBar } from './components/StatusBar.js';
 import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
+import { AccountDialog } from './components/AccountDialog.js';
 import { AppearanceDialog } from './components/AppearanceDialog.js';
+import { useCloudStore } from './cloud/useCloudStore.js';
 import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
 import { findMission } from './project/missions.js';
@@ -66,8 +68,9 @@ export function App() {
   }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted, legoMounted]);
 
   useEffect(() => {
-    void useProjectStore.getState().init();
+    void useCloudStore.getState().start();
   }, []);
+  const accountOpen = useCloudStore((s) => s.dialogOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -241,6 +244,7 @@ export function App() {
       {paletteOpen && <CommandPalette />}
       {partsOpen && currentId && <PartsDialog />}
       {appearanceOpen && <AppearanceDialog />}
+      {accountOpen && <AccountDialog />}
       {notice && (
         <div
           role="alert"

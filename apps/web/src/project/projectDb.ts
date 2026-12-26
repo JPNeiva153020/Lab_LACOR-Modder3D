@@ -1,7 +1,7 @@
 import type { LacorProjectV2, ProjectCategory } from '@lacor/schema';
 
 const DB_NAME = 'lacor_modder3d';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /** Resumo exibido na tela inicial, separado do documento para listar sem carregar malhas. */
 export interface ProjectSummary {
@@ -11,6 +11,20 @@ export interface ProjectSummary {
   createdAt: string;
   updatedAt: string;
   partCount: number;
+}
+
+/** Liga um projeto deste navegador à conta que o guarda na nuvem. Sem ligação, ele é só daqui. */
+export interface CloudLink {
+  projectId: string;
+  userId: string;
+  /** Revisão da nuvem que este navegador conhece; 0 quando ainda não subiu. */
+  rev: number;
+  /** `updatedAt` do projeto quando ficou igual à nuvem; diferente do atual = falta enviar. */
+  syncedAt: string | null;
+  /** `updatedAt` do último envio sem resposta: reconhece o próprio envio se a rede cair. */
+  sending?: string;
+  /** Excluído aqui, falta excluir na nuvem. */
+  deleted?: boolean;
 }
 
 export class ProjectConflictError extends Error {
@@ -28,6 +42,12 @@ export interface ProjectRepository {
    */
   put: (project: LacorProjectV2, expectedUpdatedAt: string | null) => Promise<void>;
   remove: (projectId: string) => Promise<void>;
+  links: () => Promise<CloudLink[]>;
+  /** Lê e troca a ligação em um passo só; devolver null apaga. */
+  editLink: (
+    projectId: string,
+    edit: (previous: CloudLink | null) => CloudLink | null,
+  ) => Promise<void>;
 }
 
 export function summarize(project: LacorProjectV2): ProjectSummary {
@@ -60,9 +80,12 @@ function whenDone(tx: IDBTransaction): Promise<void> {
 
 export async function openIndexedDbRepository(factory: IDBFactory): Promise<ProjectRepository> {
   const opening = factory.open(DB_NAME, DB_VERSION);
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore('docs', { keyPath: 'projectId' });
-    opening.result.createObjectStore('summaries', { keyPath: 'projectId' });
+  opening.onupgradeneeded = (event) => {
+    if (event.oldVersion < 1) {
+      opening.result.createObjectStore('docs', { keyPath: 'projectId' });
+      opening.result.createObjectStore('summaries', { keyPath: 'projectId' });
+    }
+    opening.result.createObjectStore('links', { keyPath: 'projectId' });
   };
   const db = await asPromise(opening);
   db.onversionchange = () => db.close();
@@ -98,12 +121,23 @@ export async function openIndexedDbRepository(factory: IDBFactory): Promise<Proj
       tx.objectStore('summaries').delete(projectId);
       await whenDone(tx);
     },
+    links: () => asPromise(db.transaction('links').objectStore('links').getAll()) as Promise<CloudLink[]>,
+    editLink: async (projectId, edit) => {
+      const tx = db.transaction('links', 'readwrite');
+      const done = whenDone(tx);
+      const store = tx.objectStore('links');
+      const next = edit(((await asPromise(store.get(projectId))) as CloudLink | undefined) ?? null);
+      if (next) store.put(next);
+      else store.delete(projectId);
+      await done;
+    },
   };
 }
 
 /** Usado quando o navegador bloqueia IndexedDB; a interface avisa que nada fica salvo. */
 export function createMemoryRepository(): ProjectRepository {
   const docs = new Map<string, LacorProjectV2>();
+  const links = new Map<string, CloudLink>();
   return {
     list: async () => [...docs.values()].map(summarize).sort(byRecent),
     get: async (id) => docs.get(id) ?? null,
@@ -114,6 +148,12 @@ export function createMemoryRepository(): ProjectRepository {
     },
     remove: async (id) => {
       docs.delete(id);
+    },
+    links: async () => [...links.values()],
+    editLink: async (id, edit) => {
+      const next = edit(links.get(id) ?? null);
+      if (next) links.set(id, next);
+      else links.delete(id);
     },
   };
 }
