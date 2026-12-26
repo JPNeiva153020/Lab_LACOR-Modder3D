@@ -10,9 +10,14 @@ import type { CloudClient } from './client.js';
 import { CLOUD_KEY, CLOUD_URL, TERMS_VERSION, cloudAvailable } from './config.js';
 import { clearSession, loadUser, saveUser, setRemember, type CloudUser } from './session.js';
 import { RemoteError, syncProjects } from './syncEngine.js';
+import { useLabStore } from '../store/useLabStore.js';
 
 const PUSH_DELAY_MS = 4000;
 const RETRY_MS = 60_000;
+/** Com projeto de equipe, procura novidades dos colegas nesse intervalo. */
+const TEAM_POLL_MS = 15_000;
+/** Sem equipe ainda: serve para notar o primeiro colega e o que veio de outro aparelho. */
+const IDLE_POLL_MS = 60_000;
 
 export type CloudPhase = 'signed_out' | 'code' | 'terms' | 'ready';
 export type SyncState = 'synced' | 'syncing' | 'offline' | 'problem';
@@ -20,6 +25,9 @@ export type SyncState = 'synced' | 'syncing' | 'offline' | 'problem';
 interface CloudState {
   phase: CloudPhase;
   email: string;
+  userId: string | null;
+  name: string;
+  canTeach: boolean;
   sync: SyncState;
   /** O que não deu certo, em palavras para a pessoa. */
   message: string | null;
@@ -30,7 +38,8 @@ interface CloudState {
   sendCode: (email: string, ownComputer: boolean) => Promise<void>;
   verifyCode: (code: string) => Promise<void>;
   restart: () => void;
-  acceptTerms: () => Promise<void>;
+  /** Também serve para trocar o nome. */
+  acceptTerms: (name: string) => Promise<void>;
   syncNow: () => Promise<void>;
   uploadLocal: (projectIds: string[]) => Promise<void>;
   /** Devolve quantas mudanças não subiram; com `force`, sai mesmo assim e os projetos ficam aqui. */
@@ -42,7 +51,7 @@ interface CloudState {
 let user: CloudUser | null = null;
 let client: Promise<CloudClient> | null = null;
 /** Baixado só por quem usa conta; a condição direta tira o arquivo do build sem nuvem. */
-const cloud = () =>
+export const cloud = () =>
   (client ??= import.meta.env.VITE_CLOUD_URL
     ? import('./client.js').then((m) => m.createCloudClient(CLOUD_URL, CLOUD_KEY))
     : Promise.reject(new Error('Este site não tem contas.')));
@@ -50,9 +59,33 @@ const cloud = () =>
 let timer: ReturnType<typeof setTimeout> | null = null;
 let running: Promise<void> | null = null;
 let again = false;
+let lastSync = 0;
 let starting: Promise<void> | null = null;
 
 const textOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Trocar o projeto no meio de uma simulação ou volta na pista faria a pessoa recomeçar. */
+function simulatingId(): string | null {
+  const { currentId, homeOpen, viewing } = useProjectStore.getState();
+  const { simRunning, workspaceTab } = useLabStore.getState();
+  return !homeOpen && !viewing && (simRunning || workspaceTab === 'arena') ? currentId : null;
+}
+
+/** Endereço de um link de leitura. Depois do # nada vai para o servidor do site. */
+export const viewLink = (token: string) => `${location.origin}${location.pathname}#ver=${token}`;
+
+async function openViewLink(): Promise<void> {
+  const token = /^#ver=([0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if (!token) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const doc = await (await cloud()).view(token);
+    if (doc) await useProjectStore.getState().viewProject(doc, 'um projeto compartilhado');
+    else useProjectStore.setState({ notice: 'Este link foi desligado por quem compartilhou.' });
+  } catch {
+    useProjectStore.setState({ notice: 'Não foi possível abrir o link. Confira a internet e tente de novo.' });
+  }
+}
 
 /** Uma aba por vez sincroniza; as outras leem o mesmo banco local. */
 const oneTab = (task: () => Promise<void>): Promise<void> =>
@@ -68,11 +101,12 @@ export const useCloudStore = create<CloudState>((set, get) => {
   const runSync = async () => {
     const userId = user?.id;
     if (!userId) return;
+    lastSync = Date.now();
     set({ sync: 'syncing' });
     try {
       const { projects } = await cloud();
       await oneTab(async () => {
-        const result = await syncProjects(projectRepository(), projects, userId);
+        const result = await syncProjects(projectRepository(), projects, userId, undefined, simulatingId());
         await useProjectStore.getState().applySync(result);
         const kinds = result.failed.map((f) => f.kind);
         // Mudou enquanto subia, aqui ou em outro aparelho: mais uma passada.
@@ -111,14 +145,24 @@ export const useCloudStore = create<CloudState>((set, get) => {
     clearSession();
     client = null;
     await useProjectStore.getState().setAccount(null, keepOpen);
-    set({ phase: 'signed_out', email: '', sync: 'synced', message });
+    set({ phase: 'signed_out', email: '', userId: null, name: '', canTeach: false, sync: 'synced', message });
+  };
+
+  /** O convite pode ter virado de professor depois da última entrada. */
+  const refreshProfile = async () => {
+    const profile = await cloud().then((c) => c.profile()).catch(() => null);
+    if (!user || !profile) return;
+    user = { ...user, name: profile.name, canTeach: profile.canTeach };
+    saveUser(user);
+    set({ name: user.name, canTeach: user.canTeach });
   };
 
   const enter = async () => {
     if (!user) return;
     await useProjectStore.getState().setAccount(user.id);
-    set({ phase: 'ready', email: user.email, message: null });
+    set({ phase: 'ready', email: user.email, userId: user.id, name: user.name, canTeach: user.canTeach, message: null });
     await get().syncNow();
+    void refreshProfile();
   };
 
   const run = async (task: () => Promise<void>) => {
@@ -147,6 +191,9 @@ export const useCloudStore = create<CloudState>((set, get) => {
   return {
     phase: 'signed_out',
     email: '',
+    userId: null,
+    name: '',
+    canTeach: false,
     sync: 'synced',
     message: null,
     busy: false,
@@ -161,12 +208,20 @@ export const useCloudStore = create<CloudState>((set, get) => {
         if (!cloudAvailable) return;
         setLocalChangeListener(() => schedule(PUSH_DELAY_MS));
         window.addEventListener('online', () => schedule(0));
+        window.addEventListener('hashchange', () => void openViewLink());
+        setInterval(() => {
+          const { phase, sync } = get();
+          const wait = Object.keys(useProjectStore.getState().teams).length > 0 ? TEAM_POLL_MS : IDLE_POLL_MS;
+          if (phase !== 'ready' || sync === 'syncing' || document.visibilityState !== 'visible') return;
+          if (Date.now() - lastSync >= wait - 1000) schedule(0);
+        }, TEAM_POLL_MS);
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') schedule(0);
         });
+        void openViewLink();
         if (!user) return;
         if (user.terms === TERMS_VERSION) await enter();
-        else set({ phase: 'terms', email: user.email });
+        else set({ phase: 'terms', email: user.email, name: user.name });
       })()),
 
     sendCode: (email, ownComputer) =>
@@ -182,10 +237,10 @@ export const useCloudStore = create<CloudState>((set, get) => {
         const api = await cloud();
         const found = await api.verifyCode(get().email, code.replace(/\D/g, ''));
         const profile = await api.profile();
-        user = { ...found, terms: profile?.termsVersion ?? '' };
+        user = { ...found, terms: profile?.termsVersion ?? '', name: profile?.name ?? '', canTeach: profile?.canTeach ?? false };
         saveUser(user);
         if (user.terms === TERMS_VERSION) await enter();
-        else set({ phase: 'terms' });
+        else set({ phase: 'terms', name: user.name });
       }),
 
     restart: () => {
@@ -193,11 +248,11 @@ export const useCloudStore = create<CloudState>((set, get) => {
       else set({ phase: 'signed_out', message: null });
     },
 
-    acceptTerms: () =>
+    acceptTerms: (name) =>
       run(async () => {
         if (!user) return;
-        await (await cloud()).acceptTerms(TERMS_VERSION);
-        user = { ...user, terms: TERMS_VERSION };
+        await (await cloud()).acceptTerms(TERMS_VERSION, name);
+        user = { ...user, terms: TERMS_VERSION, name: name.trim() };
         saveUser(user);
         await enter();
       }),
@@ -257,7 +312,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
           const found = await api.projects.get(projectId);
           if (found) projects.push(found.doc);
         }
-        const data = { exportedAt: new Date().toISOString(), email: get().email, profile: await api.profile(), projects };
+        const data = { exportedAt: new Date().toISOString(), email: get().email, profile: await api.profile(), ...(await api.call<object>('export_my_data')), projects };
         const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
         const a = document.createElement('a');
         a.href = url;

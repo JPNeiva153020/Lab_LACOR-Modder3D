@@ -12,9 +12,11 @@ const FIELD = 'w-full h-9 px-2.5 rounded bg-input border border-line text-[13px]
 function Privacy() {
   return (
     <ul className="list-disc pl-4 space-y-1 text-ink-2">
-      <li>Guardamos seu e-mail, seus projetos e a data em que você aceitou este texto.</li>
+      <li>Guardamos seu e-mail, seu nome, seus projetos, suas turmas e a data em que você aceitou este texto.</li>
       <li>Tudo fica em São Paulo, no serviço Supabase, que também registra data e endereço IP das entradas.</li>
-      <li>Só você vê seus projetos. Quem administra o banco tem acesso técnico para fazer manutenção.</li>
+      <li>Só você vê seus projetos, a não ser que você compartilhe com a equipe ou por link.</li>
+      <li>O professor da turma vê seu nome e o que você entregar. Os colegas de turma não veem.</li>
+      <li>Quem administra o banco tem acesso técnico para fazer manutenção.</li>
       <li>Não há anúncios, e seus dados não são vendidos nem usados para traçar perfil.</li>
       <li>Você pode baixar tudo ou apagar a conta quando quiser, nesta mesma janela.</li>
       <li>Este é um piloto: mantenha uma cópia em arquivo do que for importante.</li>
@@ -93,16 +95,21 @@ function Code() {
 
 function Terms() {
   const { acceptTerms, restart, busy } = useCloudStore();
+  const [name, setName] = useState(useCloudStore.getState().name);
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        void acceptTerms();
+        void acceptTerms(name);
       }}
     >
       <h3 className="font-medium">O que a conta guarda</h3>
       <Privacy />
+      <label className="block space-y-1">
+        <span>Nome que o professor e a equipe vão ver</span>
+        <input required minLength={2} maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
+      </label>
       <label className="flex gap-2">
         <input type="checkbox" required />
         <span>
@@ -116,7 +123,7 @@ function Terms() {
       </label>
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={PRIMARY}>
-          Criar conta
+          Continuar
         </button>
         <button type="button" onClick={restart} className={PLAIN}>
           Cancelar
@@ -127,11 +134,13 @@ function Terms() {
 }
 
 function Account() {
-  const { email, sync, busy, syncNow, uploadLocal, signOut, exportData, deleteAccount } = useCloudStore();
+  const { email, name, acceptTerms, sync, busy, syncNow, uploadLocal, signOut, exportData, deleteAccount } = useCloudStore();
   const projects = useProjectStore((s) => s.projects);
   const cloud = useProjectStore((s) => s.cloud);
   const localOnly = projects.filter((p) => !cloud[p.projectId]).map((p) => p.projectId);
   const [left, setLeft] = useState(0);
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
   const [deleting, setDeleting] = useState(false);
   const [typed, setTyped] = useState('');
   return (
@@ -139,6 +148,21 @@ function Account() {
       <p>
         Você entrou como <strong className="font-medium">{email}</strong>.
       </p>
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void acceptTerms(draft);
+        }}
+      >
+        <label className="flex-1 space-y-1">
+          <span>Nome que o professor e a equipe veem</span>
+          <input required minLength={2} maxLength={60} value={draft} onChange={(e) => setDraft(e.target.value)} className={FIELD} />
+        </label>
+        <button type="submit" disabled={busy || draft.trim() === name} className={PLAIN}>
+          Salvar
+        </button>
+      </form>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={sync === 'syncing'} onClick={() => void syncNow()} className={PLAIN}>
           {sync === 'syncing' ? 'Sincronizando…' : 'Sincronizar agora'}
@@ -192,7 +216,8 @@ function Account() {
             }}
           >
             <p>
-              A conta e todos os projetos na nuvem somem de vez. Os que estão neste computador ficam aqui, visíveis
+              A conta, os projetos na nuvem, as entregas e as turmas que você criou somem de vez. Projetos seus somem
+              também para a equipe. Os que estão neste computador ficam aqui, visíveis
               para quem usar este navegador.
             </p>
             <label className="block space-y-1">

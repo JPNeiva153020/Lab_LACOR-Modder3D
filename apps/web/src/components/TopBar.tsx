@@ -232,6 +232,7 @@ export function TopBar() {
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
   const setAppearanceOpen = useUiStore((s) => s.setAppearanceOpen);
+  const viewing = useProjectStore((s) => s.viewing);
   const history = useStudioHistory((s) => s[tab]);
   const saveFailed = !persistent || saveStatus === 'error';
 
@@ -247,7 +248,7 @@ export function TopBar() {
           role="status"
           className={`hidden xl:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
         >
-          {persistent ? SAVE_LABEL[saveStatus] : 'Não salvo'}
+          {viewing ? 'Só vendo' : persistent ? SAVE_LABEL[saveStatus] : 'Não salvo'}
         </span>
       </div>
 

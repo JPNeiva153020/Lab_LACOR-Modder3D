@@ -1,4 +1,7 @@
 import type { LacorProjectV2, ProjectCategory } from '@lacor/schema';
+import type { Fingerprint } from '../cloud/mergeProjects.js';
+
+export type TeamRole = 'owner' | 'member';
 
 const DB_NAME = 'lacor_modder3d';
 const DB_VERSION = 2;
@@ -21,6 +24,10 @@ export interface CloudLink {
   rev: number;
   /** `updatedAt` do projeto quando ficou igual à nuvem; diferente do atual = falta enviar. */
   syncedAt: string | null;
+  /** O que cada parte continha na última vez em que ficou igual à nuvem. */
+  base?: Fingerprint;
+  /** Projeto de equipe: a pessoa é dona ou entrou pelo código. */
+  team?: TeamRole | null;
   /** `updatedAt` do último envio sem resposta: reconhece o próprio envio se a rede cair. */
   sending?: string;
   /** Excluído aqui, falta excluir na nuvem. */
