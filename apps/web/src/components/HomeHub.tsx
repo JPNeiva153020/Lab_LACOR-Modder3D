@@ -10,6 +10,7 @@ import {
   FilePlus2,
   FolderOpen,
   GraduationCap,
+  History,
   Palette,
   Route,
   Search,
@@ -32,7 +33,9 @@ import { cloudAvailable } from '../cloud/config.js';
 import { useCloudStore, type SyncState } from '../cloud/useCloudStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { ClassesArea } from './ClassesArea.js';
+import { TrashPanel, VersionsDialog } from './HistoryPanels.js';
 import { JoinForm } from './JoinForm.js';
+import { TourInvite } from './Tour.js';
 import { ShareDialog } from './ShareDialog.js';
 import { Thumb } from './Thumb.js';
 
@@ -104,6 +107,7 @@ export function HomeHub() {
   const cloud = useProjectStore((s) => s.cloud);
   const hiddenCount = useProjectStore((s) => s.hiddenCount);
   const signedIn = useCloudStore((s) => s.phase === 'ready');
+  const waiting = useCloudStore((s) => s.phase === 'waiting');
   const sync = useCloudStore((s) => s.sync);
   const persistent = useProjectStore((s) => s.persistent);
   const busy = useProjectStore((s) => s.busy);
@@ -112,6 +116,7 @@ export function HomeHub() {
   const [query, setQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const teams = useProjectStore((s) => s.teams);
+  const [versionsOf, setVersionsOf] = useState<{ projectId: string; name: string } | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [picked, setArea] = useState<Area>(readArea);
   const area = picked === 'classes' && !signedIn ? 'training' : picked;
@@ -133,6 +138,9 @@ export function HomeHub() {
         <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-[20px] font-semibold tracking-tight">Lab LACOR Modder3D</h1>
           <div className="flex-1" />
+          <button type="button" data-testid="btn-tour" onClick={() => useUiStore.getState().setTourStep(0)} className="h-9 px-3 rounded bg-raised hover:bg-raised/70 text-[13px]">
+            Tutorial
+          </button>
           <button
             type="button"
             data-testid="btn-open-file"
@@ -150,7 +158,7 @@ export function HomeHub() {
               className="h-9 px-3 rounded bg-raised hover:bg-raised/70 text-[13px] flex items-center gap-2"
             >
               <CircleUser className="w-4 h-4" />
-              {signedIn ? 'Minha conta' : 'Entrar'}
+              {signedIn || waiting ? 'Minha conta' : 'Entrar'}
             </button>
           )}
           <button
@@ -181,6 +189,8 @@ export function HomeHub() {
             Este navegador bloqueou o armazenamento local. Exporte o projeto antes de fechar a aba.
           </p>
         )}
+
+        <TourInvite />
 
         <div role="group" aria-label="Área" className="mt-7 flex gap-6 border-b border-line">
           {[...AREAS, ...(signedIn ? [{ id: 'classes' as const, label: 'Turmas' }] : [])].map(({ id, label }) => (
@@ -261,6 +271,18 @@ export function HomeHub() {
                 ))}
               </ol>
             </section>
+
+            {area === 'events' && (
+              <section className="mt-10 p-4 rounded-md bg-panel flex flex-wrap items-center gap-4">
+                <div className="flex-1 min-w-[220px] text-[13px]">
+                  <h2 className="text-[14px] font-medium">Duelo de sumô</h2>
+                  <p className="text-ink-2">Dois robôs no mesmo dojô: contra outra pessoa pela internet ou neste computador.</p>
+                </div>
+                <button type="button" data-testid="btn-duel" onClick={() => useUiStore.getState().setDuelOpen(true)} className="h-9 px-4 rounded bg-accent-solid text-white text-[13px] font-medium">
+                  Abrir o duelo
+                </button>
+              </section>
+            )}
 
             {area === 'events' && (
               <p className="mt-4 text-[13px] text-ink-2">
@@ -378,9 +400,11 @@ export function HomeHub() {
                             ? 'Sair da equipe'
                             : teams[p.projectId] === 'owner'
                               ? 'Excluir para toda a equipe'
-                              : cloud[p.projectId]
-                                ? 'Excluir da conta'
-                                : 'Excluir de vez'}
+                              : cloud[p.projectId] === 'synced'
+                                ? 'Mover para a lixeira'
+                                : cloud[p.projectId]
+                                  ? 'Excluir da conta'
+                                  : 'Excluir de vez'}
                         </button>
                       </>
                     ) : (
@@ -394,6 +418,17 @@ export function HomeHub() {
                             className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
                           >
                             <Share2 className="w-4 h-4" />
+                          </button>
+                        )}
+                        {signedIn && cloud[p.projectId] && (
+                          <button
+                            type="button"
+                            aria-label={`Versões anteriores de ${p.name}`}
+                            title="Versões anteriores"
+                            onClick={() => setVersionsOf(p)}
+                            className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+                          >
+                            <History className="w-4 h-4" />
                           </button>
                         )}
                         {signedIn && !cloud[p.projectId] && (
@@ -433,7 +468,12 @@ export function HomeHub() {
               })}
             </ul>
           )}
+          {signedIn && <TrashPanel />}
         </section>
+        <footer className="mt-10 pt-4 border-t border-line text-[12px] text-ink-2">
+          © 2026 João Pedro Neiva e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema.
+        </footer>
+        {versionsOf && <VersionsDialog {...versionsOf} onClose={() => setVersionsOf(null)} />}
         {sharingId && <ShareDialog projectId={sharingId} onClose={() => setSharingId(null)} />}
       </div>
     </div>

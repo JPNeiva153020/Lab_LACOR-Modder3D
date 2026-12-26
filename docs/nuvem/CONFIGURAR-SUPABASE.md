@@ -1,6 +1,6 @@
 # Configurar o Supabase para as contas
 
-Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`, `colega@ensaio.test` ou `professor@ensaio.test`: o código aparece no terminal.
+Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`, `colega@ensaio.test`, `professor@ensaio.test` ou `direcao@ensaio.test` (cuida de uma instituição): o código aparece no terminal.
 
 ## 1. Criar o projeto
 
@@ -28,6 +28,14 @@ insert into private.invites (email, teacher) values ('prof@exemplo.org', true)
 on conflict (email) do update set teacher = true;
 ```
 
+Para uma instituição, com a primeira pessoa que vai cuidar dela. Essa pessoa inclui professores, alunos e responsáveis pelo site, sem SQL:
+
+```sql
+select private.create_institution('Escola Exemplo', 'direcao@exemplo.org');
+```
+
+Aluno com menos de 17 anos entra só pela instituição, com o e-mail do responsável.
+
 Use letras minúsculas. Tirar o convite não apaga uma conta que já existe: para isso, exclua a pessoa em **Authentication > Users**.
 
 ## 4. E-mail com o código
@@ -46,6 +54,13 @@ Copie `apps/web/.env.example` para `apps/web/.env.production.local` e preencha o
 - [ ] Um e-mail sem convite recebe a recusa.
 - [ ] Um convidado entra, salva um projeto e abre em outro computador.
 - [ ] Um professor cria turma, um aluno entrega, e outro aluno não vê a entrega.
+- [ ] Um menor entra e fica esperando; o responsável autoriza e a conta abre; ao pausar, a conta para.
+- [ ] Quem cuida da instituição inclui, tira pessoas e passa uma turma, e não vê projetos de alunos.
+- [ ] Um projeto excluído aparece na lixeira e volta; uma versão anterior abre sem mudar o projeto.
+- [ ] Duas pessoas, em computadores e navegadores diferentes, lutam no duelo e veem o mesmo placar.
+- [ ] O tutorial vai do começo ao fim, e pular funciona.
+- [ ] Cada modelo da tela inicial abre nos cinco estúdios, sem erro no console.
+- [ ] Os cabeçalhos do arquivo `_headers` chegam ao navegador (aba Rede, resposta da página).
 - [ ] Baixar os dados e apagar a conta funcionam.
 - [ ] Em **Advisors > Security**, não há alerta vermelho.
 - [ ] O texto do que a conta guarda passou por revisão jurídica.

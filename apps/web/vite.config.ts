@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -36,6 +36,29 @@ const contentSecurityPolicy = (cloudOrigin: string): Plugin => ({
     { tag: 'meta', attrs: { name: 'referrer', content: 'no-referrer' }, injectTo: 'head-prepend' },
   ],
 });
+
+/** Lido por hospedagens como a Cloudflare. O que está aqui não funciona dentro do HTML. */
+const HEADERS = `/*
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+`;
+const protection: Plugin = {
+  name: 'lacor-protection',
+  apply: 'build',
+  // Depois da minificação, que tira os comentários.
+  generateBundle(_options, bundle) {
+    for (const file of Object.values(bundle)) if (file.type === 'chunk') file.code = `${NOTICE}\n${file.code}`;
+  },
+  // Fora da lista do sw.js: a hospedagem consome este arquivo e não o entrega.
+  writeBundle: ({ dir }) => writeFileSync(join(dir ?? 'dist', '_headers'), HEADERS),
+};
+
+const NOTICE = '/*! (c) 2026 Joao Pedro Neiva & LACOR. All Rights Reserved. Proprietary: copying or reverse engineering is prohibited. */';
 
 /** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
 const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
@@ -74,7 +97,7 @@ const offline: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), offline],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), protection, offline],
   optimizeDeps: {
     exclude: ['manifold-3d'],
   },

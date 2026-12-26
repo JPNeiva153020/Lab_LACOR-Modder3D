@@ -7,4 +7,4 @@ export const CLOUD_KEY: string = import.meta.env.VITE_CLOUD_KEY ?? '';
 export const cloudAvailable = Boolean(CLOUD_URL && CLOUD_KEY);
 
 /** Muda quando o texto de "O que guardamos" mudar; a pessoa aceita de novo. */
-export const TERMS_VERSION = '2';
+export const TERMS_VERSION = '3';

@@ -1,4 +1,5 @@
 import { useProjectStore } from '../project/useProjectStore.js';
+import { useUiStore } from '../store/useUiStore.js';
 
 /** Faixa de quando se olha um projeto que não é seu. */
 export function ViewBanner() {
@@ -6,7 +7,8 @@ export function ViewBanner() {
   const name = useProjectStore((s) => s.currentName);
   const busy = useProjectStore((s) => s.busy);
   const { keepViewed, closeViewed } = useProjectStore.getState();
-  if (!viewing) return null;
+  const touring = useUiStore((s) => s.tourStep !== null);
+  if (!viewing || touring) return null;
   return (
     <div
       role="status"

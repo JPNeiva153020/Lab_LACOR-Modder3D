@@ -20,9 +20,21 @@ Se você encontrar uma vulnerabilidade de segurança neste repositório:
 - **Contas:** só entra quem tem convite, com código por e-mail e sem senha. No banco, cada pessoa só lê e grava os próprios projetos, por regra de linha (RLS) e por função. Os testes em `tests/nuvem-banco.test.ts` tentam furar essas regras.
 - **Turmas e equipes:** as tabelas de turma e entrega não têm acesso direto; cada função confere o papel da pessoa. O aluno não vê colegas nem entregas dos outros, o professor só vê o que foi entregue, e só o dono compartilha ou exclui um projeto. Vinte códigos errados em uma hora travam novas tentativas. Ver `tests/nuvem-turmas.test.ts`.
 - **Link só para ver:** o endereço tem 122 bits sorteados, vai depois do `#` (não chega ao servidor do site) e o dono pode desligar. Quem abre passa pela mesma validação de um arquivo recebido e não grava nada.
+- **Menores e instituições:** a conta com responsável não lê nem grava nada até a autorização, por regra no banco. Quem cuida da instituição não vê projetos. Ver `tests/nuvem-instituicoes.test.ts`.
+- **Duelo:** só viajam o programa compilado e a ligação dos pinos, validados por esquema; um lado só recebe o robô do outro depois que os dois enviaram. Ver `tests/nuvem-duelo.test.ts`.
 - **Chave da nuvem:** o build para se receber a chave secreta no lugar da pública.
 
-Quem hospedar o site deve enviar também o cabeçalho `Content-Security-Policy: frame-ancestors 'self'`, que não funciona dentro do HTML.
+O build gera o arquivo `_headers`, que a Cloudflare aplica sozinha: impede que outro site mostre o laboratório dentro dele, entre outras proteções. Em outra hospedagem, configure os mesmos cabeçalhos.
+
+## Proteção contra cópia
+
+O que protege, em ordem de efeito:
+
+1. **Repositório privado.** Enquanto ele for público, qualquer pessoa pode ler e baixar o código, e cópias já feitas não voltam. Só o dono da conta no GitHub muda isso, em **Settings > General > Change repository visibility**. O reporte privado de falhas descrito acima vale para repositório público; ao fechar, publique outro canal.
+2. **Licença.** O código é proprietário (`LICENSE`), e o build marca cada arquivo com o aviso de direitos. Isso não impede a cópia, mas sustenta uma reclamação.
+3. **O que tem valor fica no servidor.** Contas, turmas, projetos e regras de acesso não vão para o navegador. O build não publica o código original (sem *source maps*).
+
+Todo código que roda no navegador pode ser examinado por quem insistir. Nenhuma técnica evita isso por completo; recursos pagos futuros devem ter a parte decisiva no servidor.
 
 ## Aviso Técnico
 
