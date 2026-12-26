@@ -11,6 +11,7 @@ import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { AccountDialog } from './components/AccountDialog.js';
 import { ViewBanner } from './components/ViewBanner.js';
+import { Tour } from './components/Tour.js';
 import { AppearanceDialog } from './components/AppearanceDialog.js';
 import { useCloudStore } from './cloud/useCloudStore.js';
 import { PartsDialog } from './components/PartsDialog.js';
@@ -30,6 +31,7 @@ const AssemblyStudio = lazy(() =>
 const ArenaStudio = lazy(() =>
   import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
 );
+const DuelArena = lazy(() => import('./components/DuelArena.js').then((m) => ({ default: m.DuelArena })));
 const LegoStudio = lazy(() =>
   import('./components/LegoStudio.js').then((m) => ({ default: m.LegoStudio })),
 );
@@ -46,6 +48,8 @@ export function App() {
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const duelOpen = useUiStore((s) => s.duelOpen);
+  const tourStep = useUiStore((s) => s.tourStep);
   const appearanceOpen = useUiStore((s) => s.appearanceOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
   const [cadMounted, setCadMounted] = useState(false);
@@ -85,7 +89,7 @@ export function App() {
         ui.setPaletteOpen(!ui.paletteOpen);
         return;
       }
-      if (ui.paletteOpen || project.homeOpen) return;
+      if (ui.paletteOpen || ui.duelOpen || ui.tourStep !== null || project.homeOpen) return;
 
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -247,6 +251,12 @@ export function App() {
       {partsOpen && currentId && <PartsDialog />}
       {appearanceOpen && <AppearanceDialog />}
       {accountOpen && <AccountDialog />}
+      {duelOpen && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo o dojô…</div>}>
+          <DuelArena />
+        </Suspense>
+      )}
+      {tourStep !== null && ready && <Tour step={tourStep} />}
       {notice && (
         <div
           role="alert"

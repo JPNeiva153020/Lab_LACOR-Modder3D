@@ -7,16 +7,30 @@ const TIMEOUT_MS = 20_000;
 export interface CloudProfile {
   termsVersion: string;
   termsAcceptedAt: string;
-  adultDeclaredAt: string;
+  adultDeclaredAt: string | null;
   name: string;
   canTeach: boolean;
+  /** Pode criar turma fora de instituição. */
+  ownClasses: boolean;
+  state: 'ok' | 'no_profile' | 'guardian_pending';
+  /** E-mail do responsável, em conta de menor de 17 anos. */
+  guardian: string | null;
+  /** Quantas contas dependem da autorização desta. */
+  wards: number;
+  institutions: Array<{ id: string; name: string; role: 'admin' | 'teacher' | 'student'; accepted: boolean }>;
+}
+
+/** O que se sabe do convite antes do aceite. */
+export interface CloudInvite {
+  guardian: string | null;
+  institutions: string[];
 }
 
 export interface CloudClient {
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<{ id: string; email: string }>;
   profile: () => Promise<CloudProfile | null>;
-  acceptTerms: (version: string, name: string) => Promise<void>;
+  acceptTerms: (version: string, name: string, adult: boolean) => Promise<CloudProfile>;
   /** Chama uma função do banco em nome de quem entrou. */
   call: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   /** Projeto de um link de leitura; não exige conta. null se o link foi desligado. */
@@ -38,6 +52,7 @@ const KIND_BY_MESSAGE: Record<string, RemoteErrorKind> = {
   project_too_large: 'too_large',
   account_full: 'full',
   no_profile: 'no_profile',
+  guardian_pending: 'guardian_pending',
   not_signed_in: 'auth',
 };
 
@@ -91,9 +106,7 @@ export function createCloudClient(url: string, key: string): CloudClient {
     profile: () => rpc('my_profile'),
     call: rpc,
     view: (token) => send('view_project', { p_token: token }),
-    acceptTerms: async (version, name) => {
-      await rpc('accept_terms', { p_terms_version: version, p_adult: true, p_name: name });
-    },
+    acceptTerms: (version, name, adult) => rpc('accept_terms', { p_terms_version: version, p_adult: adult, p_name: name }),
     signOut: async () => {
       await supabase.auth.signOut({ scope: 'local' });
       await supabase.auth.stopAutoRefresh();

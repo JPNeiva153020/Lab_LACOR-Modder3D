@@ -28,7 +28,30 @@ const RPC = {
   join_with_code: ['p_code'],
   my_classes: [],
   class_detail: ['p_class'],
-  create_class: ['p_name'],
+  create_class: ['p_name', 'p_institution'],
+  account_state: [],
+  my_invite: [],
+  answer_institution: ['p_id', 'p_accept'],
+  add_people: ['p_id', 'p_people'],
+  remove_person: ['p_id', 'p_email'],
+  institution_detail: ['p_id'],
+  transfer_class: ['p_class', 'p_to'],
+  project_versions: ['p_id'],
+  my_trash: [],
+  history_doc: ['p_id'],
+  empty_trash: ['p_id'],
+  my_wards: [],
+  answer_ward: ['p_user', 'p_allow'],
+  release_ward: ['p_user'],
+  ward_data: ['p_user'],
+  ward_project: ['p_user', 'p_id'],
+  delete_ward: ['p_user'],
+  open_duel: ['p_robot'],
+  join_duel: ['p_code', 'p_robot'],
+  send_duel_robot: ['p_id', 'p_robot'],
+  duel_state: ['p_id', 'p_bout'],
+  report_duel: ['p_id', 'p_bout', 'p_result'],
+  leave_duel: ['p_id'],
   renew_class_code: ['p_class'],
   delete_class: ['p_class'],
   leave_class: ['p_class', 'p_user'],
@@ -80,7 +103,7 @@ export function callRpc(db, role, userId, name, args = {}) {
   const names = RPC[name];
   const list = names.map((n, i) => `${n} => $${i + 1}`).join(', ');
   return asRole(db, role, userId, async (tx) => {
-    const { rows } = await tx.query(`select public.${name}(${list}) as r`, names.map((n) => args[n]));
+    const { rows } = await tx.query(`select public.${name}(${list}) as r`, names.map((n) => (Array.isArray(args[n]) ? JSON.stringify(args[n]) : args[n])));
     return rows[0].r === '' ? null : rows[0].r;
   });
 }
@@ -207,11 +230,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     invites,
     onCode: (email, code) => console.log(`Código para ${email}: ${code}`),
   });
+  await cloud.db.query("select private.create_institution('Escola de Ensaio', 'direcao@ensaio.test')");
   const web = join(import.meta.dirname, '../apps/web');
   spawn(process.execPath, [join(import.meta.dirname, '../node_modules/vite/bin/vite.js'), '--port', '5174'], {
     cwd: web,
     stdio: 'inherit',
     env: { ...process.env, VITE_CLOUD_URL: cloud.url, VITE_CLOUD_KEY: 'sb_publishable_ensaio' },
   }).on('exit', (code) => process.exit(code ?? 0));
-  console.log(`Nuvem de ensaio em ${cloud.url}. Convidados: ${invites.join(', ')}. Tudo some ao fechar.`);
+  console.log(`Nuvem de ensaio em ${cloud.url}. Convidados: ${invites.join(', ')} e direcao@ensaio.test (instituição). Tudo some ao fechar.`);
 }

@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 25/12/2026 · Ondas 4, 5 e 6A já estão na `main`; a 6B (turmas, equipes e link de leitura) está na branch `feat/onda-6b-turmas-equipes`
+**Atualizado em:** 25/12/2026 · Ondas 4, 5, 6A e 6B já estão na `main`; a 6C (responsável, instituições, lixeira, duelo e tutorial) está na branch `feat/onda-6c-responsaveis-instituicoes`
 
 ## 1. Status da Onda 4
 
@@ -271,10 +271,34 @@ Regra da junção: cada parte do projeto (circuito, CAD, montagem, pista, EV3/SP
 - Durante uma simulação ou com a Arena aberta, a mudança do colega espera.
 - Duas pessoas na mesma aba ao mesmo tempo geram uma cópia, que precisa ser unida à mão.
 - Tirar alguém da equipe ou desligar o link não apaga cópias que a pessoa já guardou.
-- Quem entra declara ter 17 anos ou mais. Turmas com alunos mais novos dependem do vínculo com o responsável (6C).
 - Quem passa o projeto do outro como seu não é detectado: o professor vê nome e data da entrega, não a autoria.
 - No celular, a tela de turmas funciona; os estúdios de edição continuam feitos para tela de computador.
 - Limites: 30 turmas por professor, 100 alunos por turma, 60 atividades por turma, 50 MB de entregas por aluno e 50 MB de projetos de partida por professor.
+
+### 6C — Responsável, instituições, lixeira, duelo e tutorial
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Conta de menor de 17 anos | Estudo | A instituição informa o e-mail do responsável. A conta só funciona depois que ele entra e autoriza; ele pode pausar, baixar os dados ou apagar |
+| Instituições | Estudo | Quem cuida dela inclui pessoas colando uma lista de e-mails, tira quem saiu e passa turmas de um professor para outro |
+| Lixeira e versões anteriores | Os dois | 30 dias na lixeira; até 20 versões por projeto. Abrir uma versão não mexe no projeto atual |
+| Duelo de sumô entre duas pessoas | Competição | Por código de sala, com conta, ou no mesmo computador, sem conta. Melhor de três rodadas de 20 segundos |
+| Tutorial | Os dois | 15 passos que mostram onde fica cada coisa. Dá para pular e rever; nada é salvo |
+| Aviso de direitos e cabeçalhos de segurança | Todos | O build marca cada arquivo e gera `_headers` para a hospedagem |
+
+Como o duelo funciona: cada navegador roda a mesma luta, com a mesma largada sorteada, a partir do programa já compilado dos dois robôs. O ponto só vale se os dois computadores chegarem ao mesmo resultado. O código e o circuito não são enviados.
+
+O teste `tests/todos-os-modelos.test.ts` abre, salva e reabre todos os modelos, compila todos os programas prontos, gera todas as peças de CAD e coloca cada item do catálogo na bancada.
+
+### Limites conhecidos da 6C
+
+- Ainda não foi testada em um projeto Supabase de verdade. Sala, regras de acesso e telas foram testadas na nuvem de ensaio.
+- O sistema não manda e-mail: a instituição avisa alunos e responsáveis que já podem entrar.
+- O sistema não comprova que o e-mail do responsável é mesmo do responsável. Quem confere é a instituição.
+- O texto de privacidade ainda precisa de revisão jurídica, principalmente a parte de menores.
+- No duelo, os dois robôs têm o mesmo corpo. Mudam o programa, a ligação, o motor, a bateria e o peso.
+- Um competidor com conhecimento técnico consegue extrair do navegador o programa compilado do adversário. Para prova oficial, a luta precisa rodar no servidor.
+- Em computador lento, a luta passa devagar, mas o resultado é o mesmo.
 
 ## 3. O que falta para ser um bom sistema
 
@@ -284,27 +308,26 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Vínculo com o responsável | Libera a conta para menores de 17 anos | 6C |
 | IA para a turma com limite por aluno | Hoje cada pessoa precisa da própria chave | 6D |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Ranking entre equipes | As contas e equipes já existem; falta definir as regras com a LACOR | 6C |
+| Ranking entre equipes | Contas, equipes e duelo já existem; falta definir as regras com a LACOR | 7 |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
 | Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | Quando a lista chegar |
-| Lixeira e versões anteriores do projeto | Excluir da conta ou da equipe é definitivo | 6C |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **6C e 6D:** responsável e instituições; depois, IA com limite e Passe LACOR. Antes de abrir ao público, testar 6A e 6B em um Supabase de verdade.
-2. **Peças do armário da LACOR:** cadastrar assim que a liga mandar a lista.
+1. **Hospedagem de teste:** criar o Supabase e a Cloudflare e seguir a conferência de `docs/nuvem/CONFIGURAR-SUPABASE.md`. Nada da 6A à 6C deve ser aberto ao público antes disso.
+2. **6D:** IA com limite por aluno e Passe LACOR.
+3. **Peças do armário da LACOR:** cadastrar assim que a liga mandar a lista.
 
 ## 5. Decisões que dependem da LACOR
 

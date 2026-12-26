@@ -12,11 +12,12 @@ import {
 import { useClassView } from '../cloud/useClassView.js';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { projectRepository, useProjectStore } from '../project/useProjectStore.js';
+import { ConfirmButton } from './ConfirmButton.js';
+import { InstitutionArea } from './InstitutionArea.js';
 import { JoinForm } from './JoinForm.js';
 
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
-const DANGER = 'min-h-9 px-3 rounded text-danger-ink bg-danger/15 hover:bg-danger/25 disabled:opacity-60';
 const FIELD = 'w-full px-2.5 rounded bg-input border border-line text-[13px]';
 const STATUS: Record<Submission['status'], string> = {
   sent: 'Aguardando correção',
@@ -28,29 +29,7 @@ const date = (iso: string) => when.format(new Date(iso));
 const isLate = (a: Activity, s: Submission) => a.dueAt !== null && Date.parse(s.submittedAt) > Date.parse(a.dueAt);
 
 /** Executa, mostra o erro em português e recarrega. */
-type Act = (task: () => Promise<unknown>) => Promise<boolean>;
-
-/** Botão que pede um segundo clique antes de apagar. */
-function ConfirmButton({ label, confirm, onConfirm }: { label: string; confirm: string; onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <button type="button" className={PLAIN} onClick={() => setAsking(true)}>
-        {label}
-      </button>
-    );
-  }
-  return (
-    <span className="inline-flex gap-2">
-      <button type="button" className={DANGER} onClick={onConfirm}>
-        {confirm}
-      </button>
-      <button type="button" autoFocus className={PLAIN} onClick={() => setAsking(false)}>
-        Manter
-      </button>
-    </span>
-  );
-}
+export type Act = (task: () => Promise<unknown>) => Promise<boolean>;
 
 function ProjectSelect({ value, onChange, empty }: { value: string; onChange: (id: string) => void; empty: string }) {
   const projects = useProjectStore((s) => s.projects);
@@ -372,6 +351,12 @@ function LeaveClass({ classId, act, onBack }: { classId: string; act: Act; onBac
 export function ClassesArea() {
   const { classId, version, open } = useClassView();
   const canTeach = useCloudStore((s) => s.canTeach);
+  const profile = useCloudStore((s) => s.profile);
+  const teachesAt = (profile?.institutions ?? []).filter((i) => i.accepted && i.role !== 'student');
+  /** Vazio é turma por conta própria. */
+  const places = [...(profile && !profile.ownClasses ? [] : [{ id: '', name: 'Fora de instituição' }]), ...teachesAt];
+  const [pickedPlace, setPlace] = useState<string | null>(null);
+  const place = places.find((p) => p.id === pickedPlace)?.id ?? places.at(-1)?.id ?? '';
   const [list, setList] = useState<ClassSummary[] | null>(null);
   const [detail, setDetail] = useState<ClassDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -428,6 +413,7 @@ export function ClassesArea() {
         )
       ) : (
         <>
+          <InstitutionArea act={act} busy={busy} version={version} />
           <JoinForm />
           {canTeach && (
             <form
@@ -435,7 +421,7 @@ export function ClassesArea() {
               onSubmit={(e) => {
                 e.preventDefault();
                 void act(async () => {
-                  const id = await classes.create(name);
+                  const id = await classes.create(name, place || null);
                   setName('');
                   open(id);
                 });
@@ -451,6 +437,15 @@ export function ClassesArea() {
                 onChange={(e) => setName(e.target.value)}
                 className="h-9 w-52 px-2.5 rounded bg-input border border-line placeholder:text-ink-3"
               />
+              {places.length > 1 && (
+                <select aria-label="Instituição da turma" value={place} onChange={(e) => setPlace(e.target.value)} className="h-9 px-2.5 rounded bg-input border border-line">
+                  {places.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="submit" disabled={busy} className={PLAIN}>
                 Criar turma
               </button>
@@ -463,6 +458,7 @@ export function ClassesArea() {
                 <button type="button" onClick={() => open(c.id)} className="w-full p-4 rounded-md bg-panel hover:bg-raised text-left">
                   <span className="block font-medium">{c.name}</span>
                   <span className="text-ink-2">{c.teaching ? 'Você ensina' : `Com ${c.teacher}`}</span>
+                  {c.institution && <span className="block text-ink-2">{c.institution}</span>}
                 </button>
               </li>
             ))}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { X } from 'lucide-react';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import { Wards } from './Wards.js';
 
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
@@ -15,7 +16,11 @@ function Privacy() {
       <li>Guardamos seu e-mail, seu nome, seus projetos, suas turmas e a data em que você aceitou este texto.</li>
       <li>Tudo fica em São Paulo, no serviço Supabase, que também registra data e endereço IP das entradas.</li>
       <li>Só você vê seus projetos, a não ser que você compartilhe com a equipe ou por link.</li>
+      <li>Quem tem menos de 17 anos só usa a conta com autorização do responsável, que pode ver, baixar, pausar ou apagar tudo.</li>
+      <li>Quem cuida da sua instituição vê seu e-mail, seu nome, suas turmas e, se houver, o e-mail do responsável. Não vê seus projetos, e só vê suas entregas se assumir a sua turma.</li>
       <li>O professor da turma vê seu nome e o que você entregar. Os colegas de turma não veem.</li>
+      <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
+      <li>No duelo pela internet, o outro lado recebe seu nome, o nome do projeto e o programa compilado, nunca o código.</li>
       <li>Quem administra o banco tem acesso técnico para fazer manutenção.</li>
       <li>Não há anúncios, e seus dados não são vendidos nem usados para traçar perfil.</li>
       <li>Você pode baixar tudo ou apagar a conta quando quiser, nesta mesma janela.</li>
@@ -94,8 +99,18 @@ function Code() {
 }
 
 function Terms() {
-  const { acceptTerms, restart, busy } = useCloudStore();
+  const { acceptTerms, restart, busy, invite } = useCloudStore();
   const [name, setName] = useState(useCloudStore.getState().name);
+  if (!invite) {
+    return (
+      <div className="space-y-3">
+        <p className="text-ink-2">Lendo o convite…</p>
+        <button type="button" onClick={restart} className={PLAIN}>
+          Cancelar
+        </button>
+      </div>
+    );
+  }
   return (
     <form
       className="space-y-3"
@@ -104,19 +119,29 @@ function Terms() {
         void acceptTerms(name);
       }}
     >
+      {invite.institutions.length > 0 && <p>Quem convidou você: {invite.institutions.join(', ')}.</p>}
       <h3 className="font-medium">O que a conta guarda</h3>
       <Privacy />
       <label className="block space-y-1">
         <span>Nome que o professor e a equipe vão ver</span>
         <input required minLength={2} maxLength={60} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
       </label>
-      <label className="flex gap-2">
-        <input type="checkbox" required />
-        <span>
-          Tenho 17 anos ou mais
-          <span className="block text-ink-2">Quem é mais novo pode usar tudo sem conta, salvando no computador.</span>
-        </span>
-      </label>
+      {invite.guardian ? (
+        <p data-testid="needs-guardian">
+          Sua conta começa a funcionar quando <strong className="font-medium">{invite.guardian}</strong>, seu responsável,
+          entrar neste site com esse e-mail e autorizar.
+        </p>
+      ) : (
+        <label className="flex gap-2">
+          <input type="checkbox" required />
+          <span>
+            Tenho 17 anos ou mais
+            <span className="block text-ink-2">
+              Se você é mais novo, pare aqui e peça a quem convidou para incluir o e-mail do seu responsável.
+            </span>
+          </span>
+        </label>
+      )}
       <label className="flex gap-2">
         <input type="checkbox" required />
         <span>Li e aceito</span>
@@ -133,18 +158,78 @@ function Terms() {
   );
 }
 
+function DeleteAccount({ children }: { children: ReactNode }) {
+  const { busy, deleteAccount } = useCloudStore();
+  const [deleting, setDeleting] = useState(false);
+  const [typed, setTyped] = useState('');
+  if (!deleting) {
+    return (
+      <button type="button" onClick={() => setDeleting(true)} className={DANGER}>
+        Apagar minha conta
+      </button>
+    );
+  }
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void deleteAccount();
+      }}
+    >
+      <p>{children}</p>
+      <label className="block space-y-1">
+        <span>Escreva APAGAR para confirmar</span>
+        <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className={FIELD} />
+      </label>
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy || typed.trim().toUpperCase() !== 'APAGAR'} className={DANGER}>
+          Apagar de vez
+        </button>
+        <button type="button" onClick={() => setDeleting(false)} className={PLAIN}>
+          Manter a conta
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Waiting() {
+  const { email, profile, busy, recheck, signOut } = useCloudStore();
+  return (
+    <div className="space-y-4">
+      <p>
+        A conta <strong className="font-medium">{email}</strong> está pronta, mas ainda não pode ser usada.
+      </p>
+      <p>
+        Peça ao seu responsável{profile?.guardian && <> ({profile.guardian})</>} para entrar neste site com o e-mail dele e abrir
+        Minha conta. O convite dele já foi feito.
+      </p>
+      <p className="text-ink-2">Enquanto isso você pode criar projetos. Eles ficam salvos só neste computador.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={busy} onClick={() => void recheck()} className={PRIMARY}>
+          Verificar de novo
+        </button>
+        <button type="button" disabled={busy} onClick={() => void signOut(true)} className={PLAIN}>
+          Sair
+        </button>
+      </div>
+      <DeleteAccount>A conta some de vez. Os projetos deste computador ficam aqui.</DeleteAccount>
+    </div>
+  );
+}
+
 function Account() {
-  const { email, name, acceptTerms, sync, busy, syncNow, uploadLocal, signOut, exportData, deleteAccount } = useCloudStore();
+  const { email, name, acceptTerms, sync, busy, syncNow, uploadLocal, signOut, exportData, profile } = useCloudStore();
   const projects = useProjectStore((s) => s.projects);
   const cloud = useProjectStore((s) => s.cloud);
   const localOnly = projects.filter((p) => !cloud[p.projectId]).map((p) => p.projectId);
   const [left, setLeft] = useState(0);
   const [draft, setDraft] = useState(name);
   useEffect(() => setDraft(name), [name]);
-  const [deleting, setDeleting] = useState(false);
-  const [typed, setTyped] = useState('');
   return (
     <div className="space-y-4">
+      {(profile?.wards ?? 0) > 0 && <Wards />}
       <p>
         Você entrou como <strong className="font-medium">{email}</strong>.
       </p>
@@ -201,46 +286,19 @@ function Account() {
           <button type="button" disabled={busy} onClick={() => void exportData()} className={PLAIN}>
             Baixar meus dados
           </button>
-          {!deleting && (
-            <button type="button" onClick={() => setDeleting(true)} className={DANGER}>
-              Apagar minha conta
-            </button>
-          )}
+          <DeleteAccount>
+            A conta, os projetos na nuvem com suas versões e a lixeira, as entregas e as turmas que você criou somem de vez.
+            Turmas de instituição passam para quem cuida dela. Projetos seus somem também para a equipe. Os que estão neste
+            computador ficam aqui, visíveis para quem usar este navegador.
+          </DeleteAccount>
         </div>
-        {deleting && (
-          <form
-            className="space-y-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void deleteAccount();
-            }}
-          >
-            <p>
-              A conta, os projetos na nuvem, as entregas e as turmas que você criou somem de vez. Projetos seus somem
-              também para a equipe. Os que estão neste computador ficam aqui, visíveis
-              para quem usar este navegador.
-            </p>
-            <label className="block space-y-1">
-              <span>Escreva APAGAR para confirmar</span>
-              <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className={FIELD} />
-            </label>
-            <div className="flex gap-2">
-              <button type="submit" disabled={busy || typed.trim().toUpperCase() !== 'APAGAR'} className={DANGER}>
-                Apagar de vez
-              </button>
-              <button type="button" onClick={() => setDeleting(false)} className={PLAIN}>
-                Manter a conta
-              </button>
-            </div>
-          </form>
-        )}
       </div>
     </div>
   );
 }
 
-const TITLES = { signed_out: 'Entrar', code: 'Confira seu e-mail', terms: 'Antes de começar', ready: 'Minha conta' };
-const BODIES: Record<keyof typeof TITLES, () => ReactNode> = { signed_out: SignIn, code: Code, terms: Terms, ready: Account };
+const TITLES = { signed_out: 'Entrar', code: 'Confira seu e-mail', terms: 'Antes de começar', waiting: 'Falta a autorização', ready: 'Minha conta' };
+const BODIES: Record<keyof typeof TITLES, () => ReactNode> = { signed_out: SignIn, code: Code, terms: Terms, waiting: Waiting, ready: Account };
 
 export function AccountDialog() {
   const phase = useCloudStore((s) => s.phase);

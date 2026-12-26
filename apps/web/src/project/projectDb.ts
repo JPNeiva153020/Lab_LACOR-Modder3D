@@ -60,7 +60,8 @@ export interface ProjectRepository {
 export function summarize(project: LacorProjectV2): ProjectSummary {
   return {
     projectId: project.projectId,
-    name: project.metadata.name,
+    // Um registro danificado não pode derrubar a lista inteira.
+    name: project.metadata.name ?? 'Projeto sem nome',
     category: project.metadata.category,
     createdAt: project.metadata.createdAt,
     updatedAt: project.metadata.updatedAt,

@@ -2,7 +2,7 @@ import { LacorProjectV2Schema, type LacorProjectV2 } from '@lacor/schema';
 import type { CloudLink, ProjectRepository, TeamRole } from '../project/projectDb.js';
 import { fingerprint, mergeProjects } from './mergeProjects.js';
 
-export type RemoteErrorKind = 'offline' | 'auth' | 'no_profile' | 'too_large' | 'full' | 'other';
+export type RemoteErrorKind = 'offline' | 'auth' | 'no_profile' | 'guardian_pending' | 'too_large' | 'full' | 'other';
 
 export class RemoteError extends Error {
   constructor(readonly kind: RemoteErrorKind, message: string = kind) {
@@ -31,7 +31,7 @@ export interface SyncResult {
 
 const COPY_SUFFIX = ' (cópia deste aparelho)';
 /** Erros que valem para todos os projetos: não adianta tentar o próximo. */
-const FATAL: RemoteErrorKind[] = ['offline', 'auth', 'no_profile'];
+const FATAL: RemoteErrorKind[] = ['offline', 'auth', 'no_profile', 'guardian_pending'];
 
 /**
  * Deixa este navegador e a nuvem iguais. Regra única: nada do que a pessoa fez some sem ela

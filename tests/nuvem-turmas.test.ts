@@ -105,8 +105,8 @@ describe('turma, entrega e correção', () => {
     rpc(who, 'review_submission', { p_id: atividade, p_user: people.ana, p_submitted_at: at, p_status: status, p_feedback: 'veja o fio' });
 
   it('só professor cria; aluno entra pelo código e não vê os colegas', async () => {
-    await expect(rpc('ana', 'create_class', { p_name: 'Minha turma' })).rejects.toThrow('not_teacher');
-    turma = await rpc('prof', 'create_class', { p_name: '  Robótica   2A ' });
+    await expect(rpc('ana', 'create_class', { p_name: 'Minha turma', p_institution: null })).rejects.toThrow('not_teacher');
+    turma = await rpc('prof', 'create_class', { p_name: '  Robótica   2A ', p_institution: null });
     const { code, name } = await detail('prof');
     expect(name).toBe('Robótica 2A');
     await expect(detail('ana')).rejects.toThrow('not_in_class');
@@ -121,7 +121,7 @@ describe('turma, entrega e correção', () => {
     expect((await detail('prof')).students.map((s: any) => s.name)).toEqual(['ana', 'beto']);
     expect((await rpc('ana', 'activity_template', { p_id: atividade })).projectId).toBe('modelo');
     expect(await rpc('caio', 'activity_template', { p_id: atividade })).toBeNull();
-    expect(await rpc('ana', 'my_classes')).toEqual([{ id: turma, name: 'Robótica 2A', teaching: false, teacher: 'prof' }]);
+    expect(await rpc('ana', 'my_classes')).toEqual([{ id: turma, name: 'Robótica 2A', teaching: false, teacher: 'prof', institution: null }]);
   });
 
   it('entrega só é vista pelo aluno e pelo professor da turma', async () => {
@@ -158,7 +158,7 @@ describe('turma, entrega e correção', () => {
       await expect(rpc(who, 'save_activity', { p_class: turma, p_id: atividade, p_title: 'xx', p_instructions: '', p_due: null, p_template: null })).rejects.toThrow('not_teacher');
     }
     // Professor de outra turma não edita atividade passando a própria turma.
-    const other = await rpc('outroProf', 'create_class', { p_name: 'Outra' });
+    const other = await rpc('outroProf', 'create_class', { p_name: 'Outra', p_institution: null });
     await rpc('outroProf', 'save_activity', { p_class: other, p_id: atividade, p_title: 'invadida', p_instructions: '', p_due: null, p_template: null });
     await rpc('outroProf', 'delete_activity', { p_class: other, p_id: atividade });
     expect((await detail('prof')).activities[0].title).toBe('Pisca LED');

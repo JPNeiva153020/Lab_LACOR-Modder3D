@@ -6,6 +6,7 @@ import { useCloudStore } from '../cloud/useCloudStore.js';
 const REPLY: Record<JoinResult['kind'], (name: string) => string> = {
   class: (name) => `Você entrou na turma ${name}. Ela está na aba Turmas.`,
   project: (name) => `Você entrou na equipe de ${name}. O projeto está em Meus projetos.`,
+  outside: (name) => `Esta turma é só para quem é de ${name}. Peça a quem cuida da instituição para incluir seu e-mail.`,
   own: () => 'Este código é de algo que já é seu.',
   full: () => 'Não há mais vagas. São até 100 alunos por turma e 10 colegas por projeto.',
   blocked: () => 'Muitos códigos errados. Espere uma hora e tente de novo.',

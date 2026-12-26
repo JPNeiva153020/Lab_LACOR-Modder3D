@@ -274,8 +274,8 @@ describe('do navegador ao banco, com o cliente de verdade', () => {
     await expect(api.verifyCode('ana@x.test', '000')).rejects.toThrow('Código errado');
     expect(await api.profile()).toBeNull();
     await expect(api.projects.list()).rejects.toMatchObject({ kind: 'no_profile' });
-    await expect(api.acceptTerms('1', 'x')).rejects.toThrow('bad_name');
-    await api.acceptTerms('1', 'Ana');
+    await expect(api.acceptTerms('1', 'x', true)).rejects.toThrow('bad_name');
+    await api.acceptTerms('1', 'Ana', true);
     expect((await api.profile())?.termsVersion).toBe('1');
 
     const casa = new Device(await openIndexedDbRepository(new IDBFactory()), api.projects, id);
