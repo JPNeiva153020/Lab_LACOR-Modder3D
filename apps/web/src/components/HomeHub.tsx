@@ -13,9 +13,11 @@ import {
   Palette,
   Route,
   Search,
+  Share2,
   Swords,
   Thermometer,
   Trash2,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -29,6 +31,9 @@ import { matches } from '../project/textSearch.js';
 import { cloudAvailable } from '../cloud/config.js';
 import { useCloudStore, type SyncState } from '../cloud/useCloudStore.js';
 import { useUiStore } from '../store/useUiStore.js';
+import { ClassesArea } from './ClassesArea.js';
+import { JoinForm } from './JoinForm.js';
+import { ShareDialog } from './ShareDialog.js';
 import { Thumb } from './Thumb.js';
 
 const ICONS: Record<ProjectCategory, LucideIcon> = {
@@ -61,9 +66,11 @@ const AREAS: Array<{ id: HomeArea; label: string; lead: string; start: string; m
   },
 ];
 const AREA_KEY = 'lacor_home_area';
-const readArea = (): HomeArea => {
+type Area = HomeArea | 'classes';
+const readArea = (): Area => {
   try {
-    return localStorage.getItem(AREA_KEY) === 'events' ? 'events' : 'training';
+    const saved = localStorage.getItem(AREA_KEY);
+    return saved === 'events' || saved === 'classes' ? saved : 'training';
   } catch {
     return 'training';
   }
@@ -104,9 +111,12 @@ export function HomeHub() {
     useProjectStore.getState();
   const [query, setQuery] = useState('');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const [area, setArea] = useState(readArea);
-  const { lead, start, missions } = AREAS.find((a) => a.id === area)!;
-  const pickArea = (id: HomeArea) => {
+  const teams = useProjectStore((s) => s.teams);
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [picked, setArea] = useState<Area>(readArea);
+  const area = picked === 'classes' && !signedIn ? 'training' : picked;
+  const { lead, start, missions } = AREAS.find((a) => a.id === area) ?? AREAS[0];
+  const pickArea = (id: Area) => {
     setArea(id);
     try {
       localStorage.setItem(AREA_KEY, id);
@@ -120,7 +130,7 @@ export function HomeHub() {
   return (
     <div data-testid="home" className="fixed inset-0 z-40 bg-canvas overflow-y-auto">
       <div className="max-w-[1080px] mx-auto px-6 py-8">
-        <header className="flex items-center gap-3">
+        <header className="flex flex-wrap items-center gap-3">
           <h1 className="text-[20px] font-semibold tracking-tight">Lab LACOR Modder3D</h1>
           <div className="flex-1" />
           <button
@@ -173,7 +183,7 @@ export function HomeHub() {
         )}
 
         <div role="group" aria-label="Área" className="mt-7 flex gap-6 border-b border-line">
-          {AREAS.map(({ id, label }) => (
+          {[...AREAS, ...(signedIn ? [{ id: 'classes' as const, label: 'Turmas' }] : [])].map(({ id, label }) => (
             <button
               key={id}
               type="button"
@@ -188,77 +198,85 @@ export function HomeHub() {
             </button>
           ))}
         </div>
-        <p className="mt-4 text-[13px] text-ink-2">{lead}</p>
+        {area === 'classes' ? (
+          <ClassesArea />
+        ) : (
+          <>
+            <p className="mt-4 text-[13px] text-ink-2">{lead}</p>
 
-        <section aria-labelledby="novo" className="mt-6">
-          <h2 id="novo" className="text-[14px] font-medium">
-            {start}
-          </h2>
-          <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {PROJECT_TEMPLATES.filter((t) => areasOf(t).includes(area)).map((template) => {
-              return (
-                <li key={template.id}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    data-testid={`template-${template.id}`}
-                    onClick={() => void createFromTemplate(template)}
-                    className="w-full h-full min-h-[116px] p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
-                  >
-                    <TemplateThumb template={template} />
-                    <span className="text-[13px] font-medium">{template.name}</span>
-                    <span className="text-[12px] leading-snug text-ink-2">{template.summary}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+            <section aria-labelledby="novo" className="mt-6">
+              <h2 id="novo" className="text-[14px] font-medium">
+                {start}
+              </h2>
+              <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {PROJECT_TEMPLATES.filter((t) => areasOf(t).includes(area)).map((template) => {
+                  return (
+                    <li key={template.id}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        data-testid={`template-${template.id}`}
+                        onClick={() => void createFromTemplate(template)}
+                        className="w-full h-full min-h-[116px] p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                      >
+                        <TemplateThumb template={template} />
+                        <span className="text-[13px] font-medium">{template.name}</span>
+                        <span className="text-[12px] leading-snug text-ink-2">{template.summary}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
 
-        <section aria-labelledby="missoes" className="mt-10">
-          <h2 id="missoes" className="text-[14px] font-medium">
-            {missions}
-          </h2>
-          <ol className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {MISSIONS.filter((m) => areasOf(m).includes(area)).map((mission) => (
-              <li key={mission.id}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  data-testid={mission.id}
-                  onClick={() => void createFromTemplate(mission)}
-                  className="w-full h-full p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
-                >
-                  <TemplateThumb template={mission} />
-                  <span className="text-[13px] font-medium">{mission.name}</span>
-                  <span className="text-[12px] leading-snug text-ink-2">{mission.summary}</span>
-                  <span className="mt-auto pt-2 text-[12px] text-ink-2 flex items-center gap-1">
-                    {completed.includes(mission.missionId) ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-ok-ink" />
-                        Concluída
-                      </>
-                    ) : (
-                      `${mission.steps.length} passos`
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
+            <section aria-labelledby="missoes" className="mt-10">
+              <h2 id="missoes" className="text-[14px] font-medium">
+                {missions}
+              </h2>
+              <ol className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {MISSIONS.filter((m) => areasOf(m).includes(area)).map((mission) => (
+                  <li key={mission.id}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid={mission.id}
+                      onClick={() => void createFromTemplate(mission)}
+                      className="w-full h-full p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                    >
+                      <TemplateThumb template={mission} />
+                      <span className="text-[13px] font-medium">{mission.name}</span>
+                      <span className="text-[12px] leading-snug text-ink-2">{mission.summary}</span>
+                      <span className="mt-auto pt-2 text-[12px] text-ink-2 flex items-center gap-1">
+                        {completed.includes(mission.missionId) ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-ok-ink" />
+                            Concluída
+                          </>
+                        ) : (
+                          `${mission.steps.length} passos`
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
 
-        {area === 'events' && (
-          <p className="mt-4 text-[13px] text-ink-2">
-            Para conferir tamanho e massa, abra a aba Montagem e clique em “Relatório para a inspeção”.
-          </p>
+            {area === 'events' && (
+              <p className="mt-4 text-[13px] text-ink-2">
+                Para conferir tamanho e massa, abra a aba Montagem e clique em “Relatório para a inspeção”.
+              </p>
+            )}
+
+          </>
         )}
 
         <section aria-labelledby="meus" className="mt-10">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h2 id="meus" className="text-[14px] font-medium">
               Meus projetos
             </h2>
+            {signedIn && area !== 'classes' && <JoinForm />}
             <div className="flex-1" />
             {signedIn && (
               <span data-testid="sync-status" role="status" className={`text-[12px] ${SYNC_LABEL[sync].tone}`}>
@@ -314,10 +332,15 @@ export function HomeHub() {
                         className="w-14"
                         fallback={<Icon className="w-4 h-4 text-ink-2" />}
                       />
-                      <span className="flex-1 truncate text-[13px]">{p.name}</span>
+                      <span className="flex-1 min-w-0 truncate text-[13px]">{p.name}</span>
                       {signedIn && (
-                        <span className="text-[12px] text-ink-2 flex items-center gap-1">
-                          {cloud[p.projectId] === 'synced' && <Cloud className="w-3.5 h-3.5" />}
+                        <span className="hidden sm:flex text-[12px] text-ink-2 items-center gap-1">
+                          {teams[p.projectId] ? (
+                            <Users className="w-3.5 h-3.5" />
+                          ) : (
+                            cloud[p.projectId] === 'synced' && <Cloud className="w-3.5 h-3.5" />
+                          )}
+                          {teams[p.projectId] && 'Equipe · '}
                           {!cloud[p.projectId]
                             ? 'Só neste computador'
                             : cloud[p.projectId] === 'synced'
@@ -325,10 +348,10 @@ export function HomeHub() {
                               : 'Falta enviar'}
                         </span>
                       )}
-                      <span className="text-[12px] text-ink-2 tabular-nums">
+                      <span className="hidden sm:inline text-[12px] text-ink-2 tabular-nums">
                         {p.partCount} {p.partCount === 1 ? 'peça' : 'peças'}
                       </span>
-                      <time className="w-32 text-right text-[12px] text-ink-2 tabular-nums">
+                      <time className="hidden sm:inline w-32 text-right text-[12px] text-ink-2 tabular-nums">
                         {dateFormat.format(new Date(p.updatedAt))}
                       </time>
                     </button>
@@ -351,11 +374,28 @@ export function HomeHub() {
                           }}
                           className="h-9 px-3 rounded text-[12px] text-danger-ink bg-danger/15 hover:bg-danger/25"
                         >
-                          {cloud[p.projectId] ? 'Excluir da conta' : 'Excluir de vez'}
+                          {teams[p.projectId] === 'member'
+                            ? 'Sair da equipe'
+                            : teams[p.projectId] === 'owner'
+                              ? 'Excluir para toda a equipe'
+                              : cloud[p.projectId]
+                                ? 'Excluir da conta'
+                                : 'Excluir de vez'}
                         </button>
                       </>
                     ) : (
                       <>
+                        {signedIn && cloud[p.projectId] === 'synced' && teams[p.projectId] !== 'member' && (
+                          <button
+                            type="button"
+                            aria-label={`Compartilhar ${p.name}`}
+                            title="Compartilhar"
+                            onClick={() => setSharingId(p.projectId)}
+                            className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
+                          >
+                            <Share2 className="w-4 h-4" />
+                          </button>
+                        )}
                         {signedIn && !cloud[p.projectId] && (
                           <button
                             type="button"
@@ -379,8 +419,8 @@ export function HomeHub() {
                         </button>
                         <button
                           type="button"
-                          aria-label={`Excluir ${p.name}`}
-                          title="Excluir"
+                          aria-label={teams[p.projectId] === 'member' ? `Sair da equipe de ${p.name}` : `Excluir ${p.name}`}
+                          title={teams[p.projectId] === 'member' ? 'Sair da equipe' : 'Excluir'}
                           onClick={() => setConfirmingId(p.projectId)}
                           className="w-9 h-9 rounded grid place-items-center text-ink-2 hover:bg-raised hover:text-ink"
                         >
@@ -394,6 +434,7 @@ export function HomeHub() {
             </ul>
           )}
         </section>
+        {sharingId && <ShareDialog projectId={sharingId} onClose={() => setSharingId(null)} />}
       </div>
     </div>
   );

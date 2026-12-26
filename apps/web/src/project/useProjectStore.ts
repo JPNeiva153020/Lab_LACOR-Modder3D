@@ -11,6 +11,7 @@ import {
   type CloudLink,
   type ProjectRepository,
   type ProjectSummary,
+  type TeamRole,
 } from './projectDb.js';
 import {
   captureFromStudios,
@@ -21,6 +22,7 @@ import {
   updateCurrentProject,
 } from './studioRegistry.js';
 import { buildProjectFromTemplate, type ProjectTemplate } from './templates.js';
+import { fingerprint, mergeProjects } from '../cloud/mergeProjects.js';
 import type { SyncResult } from '../cloud/syncEngine.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
 
@@ -41,6 +43,10 @@ interface ProjectState {
   projects: ProjectSummary[];
   /** Situação na nuvem dos projetos da conta que entrou. */
   cloud: Record<string, 'synced' | 'pending'>;
+  /** Projetos em equipe da conta que entrou. */
+  teams: Record<string, TeamRole>;
+  /** Olhando um projeto que não é seu (link ou entrega): nada é salvo. */
+  viewing: string | null;
   /** Guardados aqui por uma conta que não é a que entrou. */
   hiddenCount: number;
   currentId: string | null;
@@ -66,6 +72,13 @@ interface ProjectState {
   refresh: () => Promise<void>;
   /** Projetos novos passam a nascer ligados a esta conta. */
   setAccount: (userId: string | null, keepOpen?: boolean) => Promise<void>;
+  /** Abre só para olhar. */
+  viewProject: (doc: unknown, label: string) => Promise<void>;
+  /** Guarda em "Meus projetos" o que está sendo olhado, com o que a pessoa mexeu. */
+  keepViewed: () => Promise<void>;
+  closeViewed: () => void;
+  /** Cria um projeto a partir de um documento recebido (ponto de partida de atividade). */
+  createFromDoc: (doc: unknown, name: string) => Promise<void>;
   /** Mostra o que a sincronização trocou, inclusive no projeto aberto. */
   applySync: (result: SyncResult) => Promise<void>;
 }
@@ -98,6 +111,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let saveChain: Promise<void> = Promise.resolve();
 /** Versão que esta aba leu ou gravou por último, usada para detectar outra aba. */
 let baseUpdatedAt: string | null = null;
+/** O projeto como estava nessa versão, para juntar com o que chegar de fora. */
+let baseProject: LacorProjectV2 | null = null;
 
 const newStamp = () => ({
   projectId: `prj_${crypto.randomUUID()}`,
@@ -133,14 +148,16 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     const [all, links] = await Promise.all([repo.list(), repo.links()]);
     const linkOf = new Map<string, CloudLink>(links.map((l) => [l.projectId, l]));
     const cloud: ProjectState['cloud'] = {};
+    const teams: ProjectState['teams'] = {};
     const projects = all.filter((p) => {
       const link = linkOf.get(p.projectId);
       if (!link) return true;
       if (link.userId !== accountId) return false;
+      if (link.team) teams[p.projectId] = link.team;
       cloud[p.projectId] = link.syncedAt === p.updatedAt ? 'synced' : 'pending';
       return true;
     });
-    set({ projects, cloud, hiddenCount: all.length - projects.length });
+    set({ projects, cloud, teams, hiddenCount: all.length - projects.length });
   };
 
   const closeCurrent = () => {
@@ -148,11 +165,36 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     dirty = false;
     closeCurrentProject();
     rememberOpen(null);
-    set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved' });
+    set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved', viewing: null });
+  };
+
+  /** A nuvem ou outra aba gravou por baixo: junta as partes. false quando os dois mudaram a mesma. */
+  const mergeIntoStored = async (mine: LacorProjectV2): Promise<boolean> => {
+    const stored = await repo.get(mine.projectId);
+    if (!stored || !baseProject) return false;
+    const merged = mergeProjects(mine, stored, fingerprint(baseProject), new Date().toISOString());
+    if (!merged || !LacorProjectV2Schema.safeParse(merged).success) return false;
+    try {
+      await repo.put(merged, stored.metadata.updatedAt);
+    } catch (err) {
+      if (err instanceof ProjectConflictError) return mergeIntoStored(mine); // mudou de novo no meio
+      throw err;
+    }
+    // Daqui até trocar o conteúdo não há espera: nada que a pessoa fez durante a gravação se perde.
+    if (dirty) {
+      const latest = captureFromStudios();
+      const result = latest && mergeProjects(latest, merged, fingerprint(mine), merged.metadata.updatedAt);
+      if (!result) return false;
+      activateKeepingHome(result);
+      baseProject = merged; // o que está gravado, sem o que ainda falta gravar
+      markDirty();
+    } else activateKeepingHome(merged);
+    onLocalChange();
+    return true;
   };
 
   const saveNow = async (): Promise<void> => {
-    if (!dirty) return;
+    if (!dirty || get().viewing) return;
     const project = captureFromStudios();
     if (!project) return;
     dirty = false;
@@ -167,6 +209,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         await repo.put(next, baseUpdatedAt);
       } catch (err) {
         if (!(err instanceof ProjectConflictError)) throw err;
+        if (await mergeIntoStored(next)) return;
         const copy: LacorProjectV2 = {
           ...next,
           projectId: newStamp().projectId,
@@ -184,10 +227,11 @@ export const useProjectStore = create<ProjectState>((set, get) => {
           currentId: copy.projectId,
           currentName: copy.metadata.name,
           notice:
-            'Este projeto foi alterado em outra aba. Suas mudanças foram salvas em uma cópia separada.',
+            'Outra aba ou alguém da equipe mudou a mesma parte deste projeto. Suas mudanças foram salvas em uma cópia separada.',
         });
       }
       baseUpdatedAt = now;
+      baseProject = next;
       const latest = getCurrentProject();
       if (latest) updateCurrentProject({ metadata: { ...latest.metadata, updatedAt: now } });
       set({ saveStatus: dirty ? 'dirty' : 'saved' });
@@ -209,6 +253,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
   };
 
   const markDirty = () => {
+    if (get().viewing) return;
     dirty = true;
     if (get().saveStatus !== 'dirty') set({ saveStatus: 'dirty' });
     if (timer) clearTimeout(timer);
@@ -218,6 +263,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
   const activate = (project: LacorProjectV2) => {
     baseUpdatedAt = project.metadata.updatedAt;
+    baseProject = project;
     loadIntoStudios(project);
     useLabStore.getState().setWorkspaceTab(initialStudio(project));
     dirty = false;
@@ -228,6 +274,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       currentMissionId: project.metadata.missionId ?? null,
       saveStatus: 'saved',
       homeOpen: false,
+      viewing: null,
     });
   };
 
@@ -242,8 +289,21 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
   /** Trocar de projeto só é permitido quando o atual está gravado. */
   const leaveCurrent = async (): Promise<boolean> => {
+    if (get().viewing) return true;
     await flush();
     return !dirty;
+  };
+
+  const saveAsNew = async (source: LacorProjectV2, name: string) => {
+    const { projectId, now } = newStamp();
+    const project: LacorProjectV2 = {
+      ...source,
+      projectId,
+      metadata: { ...source.metadata, name: name.slice(0, 120), createdAt: now, updatedAt: now },
+    };
+    await repo.put(project, null);
+    await linkToAccount(projectId);
+    activate(project);
   };
 
   const run = async (task: () => Promise<void>) => {
@@ -286,6 +346,8 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     busy: false,
     projects: [],
     cloud: {},
+    teams: {},
+    viewing: null,
     hiddenCount: 0,
     currentId: null,
     currentName: '',
@@ -329,7 +391,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
 
     openProject: (projectId) =>
       run(async () => {
-        if (projectId === get().currentId) {
+        if (projectId === get().currentId && !get().viewing) {
           set({ homeOpen: false });
           return;
         }
@@ -351,7 +413,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     renameCurrent: (name) => {
       const clean = name.trim().slice(0, 120);
       const project = getCurrentProject();
-      if (!project || !clean || clean === project.metadata.name) return;
+      if (!project || !clean || clean === project.metadata.name || get().viewing) return;
       updateCurrentProject({ metadata: { ...project.metadata, name: clean } });
       set({ currentName: clean });
       markDirty();
@@ -435,30 +497,62 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       accountId = userId;
       await refresh();
       const { currentId, projects } = get();
-      if (!keepOpen && currentId && !projects.some((p) => p.projectId === currentId)) closeCurrent();
+      if (!keepOpen && !get().viewing && currentId && !projects.some((p) => p.projectId === currentId)) closeCurrent();
     },
 
+    viewProject: (doc, label) =>
+      run(async () => {
+        const parsed = LacorProjectV2Schema.safeParse(doc);
+        if (!parsed.success) throw new Error('Este projeto não pôde ser aberto. Ele pode ser de uma versão mais nova.');
+        if (!(await leaveCurrent())) return;
+        activate(parsed.data);
+        rememberOpen(null);
+        set({ viewing: label });
+      }),
+
+    keepViewed: () =>
+      run(async () => {
+        const project = captureFromStudios();
+        if (!project || !get().viewing) return;
+        await saveAsNew(project, project.metadata.name);
+      }),
+
+    closeViewed: () => {
+      if (!get().viewing) return;
+      closeCurrent();
+    },
+
+    createFromDoc: (doc, name) =>
+      run(async () => {
+        const parsed = LacorProjectV2Schema.safeParse(doc);
+        if (!parsed.success) throw new Error('O projeto de partida não pôde ser aberto. Ele pode ser de uma versão mais nova.');
+        if (!(await leaveCurrent())) return;
+        await saveAsNew(parsed.data, name);
+      }),
+
     applySync: async (result) => {
-      const id = get().currentId;
+      await saveChain; // uma gravação no meio ainda conta como "sem mudanças"
+      const id = get().viewing ? null : get().currentId;
       // Com mudança ainda não gravada, a própria gravação detecta a troca e salva uma cópia.
       const swap = async (nextId: string, notice: string) => {
         const next = await readProject(nextId);
         if (get().currentId !== id || dirty) return;
         activateKeepingHome(next);
-        set({ notice });
+        // Na tela inicial a lista já mostra a novidade; a cópia separada é avisada sempre.
+        if (!get().homeOpen || nextId !== id) set({ notice });
       };
       if (id && !dirty) {
         const copyId = result.moved[id];
         if (copyId) {
           await swap(
             copyId,
-            'Este projeto também foi alterado em outro aparelho. O que você fez aqui ficou em uma cópia separada.',
+            'A mesma parte deste projeto mudou em outro lugar. O que você fez aqui ficou em uma cópia separada.',
           );
         } else if (result.pulled.includes(id)) {
-          await swap(id, 'Projeto atualizado com o que foi feito em outro aparelho.');
+          await swap(id, get().teams[id] ? 'Alguém da equipe atualizou o projeto.' : 'Projeto atualizado com o que foi feito em outro aparelho.');
         } else if (result.removed.includes(id)) {
           closeCurrent();
-          set({ notice: 'Este projeto foi excluído em outro aparelho.' });
+          set({ notice: 'Este projeto não está mais na sua conta. Ele foi excluído ou você saiu da equipe.' });
         }
       }
       await refresh();

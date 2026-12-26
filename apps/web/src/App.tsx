@@ -10,6 +10,7 @@ import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { AccountDialog } from './components/AccountDialog.js';
+import { ViewBanner } from './components/ViewBanner.js';
 import { AppearanceDialog } from './components/AppearanceDialog.js';
 import { useCloudStore } from './cloud/useCloudStore.js';
 import { PartsDialog } from './components/PartsDialog.js';
@@ -240,6 +241,7 @@ export function App() {
           </div>
         </>
       )}
+      {!homeOpen && <ViewBanner />}
       {ready && (homeOpen || !currentId) && <HomeHub />}
       {paletteOpen && <CommandPalette />}
       {partsOpen && currentId && <PartsDialog />}
@@ -248,7 +250,7 @@ export function App() {
       {notice && (
         <div
           role="alert"
-          className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 max-w-[560px] rounded-md bg-raised shadow-2xl pl-4 pr-2 py-2 flex items-center gap-3 text-[13px]"
+          className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 w-max max-w-[min(560px,calc(100vw-24px))] rounded-md bg-raised shadow-2xl pl-4 pr-2 py-2 flex items-center gap-3 text-[13px]"
         >
           <span>{notice}</span>
           <button

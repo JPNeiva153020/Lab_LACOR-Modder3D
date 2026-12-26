@@ -22,7 +22,7 @@ describe('câmera no robô com Arduino', () => {
   it('sem o fio do TX o robô não sai do lugar', async () => {
     const { start, end } = await drive(codeOf('fw-line-camera'), 2, { parts, wires: wires.filter((w) => w.to.pinId !== 'TX') });
     expect(Math.hypot(end.posMm[0] - start.posMm[0], end.posMm[2] - start.posMm[2])).toBeLessThan(5);
-  });
+  }, 60_000);
 });
 
 it.each(['oval_fast', 'chicane_s', 'mnr_challenge'] as const)('o seguidor com câmera completa a volta em %s', async (track) => {

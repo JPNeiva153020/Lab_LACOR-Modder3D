@@ -14,13 +14,30 @@ import { PGlite } from '@electric-sql/pglite';
 
 const MIGRATIONS = join(import.meta.dirname, '../supabase/migrations');
 const RPC = {
-  accept_terms: ['p_terms_version', 'p_adult'],
+  accept_terms: ['p_terms_version', 'p_adult', 'p_name'],
   my_profile: [],
   list_projects: [],
   get_project: ['p_id'],
   put_project: ['p_id', 'p_doc', 'p_expected_rev'],
   delete_project: ['p_id', 'p_expected_rev'],
   delete_my_account: [],
+  export_my_data: [],
+  share_project: ['p_id', 'p_team', 'p_view'],
+  remove_teammate: ['p_id', 'p_user'],
+  view_project: ['p_token'],
+  join_with_code: ['p_code'],
+  my_classes: [],
+  class_detail: ['p_class'],
+  create_class: ['p_name'],
+  renew_class_code: ['p_class'],
+  delete_class: ['p_class'],
+  leave_class: ['p_class', 'p_user'],
+  save_activity: ['p_class', 'p_id', 'p_title', 'p_instructions', 'p_due', 'p_template'],
+  delete_activity: ['p_class', 'p_id'],
+  activity_template: ['p_id'],
+  submit_activity: ['p_id', 'p_doc'],
+  get_submission: ['p_id', 'p_user'],
+  review_submission: ['p_id', 'p_user', 'p_submitted_at', 'p_status', 'p_feedback'],
 };
 
 /** O que o Supabase já traz pronto e a migração espera encontrar. */
@@ -70,7 +87,9 @@ export function callRpc(db, role, userId, name, args = {}) {
 
 export async function startCloud({ port = 54321, invites = [], onCode = () => {}, lifetime = 3600 } = {}) {
   const db = await createDatabase();
-  for (const email of invites) await db.query('insert into private.invites (email) values ($1)', [email]);
+  for (const email of invites) {
+    await db.query('insert into private.invites (email, teacher) values ($1, $2)', [email, email.startsWith('prof')]);
+  }
   const secret = randomBytes(32);
   const codes = new Map();
   const refresh = new Map();
@@ -183,7 +202,7 @@ export async function startCloud({ port = 54321, invites = [], onCode = () => {}
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const invites = ['aluno@ensaio.test', 'professor@ensaio.test'];
+  const invites = ['aluno@ensaio.test', 'colega@ensaio.test', 'professor@ensaio.test'];
   const cloud = await startCloud({
     invites,
     onCode: (email, code) => console.log(`Código para ${email}: ${code}`),

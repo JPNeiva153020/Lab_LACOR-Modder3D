@@ -1,6 +1,6 @@
 # 11 — Status das Ondas 4 e 5 e Melhorias Sugeridas
 
-**Atualizado em:** 25/12/2026 · Ondas 4 e 5 já estão na `main`; a 6A (contas e projetos na nuvem) está na branch `feat/onda-6a-contas-nuvem`
+**Atualizado em:** 25/12/2026 · Ondas 4, 5 e 6A já estão na `main`; a 6B (turmas, equipes e link de leitura) está na branch `feat/onda-6b-turmas-equipes`
 
 ## 1. Status da Onda 4
 
@@ -252,6 +252,30 @@ Regra da sincronização: nada do que a pessoa fez some sem ela pedir. Se um pro
 - Não há histórico de versões nem lixeira: excluir um projeto da conta é definitivo.
 - Cada conta guarda até 200 projetos, 5 MB por projeto e 50 MB no total.
 
+### 6B — Turmas, atividades, equipes e link só para ver
+
+| Item | Quem usa | Observação |
+| --- | --- | --- |
+| Turmas com código | Estudo | Só convite de professor cria turma. O professor troca o código, tira alunos e exclui a turma |
+| Atividade com prazo e projeto de partida | Estudo | Cada aluno começa com a própria cópia |
+| Entrega e correção | Estudo | O professor abre a entrega, comenta e devolve ou aprova. A entrega é uma foto do projeto naquele momento; aprovada, não muda mais |
+| Equipe no mesmo projeto | Competição | Até 10 colegas entram por código. Mudanças em abas diferentes se juntam sozinhas |
+| Link só para ver | Os dois | Abre sem conta. Dá para simular e guardar uma cópia |
+
+Regra da junção: cada parte do projeto (circuito, CAD, montagem, pista, EV3/SPIKE e dados gerais) é comparada com a última versão em comum. Se só um lado mudou a parte, ela entra. Se os dois mudaram a mesma, quem gravou depois fica com uma cópia.
+
+### Limites conhecidos da 6B
+
+- Como a 6A, ainda não foi testada em um projeto Supabase de verdade.
+- A equipe não edita ao vivo: a novidade chega em até 15 segundos, e não aparece quem está com o projeto aberto.
+- Durante uma simulação ou com a Arena aberta, a mudança do colega espera.
+- Duas pessoas na mesma aba ao mesmo tempo geram uma cópia, que precisa ser unida à mão.
+- Tirar alguém da equipe ou desligar o link não apaga cópias que a pessoa já guardou.
+- Quem entra declara ter 17 anos ou mais. Turmas com alunos mais novos dependem do vínculo com o responsável (6C).
+- Quem passa o projeto do outro como seu não é detectado: o professor vê nome e data da entrega, não a autoria.
+- No celular, a tela de turmas funciona; os estúdios de edição continuam feitos para tela de computador.
+- Limites: 30 turmas por professor, 100 alunos por turma, 60 atividades por turma, 50 MB de entregas por aluno e 50 MB de projetos de partida por professor.
+
 ## 3. O que falta para ser um bom sistema
 
 Ordenado pelo que mais muda o uso em cada grupo.
@@ -260,25 +284,26 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Turmas, entrega de atividade e correção pelo professor | Depende de contas | 6 |
+| Vínculo com o responsável | Libera a conta para menores de 17 anos | 6C |
+| IA para a turma com limite por aluno | Hoje cada pessoa precisa da própria chave | 6D |
 
 ### Para quem compete
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
-| Equipe no mesmo projeto e ranking | Depende de contas | 6 |
+| Ranking entre equipes | As contas e equipes já existem; falta definir as regras com a LACOR | 6C |
 
 ### Para os dois
 
 | Sugestão | Por quê | Onda |
 | --- | --- | :---: |
 | Cadastrar as peças do armário da LACOR | O formulário está pronto; falta a lista da liga | Quando a lista chegar |
-| Link de visualização somente leitura | Professor e equipe abrem sem conta; também divulga o produto | 6 |
+| Lixeira e versões anteriores do projeto | Excluir da conta ou da equipe é definitivo | 6C |
 | Cobrar por nuvem, turmas e colaboração, não por peça básica | Os selos Free/Pro hoje não bloqueiam nada, e bloquear peça afasta o aluno | 6–7 |
 
 ## 4. Ordem recomendada
 
-1. **6:** contas, nuvem, turmas e equipes. É o que falta para separar de verdade LACOR, instituições e eventos.
+1. **6C e 6D:** responsável e instituições; depois, IA com limite e Passe LACOR. Antes de abrir ao público, testar 6A e 6B em um Supabase de verdade.
 2. **Peças do armário da LACOR:** cadastrar assim que a liga mandar a lista.
 
 ## 5. Decisões que dependem da LACOR

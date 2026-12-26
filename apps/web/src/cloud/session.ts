@@ -10,6 +10,10 @@ export interface CloudUser {
   email: string;
   /** Versão dos termos que a pessoa aceitou; vazio até aceitar. */
   terms: string;
+  /** Como professor e equipe veem a pessoa. */
+  name: string;
+  /** Pode criar turma; quem decide de verdade é o banco. */
+  canTeach: boolean;
 }
 
 let remember = false;
@@ -54,7 +58,7 @@ export function loadUser(): CloudUser | null {
     remember = localStorage.getItem(USER_KEY) !== null;
     const value = JSON.parse(read(USER_KEY) ?? 'null') as Partial<CloudUser> | null;
     return value && typeof value.id === 'string' && typeof value.email === 'string'
-      ? { id: value.id, email: value.email, terms: String(value.terms ?? '') }
+      ? { id: value.id, email: value.email, terms: String(value.terms ?? ''), name: String(value.name ?? ''), canTeach: value.canTeach === true }
       : null;
   } catch {
     return null;

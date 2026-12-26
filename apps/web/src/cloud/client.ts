@@ -8,13 +8,19 @@ export interface CloudProfile {
   termsVersion: string;
   termsAcceptedAt: string;
   adultDeclaredAt: string;
+  name: string;
+  canTeach: boolean;
 }
 
 export interface CloudClient {
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<{ id: string; email: string }>;
   profile: () => Promise<CloudProfile | null>;
-  acceptTerms: (version: string) => Promise<void>;
+  acceptTerms: (version: string, name: string) => Promise<void>;
+  /** Chama uma função do banco em nome de quem entrou. */
+  call: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
+  /** Projeto de um link de leitura; não exige conta. null se o link foi desligado. */
+  view: (token: string) => Promise<unknown>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   projects: RemoteProjects;
@@ -51,6 +57,10 @@ export function createCloudClient(url: string, key: string): CloudClient {
     const { data: auth, error: authError } = await supabase.auth.getSession();
     if (authError && isAuthRetryableFetchError(authError)) throw new RemoteError('offline');
     if (!auth.session) throw new RemoteError('auth');
+    return send<T>(name, args);
+  };
+
+  const send = async <T>(name: string, args: Record<string, unknown>): Promise<T> => {
     const { data, error, status } = await supabase.rpc(name, args);
     if (!error) return data as T;
     // status 0: o pedido nem chegou. 5xx e 429: o servidor não deu conta; tenta depois.
@@ -79,8 +89,10 @@ export function createCloudClient(url: string, key: string): CloudClient {
       return { id: data.user.id, email: data.user.email ?? email };
     },
     profile: () => rpc('my_profile'),
-    acceptTerms: async (version) => {
-      await rpc('accept_terms', { p_terms_version: version, p_adult: true });
+    call: rpc,
+    view: (token) => send('view_project', { p_token: token }),
+    acceptTerms: async (version, name) => {
+      await rpc('accept_terms', { p_terms_version: version, p_adult: true, p_name: name });
     },
     signOut: async () => {
       await supabase.auth.signOut({ scope: 'local' });

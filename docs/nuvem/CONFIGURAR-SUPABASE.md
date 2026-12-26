@@ -1,6 +1,6 @@
 # Configurar o Supabase para as contas
 
-Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`: o código aparece no terminal.
+Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`, `colega@ensaio.test` ou `professor@ensaio.test`: o código aparece no terminal.
 
 ## 1. Criar o projeto
 
@@ -21,6 +21,13 @@ No **SQL Editor**, rode o conteúdo de cada arquivo de `supabase/migrations`, em
 insert into private.invites (email) values ('pessoa@exemplo.org');
 ```
 
+Para um professor, que pode criar turmas:
+
+```sql
+insert into private.invites (email, teacher) values ('prof@exemplo.org', true)
+on conflict (email) do update set teacher = true;
+```
+
 Use letras minúsculas. Tirar o convite não apaga uma conta que já existe: para isso, exclua a pessoa em **Authentication > Users**.
 
 ## 4. E-mail com o código
@@ -38,6 +45,7 @@ Copie `apps/web/.env.example` para `apps/web/.env.production.local` e preencha o
 
 - [ ] Um e-mail sem convite recebe a recusa.
 - [ ] Um convidado entra, salva um projeto e abre em outro computador.
+- [ ] Um professor cria turma, um aluno entrega, e outro aluno não vê a entrega.
 - [ ] Baixar os dados e apagar a conta funcionam.
 - [ ] Em **Advisors > Security**, não há alerta vermelho.
 - [ ] O texto do que a conta guarda passou por revisão jurídica.

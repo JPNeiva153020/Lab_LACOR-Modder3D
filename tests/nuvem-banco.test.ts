@@ -23,8 +23,8 @@ beforeAll(async () => {
     await db.query('insert into auth.users values ($1, $2)', [id, email]);
   }
   await db.query("insert into private.invites (email) values ('ana@x.test'), ('beto@x.test')");
-  await rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: true });
-  await rpc(beto, 'accept_terms', { p_terms_version: '1', p_adult: true });
+  await rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: true, p_name: 'Fulana' });
+  await rpc(beto, 'accept_terms', { p_terms_version: '1', p_adult: true, p_name: 'Fulana' });
 }, 30_000);
 afterAll(() => db.close());
 
@@ -37,16 +37,16 @@ describe('banco da nuvem', () => {
     expect(await hook('ANA@x.test')).toEqual({});
     expect((await hook('intrusa@x.test')).error.http_code).toBe(403);
     expect((await hook('')).error.http_code).toBe(403);
-    await expect(rpc(intrusa, 'accept_terms', { p_terms_version: '1', p_adult: true })).rejects.toThrow('invite_required');
-    await expect(rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: false })).rejects.toThrow('adult_required');
-    await expect(rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: null })).rejects.toThrow('adult_required');
+    await expect(rpc(intrusa, 'accept_terms', { p_terms_version: '1', p_adult: true, p_name: 'Fulana' })).rejects.toThrow('invite_required');
+    await expect(rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: false, p_name: 'Fulana' })).rejects.toThrow('adult_required');
+    await expect(rpc(ana, 'accept_terms', { p_terms_version: '1', p_adult: null, p_name: 'Fulana' })).rejects.toThrow('adult_required');
     await expect(rpc(intrusa, 'list_projects')).rejects.toThrow('no_profile');
     await expect(put(intrusa, 'x', 0)).rejects.toThrow();
   });
 
   it('quem não entrou não executa nada nem lê tabela nenhuma', async () => {
     for (const [name, args] of Object.entries({
-      accept_terms: { p_terms_version: '1', p_adult: true },
+      accept_terms: { p_terms_version: '1', p_adult: true, p_name: 'Fulana' },
       my_profile: {}, list_projects: {}, get_project: { p_id: 'a' },
       put_project: { p_id: 'a', p_doc: doc('a'), p_expected_rev: 0 },
       delete_project: { p_id: 'a', p_expected_rev: 1 }, delete_my_account: {},
@@ -64,11 +64,12 @@ describe('banco da nuvem', () => {
     await rpc(beto, 'delete_project', { p_id: 'segredo', p_expected_rev: 1 });
     expect((await sql(beto, 'select * from public.projects')).rows).toEqual([]);
     expect((await sql(beto, 'select * from public.profiles')).rows).toHaveLength(1);
-    expect((await sql(beto, "update public.projects set rev = 9 where project_id = 'segredo'")).affectedRows).toBe(0);
+    expect((await sql(beto, "update public.projects set doc = doc where project_id = 'segredo'")).affectedRows).toBe(0);
+    await expect(sql(beto, 'update public.projects set rev = 9')).rejects.toThrow('permission denied');
     await expect(
       sql(beto, 'insert into public.projects (user_id, project_id, doc) values ($1, $2, $3)', [ana, 'z', doc('z')]),
     ).rejects.toThrow('row-level security');
-    await expect(sql(beto, 'update public.projects set user_id = $1', [ana])).resolves.toBeTruthy();
+    await expect(sql(beto, 'update public.projects set user_id = $1', [ana])).rejects.toThrow('permission denied');
     expect((await rpc(ana, 'get_project', { p_id: 'segredo' })).rev).toBe(1);
     await expect(sql(beto, 'select * from private.invites')).rejects.toThrow('permission denied');
     await expect(sql(beto, "update public.profiles set terms_version = 'x'")).rejects.toThrow('permission denied');
@@ -108,7 +109,7 @@ describe('banco da nuvem', () => {
     expect((await db.query('select 1 from auth.users where id = $1', [beto])).rows).toEqual([]);
     // O token antigo ainda vale por até uma hora, mas não grava nem lê mais nada.
     await expect(put(beto, 'volta', 0)).rejects.toThrow();
-    await expect(rpc(beto, 'accept_terms', { p_terms_version: '1', p_adult: true })).rejects.toThrow('not_signed_in');
+    await expect(rpc(beto, 'accept_terms', { p_terms_version: '1', p_adult: true, p_name: 'Fulana' })).rejects.toThrow('not_signed_in');
   });
 });
 

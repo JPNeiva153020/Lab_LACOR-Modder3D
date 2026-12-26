@@ -112,6 +112,47 @@ describe('sincronização', () => {
     expect(await casa.names()).toContain('c editado');
   });
 
+  it('mudanças em partes diferentes se juntam nos dois aparelhos', async () => {
+    await casa.create('robo');
+    await casa.sync();
+    await escola.sync();
+    const edit = async (d: Device, patch: Partial<LacorProjectV2>) => {
+      const doc = (await d.repo.get('robo'))!;
+      await d.repo.put({ ...doc, ...patch, metadata: { ...doc.metadata, updatedAt: stamp() } }, doc.metadata.updatedAt);
+    };
+    const doc = (await casa.repo.get('robo'))!;
+    await edit(casa, { assembly: { ...doc.assembly, name: 'chassi de casa' } });
+    await edit(escola, { arena: { ...doc.arena, activeArenaId: 'pista' } });
+    await casa.sync();
+    // Como o banco faz: devolve as chaves em outra ordem.
+    const row = cloud.rows.get('robo')!;
+    row.doc = Object.fromEntries(Object.entries(row.doc).reverse()) as never;
+    expect(await escola.sync()).toMatchObject({ pulled: ['robo'], moved: {} });
+    await casa.sync();
+    for (const d of [casa, escola]) {
+      expect(await d.repo.get('robo')).toMatchObject({ assembly: { name: 'chassi de casa' }, arena: { activeArenaId: 'pista' } });
+      expect(await d.names()).toEqual(['robo']);
+    }
+    // A mesma parte nos dois lados continua virando cópia.
+    await edit(casa, { assembly: { ...doc.assembly, name: 'A' } });
+    await edit(escola, { assembly: { ...doc.assembly, name: 'B' } });
+    await casa.sync();
+    expect(Object.keys((await escola.sync()).moved)).toEqual(['robo']);
+  });
+
+  it('não troca o projeto que está simulando até a simulação parar', async () => {
+    await casa.create('robo');
+    await casa.sync();
+    await escola.sync();
+    await escola.rename('robo', 'novo');
+    await escola.sync();
+    const held = await syncProjects(casa.repo, cloud, 'u', newId, 'robo');
+    expect(held.pulled).toEqual([]);
+    expect(await casa.names()).toEqual(['robo']);
+    await casa.sync();
+    expect(await casa.names()).toEqual(['novo']);
+  });
+
   it('resposta perdida não gera cópia', async () => {
     await casa.create('robo');
     cloud.afterPut = () => {
@@ -233,7 +274,8 @@ describe('do navegador ao banco, com o cliente de verdade', () => {
     await expect(api.verifyCode('ana@x.test', '000')).rejects.toThrow('Código errado');
     expect(await api.profile()).toBeNull();
     await expect(api.projects.list()).rejects.toMatchObject({ kind: 'no_profile' });
-    await api.acceptTerms('1');
+    await expect(api.acceptTerms('1', 'x')).rejects.toThrow('bad_name');
+    await api.acceptTerms('1', 'Ana');
     expect((await api.profile())?.termsVersion).toBe('1');
 
     const casa = new Device(await openIndexedDbRepository(new IDBFactory()), api.projects, id);
