@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   ArenaPhysicsEngine,
   DEFAULT_ARENA_CONFIG,
+  DEFAULT_SUMO_BUILD,
   MINI_SUMO_MM,
   SumoDuel,
   defaultSumoHull,
@@ -78,16 +79,16 @@ describe('o que aparece na tela é o que encosta', () => {
   );
 
   it('no duelo, os robôs se tocam e não se atravessam', async () => {
-    const spec: DuelBody = { motorId: 'n20_600rpm', batteryId: 'lipo_2s', massGrams: 500 };
+    const spec: DuelBody = { build: DEFAULT_SUMO_BUILD };
     let deep = -Infinity;
     for (let seed = 1; seed <= 12; seed++) {
       // Vão de encontro um ao outro, girando de leve para bater em vários ângulos
       const charge = (k: number): DuelDriver => ({ distanceCm, line }) =>
         line.includes(0) ? { left: -1, right: -0.6 } : distanceCm < 60 ? { left: 1, right: 1 } : { left: 0.5 * k, right: -0.5 * k };
       const duel = await SumoDuel.create({ a: spec, b: spec }, { a: charge(1), b: charge(seed % 2 ? 1 : -1) }, seed, 0);
-      while (!duel.winner) {
+      while (!duel.winner && !duel.restart) {
         duel.step();
-        deep = Math.max(deep, deepest(duel.pose('a'), MINI, duel.pose('b'), MINI));
+        if (!duel.winner) deep = Math.max(deep, deepest(duel.pose('a'), MINI, duel.pose('b'), MINI));
       }
       duel.dispose();
     }

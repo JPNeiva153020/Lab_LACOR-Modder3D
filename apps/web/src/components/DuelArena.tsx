@@ -1,23 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import type { DuelSide, DuelWinner } from '@lacor/physics-arena';
-import { DuelRobotSchema, type DuelRobot } from '@lacor/schema';
+import {
+  DEFAULT_SUMO_BUILD,
+  DUEL_RESTARTS,
+  DUEL_ROUND_SEC,
+  SUMO_MAX_GRAMS,
+  SUMO_MOTORS,
+  sumoSpec,
+  type DuelSide,
+  type DuelWinner,
+  type SumoBuild,
+} from '@lacor/physics-arena';
+import type { DuelRobot } from '@lacor/schema';
 import { cloudErrorText, showCode } from '../cloud/classes.js';
 import { cloudAvailable } from '../cloud/config.js';
 import { duels, type DuelState, type JoinDuel } from '../cloud/duels.js';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { projectRepository, useProjectStore } from '../project/useProjectStore.js';
-import { PROJECT_TEMPLATES, buildProjectFromTemplate } from '../project/templates.js';
-import { packDuelRobot } from '../sim/duelRobot.js';
+import { packDuelRobot, packSumoRobot, readDuelRobot } from '../sim/duelRobot.js';
 import { useUiStore } from '../store/useUiStore.js';
-import { DuelFight } from './DuelFight.js';
+import { CONTROL_TEXT, type SumoControl } from '../sumo/controls.js';
+import { HOUSE_ROBOTS, type SumoRobot } from '../sumo/robots.js';
+import { DEFAULT_STRATEGY } from '../sumo/strategy.js';
+import { GARAGE_MAX, useGarage } from '../sumo/useGarage.js';
+import { DUEL_COLORS, DuelFight } from './DuelFight.js';
+import { SumoPreview } from './SumoPreview.js';
+import { SumoWorkshop } from './SumoWorkshop.js';
 
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
 const FIELD = 'w-full h-9 px-2.5 rounded bg-input border border-line text-[13px]';
 const POLL_MS = 2000;
-/** O robô do modelo Mini-Sumô, para treinar sem ter um segundo projeto. */
-const HOUSE = 'house';
+const AUTONOMOUS: Record<DuelSide, SumoControl> = { a: 'program', b: 'program' };
+const SIDE_NAME: Record<DuelSide, string> = { a: 'Azul', b: 'Vermelho' };
 
 const REFUSED: Record<Exclude<JoinDuel['kind'], 'joined'>, string> = {
   none: 'Sala não encontrada. Confira o código; ele vale por um dia.',
@@ -26,15 +41,15 @@ const REFUSED: Record<Exclude<JoinDuel['kind'], 'joined'>, string> = {
   blocked: 'Muitos códigos errados. Espere uma hora e tente de novo.',
 };
 
+/** Robô da casa ou da oficina; os outros ids são de projetos. */
+const sumoRobot = (id: string): SumoRobot | undefined => HOUSE_ROBOTS.find((r) => r.id === id) ?? useGarage.getState().robots.find((r) => r.id === id);
+
 async function robotOf(id: string): Promise<DuelRobot> {
-  if (id === HOUSE) {
-    const template = PROJECT_TEMPLATES.find((t) => t.id === 'mini-sumo');
-    if (!template) throw new Error('O robô da casa não está neste site.');
-    return packDuelRobot(await buildProjectFromTemplate(template, { projectId: HOUSE, now: new Date(0).toISOString() }));
-  }
+  const robot = sumoRobot(id);
+  if (robot) return packSumoRobot(robot);
   await useProjectStore.getState().flush();
   const project = await projectRepository().get(id);
-  if (!project) throw new Error('Escolha um projeto.');
+  if (!project) throw new Error('Escolha um robô.');
   return packDuelRobot(project);
 }
 
@@ -44,36 +59,148 @@ interface Fight {
   robots: Record<DuelSide, DuelRobot>;
   names: Record<DuelSide, string>;
   seed: number;
+  controls: Record<DuelSide, SumoControl>;
 }
 
-function localFight(a: DuelRobot, b: DuelRobot): Fight {
+function localFight(a: DuelRobot, b: DuelRobot, controls: Record<DuelSide, SumoControl>): Fight {
   const names = a.name === b.name ? { a: `${a.name} (azul)`, b: `${b.name} (vermelho)` } : { a: a.name, b: b.name };
-  return { id: crypto.randomUUID(), robots: { a, b }, names, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 };
+  return { id: crypto.randomUUID(), robots: { a, b }, names, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1, controls };
 }
 
 function RobotSelect({ label, value, onChange }: { label: string; value: string; onChange: (id: string) => void }) {
   const projects = useProjectStore((s) => s.projects);
+  const garage = useGarage((s) => s.robots);
+  const groups = [
+    { label: 'Meus robôs', items: garage },
+    { label: 'Robôs da casa, do mais fácil ao mais difícil', items: HOUSE_ROBOTS },
+    { label: 'Meus projetos', items: projects.map((p) => ({ id: p.projectId, name: p.name })) },
+  ].filter((g) => g.items.length > 0);
   return (
     <label className="block space-y-1">
       <span>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={FIELD}>
-        <option value={HOUSE}>Robô da casa (Mini-Sumô pronto)</option>
-        {projects.map((p) => (
-          <option key={p.projectId} value={p.projectId}>
-            {p.name}
-          </option>
+        {groups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.items.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
     </label>
   );
 }
 
+interface CornerProps {
+  side: DuelSide;
+  robotId: string;
+  control: SumoControl;
+  onRobot: (id: string) => void;
+  onControl: (control: SumoControl) => void;
+  onEdit: (robot: SumoRobot) => void;
+}
+
+/** Um lado do dojô: o robô, quem comanda e a porta da oficina. */
+function Corner({ side, robotId, control, onRobot, onControl, onEdit }: CornerProps) {
+  const garage = useGarage((s) => s.robots);
+  const house = HOUSE_ROBOTS.find((r) => r.id === robotId);
+  const own = garage.find((r) => r.id === robotId);
+  const known = own ?? house;
+  const [fromProject, setFromProject] = useState<{ id: string; build?: SumoBuild; massG?: number; why?: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const full = garage.length >= GARAGE_MAX;
+
+  useEffect(() => {
+    setDeleting(false);
+    if (known) return;
+    let alive = true;
+    robotOf(robotId).then(
+      (r) => alive && setFromProject({ id: robotId, build: r.build, massG: r.project?.massGrams }),
+      (err: unknown) => alive && setFromProject({ id: robotId, why: err instanceof Error ? err.message : String(err) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [robotId, known]);
+
+  const project = !known && fromProject?.id === robotId ? fromProject : null;
+  const build = known?.build ?? project?.build;
+  const spec = build && sumoSpec(build, project?.massG);
+  return (
+    <section aria-label={`Lado ${SIDE_NAME[side].toLowerCase()}`} data-testid={`duel-corner-${side}`} className="rounded-md bg-panel flex flex-col">
+      <h3 className="px-4 pt-3 font-medium flex items-center gap-2">
+        <i className="w-3 h-3 rounded-full" style={{ background: DUEL_COLORS[side] }} />
+        {SIDE_NAME[side]}
+      </h3>
+      <div className="h-48 grid">
+        {build ? <SumoPreview build={build} color={DUEL_COLORS[side]} /> : <p className="self-center px-6 text-center text-ink-2">{project?.why ?? 'Abrindo o projeto…'}</p>}
+      </div>
+      <div className="p-4 pt-2 space-y-3 flex-1 flex flex-col">
+        <RobotSelect label="Robô" value={robotId} onChange={onRobot} />
+        {build && spec && (
+          <p className="text-ink-2">
+            {house && !own ? `${house.summary} ` : ''}
+            {SUMO_MOTORS[build.motor].name}, {Math.round(spec.massG)} g, até {spec.topSpeedMs.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s.
+          </p>
+        )}
+        <label className="block space-y-1">
+          <span>Quem comanda</span>
+          <select value={control} onChange={(e) => onControl(e.target.value as SumoControl)} className={FIELD}>
+            {(Object.keys(CONTROL_TEXT) as SumoControl[]).map((id) => (
+              <option key={id} value={id}>
+                {CONTROL_TEXT[id].name}
+              </option>
+            ))}
+          </select>
+          <span className="block text-[12px] text-ink-2">{CONTROL_TEXT[control].hint}</span>
+        </label>
+        <div className="flex flex-wrap gap-2 mt-auto">
+          {own && (
+            <button type="button" className={PLAIN} onClick={() => onEdit(own)}>
+              Editar robô
+            </button>
+          )}
+          {known && (
+            <button
+              type="button"
+              disabled={full}
+              className={PLAIN}
+              onClick={() => onEdit({ id: crypto.randomUUID(), name: `${known.name.slice(0, 50)} (cópia)`, build: known.build, strategy: known.strategy, code: known.code })}
+            >
+              {own ? 'Duplicar' : 'Copiar e editar'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={full}
+            className={PLAIN}
+            onClick={() => onEdit({ id: crypto.randomUUID(), name: 'Meu robô', build: DEFAULT_SUMO_BUILD, strategy: DEFAULT_STRATEGY, code: null })}
+          >
+            Novo robô
+          </button>
+          {own && (
+            <button type="button" className={PLAIN} onClick={() => (deleting ? useGarage.getState().remove(own.id) : setDeleting(true))}>
+              {deleting ? 'Apagar de vez' : 'Apagar'}
+            </button>
+          )}
+        </div>
+        {full && <p className="text-ink-2">A oficina guarda até {GARAGE_MAX} robôs. Apague um para criar outro.</p>}
+      </div>
+    </section>
+  );
+}
+
 export function DuelArena() {
   const projects = useProjectStore((s) => s.projects);
   const signedIn = useCloudStore((s) => s.phase === 'ready');
-  const mySumo = projects.find((p) => p.category === 'sumo')?.projectId ?? HOUSE;
-  const [mine, setMine] = useState(mySumo);
-  const [other, setOther] = useState(HOUSE);
+  const garage = useGarage((s) => s.robots);
+  const saved = useGarage((s) => s.saved);
+  const [mine, setMine] = useState(() => garage[0]?.id ?? projects.find((p) => p.category === 'sumo')?.projectId ?? 'casa-relampago');
+  const [other, setOther] = useState('casa-aprendiz');
+  const [controls, setControls] = useState(AUTONOMOUS);
+  const [editing, setEditing] = useState<{ side: DuelSide; robot: SumoRobot } | null>(null);
   const [code, setCode] = useState('');
   const [roomId, setRoomId] = useState<string | null>(null);
   const [room, setRoom] = useState<DuelState | null>(null);
@@ -90,6 +217,13 @@ export function DuelArena() {
     root.current?.focus();
     return () => (before instanceof HTMLElement ? before.focus() : undefined);
   }, []);
+
+  // Robô ou projeto apagado: volta para um que existe
+  useEffect(() => {
+    const exists = (id: string) => sumoRobot(id) !== undefined || projects.some((p) => p.projectId === id);
+    if (!exists(mine)) setMine('casa-relampago');
+    if (!exists(other)) setOther('casa-aprendiz');
+  }, [garage, projects, mine, other]);
 
   const attempt = async (task: () => Promise<void>) => {
     if (busy) return;
@@ -126,7 +260,7 @@ export function DuelArena() {
         if (!alive) return;
         setRoom(next);
         if (next.robots && next.bout !== bout.current) {
-          const robots = { a: DuelRobotSchema.parse(next.robots.a), b: DuelRobotSchema.parse(next.robots.b) };
+          const robots = { a: readDuelRobot(next.robots.a), b: readDuelRobot(next.robots.b) };
           bout.current = next.bout;
           setSeen(null);
           setError(null);
@@ -135,6 +269,7 @@ export function DuelArena() {
             robots,
             names: { a: next.names.a ?? 'Azul', b: next.names.b ?? 'Vermelho' },
             seed: next.seed,
+            controls: AUTONOMOUS,
           });
         }
       } catch (err) {
@@ -143,7 +278,7 @@ export function DuelArena() {
           reset();
           return setError('O outro competidor saiu e a sala foi fechada.');
         }
-        setError(err instanceof Error && err.name === 'ZodError' ? 'O robô do outro lado veio com defeito. Peça para ele mandar de novo.' : cloudErrorText(err));
+        setError(err instanceof Error && err.name === 'ZodError' ? 'O robô do outro lado veio com defeito ou de uma versão antiga do site. Peça para ele recarregar a página e mandar de novo.' : cloudErrorText(err));
       }
       if (alive) timer = setTimeout(() => void poll(), POLL_MS);
     };
@@ -191,10 +326,12 @@ export function DuelArena() {
       className="fixed inset-0 z-50 bg-canvas text-ink text-[13px] flex flex-col focus:outline-none"
     >
       <header className="h-12 px-3 flex items-center gap-2 border-b border-line shrink-0">
-        <button type="button" aria-label="Sair do duelo" title="Sair do duelo" onClick={exit} className="w-9 h-9 rounded grid place-items-center hover:bg-raised">
-          <ArrowLeft className="w-4 h-4" />
-        </button>
-        <h2 className="text-[14px] font-medium whitespace-nowrap">Duelo de sumô</h2>
+        {!editing && (
+          <button type="button" aria-label="Sair do duelo" title="Sair do duelo" onClick={exit} className="w-9 h-9 rounded grid place-items-center hover:bg-raised">
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
+        <h2 className="text-[14px] font-medium whitespace-nowrap">{editing ? 'Oficina de sumô' : 'Duelo de sumô'}</h2>
         {room && <span className="ml-auto text-ink-2 whitespace-nowrap">Sala {showCode(room.code)}</span>}
       </header>
       {error && (
@@ -202,7 +339,7 @@ export function DuelArena() {
           {error}
         </p>
       )}
-      {fight && <DuelFight key={fight.id} robots={fight.robots} names={fight.names} seed={fight.seed} onDone={finish} />}
+      {fight && <DuelFight key={fight.id} robots={fight.robots} names={fight.names} seed={fight.seed} controls={fight.controls} onDone={finish} />}
       {fight && seen && (
         <div className="p-4 border-t border-line flex flex-wrap items-end gap-3 shrink-0" data-testid="duel-result">
           <p role="status" className="w-full text-[14px] font-medium">
@@ -223,7 +360,7 @@ export function DuelArena() {
                   return setRoom(await duels.state(roomId, bout.current));
                 }
                 setSeen(null);
-                setFight(localFight(robot, fight.robots.b));
+                setFight(localFight(robot, fight.robots.b, fight.controls));
               })
             }
           >
@@ -231,7 +368,7 @@ export function DuelArena() {
           </button>
           {!roomId && (
             <button type="button" className={PLAIN} onClick={reset}>
-              Trocar robôs
+              Voltar à oficina
             </button>
           )}
         </div>
@@ -247,22 +384,68 @@ export function DuelArena() {
           </div>
         </div>
       )}
-      {!fight && !roomId && (
+      {editing && (
+        <SumoWorkshop
+          key={editing.robot.id}
+          start={editing.robot}
+          color={DUEL_COLORS[editing.side]}
+          onCancel={() => setEditing(null)}
+          onSave={(robot) => {
+            useGarage.getState().put(robot);
+            (editing.side === 'a' ? setMine : setOther)(robot.id);
+            setEditing(null);
+          }}
+        />
+      )}
+      {!fight && !roomId && !editing && (
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-[760px] mx-auto p-6 space-y-6">
-            <p className="text-ink-2">
-              Cada robô luta sozinho, com o código e a fiação do projeto. A largada é sorteada. Melhor de três rodadas de 20 segundos: perde quem sair
-              do dojô e, no fim do tempo, vence quem estiver mais perto do centro. Limite de 500 g.
-            </p>
-            <div className="max-w-sm">
-              <RobotSelect label="Seu robô" value={mine} onChange={setMine} />
+          <div className="max-w-[960px] mx-auto p-4 sm:p-6 space-y-5">
+            {!saved && (
+              <p role="alert" className="text-warn-ink">
+                O navegador não deixou guardar o robô. Ele some quando esta página fechar.
+              </p>
+            )}
+            <div className="grid md:grid-cols-2 gap-4">
+              {(['a', 'b'] as const).map((side) => (
+                <Corner
+                  key={side}
+                  side={side}
+                  robotId={side === 'a' ? mine : other}
+                  control={controls[side]}
+                  onRobot={side === 'a' ? setMine : setOther}
+                  onControl={(next) => {
+                    // Duas pessoas não dividem as mesmas teclas
+                    const rival = side === 'a' ? 'b' : 'a';
+                    const taken = next !== 'program' && controls[rival] === next;
+                    setControls({ ...controls, [side]: next, ...(taken ? { [rival]: 'program' } : {}) });
+                  }}
+                  onEdit={(robot) => setEditing({ side, robot })}
+                />
+              ))}
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
-              <section className="p-4 rounded-md bg-panel space-y-3">
-                <h3 className="font-medium">Contra outra pessoa</h3>
-                {signedIn ? (
-                  <>
-                    <p className="text-ink-2">O outro lado vê seu nome e o do robô. Seu código e seu circuito não são enviados.</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                disabled={busy}
+                data-testid="duel-local"
+                className={PRIMARY}
+                onClick={() => void attempt(async () => setFight(localFight(await robotOf(mine), await robotOf(other), controls)))}
+              >
+                Começar luta
+              </button>
+              <p className="text-ink-2">
+                {controls.a === 'program' && controls.b === 'program' ? 'Categoria autônomo: os dois lutam pelo programa.' : 'Categoria rádio controle: há uma pessoa no comando.'}
+              </p>
+            </div>
+
+            <section className="p-4 rounded-md bg-panel space-y-3">
+              <h3 className="font-medium">Contra outra pessoa, pela internet</h3>
+              {signedIn ? (
+                <>
+                  <p className="text-ink-2">
+                    Vai o robô do lado azul, sempre pelo programa. O outro lado vê seu nome, o robô e as peças. Seu código e seu circuito não são enviados.
+                  </p>
+                  <div className="flex flex-wrap gap-3 items-end">
                     <button
                       type="button"
                       disabled={busy}
@@ -282,7 +465,7 @@ export function DuelArena() {
                         });
                       }}
                     >
-                      <label className="flex-1 space-y-1">
+                      <label className="space-y-1">
                         <span>Ou entre com o código da sala</span>
                         <input required autoComplete="off" maxLength={12} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} className={FIELD} />
                       </label>
@@ -290,44 +473,38 @@ export function DuelArena() {
                         Entrar
                       </button>
                     </form>
-                  </>
-                ) : cloudAvailable ? (
-                  <>
-                    <p className="text-ink-2">Para lutar pela internet, os dois precisam entrar na conta.</p>
-                    <button
-                      type="button"
-                      className={PLAIN}
-                      onClick={() => {
-                        exit();
-                        useCloudStore.getState().setDialogOpen(true);
-                      }}
-                    >
-                      Entrar na conta
-                    </button>
-                  </>
-                ) : (
-                  <p className="text-ink-2">Este site ainda não tem contas ligadas. Use o duelo neste computador.</p>
-                )}
-              </section>
-              <section className="p-4 rounded-md bg-panel space-y-3">
-                <h3 className="font-medium">Neste computador</h3>
-                <p className="text-ink-2">Dois projetos daqui. Para o de um colega, abra antes o arquivo dele.</p>
-                <RobotSelect label="Adversário" value={other} onChange={setOther} />
-                <button
-                  type="button"
-                  disabled={busy}
-                  data-testid="duel-local"
-                  className={PRIMARY}
-                  onClick={() =>
-                    void attempt(async () => {
-                      setFight(localFight(await robotOf(mine), await robotOf(other)));
-                    })
-                  }
-                >
-                  Começar luta
-                </button>
-              </section>
-            </div>
+                  </div>
+                </>
+              ) : cloudAvailable ? (
+                <>
+                  <p className="text-ink-2">Para lutar pela internet, os dois precisam entrar na conta.</p>
+                  <button
+                    type="button"
+                    className={PLAIN}
+                    onClick={() => {
+                      exit();
+                      useCloudStore.getState().setDialogOpen(true);
+                    }}
+                  >
+                    Entrar na conta
+                  </button>
+                </>
+              ) : (
+                <p className="text-ink-2">Este site ainda não tem contas ligadas. Lute neste computador.</p>
+              )}
+            </section>
+
+            <details>
+              <summary className="cursor-pointer">Regras da luta</summary>
+              <ul className="mt-2 pl-5 list-disc space-y-1 text-ink-2">
+                <li>Dojô de 77 cm com borda branca de 2,5 cm. Robô de até {SUMO_MAX_GRAMS} g e 10 × 10 cm.</li>
+                <li>Melhor de três rodadas de até {DUEL_ROUND_SEC} segundos. Todos ficam parados 5 segundos antes da largada.</li>
+                <li>Perde a rodada quem encostar primeiro fora do dojô.</li>
+                <li>Largada de frente na primeira rodada, lado a lado na segunda e de costas na terceira.</li>
+                <li>Se os dois travarem ou caírem juntos, o juiz recomeça até {DUEL_RESTARTS} vezes. Depois vence quem empurrou mais.</li>
+              </ul>
+            </details>
+            <p className="text-ink-2">Os robôs da oficina ficam guardados neste navegador, fora da conta.</p>
           </div>
         </div>
       )}
