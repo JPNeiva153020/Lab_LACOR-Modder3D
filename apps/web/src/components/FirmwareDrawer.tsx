@@ -173,11 +173,11 @@ export function FirmwareDrawer() {
     <section
       className={`${
         editorMode !== 'code' || output !== 'serial' || inChallenge ? 'h-[310px]' : 'h-[235px]'
-      } shrink-0 bg-panel border-t border-line flex flex-col select-none transition-[height] duration-150`}
+      } max-lg:h-[56dvh] shrink-0 bg-panel border-t border-line flex flex-col select-none transition-[height] duration-150`}
     >
       {/* Drawer Header */}
       <div className="h-9 px-2.5 border-b border-line flex items-center justify-between gap-2 overflow-x-auto">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 max-lg:shrink-0">
           <FileCode2 className="w-3.5 h-3.5 text-accent-ink shrink-0" />
 
           {/* Multi-MCU Board Selector (Arduino Uno / Heltec V3 independent code!) */}
@@ -318,7 +318,7 @@ export function FirmwareDrawer() {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:shrink-0">
           <div
             className={`font-mono-tech text-[11px] px-2 py-0.5 rounded border flex items-center gap-1.5 ${
               compileStatus.ok
@@ -342,8 +342,8 @@ export function FirmwareDrawer() {
       </div>
 
       {/* Split body: CodeMirror 6 (60%) | Serial Monitor (40%) */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        <div className="w-[60%] h-full border-r border-line flex flex-col min-w-0">
+      <div className="flex-1 flex max-lg:flex-col min-h-0 overflow-hidden">
+        <div className="w-[60%] max-lg:w-full max-lg:flex-1 max-lg:min-h-0 h-full border-r border-line flex flex-col min-w-0">
           {editorMode === 'code' ? (
             <div ref={editorContainerRef} className="flex-1 min-h-0 overflow-hidden" />
           ) : editorMode === 'python' ? (
@@ -387,7 +387,7 @@ export function FirmwareDrawer() {
               </Suspense>
             </div>
           )}
-          <div className="h-5 px-2.5 bg-panel border-t border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-3">
+          <div className="h-5 max-lg:hidden px-2.5 bg-panel border-t border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-3">
             <span>
               {isHeltecActive
                 ? 'ESP32-S3 (Heltec LoRa 32 V3) · Código independente salvo por placa'
@@ -401,7 +401,7 @@ export function FirmwareDrawer() {
           </div>
         </div>
 
-        <div className="w-[40%] h-full flex flex-col bg-input min-w-0">
+        <div className="w-[40%] max-lg:w-full max-lg:h-[34%] h-full flex flex-col bg-input min-w-0">
           {stop && (
             <div data-testid="debug-variables" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-line text-[12px]">
               <div className="h-6 px-2.5 bg-panel flex items-center text-ink-2">

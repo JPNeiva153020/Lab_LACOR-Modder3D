@@ -648,7 +648,7 @@ export function CadViewport() {
   const totalTris = evalResult?.parts.reduce((acc, p) => acc + p.triangleCount, 0) ?? 0;
 
   return (
-    <div className="relative flex-1 h-full overflow-hidden bg-input">
+    <div className="studio-view relative flex-1 h-full overflow-hidden bg-input">
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Top-left CAD kernel HUD */}

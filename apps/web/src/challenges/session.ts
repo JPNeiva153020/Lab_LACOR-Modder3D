@@ -1,17 +1,18 @@
 import type { FirmwareLanguage } from '@lacor/schema';
 import { newStamp, useProjectStore } from '../project/useProjectStore.js';
 import { programOf } from '../sim/program.js';
+import { isSmallScreen } from '../store/smallScreen.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { benchFor, buildChallengeProject, sensorId, toWires } from './bench.js';
 import { startTrial, type TrialStart } from './trial.js';
 import type { Challenge, Pick } from './types.js';
 
-/** Cria o projeto com as escolhas feitas na casa e abre a bancada com o código à vista. */
+/** Cria o projeto com as escolhas feitas na casa e abre a bancada com o código à vista. No celular, abre no guia. */
 export async function beginChallenge(challenge: Challenge, picks: Pick[], language: FirmwareLanguage): Promise<void> {
   await useProjectStore.getState().createFromDoc(buildChallengeProject(challenge, picks, language, newStamp()), challenge.title);
   if (useProjectStore.getState().homeOpen) return;
-  useLabStore.getState().setDrawerOpen(true);
+  if (!isSmallScreen()) useLabStore.getState().setDrawerOpen(true);
   useUiStore.getState().setStage(null);
 }
 

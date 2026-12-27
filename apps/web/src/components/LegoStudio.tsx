@@ -391,7 +391,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const tool = 'h-8 px-2.5 rounded bg-raised hover:bg-raised/70 text-ink flex items-center gap-1.5 text-[12px]';
 
   return (
-    <div data-testid="lego-studio" className="flex-1 flex min-h-0 min-w-0">
+    <div data-testid="lego-studio" className="studio flex-1 flex min-h-0 min-w-0">
       <aside hidden={!setupOpen} className="w-[236px] shrink-0 bg-panel border-r border-line overflow-y-auto text-[12px]">
         <div className="[&>section]:max-h-none">
           <MissionPanel />
@@ -494,7 +494,7 @@ export function LegoStudio({ active }: { active: boolean }) {
         </div>
       </aside>
 
-      <div className="relative flex-1 min-w-0 order-2">
+      <div className="studio-view relative flex-1 min-w-0 order-2">
         <div ref={containerRef} className="absolute inset-0" />
         {tiling && active && (
           <TileEditor
@@ -615,12 +615,12 @@ export function LegoStudio({ active }: { active: boolean }) {
           const grow = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
           if (grow) setPrefs({ codeWidth: codeWidth + (codeSide === 'left' ? grow : -grow) });
         }}
-        className={`w-1.5 shrink-0 cursor-col-resize touch-none bg-raised hover:bg-accent ${codeSide === 'left' ? 'order-1' : 'order-3'}`}
+        className={`studio-divider w-1.5 shrink-0 cursor-col-resize touch-none bg-raised hover:bg-accent ${codeSide === 'left' ? 'order-1' : 'order-3'}`}
       />
       <section
         ref={panelRef}
         style={{ width: `min(${codeWidth}px, 55vw)` }}
-        className={`shrink-0 bg-panel flex flex-col min-h-0 ${codeSide === 'left' ? '' : 'order-4'}`}
+        className={`studio-code shrink-0 bg-panel flex flex-col min-h-0 ${codeSide === 'left' ? '' : 'order-4'}`}
       >
         <div className="h-9 shrink-0 px-2 flex items-center gap-1 border-b border-line text-[12px]">
           {(['blocks', 'python'] as const).map((id) => (

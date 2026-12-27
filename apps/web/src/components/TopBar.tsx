@@ -51,16 +51,22 @@ const SAVE_LABEL: Record<SaveStatus, string> = {
 function IconButton({
   label,
   active = false,
+  wide = false,
   children,
   ...rest
-}: React.ComponentProps<'button'> & { label: string; active?: boolean }) {
+}: React.ComponentProps<'button'> & {
+  label: string;
+  active?: boolean;
+  /** Só cabe em tela larga. */
+  wide?: boolean;
+}) {
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
       {...rest}
-      className={`w-8 h-8 shrink-0 rounded grid place-items-center disabled:opacity-35 ${
+      className={`w-8 h-8 shrink-0 rounded place-items-center disabled:opacity-35 ${wide ? 'hidden lg:grid' : 'grid'} ${
         active ? 'bg-raised text-ink' : 'text-ink-2 enabled:hover:bg-raised enabled:hover:text-ink'
       }`}
     >
@@ -127,7 +133,7 @@ function ElectronicsTools() {
         <Scissors className="w-4 h-4" />
       </IconButton>
       <IconButton
-        label="Duplicar peça (Ctrl+D)"
+        label="Duplicar peça (Ctrl+D)" wide
         data-testid="btn-duplicate"
         disabled={!selectedPartId}
         onClick={lab.duplicateSelectedPart}
@@ -187,7 +193,7 @@ function SimulationControls() {
             : 'ERC ok'}
       </button>
       <IconButton
-        label="Código do firmware"
+        label="Código do firmware" wide
         data-testid="btn-code-drawer"
         active={drawerOpen}
         aria-pressed={drawerOpen}
@@ -195,7 +201,7 @@ function SimulationControls() {
       >
         <Code2 className="w-4 h-4" />
       </IconButton>
-      <IconButton label="Reiniciar placa" onClick={lab.resetSimulation}>
+      <IconButton label="Reiniciar placa" wide onClick={lab.resetSimulation}>
         <RotateCcw className="w-4 h-4" />
       </IconButton>
       <button
@@ -252,7 +258,7 @@ export function TopBar() {
         <span
           data-testid="save-status"
           role="status"
-          className={`max-[1440px]:inline min-[1441px]:hidden min-[1600px]:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
+          className={`max-[1440px]:inline min-[1441px]:hidden min-[1600px]:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'max-[640px]:hidden text-ink-3'}`}
         >
           {viewing ? 'Só vendo' : persistent ? SAVE_LABEL[saveStatus] : 'Não salvo'}
         </span>
@@ -310,11 +316,11 @@ export function TopBar() {
         <IconButton label="Assistente de IA" data-testid="btn-ai" active={aiOpen} aria-pressed={aiOpen} onClick={() => useUiStore.getState().setAiOpen(!aiOpen)}>
           <Sparkles className="w-4 h-4" />
         </IconButton>
-        <IconButton label="Aparência" data-testid="btn-appearance" onClick={() => setAppearanceOpen(true)}>
+        <IconButton label="Aparência" wide data-testid="btn-appearance" onClick={() => setAppearanceOpen(true)}>
           <Palette className="w-4 h-4" />
         </IconButton>
         <IconButton
-          label="Buscar comandos (Ctrl+K)"
+          label="Buscar comandos (Ctrl+K)" wide
           data-testid="btn-palette"
           onClick={() => setPaletteOpen(true)}
         >
@@ -324,14 +330,14 @@ export function TopBar() {
           <>
             <SimulationControls />
             <IconButton
-              label="Mostrar ou ocultar catálogo"
+              label="Mostrar ou ocultar catálogo" wide
               aria-pressed={leftOpen}
               onClick={toggleLeft}
             >
               <PanelLeft className="w-4 h-4" />
             </IconButton>
             <IconButton
-              label="Mostrar ou ocultar inspetor"
+              label="Mostrar ou ocultar inspetor" wide
               aria-pressed={rightOpen}
               onClick={toggleRight}
             >
