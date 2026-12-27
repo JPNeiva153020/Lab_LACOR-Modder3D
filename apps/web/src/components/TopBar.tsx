@@ -89,7 +89,7 @@ function ProjectName() {
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
-      className="w-28 2xl:w-44 h-8 px-2 rounded bg-transparent hover:bg-raised focus:bg-input text-[13px] font-medium text-ink truncate"
+      className="w-28 min-[1760px]:w-44 h-8 px-2 rounded bg-transparent hover:bg-raised focus:bg-input text-[13px] font-medium text-ink truncate"
     />
   );
 }
@@ -241,8 +241,9 @@ export function TopBar() {
   const history = useStudioHistory((s) => s[tab]);
   const saveFailed = !persistent || saveStatus === 'error';
 
+  // Abaixo de 1440 px as abas descem para a própria linha, em vez de ficarem sob os ícones
   return (
-    <header className="h-11 shrink-0 bg-panel border-b border-line px-1.5 flex items-center gap-2 select-none">
+    <header className="min-h-11 shrink-0 bg-panel border-b border-line px-1.5 flex max-[1440px]:flex-wrap items-center gap-x-2 select-none">
       <div className="flex items-center gap-0.5 min-w-0">
         <IconButton label="Projetos" data-testid="btn-home" onClick={() => void openHome()}>
           <Home className="w-4 h-4" />
@@ -251,13 +252,13 @@ export function TopBar() {
         <span
           data-testid="save-status"
           role="status"
-          className={`hidden min-[1400px]:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
+          className={`max-[1440px]:inline min-[1441px]:hidden min-[1600px]:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
         >
           {viewing ? 'Só vendo' : persistent ? SAVE_LABEL[saveStatus] : 'Não salvo'}
         </span>
       </div>
 
-      <nav aria-label="Estúdios" className="flex items-center h-full">
+      <nav aria-label="Estúdios" className="flex items-center h-11 max-[1440px]:h-9 max-[1440px]:order-last max-[1440px]:w-full overflow-x-auto overflow-y-hidden">
         {TABS.map(({ id, label, hint, icon: Icon }) => (
           <button
             key={id}
@@ -266,23 +267,23 @@ export function TopBar() {
             aria-current={tab === id ? 'page' : undefined}
             title={hint}
             onClick={() => setWorkspaceTab(id)}
-            className={`h-full px-2 2xl:px-2.5 flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap border-b-2 ${
+            className={`h-full px-2 min-[1760px]:px-2.5 flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap border-b-2 ${
               tab === id
                 ? 'border-accent text-ink'
                 : 'border-transparent text-ink-2 hover:text-ink'
             }`}
           >
-            <Icon className={`hidden min-[1500px]:block w-4 h-4 ${tab === id ? 'text-accent-ink' : ''}`} />
+            <Icon className={`max-[1440px]:block min-[1441px]:hidden min-[1760px]:block w-4 h-4 ${tab === id ? 'text-accent-ink' : ''}`} />
             {label}
           </button>
         ))}
       </nav>
 
-      <div className="flex-1 flex items-center justify-center min-w-0">
+      <div className="flex-auto max-[640px]:flex-none flex items-center justify-center min-h-11">
         {tab === 'electronics' && <ElectronicsTools />}
       </div>
 
-      <div className="flex items-center gap-0.5 shrink-0">
+      <div className="flex items-center gap-0.5 shrink-0 max-[640px]:shrink max-[640px]:flex-wrap">
         {tab !== 'arena' && tab !== 'lego' && (
           <>
             <IconButton
