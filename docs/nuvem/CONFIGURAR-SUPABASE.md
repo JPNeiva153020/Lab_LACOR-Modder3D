@@ -40,7 +40,7 @@ Use letras minúsculas. Tirar o convite não apaga uma conta que já existe: par
 
 ## 4. E-mail com o código
 
-1. Configure um **SMTP próprio** em **Authentication > Emails > SMTP Settings**. Faça isto primeiro: no plano grátis, o Supabase só deixa mudar o texto do e-mail depois disso. O envio que vem nele manda um link, que o site não usa, só 2 vezes por hora e apenas para a equipe do projeto.
+1. Configure um **SMTP próprio** em **Authentication > Emails > SMTP Settings**. Faça isto primeiro: no plano grátis, o Supabase só deixa mudar o texto do e-mail depois disso. O envio que vem nele manda um link, que o site não usa, só 2 vezes por hora e apenas para a equipe do projeto. Com Gmail, use uma senha de app (16 letras), não a senha da conta. Se o código não chegar, veja o motivo em **Logs > Auth**: `535` é usuário ou senha recusados.
 2. Nos modelos **Magic link or OTP** e **Confirm sign up**, troque o link por `{{ .Token }}`. Sugestão: `Seu código do Lab LACOR Modder3D é {{ .Token }}. Não passe para ninguém.`
 3. Em **Sign In / Providers > Email**, mude o código para 6 números (o Supabase vem com 8) e a validade para 10 minutos (600 segundos).
 4. Desligue os outros provedores de entrada que não forem usados.
