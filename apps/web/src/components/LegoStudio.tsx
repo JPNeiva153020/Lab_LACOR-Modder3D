@@ -2,14 +2,15 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
-import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, encodeTrack, rescueMultiplier, type ArenaTelemetry } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, TILE_TEMPLATES, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, type ArenaTelemetry } from '@lacor/physics-arena';
 import { LEGO_HUBS, type LegoDevice } from '@lacor/schema';
 import type { PythonStatus } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, trackOf, type LegoProgram, type ProgramId } from '../lego/config.js';
 import { LegoRobot } from '../lego/robot.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
-import { buildArenaStageMesh, buildVictim } from '../scene/robotArenaBuilder.js';
+import { TileEditor } from './TileEditor.js';
+import { buildArenaStageMesh, buildVictim, poseSeesaws } from '../scene/robotArenaBuilder.js';
 import { mergeStatic } from '../scene/mergeStatic.js';
 import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
@@ -51,6 +52,7 @@ const IDLE: View = { telemetry: null, status: null, line: 0, paused: false, vari
 export function LegoStudio({ active }: { active: boolean }) {
   const config = useLegoStore((s) => s.config);
   const { update, setHub, plug, toggleCamera, loadProgram, recordProgress } = useLegoStore.getState();
+  const [tiling, setTiling] = useState(false);
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
   const { hub, ports, camera, track, mode, code, build } = config;
@@ -72,6 +74,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     ready: boolean;
     scene: THREE.Scene;
     stage: THREE.Object3D | null;
+    seesaws: THREE.Group[];
     robotMesh: LegoRobotVisual | null;
     robot: LegoRobot | null;
     /** Vítimas da Sala de Resgate, na ordem da física. */
@@ -127,6 +130,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       mesh.setHub(state.robot?.hub.screen ?? '', state.robot?.hub.light ?? null);
       mesh.setArm(state.robot?.armDeg ?? 0);
       mesh.setClaw(state.robot?.clawDeg ?? 0);
+      poseSeesaws(state.seesaws, t.seesaws);
       t.objects.forEach((o, i) => {
         const ball = state.victims[i];
         if (!ball) return;
@@ -227,7 +231,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       wake();
     };
     const state: NonNullable<typeof world.current> = {
-      engine, ready: false, scene, stage: null, robotMesh: null, robot: null, victims: [], start: [0, 0], output: [], imports: new Set(), tool, zoom, wake, advance, push,
+      engine, ready: false, scene, stage: null, seesaws: [], robotMesh: null, robot: null, victims: [], start: [0, 0], output: [], imports: new Set(), tool, zoom, wake, advance, push,
     };
     world.current = state;
     void engine.init().then(() => {
@@ -291,8 +295,10 @@ export function LegoStudio({ active }: { active: boolean }) {
       disposeObjectTree(old);
       w.scene.remove(old);
     }
-    w.stage = buildArenaStageMesh({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(config) }).root;
-    mergeStatic(w.stage);
+    const { root, seesaws } = buildArenaStageMesh({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(config) });
+    w.stage = root;
+    w.seesaws = seesaws;
+    mergeStatic(root, seesaws);
     w.robotMesh = buildLegoRobot(config, GROUND_MM);
     w.scene.add(w.stage, w.robotMesh.root);
     rewind();
@@ -450,10 +456,20 @@ export function LegoStudio({ active }: { active: boolean }) {
                   {tpl.name}
                 </option>
               ))}
+              <optgroup label="Por ladrilhos, regras da OBR 2026">
+                {TILE_TEMPLATES.map((t) => (
+                  <option key={t.id} value={t.code}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
               {ownTrack && <option value={ownTrack}>Minha pista da Arena</option>}
-              {typeof trackRef !== 'string' && track !== ownTrack && <option value={track}>Pista do projeto</option>}
+              {typeof trackRef !== 'string' && track !== ownTrack && !TILE_TEMPLATES.some((t) => t.code === track) && <option value={track}>Pista do projeto</option>}
             </select>
           </label>
+          <button type="button" data-testid="lego-tiles" onClick={() => setTiling(true)} className="w-full min-h-8 rounded text-accent-ink hover:bg-raised">
+            Montar pista por ladrilhos
+          </button>
 
           <label className="block space-y-1">
             <span className="text-ink-2">Programas prontos</span>
@@ -480,6 +496,16 @@ export function LegoStudio({ active }: { active: boolean }) {
 
       <div className="relative flex-1 min-w-0 order-2">
         <div ref={containerRef} className="absolute inset-0" />
+        {tiling && active && (
+          <TileEditor
+            initial={(typeof trackRef !== 'string' && trackRef.tiles) || decodeTiles(TILE_TEMPLATES[0].code)!}
+            onClose={() => setTiling(false)}
+            onApply={(tiles) => {
+              update({ track: encodeTiles(tiles) });
+              setTiling(false);
+            }}
+          />
+        )}
         <div className="absolute top-2 left-2 right-2 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -545,6 +571,12 @@ export function LegoStudio({ active }: { active: boolean }) {
             {[
               ['Tempo', `${t.simTimeSec.toFixed(1).replace('.', ',')} s`],
               ['Velocidade', `${Math.round(t.speedMs * 1000)} mm/s`],
+              ...(t.obr
+                ? [
+                    ['Pontos da OBR', String(t.obr.points)],
+                    ['Ladrilho', `${t.obr.step + 1} de ${t.obr.steps}`],
+                  ]
+                : []),
               ...(victims.length > 0
                 ? [
                     ['Vítimas entregues', `${victims.filter((o) => o.rescued).length} de ${victims.length}`],

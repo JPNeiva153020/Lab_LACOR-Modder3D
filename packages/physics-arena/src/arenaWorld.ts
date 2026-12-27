@@ -21,6 +21,8 @@ import {
   computeRobotMassGrams,
 } from './electromechanics.js';
 import { LapTracker } from './lapTracker.js';
+import { buildTiles, type Seesaw } from './tileBodies.js';
+import { TileRun } from './trackTiles.js';
 import {
   TRACK_OBSTACLE_MM,
   TRACK_RAMP_MM,
@@ -152,9 +154,10 @@ export class ArenaPhysicsEngine {
   private lastKnownError = 0;
   /** Há quanto tempo o piloto automático não vê a linha. */
   private lineLostSec = 0;
-  private laps = new LapTracker('chicane_s');
+  private laps: LapTracker | TileRun = new LapTracker('chicane_s');
 
   // Scenario metrics
+  private seesaws: Seesaw[] = [];
   private rampMaxHeightMm = 0;
   private sumoBoxStart = { x: 0, z: -0.06 };
   private rivalBrain: SumoBrain | null = null;
@@ -172,6 +175,25 @@ export class ArenaPhysicsEngine {
   async init(): Promise<void> {
     await initRapier();
     this.rebuildWorld();
+  }
+
+  private newLaps(): LapTracker | TileRun {
+    const track = this.track();
+    return typeof track !== 'string' && track.tiles ? new TileRun(track.tiles) : new LapTracker(track);
+  }
+
+  /** Falha de progresso: o robô volta ao último marcador da pista por ladrilhos. */
+  retryFromCheckpoint(): void {
+    const at = this.laps instanceof TileRun ? this.laps.retry() : null;
+    if (!at || !this.robotBody) return;
+    this.robotBody.setTranslation({ x: at.xMm / 1000, y: at.yMm / 1000 + 0.022, z: at.zMm / 1000 }, true);
+    this.robotBody.setRotation({ x: 0, y: Math.sin(at.yawRad / 2), z: 0, w: Math.cos(at.yawRad / 2) }, true);
+    this.robotBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.robotBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.lastKnownError = 0;
+    this.pidIntegral = 0;
+    this.pidPrevError = 0;
+    for (const seesaw of this.seesaws) seesaw.reset();
   }
 
   private track(): TrackRef {
@@ -345,7 +367,8 @@ export class ArenaPhysicsEngine {
     this.firmwareRunning = false;
     this.lastKnownError = 0;
     this.lineLostSec = 0;
-    this.laps = new LapTracker(this.track());
+    this.seesaws = [];
+    this.laps = this.newLaps();
     this.rampMaxHeightMm = 0;
 
     const floor = FLOOR_MATERIALS[this.config.floorMaterial];
@@ -357,8 +380,9 @@ export class ArenaPhysicsEngine {
     let spawnYaw = 0;
 
     if (this.config.scenario === 'line_follower') {
-      // Main white competition board 2.2m x 1.5m
-      const floorDesc = RAPIER.ColliderDesc.cuboid(1.1, 0.02, 0.75)
+      const { board, tiles } = getTrackLayout(this.track());
+      const [halfX, halfZ] = [board.width / 2000, board.depth / 2000];
+      const floorDesc = RAPIER.ColliderDesc.cuboid(halfX, 0.02, halfZ)
         .setTranslation(0, -0.02, 0)
         .setFriction(0.05)
         .setRestitution(0.05);
@@ -366,20 +390,20 @@ export class ArenaPhysicsEngine {
 
       // Perimeter safety curbs
       const wallSpecs: Array<[number, number, number, number, number, number]> = [
-        [0, 0.03, -0.76, 1.12, 0.04, 0.015],
-        [0, 0.03, 0.76, 1.12, 0.04, 0.015],
-        [-1.11, 0.03, 0, 0.015, 0.04, 0.77],
-        [1.11, 0.03, 0, 0.015, 0.04, 0.77],
+        [0, 0.03, -halfZ - 0.01, halfX + 0.02, 0.04, 0.015],
+        [0, 0.03, halfZ + 0.01, halfX + 0.02, 0.04, 0.015],
+        [-halfX - 0.01, 0.03, 0, 0.015, 0.04, halfZ + 0.02],
+        [halfX + 0.01, 0.03, 0, 0.015, 0.04, halfZ + 0.02],
       ];
       for (const [x, y, z, hx, hy, hz] of wallSpecs) {
         world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z));
       }
 
       const { side, height } = TRACK_OBSTACLE_MM;
-      for (const { x, z, yawRad } of getTrackLayout(this.track()).obstacles) {
+      for (const { x, z, yawRad, y = 0 } of getTrackLayout(this.track()).obstacles) {
         world.createCollider(
           RAPIER.ColliderDesc.cuboid(side / 2000, height / 2000, side / 2000)
-            .setTranslation(x / 1000, height / 2000, z / 1000)
+            .setTranslation(x / 1000, y / 1000 + height / 2000, z / 1000)
             .setRotation({ x: 0, y: Math.sin(yawRad / 2), z: 0, w: Math.cos(yawRad / 2) }),
         );
       }
@@ -410,6 +434,8 @@ export class ArenaPhysicsEngine {
             .setFriction(0.05),
         );
       }
+
+      if (tiles) this.seesaws = buildTiles(world, tiles);
 
       const { room } = getTrackLayout(this.track());
       if (room) {
@@ -859,7 +885,8 @@ export class ArenaPhysicsEngine {
         this.lastKnownError = Math.abs(lineError) >= Math.abs(fading) ? lineError : fading;
       }
       // Track lap completion
-      this.laps.update(pos.x * 1000, pos.z * 1000, this.simTimeSec);
+      this.laps.update(pos.x * 1000, pos.z * 1000, this.simTimeSec, Math.hypot(vel.x, vel.z));
+      for (const seesaw of this.seesaws) seesaw.step(pos.x * 1000, pos.z * 1000, dt);
     }
 
     if (this.config.scenario === 'sumo_push') {
@@ -1281,7 +1308,7 @@ export class ArenaPhysicsEngine {
       } else if (this.laps.backwards) {
         statusMessage = 'Andando no sentido contrário';
       } else if (this.laps.skipped) {
-        statusMessage = 'Cortou caminho: esta volta não vale';
+        statusMessage = this.laps instanceof TileRun ? 'Fora da sequência de ladrilhos: falha de progresso' : 'Cortou caminho: esta volta não vale';
       } else if (this.config.controlMode === 'firmware') {
         statusMessage = irSample?.onLine ? 'Seu código está na linha' : 'Seu código saiu da linha';
       } else statusMessage = irSample?.onLine
@@ -1428,6 +1455,8 @@ export class ArenaPhysicsEngine {
       rampHeightReachedMm: this.rampMaxHeightMm,
       rampClimbed,
       objects: this.victimViews(),
+      obr: this.laps instanceof TileRun ? this.laps.report() : null,
+      seesaws: this.seesaws.map((t) => t.tilt),
       ftcBalls,
       ftcOpponentPosMm,
       ftcOpponentQuat,
@@ -1483,6 +1512,8 @@ export class ArenaPhysicsEngine {
       rampHeightReachedMm: 0,
       rampClimbed: false,
       objects: [],
+      obr: null,
+      seesaws: [],
       ftcBalls: [],
       ftcOpponentPosMm: null,
       ftcOpponentQuat: null,

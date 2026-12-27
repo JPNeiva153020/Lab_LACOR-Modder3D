@@ -1,6 +1,5 @@
 import {
-  TRACK_BOARD_DEPTH_MM,
-  TRACK_BOARD_WIDTH_MM,
+  GATE_MM,
   TRACK_OBSTACLE_MM,
   getTrackLayout,
   roomWalls,
@@ -17,8 +16,10 @@ export const FRAME_H = 36;
 /** Quanto a câmera fica à frente do centro do robô. */
 const AHEAD_MM = 70;
 const MM_PER_CELL = 4;
-const COLS = TRACK_BOARD_WIDTH_MM / MM_PER_CELL;
-const ROWS = TRACK_BOARD_DEPTH_MM / MM_PER_CELL;
+const gridOf = (track: TrackRef): [cols: number, rows: number] => {
+  const { board } = getTrackLayout(track);
+  return [Math.round(board.width / MM_PER_CELL), Math.round(board.depth / MM_PER_CELL)];
+};
 const OUTSIDE: Rgb = [0.6, 0.62, 0.66];
 const OBSTACLE: Rgb = [0.9, 0.35, 0.05];
 const WALL: Rgb = [0.84, 0.85, 0.87];
@@ -41,15 +42,16 @@ function boardOf(track: TrackRef): Float32Array {
   const key = getTrackLayout(track);
   let board = boards.get(key);
   if (board) return board;
-  board = new Float32Array(COLS * ROWS * 3);
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
+  const [cols, rows] = gridOf(track);
+  board = new Float32Array(cols * rows * 3);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
       const color = sampleTrackColor(
-        (col + 0.5) * MM_PER_CELL - TRACK_BOARD_WIDTH_MM / 2,
-        (row + 0.5) * MM_PER_CELL - TRACK_BOARD_DEPTH_MM / 2,
+        (col + 0.5) * MM_PER_CELL - key.board.width / 2,
+        (row + 0.5) * MM_PER_CELL - key.board.depth / 2,
         track,
       );
-      board.set(color, (row * COLS + col) * 3);
+      board.set(color, (row * cols + col) * 3);
     }
   }
   boards.set(key, board);
@@ -104,10 +106,18 @@ const visibleVictims = (objects: ArenaObject[]) => objects.filter((o) => !o.held
  */
 export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array): Frame {
   const board = boardOf(track);
-  const { obstacles, room } = getTrackLayout(track);
+  const { obstacles, room, tiles, board: size } = getTrackLayout(track);
+  const [cols, rows] = gridOf(track);
   const { side, height } = TRACK_OBSTACLE_MM;
   const solids: Array<[Box, Rgb]> = [
     ...obstacles.map((o): [Box, Rgb] => [{ ...o, size: [side, height, side] }, OBSTACLE]),
+    // Da passagem, a câmera baixa vê as duas colunas
+    ...(tiles?.gates ?? []).flatMap((g) =>
+      [-1, 1].map((s): [Box, Rgb] => {
+        const aside = (s * (GATE_MM.inside + GATE_MM.post)) / 2;
+        return [{ x: g.x + aside * Math.cos(g.yawRad), z: g.z - aside * Math.sin(g.yawRad), yawRad: g.yawRad, size: [GATE_MM.post, GATE_MM.inside, GATE_MM.post] }, OBSTACLE];
+      }),
+    ),
     ...(room ? roomWalls(room).map((w): [Box, Rgb] => [w, WALL]) : []),
   ];
   const balls = visibleVictims(objects);
@@ -127,9 +137,9 @@ export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, obj
       let distance = up < -1e-3 ? camera.heightMm / -up : Infinity;
       let color: ArrayLike<number> = OUTSIDE;
       if (distance < Infinity) {
-        const c = Math.floor((origin[0] + dir[0] * distance + TRACK_BOARD_WIDTH_MM / 2) / MM_PER_CELL);
-        const r = Math.floor((origin[2] + dir[2] * distance + TRACK_BOARD_DEPTH_MM / 2) / MM_PER_CELL);
-        if (c >= 0 && c < COLS && r >= 0 && r < ROWS) color = board.subarray((r * COLS + c) * 3, (r * COLS + c) * 3 + 3);
+        const c = Math.floor((origin[0] + dir[0] * distance + size.width / 2) / MM_PER_CELL);
+        const r = Math.floor((origin[2] + dir[2] * distance + size.depth / 2) / MM_PER_CELL);
+        if (c >= 0 && c < cols && r >= 0 && r < rows) color = board.subarray((r * cols + c) * 3, (r * cols + c) * 3 + 3);
       }
       for (const [box, paint] of solids) {
         const hit = hitBox(origin, dir, box);

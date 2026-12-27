@@ -56,7 +56,7 @@ export class LapTracker {
     return nowSec - this.startSec;
   }
 
-  update(xMm: number, zMm: number, nowSec: number): void {
+  update(xMm: number, zMm: number, nowSec: number, _speedMs = 0): void {
     const { index, distanceMm } = this.locate(xMm, zMm);
     if (distanceMm > MAX_DISTANCE_MM) return;
     this.lastIndex = index;

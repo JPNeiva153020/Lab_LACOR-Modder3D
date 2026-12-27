@@ -561,6 +561,208 @@ void loop() {
 `,
   },
   {
+    id: 'fw-obr-completo',
+    name: 'Prova da OBR completa: verde, beco, obstáculo, rampa e chegada',
+    description:
+      'Junta tudo: segue a linha, passa falhas, contorna o obstáculo, obedece às marcas verdes, volta no beco sem saída e para na faixa vermelha.',
+    code: `const int ESQ_FRENTE = 5;
+const int ESQ_RE     = 6;
+const int DIR_FRENTE = 9;
+const int DIR_RE     = 10;
+const int S2 = 4;
+const int S3 = 7;
+const int COR_ESQ = 8;
+const int COR_DIR = 12;
+const int TRIG = 2;
+const int ECHO = 3;
+
+const int BASE = 145;        // 0 a 255. Muito baixo, falta força na rampa
+const int KP = 60;
+const int KD = 90;
+const int PERTO_CM = 9;      // distância para começar o desvio
+const int VERDE = 1;
+const int VERMELHO = 2;
+
+int ultimoErro = 0;
+unsigned long viuLinha = 0;  // última vez em que viu a linha
+int ladoQuina = 0;           // -1 ou 1: só uma ponta da barra viu preto
+unsigned long viuQuina = 0;
+unsigned long verdeEsq = 0;  // quando cada lado viu a marca verde
+unsigned long verdeDir = 0;
+unsigned long mediu = 0;     // última medida do ultrassom
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(S2, OUTPUT);
+  pinMode(S3, OUTPUT);
+  pinMode(COR_ESQ, INPUT);
+  pinMode(COR_DIR, INPUT);
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+}
+
+void roda(int frente, int re, int forca) {
+  forca = constrain(forca, -255, 255);
+  analogWrite(frente, max(forca, 0));
+  analogWrite(re, max(-forca, 0));
+}
+
+void andar(int esquerda, int direita) {
+  roda(ESQ_FRENTE, ESQ_RE, esquerda);
+  roda(DIR_FRENTE, DIR_RE, direita);
+}
+
+bool preto(int sensor) {
+  return analogRead(A0 + sensor) > 450;
+}
+
+// Pulso curto = muita luz da cor escolhida em S2 e S3
+int cor(int saida) {
+  digitalWrite(S2, LOW);
+  digitalWrite(S3, LOW);
+  long vermelho = pulseIn(saida, LOW, 2500);
+  digitalWrite(S2, HIGH);
+  digitalWrite(S3, HIGH);
+  long verde = pulseIn(saida, LOW, 2500);
+  if (vermelho == 0 || verde == 0) return 0;
+  if (vermelho >= 90 && verde * 2 < vermelho) return VERDE;  // no preto, os dois são longos
+  if (vermelho < 90 && vermelho * 2 < verde) return VERMELHO;  // no branco, os dois são curtos
+  return 0;
+}
+
+int distanciaCm() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+  long tempo = pulseIn(ECHO, HIGH, 6000);
+  if (tempo == 0) return 400;  // sem eco: caminho livre
+  return tempo / 58;
+}
+
+// Sai pela direita, dá a volta na caixa e reencontra a linha.
+// Os tempos valem para este robô: com outro motor ou peso, ajuste os delays.
+void desviar() {
+  Serial.println("Obstaculo: desviando");
+  andar(0, 0);
+  delay(200);                            // para antes: a volta sai sempre igual
+  andar(130, -130);
+  delay(100);
+  andar(120, 120);
+  delay(60);
+  andar(60, 150);
+  delay(300);
+  while (!preto(1) && !preto(2) && !preto(3)) {
+    delay(2);
+  }
+  // Chegou de lado: avança até o eixo das rodas ficar na linha e gira para a direita
+  andar(110, 110);
+  delay(130);
+  andar(90, -90);
+  while (!preto(2)) {
+    delay(1);
+  }
+  ultimoErro = 0;
+}
+
+// Leva o eixo das rodas até o cruzamento e gira até achar a linha do lado certo.
+// Os tempos valem para este robô: com outro motor ou peso, ajuste os delays.
+void virar(int lado) {
+  if (lado < 0) Serial.println("Verde: esquerda");
+  else Serial.println("Verde: direita");
+  andar(110, 110);
+  delay(150);
+  andar(100 * lado, -100 * lado);
+  delay(180);                            // sai de cima da linha que segue reto
+  while (!preto(2)) {
+    delay(1);
+  }
+  ultimoErro = 0;
+  verdeEsq = 0;
+  verdeDir = 0;
+  ladoQuina = 0;
+  viuLinha = millis();
+}
+
+// Duas marcas verdes: beco sem saída. Dá meia-volta e volta por onde veio.
+void meiaVolta() {
+  Serial.println("Beco: meia-volta");
+  andar(110, 110);
+  delay(150);
+  andar(110, -110);
+  delay(250);                            // passa da linha que cruza
+  while (!preto(2)) {
+    delay(1);
+  }
+  ultimoErro = 0;
+  verdeEsq = 0;
+  verdeDir = 0;
+  ladoQuina = 0;
+  viuLinha = millis();
+}
+
+void loop() {
+  if (millis() - mediu > 60) {
+    mediu = millis();
+    if (distanciaCm() < PERTO_CM) desviar();
+  }
+
+  int corEsq = cor(COR_ESQ);
+  int corDir = cor(COR_DIR);
+  if (corEsq == VERDE) verdeEsq = millis();
+  if (corDir == VERDE) verdeDir = millis();
+  if (corEsq == VERMELHO && corDir == VERMELHO) {
+    Serial.println("Chegada");
+    andar(0, 0);                         // o manual pede 5 segundos parado
+    while (true) {
+      delay(100);
+    }
+  }
+
+  int soma = 0;
+  int total = 0;
+  for (int i = 0; i < 5; i++) {
+    if (preto(i)) {
+      soma += i - 2;
+      total++;
+    }
+  }
+
+  // Cruzamento com marca verde vista há pouco: obedece à marca
+  bool esquerda = verdeEsq > 0 && millis() - verdeEsq < 400;
+  bool direita = verdeDir > 0 && millis() - verdeDir < 400;
+  if (total >= 4 && (esquerda || direita)) {
+    if (esquerda && direita) meiaVolta();
+    else if (esquerda) virar(-1);
+    else virar(1);
+    return;
+  }
+
+  // Quina: só uma ponta vê preto. No cruzamento, as duas veem.
+  if (preto(0) != preto(4)) {
+    ladoQuina = preto(4) ? 1 : -1;
+    viuQuina = millis();
+  }
+
+  if (total > 0) {
+    int erro = soma * 10 / total;  // -20 a 20
+    int correcao = (erro * KP + (erro - ultimoErro) * KD) / 10;
+    andar(BASE + correcao, BASE - correcao);
+    ultimoErro = erro;
+    viuLinha = millis();
+  } else if (viuLinha - viuQuina > 150 && millis() - viuLinha < 500) {
+    andar(BASE, BASE);             // sumiu sem quina: é uma falha, siga reto
+  } else if (ladoQuina < 0) {
+    andar(-110, 130);              // quina à esquerda
+  } else {
+    andar(130, -110);
+  }
+  delay(3);
+}
+`,
+  },
+  {
     id: 'fw-cor',
     name: 'Ler a cor do piso (TCS3200)',
     description: 'Mostra no Serial os pulsos de vermelho, verde e azul. Use para achar os números da sua marca verde.',

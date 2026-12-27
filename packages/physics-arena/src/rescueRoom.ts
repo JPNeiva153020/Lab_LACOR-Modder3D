@@ -118,7 +118,10 @@ function randomFrom(seed: number): () => number {
 /** Duas vivas e uma morta, longe das portas, das áreas e umas das outras. Rodada 0 é a de treino. */
 export function placeVictims(room: RescueRoom, round = 0): VictimSpot[] {
   const kinds: VictimKind[] = ['live', 'live', 'dead'];
-  const chosen: Array<[number, number]> = round === 0 ? [[560, -260], [420, 60], [640, 300]] : [];
+  // As posições de treino valem para a sala onde ela estiver
+  const [offX, offZ] = [room.minX - RESCUE_ROOM.minX, room.minZ - RESCUE_ROOM.minZ];
+  const training: Array<[number, number]> = [[560, -260], [420, 60], [640, 300]];
+  const chosen: Array<[number, number]> = round === 0 ? training.map(([x, z]) => [Math.round(x + offX), Math.round(z + offZ)]) : [];
   const random = randomFrom(round);
   const margin = 130;
   for (let tries = 0; chosen.length < kinds.length && tries < 2000; tries++) {

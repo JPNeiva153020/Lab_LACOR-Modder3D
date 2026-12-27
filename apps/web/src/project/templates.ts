@@ -7,6 +7,7 @@ import {
   type ProjectStamp,
 } from '@lacor/schema';
 import { LACOR_PRESETS } from '@lacor/catalog';
+import { TILE_TEMPLATES } from '@lacor/physics-arena';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { DEFAULT_CAMERA, PROGRAMS, defaultLego } from '../lego/config.js';
 import { toCadDocument } from './cadSection.js';
@@ -89,6 +90,19 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     arenaScenario: 'line_follower',
     arenaControl: 'firmware',
     arenaConfig: { lineTrackTemplate: 'obr_verde' },
+  },
+  {
+    id: 'obr-tiles',
+    name: 'Prova da OBR por ladrilhos',
+    summary: 'Rampa, gangorra, marcas verdes, obstáculo e chegada, com a pontuação do manual de 2026.',
+    category: 'line_follower',
+    circuitId: 'preset-line-follower-color',
+    cadId: 'cad-line-follower-v2',
+    assemblyId: 'asm-line-follower-v2',
+    firmwareId: 'fw-obr-completo',
+    arenaScenario: 'line_follower',
+    arenaControl: 'firmware',
+    arenaConfig: { lineTrackTemplate: 'custom', customTrack: TILE_TEMPLATES[1].code },
   },
   {
     id: 'line-camera',
