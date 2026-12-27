@@ -2,9 +2,9 @@ import type { SumoBuild } from '@lacor/physics-arena';
 
 /** Como o robô luta. Vira código Arduino, que a pessoa pode abrir e mudar. */
 export interface SumoStrategy {
-  opening: 'charge' | 'curve' | 'turn';
-  search: 'spin' | 'patrol' | 'wait';
-  attack: 'direct' | 'smooth';
+  opening: 'charge' | 'curve' | 'turn' | 'dodge';
+  search: 'spin' | 'patrol' | 'wait' | 'sweep';
+  attack: 'direct' | 'smooth' | 'pulse';
   /** Travado de frente por mais de um segundo, recua e entra pelo lado. */
   unstick: boolean;
   attackPct: number;
@@ -27,15 +27,18 @@ export const STRATEGY_TEXT = {
     charge: { name: 'Avançar', hint: 'Anda reto e procura' },
     curve: { name: 'Dar a volta', hint: 'Sai em curva para pegar o lado do adversário' },
     turn: { name: 'Virar e procurar', hint: 'Boa quando a largada é lado a lado' },
+    dodge: { name: 'Desviar', hint: 'Sai de lado, deixa o outro passar e volta' },
   },
   search: {
     spin: { name: 'Girar no lugar', hint: 'Acha rápido e fica no centro' },
     patrol: { name: 'Patrulhar', hint: 'Anda em curva pelo dojô' },
     wait: { name: 'Esperar', hint: 'Fica parado e vira quando alguém chega' },
+    sweep: { name: 'Varrer', hint: 'Vira para um lado e para o outro, sem dar as costas' },
   },
   attack: {
     direct: { name: 'Força total', hint: 'Vai reto com tudo' },
     smooth: { name: 'Acelerar aos poucos', hint: 'Patina menos na batida' },
+    pulse: { name: 'Trancos', hint: 'Alivia e bate de novo, para entrar por baixo' },
   },
 } as const;
 
@@ -80,11 +83,13 @@ export function strategyCode(s: SumoStrategy, b: SumoBuild): string {
     spin: ['rodas(BUSCA * lado, -BUSCA * lado);'],
     patrol: ['if (lado > 0) rodas(BUSCA, BUSCA * 6 / 10);', 'else rodas(BUSCA * 6 / 10, BUSCA);'],
     wait: ['rodas(0, 0);'],
+    sweep: ['if ((millis() / 350) % 2 == 0) rodas(BUSCA, -BUSCA);', 'else rodas(-BUSCA, BUSCA);'],
   }[s.search];
   const opening = {
     charge: ['rodas(ATAQUE, ATAQUE);', 'delay(120);'],
     curve: ['rodas(ATAQUE, ATAQUE * 45 / 100);', 'delay(260);', 'lado = -1;'],
     turn: ['rodas(GIRO, -GIRO);', 'delay(110);'],
+    dodge: ['rodas(GIRO, -GIRO);', 'delay(90);', 'rodas(ATAQUE, ATAQUE * 8 / 10);', 'delay(170);', 'lado = -1;'],
   }[s.opening];
   const attack = [
     'unsigned long agora = millis();',
@@ -106,6 +111,8 @@ export function strategyCode(s: SumoStrategy, b: SumoBuild): string {
       : []),
     ...(s.attack === 'smooth'
       ? ['int forca = ATAQUE * 6 / 10 + (int)((agora - desde) / 4);', 'if (forca > ATAQUE) forca = ATAQUE;', 'rodas(forca, forca);']
+      : s.attack === 'pulse'
+        ? ['// A cada meio segundo alivia um instante e bate de novo', 'if ((agora - desde) % 500 > 440) rodas(-ATAQUE * 4 / 10, -ATAQUE * 4 / 10);', 'else rodas(ATAQUE, ATAQUE);']
       : ['rodas(ATAQUE, ATAQUE);']),
   ];
   const indent = (lines: string[], by = '  ') => lines.map((l) => by + l).join('\n');

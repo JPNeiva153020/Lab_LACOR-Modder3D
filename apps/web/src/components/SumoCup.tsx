@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { SUMO_MOTORS, sumoSpec, type DuelSide } from '@lacor/physics-arena';
 import type { Cup, CupScore, DuelRobot } from '@lacor/schema';
 import { packSumoRobot } from '../sim/duelRobot.js';
-import { CONTROL_TEXT, type SumoControl } from '../sumo/controls.js';
+import type { SumoControl } from '../sumo/controls.js';
+import { ControlSelect } from './ControlSelect.js';
 import {
   CUP_ROUNDS,
   CUP_SIZE,
   GROUP_ROUNDS,
+  campaign,
   cupChampion,
   cupMatches,
   cupRivals,
@@ -17,15 +19,16 @@ import {
   standings,
   withScore,
 } from '../sumo/cup.js';
-import { readCup, writeCup } from '../sumo/cupStore.js';
+import { addTrophy, readCup, readTrophies, writeCup } from '../sumo/cupStore.js';
 import { LEVELS, LEVEL_TEXT, type SumoLevel } from '../sumo/robots.js';
 import { runMatches } from '../sumo/trainAll.js';
-import { DUEL_COLORS, DuelFight } from './DuelFight.js';
+import { DUEL_COLORS } from '../sumo/colors.js';
+import { DuelFight } from './DuelFight.js';
+import { PhoneLink } from './PhoneLink.js';
 import { SumoPreview } from './SumoPreview.js';
 
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
-const FIELD = 'w-full h-9 px-2.5 rounded bg-input border border-line text-[13px]';
 /** Durante a luta as outras rodam devagar, para não tirar fluidez de quem está pilotando. */
 const lanesWhileFighting = () => ((navigator.hardwareConcurrency || 2) >= 8 ? 2 : 1);
 
@@ -63,13 +66,19 @@ export function SumoCup({ robotId, picker, load, onEdit }: Props) {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const live = useRef(cup);
+  const robotName = useRef('Seu robô');
 
   const keep = useCallback((next: Cup | null) => {
+    if (next && live.current && cupChampion(next) !== null && cupChampion(live.current) === null) {
+      const done = campaign(next, robotName.current, Date.now());
+      if (done) addTrophy(done);
+    }
     live.current = next;
     setSaved(writeCup(next));
     setCup(next);
   }, []);
   const [mineName, setMineName] = useState('Seu robô');
+  robotName.current = mineName;
   useEffect(() => {
     let alive = true;
     load(robotId).then(
@@ -205,19 +214,7 @@ export function SumoCup({ robotId, picker, load, onEdit }: Props) {
     </>
   );
 
-  const controlPicker = (
-    <label className="block space-y-1">
-      <span>Quem comanda seu robô</span>
-      <select value={control} onChange={(e) => setControl(e.target.value as SumoControl)} className={FIELD} data-testid="cup-control">
-        {(Object.keys(CONTROL_TEXT) as SumoControl[]).map((id) => (
-          <option key={id} value={id}>
-            {CONTROL_TEXT[id].name}
-          </option>
-        ))}
-      </select>
-      <span className="block text-[12px] text-ink-2">{CONTROL_TEXT[control].hint}</span>
-    </label>
-  );
+  const controlPicker = <ControlSelect label="Quem comanda seu robô" value={control} onChange={setControl} testId="cup-control" />;
 
   if (!cup) {
     return (
@@ -262,6 +259,7 @@ export function SumoCup({ robotId, picker, load, onEdit }: Props) {
         >
           Começar campeonato
         </button>
+        <Campaigns />
       </div>
     );
   }
@@ -348,6 +346,7 @@ export function SumoCup({ robotId, picker, load, onEdit }: Props) {
                 </button>
               )}
             </div>
+            {control === 'phone' && <PhoneLink sides={['a']} names={{ a: mineName }} />}
           </div>
         </section>
       ) : (
@@ -441,5 +440,45 @@ export function SumoCup({ robotId, picker, load, onEdit }: Props) {
         <p className="mt-2 text-[12px] text-ink-2">Vitória vale 3 pontos e empate 1. O saldo é o de rodadas. Passam os dois primeiros.</p>
       </section>
     </div>
+  );
+}
+
+/** Campeonatos já terminados neste navegador. */
+function Campaigns() {
+  const [list] = useState(readTrophies);
+  if (list.length === 0) return null;
+  const titles = list.filter((t) => t.reached === CUP_ROUNDS.length).length;
+  return (
+    <section aria-label="Suas campanhas" data-testid="cup-trophies">
+      <h3 className="mb-2 font-medium">
+        Suas campanhas{titles > 0 && `: ${titles} ${titles === 1 ? 'título' : 'títulos'}`}
+      </h3>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px]">
+          <thead className="text-[12px] text-ink-2">
+            <tr>
+              {['Data', 'Nível', 'Robô', 'Chegou até', 'Vitórias'].map((h) => (
+                <th key={h} scope="col" className={`font-normal pb-1 ${h === 'Vitórias' ? 'text-right' : 'text-left'}`}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.slice(0, 10).map((t) => (
+              <tr key={t.at} className="border-t border-line">
+                <td className="py-1.5 tabular-nums">{new Date(t.at).toLocaleDateString('pt-BR')}</td>
+                <td>{LEVEL_TEXT[t.level].name}</td>
+                <td className="max-w-48 truncate pr-3">{t.robot}</td>
+                <td className={t.reached === CUP_ROUNDS.length ? 'text-ok-ink font-medium' : ''}>{CUP_ROUNDS[t.reached] ?? 'Campeão'}</td>
+                <td className="text-right tabular-nums">
+                  {t.wins} de {t.fights}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }

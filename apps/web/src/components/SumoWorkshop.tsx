@@ -7,6 +7,7 @@ import {
   SUMO_LIMITS,
   SUMO_MAX_GRAMS,
   SUMO_MOTORS,
+  SUMO_SHELLS,
   SUMO_TIRES,
   sumoAdvice,
   sumoProblems,
@@ -30,8 +31,19 @@ const TABS = [
   { id: 'drive', label: 'Motores e rodas' },
   { id: 'blade', label: 'Rampa' },
   { id: 'sensors', label: 'Sensores' },
+  { id: 'look', label: 'Visual' },
   { id: 'program', label: 'Programa' },
 ] as const;
+const PAINTS = [
+  { name: 'Amarelo', hex: '#f2b705' },
+  { name: 'Verde', hex: '#1f9d55' },
+  { name: 'Laranja', hex: '#e8590c' },
+  { name: 'Roxo', hex: '#6f42c1' },
+  { name: 'Turquesa', hex: '#0fa3a3' },
+  { name: 'Rosa', hex: '#d6336c' },
+  { name: 'Branco', hex: '#e9ecef' },
+  { name: 'Preto', hex: '#22262b' },
+];
 type TabId = (typeof TABS)[number]['id'];
 
 const dec = (v: number, digits = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -294,6 +306,36 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
                 onChange={(four) => set({ edges: four ? 4 : 2 })}
               />
               <p className="text-ink-2">Mudar os sensores muda também o código da estratégia. Se você escreveu o seu, confira os pinos nele.</p>
+            </>
+          )}
+          {tab === 'look' && (
+            <>
+              <Choice
+                label="Carenagem"
+                options={SUMO_SHELLS}
+                value={build.look?.shell ?? 'aberto'}
+                onChange={(shell) => set({ look: { shell, color: build.look?.color ?? PAINTS[0].hex } })}
+              />
+              {build.look && build.look.shell !== 'aberto' && (
+                <fieldset>
+                  <legend className="mb-1.5 font-medium">Cor da carenagem</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {PAINTS.map((p) => (
+                      <button
+                        key={p.hex}
+                        type="button"
+                        aria-label={p.name}
+                        title={p.name}
+                        aria-pressed={build.look?.color === p.hex}
+                        onClick={() => set({ look: { shell: build.look!.shell, color: p.hex } })}
+                        className={`w-10 h-10 rounded border border-line ${build.look?.color === p.hex ? 'ring-2 ring-accent' : ''}`}
+                        style={{ background: p.hex }}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <p className="text-ink-2">A cor da rampa mostra o lado na luta: azul ou vermelho. A carenagem entra no peso.</p>
             </>
           )}
           {tab === 'program' && (

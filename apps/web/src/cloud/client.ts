@@ -29,6 +29,11 @@ export interface CloudInvite {
   institutions: string[];
 }
 
+export interface LiveChannel {
+  send: (event: string, payload: object) => void;
+  close: () => void;
+}
+
 export interface CloudClient {
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<{ id: string; email: string }>;
@@ -40,6 +45,8 @@ export interface CloudClient {
   view: (token: string) => Promise<unknown>;
   /** Conta um minuto de uso; não exige conta. */
   recordUse: (visitor: string, area: string, device: string) => Promise<void>;
+  /** Canal ao vivo entre aparelhos que sabem o mesmo código. Nada fica guardado. */
+  live: (topic: string, onMessage: (event: string, payload: unknown) => void, onStatus: (ok: boolean) => void) => LiveChannel;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   projects: RemoteProjects;
@@ -118,6 +125,22 @@ export function createCloudClient(url: string, key: string): CloudClient {
     call: rpc,
     view: (token) => send('view_project', { p_token: token }),
     recordUse: (visitor, area, device) => send('record_use', { p_visitor: visitor, p_area: area, p_device: device }),
+    live: (topic, onMessage, onStatus) => {
+      const channel = supabase.channel(topic, { config: { broadcast: { self: false, ack: false } } });
+      let joined = false;
+      channel
+        .on('broadcast', { event: '*' }, ({ event, payload }) => onMessage(event, payload))
+        .subscribe((status) => {
+          joined = status === 'SUBSCRIBED';
+          if (status !== 'CLOSED') onStatus(joined);
+        });
+      return {
+        // Fora do canal a biblioteca mandaria por HTTP, uma a uma: melhor perder a mensagem
+        send: (event, payload) => void (joined && channel.send({ type: 'broadcast', event, payload })),
+        // Um instante para a última mensagem sair
+        close: () => void setTimeout(() => void supabase.removeChannel(channel), 150),
+      };
+    },
     acceptTerms: (version, name, adult) => rpc('accept_terms', { p_terms_version: version, p_adult: adult, p_name: name }),
     signOut: async () => {
       await supabase.auth.signOut({ scope: 'local' });

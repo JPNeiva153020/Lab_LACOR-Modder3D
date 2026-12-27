@@ -4,11 +4,12 @@
  */
 import { mountProblems, type SumoMounts } from './sumoMounts.js';
 
-export type SumoMotorId = 'hp30' | 'hp50' | 'hp75' | 'hp100' | 'hp150' | 'tt';
-export type SumoTireId = 'plastico' | 'borracha' | 'silicone';
-export type SumoBatteryId = 'lipo_2s' | 'aaa_4x';
-export type SumoChassisId = 'aluminio' | 'carbono' | 'impresso';
-export type SumoBladeId = 'aco' | 'impressa' | 'nenhuma';
+export type SumoMotorId = 'hp30' | 'hp50' | 'hp75' | 'hp100' | 'hp150' | 'hp210' | 'comum100' | 'tt';
+export type SumoTireId = 'plastico' | 'borracha' | 'espuma' | 'poliuretano' | 'silicone';
+export type SumoBatteryId = 'lipo_2s' | 'lipo_2s_mini' | 'nimh_5x' | 'aaa_4x';
+export type SumoChassisId = 'aluminio' | 'aco' | 'acrilico' | 'carbono' | 'impresso';
+export type SumoBladeId = 'aco' | 'estilete' | 'aluminio' | 'impressa' | 'nenhuma';
+export type SumoShellId = 'aberto' | 'capota' | 'grade' | 'aleta';
 export type SumoEyeId = 'front' | 'diagonal' | 'side' | 'rear';
 
 export interface SumoBuild {
@@ -39,6 +40,8 @@ export interface SumoBuild {
   edges: 2 | 4;
   /** Montagem feita à mão. Com ela, valem estes lugares e pesos no lugar do lastro e dos olhos de cima. */
   mounts?: SumoMounts | null;
+  /** Carenagem e pintura. A cor é só aparência; a carenagem pesa. */
+  look?: { shell: SumoShellId; color: string } | null;
 }
 
 interface MotorPart {
@@ -57,26 +60,42 @@ export const SUMO_MOTORS: Record<SumoMotorId, MotorPart> = {
   hp75: { name: 'N20 HP 75:1', hint: 'Equilibrado', rpm: 410, stallKgCm: 1.3, stallA: 1.6, grams: 10 },
   hp100: { name: 'N20 HP 100:1', hint: 'Forte', rpm: 310, stallKgCm: 1.7, stallA: 1.6, grams: 10 },
   hp150: { name: 'N20 HP 150:1', hint: 'Muito forte, lento', rpm: 210, stallKgCm: 2.4, stallA: 1.6, grams: 10 },
+  hp210: { name: 'N20 HP 210:1', hint: 'O mais forte e o mais lento', rpm: 150, stallKgCm: 3, stallA: 1.6, grams: 10 },
+  comum100: { name: 'N20 comum 100:1', hint: 'Barato, com metade da força do HP', rpm: 220, stallKgCm: 0.94, stallA: 0.67, grams: 10 },
   tt: { name: 'Motor TT amarelo', hint: 'Didático, fraco e pesado', rpm: 140, stallKgCm: 0.8, stallA: 0.8, grams: 30 },
 };
 export const SUMO_TIRES: Record<SumoTireId, { name: string; hint: string; mu: number; grams: number }> = {
   plastico: { name: 'Plástico duro', hint: 'Escorrega cedo', mu: 0.45, grams: 3 },
   borracha: { name: 'Borracha', hint: 'Boa aderência', mu: 0.8, grams: 5 },
+  espuma: { name: 'Espuma', hint: 'Muito leve, agarra um pouco mais que a borracha', mu: 0.9, grams: 2 },
+  poliuretano: { name: 'Poliuretano', hint: 'Dura mais, quase igual ao silicone', mu: 1, grams: 8 },
   silicone: { name: 'Silicone moldado', hint: 'Agarra mais, o usual em competição', mu: 1.1, grams: 7 },
 };
 export const SUMO_BATTERIES: Record<SumoBatteryId, { name: string; hint: string; volts: number; ohm: number; grams: number }> = {
   lipo_2s: { name: 'LiPo 2S (7,4 V)', hint: 'Leve e forte', volts: 7.4, ohm: 0.08, grams: 32 },
+  lipo_2s_mini: { name: 'LiPo 2S pequena', hint: 'Metade do peso, perde um pouco de força', volts: 7.4, ohm: 0.18, grams: 17 },
+  nimh_5x: { name: '5 NiMH AAA (6 V)', hint: 'Recarregável, estável e pesada', volts: 6, ohm: 0.15, grams: 62 },
   aaa_4x: { name: '4 pilhas AAA (6 V)', hint: 'Cai a tensão quando força', volts: 6, ohm: 0.6, grams: 46 },
 };
 export const SUMO_CHASSIS: Record<SumoChassisId, { name: string; hint: string; grams: number }> = {
   aluminio: { name: 'Alumínio', hint: 'Pesado e baixo', grams: 95 },
+  aco: { name: 'Aço', hint: 'O mais pesado: quase dispensa lastro', grams: 150 },
+  acrilico: { name: 'Acrílico', hint: 'Barato e fácil de cortar', grams: 72 },
   carbono: { name: 'Fibra de carbono', hint: 'Leve: sobra peso para o lastro', grams: 48 },
   impresso: { name: 'Impresso em 3D', hint: 'Fácil de fazer', grams: 60 },
 };
 export const SUMO_BLADES: Record<SumoBladeId, { name: string; hint: string; grams: number; tipMm: number; cap: number }> = {
   aco: { name: 'Lâmina de aço', hint: 'Ponta fina, entra por baixo', grams: 34, tipMm: 0.2, cap: 1 },
+  estilete: { name: 'Lâmina de estilete', hint: 'A ponta mais fina, mas entorta e levanta menos', grams: 20, tipMm: 0.1, cap: 0.8 },
+  aluminio: { name: 'Chapa de alumínio', hint: 'Mais leve que o aço, ponta um pouco mais grossa', grams: 18, tipMm: 0.4, cap: 0.95 },
   impressa: { name: 'Rampa impressa', hint: 'Leve, ponta mais grossa', grams: 14, tipMm: 0.9, cap: 0.85 },
   nenhuma: { name: 'Sem rampa', hint: 'Não levanta o adversário', grams: 0, tipMm: 6, cap: 0 },
+};
+export const SUMO_SHELLS: Record<SumoShellId, { name: string; hint: string; grams: number }> = {
+  aberto: { name: 'Aberto', hint: 'Peças à mostra', grams: 0 },
+  capota: { name: 'Capota', hint: 'Cobertura inclinada, 9 g', grams: 9 },
+  grade: { name: 'Gaiola', hint: 'Barras de proteção, 7 g', grams: 7 },
+  aleta: { name: 'Aletas', hint: 'Duas aletas atrás, 4 g', grams: 4 },
 };
 export const SUMO_EYES: Record<SumoEyeId, { name: string; count: number }> = {
   front: { name: 'Frente', count: 2 },
@@ -183,6 +202,7 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
     ['Rampa', (blade.grams * b.widthMm) / 100, nose + 12],
     ['Rampa de trás', b.rearBlade ? (blade.grams * b.widthMm) / 100 : 0, -nose - 12],
     ['Chapas laterais', b.skirts ? SKIRTS_G : 0, 0],
+    ['Carenagem', b.look ? SUMO_SHELLS[b.look.shell].grams : 0, 0],
     ...(m
       ? [
           ['Sensores de borda', b.edges * EDGE_G, -20] as [string, number, number],

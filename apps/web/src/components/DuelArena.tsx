@@ -19,12 +19,17 @@ import { useCloudStore } from '../cloud/useCloudStore.js';
 import { projectRepository, useProjectStore } from '../project/useProjectStore.js';
 import { packDuelRobot, packSumoRobot, readDuelRobot } from '../sim/duelRobot.js';
 import { useUiStore } from '../store/useUiStore.js';
-import { CONTROL_TEXT, type SumoControl } from '../sumo/controls.js';
+import { shareable, type SumoControl } from '../sumo/controls.js';
 import { HOUSE_ROBOTS, LEVELS, LEVEL_TEXT, type SumoRobot } from '../sumo/robots.js';
 import { DEFAULT_STRATEGY } from '../sumo/strategy.js';
 import { GARAGE_MAX, useGarage } from '../sumo/useGarage.js';
-import { DUEL_COLORS, DuelFight } from './DuelFight.js';
+import { DUEL_COLORS } from '../sumo/colors.js';
+import { usePhone } from '../sumo/phone.js';
+import { ControlSelect } from './ControlSelect.js';
+import { DuelFight } from './DuelFight.js';
+import { PhoneLink } from './PhoneLink.js';
 import { SumoCup } from './SumoCup.js';
+import { SumoLeague } from './SumoLeague.js';
 import { SumoPreview } from './SumoPreview.js';
 import { SumoTraining } from './SumoTraining.js';
 import { SumoWorkshop } from './SumoWorkshop.js';
@@ -167,17 +172,7 @@ function Corner({ side, robotId, control, onRobot, onControl, onEdit }: CornerPr
             {SUMO_MOTORS[build.motor].name}, {Math.round(spec.massG)} g, até {spec.topSpeedMs.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s.
           </p>
         )}
-        <label className="block space-y-1">
-          <span>Quem comanda</span>
-          <select value={control} onChange={(e) => onControl(e.target.value as SumoControl)} className={FIELD}>
-            {(Object.keys(CONTROL_TEXT) as SumoControl[]).map((id) => (
-              <option key={id} value={id}>
-                {CONTROL_TEXT[id].name}
-              </option>
-            ))}
-          </select>
-          <span className="block text-[12px] text-ink-2">{CONTROL_TEXT[control].hint}</span>
-        </label>
+        <ControlSelect label="Quem comanda" value={control} onChange={onControl} />
         <div className="flex flex-wrap gap-2 mt-auto">
           {own && (
             <button type="button" className={PLAIN} onClick={() => onEdit(own)}>
@@ -224,7 +219,7 @@ export function DuelArena() {
   const [other, setOther] = useState('casa-sentinela');
   const [controls, setControls] = useState(AUTONOMOUS);
   const [editing, setEditing] = useState<{ side: DuelSide; robot: SumoRobot } | null>(null);
-  const [mode, setMode] = useState<'free' | 'cup'>('free');
+  const [mode, setMode] = useState<'free' | 'cup' | 'league'>('free');
   const [code, setCode] = useState('');
   const [roomId, setRoomId] = useState<string | null>(null);
   const [room, setRoom] = useState<DuelState | null>(null);
@@ -239,7 +234,10 @@ export function DuelArena() {
   useEffect(() => {
     const before = document.activeElement;
     root.current?.focus();
-    return () => (before instanceof HTMLElement ? before.focus() : undefined);
+    return () => {
+      usePhone.getState().close();
+      if (before instanceof HTMLElement) before.focus();
+    };
   }, []);
 
   // Robô ou projeto apagado: volta para um que existe
@@ -362,6 +360,7 @@ export function DuelArena() {
               [
                 ['free', 'Luta livre'],
                 ['cup', 'Campeonato'],
+                ['league', 'Torneio'],
               ] as const
             ).map(([id, name]) => (
               <button key={id} type="button" data-testid={`duel-mode-${id}`} aria-pressed={mode === id} onClick={() => setMode(id)} className={`h-9 px-3 rounded ${mode === id ? 'bg-raised font-medium' : 'text-ink-2 hover:text-ink'}`}>
@@ -448,6 +447,11 @@ export function DuelArena() {
           />
         </div>
       )}
+      {mode === 'league' && !fight && !roomId && !editing && (
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          <SumoLeague load={robotOf} first={mine} picker={(value, onChange) => <RobotSelect label="Robô" value={value} onChange={onChange} />} />
+        </div>
+      )}
       {mode === 'free' && !fight && !roomId && !editing && (
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-[960px] mx-auto p-4 sm:p-6 space-y-5">
@@ -465,15 +469,15 @@ export function DuelArena() {
                   control={controls[side]}
                   onRobot={side === 'a' ? setMine : setOther}
                   onControl={(next) => {
-                    // Duas pessoas não dividem as mesmas teclas
                     const rival = side === 'a' ? 'b' : 'a';
-                    const taken = next !== 'program' && controls[rival] === next;
+                    const taken = !shareable(next) && controls[rival] === next;
                     setControls({ ...controls, [side]: next, ...(taken ? { [rival]: 'program' } : {}) });
                   }}
                   onEdit={(robot) => setEditing({ side, robot })}
                 />
               ))}
             </div>
+            <PhoneLink sides={(['a', 'b'] as const).filter((side) => controls[side] === 'phone')} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <button
                 type="button"

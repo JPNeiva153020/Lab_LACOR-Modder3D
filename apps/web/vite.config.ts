@@ -26,7 +26,7 @@ const CSP = [
 
 /** A nuvem das contas só entra na lista quando o build tem uma (.env.example). */
 const csp = (cloudOrigin: string) =>
-  CSP.map((rule) => (cloudOrigin && rule.startsWith('connect-src') ? `${rule} ${cloudOrigin}` : rule)).join('; ');
+  CSP.map((rule) => (cloudOrigin && rule.startsWith('connect-src') ? `${rule} ${cloudOrigin} ${cloudOrigin.replace(/^http/, 'ws')}` : rule)).join('; ');
 
 const contentSecurityPolicy = (cloudOrigin: string): Plugin => ({
   name: 'lacor-csp',
