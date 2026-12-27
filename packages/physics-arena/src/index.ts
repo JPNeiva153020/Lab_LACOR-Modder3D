@@ -11,3 +11,5 @@ export { HULL_SPLIT_MM, MINI_SUMO_MM, defaultSumoHull, type HullSlice } from './
 export * from './sumoBuild.js';
 export * from './sumoDuel.js';
 export * from './sumoMounts.js';
+export * from './trackTiles.js';
+export { SEESAW_PIVOT_MM } from './tileBodies.js';

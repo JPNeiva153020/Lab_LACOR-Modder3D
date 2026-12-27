@@ -19,8 +19,15 @@ import {
   RAMP_WIDTH_M,
   SUMO_DOHYO_HEIGHT_M,
   SUMO_DOHYO_RADIUS_M,
-  TRACK_BOARD_DEPTH_MM,
-  TRACK_BOARD_WIDTH_MM,
+  BUMP_MM,
+  FINISH_STRIPE_MM,
+  GATE_MM,
+  SEESAW,
+  SEESAW_PIVOT_MM,
+  TILE_MM,
+  headingYaw,
+  tileCenter,
+  type TileScene,
   TRACK_LINE_WIDTH_MM,
   encodeTrack,
   getTrackLayout,
@@ -146,10 +153,13 @@ function getLineTrackTexture(
     texCache.delete(lastCustomTrackKey);
     lastCustomTrackKey = key;
   }
-  return makeTex(key, 2048, 1400, (ctx, w, h) => {
+  const { board, tiles } = getTrackLayout(track);
+  const [texW, texH] = tiles ? [2560, Math.round((2560 * board.depth) / board.width)] : [2048, 1400];
+  return makeTex(key, texW, texH, (ctx, w, h) => {
     ctx.fillStyle = floorHex;
     ctx.fillRect(0, 0, w, h);
 
+    if (!tiles) {
     // Subtle matte competition board grid
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
     ctx.lineWidth = 2;
@@ -165,10 +175,27 @@ function getLineTrackTexture(
       ctx.lineTo(w, y);
       ctx.stroke();
     }
+    }
 
-    const mmToX = (xMm: number) => ((xMm + TRACK_BOARD_WIDTH_MM / 2) / TRACK_BOARD_WIDTH_MM) * w;
-    const mmToY = (zMm: number) => ((zMm + TRACK_BOARD_DEPTH_MM / 2) / TRACK_BOARD_DEPTH_MM) * h;
+    const mmToX = (xMm: number) => ((xMm + board.width / 2) / board.width) * w;
+    const mmToY = (zMm: number) => ((zMm + board.depth / 2) / board.depth) * h;
 
+    if (tiles) {
+      // Cada ladrilho é uma placa: contorno a lápis, como o manual descreve
+      const { cells } = tiles.board;
+      ctx.fillStyle = '#cbd3dc';
+      ctx.fillRect(0, 0, w, h);
+      cells.forEach((tile, cell) => {
+        if (!tile) return;
+        const { x, z } = tileCenter(tiles.board, cell);
+        const [x0, y0, side] = [mmToX(x - TILE_MM / 2), mmToY(z - TILE_MM / 2), mmToX(TILE_MM) - mmToX(0)];
+        ctx.fillStyle = '#f6f8fa';
+        ctx.fillRect(x0, y0, side, side);
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x0 + 1, y0 + 1, side - 2, side - 2);
+      });
+    } else {
     // Decorative corner racing chevrons (Video 3 competition board style)
     ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = 8;
@@ -177,6 +204,7 @@ function getLineTrackTexture(
       ctx.moveTo(mmToX(-920 + i * 34), mmToY(-620));
       ctx.lineTo(mmToX(-870 + i * 34), mmToY(-570));
       ctx.stroke();
+    }
     }
 
     // Start/Finish checkered marker across the left straight (x = -620, z = +140)
@@ -204,7 +232,7 @@ function getLineTrackTexture(
       ctx.fillRect(x0, mmToY(z - RESCUE_MM.door / 2), x1 - x0, mmToY(RESCUE_MM.door) - mmToY(0));
     }
     ctx.strokeStyle = '#14171c';
-    ctx.lineWidth = (TRACK_LINE_WIDTH_MM / TRACK_BOARD_WIDTH_MM) * w;
+    ctx.lineWidth = (TRACK_LINE_WIDTH_MM / board.width) * w;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -229,6 +257,18 @@ function getLineTrackTexture(
       ctx.fillRect(-half, -half, half * 2, half * 2);
       ctx.restore();
     }
+
+    if (tiles?.finish) {
+      const { x, z, yawRad } = tiles.finish;
+      const px = (mm: number) => mmToX(mm) - mmToX(0);
+      ctx.save();
+      ctx.translate(mmToX(x), mmToY(z));
+      ctx.rotate(-yawRad);
+      ctx.fillStyle = '#c51f1f';
+      ctx.fillRect(-px(TILE_MM / 2), -px(FINISH_STRIPE_MM / 2), px(TILE_MM), px(FINISH_STRIPE_MM));
+      ctx.restore();
+    }
+    if (tiles) return;
 
     // Subtle LACOR watermark + active template label in track center
     ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
@@ -1121,6 +1161,15 @@ export interface ArenaStageVisual {
   ftcBallMeshes: THREE.Mesh[];
   ftcOpponentMesh: THREE.Group | null;
   detachedPartMesh: THREE.Group;
+  /** Gangorras da pista por ladrilhos: giram com a física. */
+  seesaws: THREE.Group[];
+  /** Vítimas em cena; quem mostra a pista as cria. */
+  victims: THREE.Mesh[];
+}
+
+/** Inclina cada gangorra como a física diz. */
+export function poseSeesaws(seesaws: THREE.Group[], tilts: number[]): void {
+  seesaws.forEach((g, i) => (g.rotation.x = tilts[i] ?? 0));
 }
 
 /**
@@ -1183,33 +1232,135 @@ export function buildVictim({ kind, radiusMm }: Pick<ArenaObject, 'kind' | 'radi
   return ball;
 }
 
+/** Placa com o desenho do piso por cima, na altura e na inclinação do ladrilho. */
+function tileSlab(heightAt: (x: number, z: number) => number, bottom: (x: number, z: number) => number, uvAt: (x: number, z: number) => [number, number]): THREE.BufferGeometry {
+  const half = TILE_MM / 2;
+  const corners: Array<[number, number]> = [[-half, -half], [-half, half], [half, half], [half, -half]];
+  const [pos, uv]: [number[], number[]] = [[], []];
+  const quad = (points: Array<[number, number, number]>, uvs: Array<[number, number]>) => {
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      pos.push(...points[i]);
+      uv.push(...uvs[i]);
+    }
+  };
+  quad(corners.map(([x, z]) => [x, heightAt(x, z), z]), corners.map(([x, z]) => uvAt(x, z)));
+  const top = pos.length / 3;
+  corners.forEach(([x0, z0], i) => {
+    const [x1, z1] = corners[(i + 1) % 4];
+    quad([[x0, bottom(x0, z0), z0], [x1, bottom(x1, z1), z1], [x1, heightAt(x1, z1), z1], [x0, heightAt(x0, z0), z0]], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.addGroup(0, top, 0);
+  g.addGroup(top, pos.length / 3 - top, 1);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Rampas, tablados, lombadas, passagens, gangorras e marcadores. Devolve o que se mexe. */
+function buildTileStage(root: THREE.Group, tiles: TileScene, size: { width: number; depth: number }, floorMat: THREE.Material): THREE.Group[] {
+  const wood = new THREE.MeshStandardMaterial({ color: '#b98d5b', roughness: 0.75 });
+  const orange = new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.6 });
+  const white = new THREE.MeshStandardMaterial({ color: '#f4f5f7', roughness: 0.55 });
+  const black = new THREE.MeshStandardMaterial({ color: '#14171c', roughness: 0.6 });
+  const add = (parent: THREE.Object3D, mesh: THREE.Mesh, x: number, y: number, z: number) => {
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  /** Ponto do ladrilho girado → lugar dele no desenho do piso. */
+  const uvFrom = (cx: number, cz: number, yaw: number) => (x: number, z: number): [number, number] => {
+    const [wx, wz] = [cx + x * Math.cos(yaw) + z * Math.sin(yaw), cz - x * Math.sin(yaw) + z * Math.cos(yaw)];
+    return [(wx + size.width / 2) / size.width, 1 - (wz + size.depth / 2) / size.depth];
+  };
+  const half = TILE_MM / 2;
+
+  for (const t of tiles.raised) {
+    const yaw = headingYaw(t.heading);
+    const slab = tileSlab((_x, z) => t.from + ((t.to - t.from) * (half - z)) / TILE_MM + 0.3, () => 0, uvFrom(t.x, t.z, yaw));
+    add(root, new THREE.Mesh(slab, [floorMat, wood]), t.x, 0, t.z).rotation.y = yaw;
+  }
+
+  for (const { x, z, y, yawRad } of tiles.bumps) {
+    const { depth, height, width } = BUMP_MM;
+    const arch = new THREE.Shape([
+      new THREE.Vector2(-depth / 2, 0),
+      new THREE.Vector2(-depth / 6, height),
+      new THREE.Vector2(depth / 6, height),
+      new THREE.Vector2(depth / 2, 0),
+    ]);
+    const g = new THREE.Group();
+    const body = add(g, new THREE.Mesh(new THREE.ExtrudeGeometry(arch, { depth: width, bevelEnabled: false }), white), -width / 2, 0, 0);
+    body.rotation.y = Math.PI / 2;
+    // A linha continua por cima da lombada
+    const line = new THREE.ExtrudeGeometry(arch, { depth: TRACK_LINE_WIDTH_MM, bevelEnabled: false });
+    line.scale(1.01, 1.06, 1);
+    add(g, new THREE.Mesh(line, black), -TRACK_LINE_WIDTH_MM / 2, 0, 0).rotation.y = Math.PI / 2;
+    g.position.set(x, y, z);
+    g.rotation.y = yawRad;
+    root.add(g);
+  }
+
+  for (const { x, z, y, yawRad } of tiles.gates) {
+    const { inside, post } = GATE_MM;
+    const g = new THREE.Group();
+    for (const side of [-1, 1]) add(g, new THREE.Mesh(rbox(post, inside, post), orange), (side * (inside + post)) / 2, inside / 2, 0);
+    add(g, new THREE.Mesh(rbox(inside + 2 * post, post, post), orange), 0, inside + post / 2, 0);
+    g.position.set(x, y, z);
+    g.rotation.y = yawRad;
+    root.add(g);
+  }
+
+  for (const { x, z, y } of tiles.checkpoints) add(root, new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 30, 20), orange), x, y + 15, z);
+
+  return tiles.seesaws.map(({ x, z, y, yawRad }) => {
+    const base = new THREE.Group();
+    base.position.set(x, y, z);
+    base.rotation.y = yawRad;
+    const pivot = SEESAW_PIVOT_MM - SEESAW.thickMm;
+    add(base, new THREE.Mesh(new THREE.CylinderGeometry(7, 7, TILE_MM - 20, 20), black), 0, pivot, 0).rotation.z = Math.PI / 2;
+    for (const side of [-1, 1]) add(base, new THREE.Mesh(rbox(14, pivot + 8, 34), wood), side * (half - 16), (pivot + 8) / 2, 0);
+    const plank = new THREE.Group();
+    plank.position.y = SEESAW_PIVOT_MM;
+    add(plank, new THREE.Mesh(tileSlab(() => 0.3, () => -SEESAW.thickMm, uvFrom(x, z, yawRad)), [floorMat, wood]), 0, 0, 0);
+    plank.rotation.x = (SEESAW.deg * Math.PI) / 180;
+    base.add(plank);
+    root.add(base);
+    return plank;
+  });
+}
+
 export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
   const root = new THREE.Group();
   const floor = FLOOR_MATERIALS[cfg.floorMaterial];
   let sumoCrateMesh: THREE.Object3D | null = null;
   const ftcBallMeshes: THREE.Mesh[] = [];
   let ftcOpponentMesh: THREE.Group | null = null;
+  const seesaws: THREE.Group[] = [];
 
   if (cfg.scenario === 'line_follower') {
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(TRACK_BOARD_WIDTH_MM, 20, TRACK_BOARD_DEPTH_MM),
-      new THREE.MeshStandardMaterial({
+    const { board: size, tiles } = getTrackLayout(lineTrackOf(cfg));
+    const floorMat = new THREE.MeshStandardMaterial({
         map: getLineTrackTexture(floor.colorHex, lineTrackOf(cfg)),
         roughness: 0.32,
         metalness: 0.04,
-      }),
-    );
+      });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(size.width, 20, size.depth), floorMat);
     board.position.y = -10;
     board.receiveShadow = true;
     root.add(board);
 
     const { side, height } = TRACK_OBSTACLE_MM;
-    for (const { x, z, yawRad } of getTrackLayout(lineTrackOf(cfg)).obstacles) {
+    if (tiles) seesaws.push(...buildTileStage(root, tiles, size, floorMat));
+    for (const { x, z, yawRad, y = 0 } of getTrackLayout(lineTrackOf(cfg)).obstacles) {
       const box = new THREE.Mesh(
         rbox(side, height, side),
         new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.7 }),
       );
-      box.position.set(x, height / 2, z);
+      box.position.set(x, y + height / 2, z);
       box.rotation.y = yawRad;
       box.castShadow = true;
       box.receiveShadow = true;
@@ -1236,10 +1387,10 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     // Subtle dark competition border frame
     const frameMat = new THREE.MeshStandardMaterial({ color: '#1e242e', roughness: 0.6 });
     const curbs: Array<[number, number, number, number, number, number]> = [
-      [0, 10, -TRACK_BOARD_DEPTH_MM / 2 - 12, TRACK_BOARD_WIDTH_MM + 48, 24, 24],
-      [0, 10, TRACK_BOARD_DEPTH_MM / 2 + 12, TRACK_BOARD_WIDTH_MM + 48, 24, 24],
-      [-TRACK_BOARD_WIDTH_MM / 2 - 12, 10, 0, 24, 24, TRACK_BOARD_DEPTH_MM],
-      [TRACK_BOARD_WIDTH_MM / 2 + 12, 10, 0, 24, 24, TRACK_BOARD_DEPTH_MM],
+      [0, 10, -size.depth / 2 - 12, size.width + 48, 24, 24],
+      [0, 10, size.depth / 2 + 12, size.width + 48, 24, 24],
+      [-size.width / 2 - 12, 10, 0, 24, 24, size.depth],
+      [size.width / 2 + 12, 10, 0, 24, 24, size.depth],
     ];
     for (const [x, y, z, w, h, d] of curbs) {
       const m = new THREE.Mesh(rbox(w, h, d), frameMat);
@@ -1337,7 +1488,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     if (cfg.sumoRival && cfg.sumoRival !== 'box') {
       sumoCrateMesh = buildMiniSumo(cfg.sumoRival === 'competidor' ? '#dc2626' : '#d97706').root;
       root.add(sumoCrateMesh);
-      return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root) };
+      return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root), seesaws, victims: [] };
     }
     const crateTex = getCrateBadgeTexture(cfg.sumoBoxMassGrams);
     const crateMat = new THREE.MeshStandardMaterial({
@@ -1503,7 +1654,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
     ftcOpponentMesh = opp;
   }
 
-  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root) };
+  return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root), seesaws, victims: [] };
 }
 
 /** Robô adversário do sumô. A origem é o centro do casco, a 24 mm do piso; a frente é -Z. */

@@ -6,6 +6,7 @@ export type BatteryPresetId = 'lipo_2s' | 'aa_4x' | 'lipo_3s';
 export type ChassisMaterialId = 'carbon_fiber' | 'aluminum_6061' | 'petg' | 'pla' | 'cardboard';
 export type FloorMaterialId = 'competition_gloss' | 'eva_foam' | 'mdf_matte' | 'high_grip_sandpaper';
 export type ControlMode = 'auto' | 'manual' | 'firmware';
+import type { ObrRun } from './trackTiles.js';
 import type { CompiledArenaRobotSpec } from './assemblyCompiler.js';
 import type { CustomTrack } from './lineTrack.js';
 import type { RescueZone, VictimKind } from './rescueRoom.js';
@@ -376,6 +377,10 @@ export interface ArenaTelemetry {
   rampHeightReachedMm: number;
   rampClimbed: boolean;
   objects: ArenaObject[];
+  /** Pontos da OBR, só nas pistas por ladrilhos. */
+  obr: ObrRun | null;
+  /** Inclinação de cada gangorra em radianos: 1 lado no chão, positivo do lado de onde o robô vem. */
+  seesaws: number[];
   ftcBalls: FtcBallTelemetry[];
   ftcOpponentPosMm: [number, number, number] | null;
   ftcOpponentQuat: [number, number, number, number] | null;

@@ -32,6 +32,11 @@ import {
   LINE_ONLY_TRACKS,
   MOTOR_PRESETS,
   SUMO_RIVALS,
+  TILE_TEMPLATES,
+  decodeTiles,
+  getTrackLayout,
+  getTrackStartPose,
+  rescueMultiplier,
   toCustomTrack,
   type ArenaScenarioId,
   type ArenaTelemetry,
@@ -50,6 +55,8 @@ import {
   buildArenaRobotMesh,
   measureHull,
   buildArenaStageMesh,
+  buildVictim,
+  poseSeesaws,
   lineTrackOf,
   type ArenaRobotVisual,
   type ArenaStageVisual,
@@ -73,6 +80,7 @@ import { VisionPanel } from './VisionPanel.js';
 import { PinScope, SerialPlot } from './SignalPlots.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
+import { TileEditor } from './TileEditor.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
 
@@ -129,7 +137,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const recordProgress = useArenaStore((s) => s.recordProgress);
   const [trackLog] = useState(() => new TrackLog());
   const recordLap = useArenaStore((s) => s.recordLap);
-  const [editingTrack, setEditingTrack] = useState(false);
+  const [editingTrack, setEditingTrack] = useState<'tiles' | 'free' | null>(null);
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
@@ -206,6 +214,20 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     }
 
     const sVis = stageVisRef.current;
+    if (sVis) {
+      poseSeesaws(sVis.seesaws, t.seesaws);
+      // Vítimas da Sala de Resgate: entram e saem com a pista
+      while (sVis.victims.length > t.objects.length) {
+        const ball = sVis.victims.pop()!;
+        disposeObjectTree(ball);
+        sVis.root.remove(ball);
+      }
+      t.objects.forEach((o, i) => {
+        if (!sVis.victims[i]) sVis.root.add((sVis.victims[i] = buildVictim(o)));
+        sVis.victims[i].position.set(...o.posMm);
+        sVis.victims[i].quaternion.set(...o.quat);
+      });
+    }
     if (sVis?.sumoCrateMesh && t.sumoBoxPosMm && t.sumoBoxQuat) {
       sVis.sumoCrateMesh.position.set(t.sumoBoxPosMm[0], t.sumoBoxPosMm[1], t.sumoBoxPosMm[2]);
       sVis.sumoCrateMesh.quaternion.set(
@@ -277,15 +299,18 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     const { leftWheel, rightWheel, frontAssembly, irLedMeshes, irGlowMeshes, launcherBarrel } = robotVis;
     mergeStatic(robotVis.root, [leftWheel, rightWheel, frontAssembly, ...irLedMeshes, ...irGlowMeshes, ...(launcherBarrel ? [launcherBarrel] : [])]);
     const { sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh } = stageVis;
-    mergeStatic(stageVis.root, [sumoCrateMesh, ...(ftcBallMeshes ?? []), ftcOpponentMesh, detachedPartMesh].filter((o) => o != null));
+    mergeStatic(stageVis.root, [...stageVis.seesaws, sumoCrateMesh, ...(ftcBallMeshes ?? []), ftcOpponentMesh, detachedPartMesh].filter((o) => o != null));
 
     // Position camera nicely for the scenario
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
     if (cam && ctrl) {
       if (cfg.scenario === 'line_follower') {
-        cam.position.set(-620, 310, 440);
-        ctrl.target.set(-620, 20, 110);
+        // Atrás da largada, olhando para onde o robô sai
+        const start = getTrackStartPose(lineTrackOf(cfg));
+        const [sin, cos] = [Math.sin(start.yawRad), Math.cos(start.yawRad)];
+        cam.position.set(start.xMm + sin * 300, 310, start.zMm + cos * 300);
+        ctrl.target.set(start.xMm - sin * 30, 20, start.zMm - cos * 30);
       } else if (cfg.scenario === 'torque_ramp') {
         cam.position.set(560, 420, 420);
         ctrl.target.set(0, 120, -180);
@@ -409,8 +434,18 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       } else if (camMode === 'top') {
         const rx = snap.posMm[0];
         const rz = snap.posMm[2];
-        controls.target.lerp(new THREE.Vector3(rx, 0, rz), 0.14);
-        camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), 0.1);
+        const arena = configRef.current;
+        const board = arena.scenario === 'line_follower' ? getTrackLayout(lineTrackOf(arena)) : null;
+        if (board?.tiles) {
+          // Pista por ladrilhos: do alto, a mesa inteira
+          const half = Math.tan((camera.fov * Math.PI) / 360);
+          const height = (1.12 * Math.max(board.board.depth, board.board.width / camera.aspect)) / 2 / half;
+          controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.14);
+          camera.position.lerp(new THREE.Vector3(0, height, 40), 0.1);
+        } else {
+          controls.target.lerp(new THREE.Vector3(rx, 0, rz), 0.14);
+          camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), 0.1);
+        }
       }
 
       isInternalCamUpdate = true;
@@ -664,6 +699,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     wakeRenderRef.current();
   };
 
+  const retryTrack = () => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.retryFromCheckpoint();
+    const t = engine.step(1 / 60);
+    syncVisualsFromTelemetry(t, 0);
+    setTelemetry(t);
+    wakeRenderRef.current();
+  };
+
   // Tempos de pistas ou projetos diferentes não se comparam
   const projectId = useProjectStore((s) => s.currentId);
   useEffect(() => {
@@ -790,11 +835,21 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               <button
                 type="button"
                 data-testid="arena-draw-track"
-                onClick={() => setEditingTrack(true)}
-                className="mt-1 w-full h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
+                onClick={() => setEditingTrack(config.customTrack && !config.customTrack.tiles ? 'free' : 'tiles')}
+                className="mt-1 w-full min-h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
               >
-                {config.customTrack ? 'Editar minha pista' : 'Desenhar minha pista'}
+                {config.customTrack ? 'Editar minha pista' : 'Montar pista da OBR por ladrilhos'}
               </button>
+              {(!config.customTrack || !config.customTrack.tiles) && (
+                <button
+                  type="button"
+                  data-testid="arena-other-editor"
+                  onClick={() => setEditingTrack(config.customTrack ? 'tiles' : 'free')}
+                  className="w-full min-h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
+                >
+                  {config.customTrack ? 'Montar pista da OBR por ladrilhos' : 'Desenhar pista livre'}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -1341,13 +1396,24 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       {/* Center 3D Physics Viewport */}
       <div className="flex-1 relative min-w-0 min-h-0">
         <div ref={containerRef} className="w-full h-full" />
-        {editingTrack && active && (
+        {editingTrack === 'tiles' && active && (
+          <TileEditor
+            initial={config.customTrack?.tiles ?? decodeTiles(TILE_TEMPLATES[0].code)!}
+            onClose={() => setEditingTrack(null)}
+            onFreeDraw={() => setEditingTrack('free')}
+            onApply={(tiles) => {
+              setConfig((prev) => ({ ...prev, customTrack: { points: [], tiles }, lineTrackTemplate: 'custom' }));
+              setEditingTrack(null);
+            }}
+          />
+        )}
+        {editingTrack === 'free' && active && (
           <TrackEditor
-            initial={config.customTrack ?? toCustomTrack(config.lineTrackTemplate ?? 'chicane_s')}
-            onClose={() => setEditingTrack(false)}
+            initial={config.customTrack && !config.customTrack.tiles ? config.customTrack : toCustomTrack(config.lineTrackTemplate ?? 'chicane_s')}
+            onClose={() => setEditingTrack(null)}
             onApply={(customTrack) => {
               setConfig((prev) => ({ ...prev, customTrack, lineTrackTemplate: 'custom' }));
-              setEditingTrack(false);
+              setEditingTrack(null);
             }}
           />
         )}
@@ -1611,7 +1677,27 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   {telemetry.onLine ? 'NA LINHA' : 'FORA DA LINHA'}
                 </span>
               </div>
-              <div className="text-ink">Voltas completas: {telemetry.lapCount}</div>
+              {telemetry.obr ? (
+                <div data-testid="obr-score" className="space-y-1">
+                  <div className="text-ink">
+                    Pontos da OBR: {telemetry.obr.points}
+                    {telemetry.objects.some((o) => o.rescued) && ` × ${rescueMultiplier(telemetry.objects).toFixed(2).replace('.', ',')} = ${Math.round(telemetry.obr.points * rescueMultiplier(telemetry.objects))}`}
+                  </div>
+                  <div className="text-ink-2">
+                    Ladrilho {telemetry.obr.step + 1} de {telemetry.obr.steps}
+                  </div>
+                  {telemetry.obr.failures > 0 && <div className="text-ink-2">Falhas de progresso: {telemetry.obr.failures}</div>}
+                  {telemetry.obr.finishWaitSec !== null && <div className="text-warn-ink">Na chegada: fique parado por {Math.ceil(telemetry.obr.finishWaitSec)} s</div>}
+                  {telemetry.obr.finished && <div className="text-ok-ink">Prova completa</div>}
+                  {!telemetry.obr.finished && (
+                    <button type="button" data-testid="obr-retry" onClick={retryTrack} className="w-full min-h-8 rounded bg-raised hover:bg-raised/70 text-ink">
+                      Nova tentativa do último marcador
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="text-ink">Voltas completas: {telemetry.lapCount}</div>
+              )}
               {telemetry.invalidLaps > 0 && (
                 <div className="text-warn-ink">Voltas que não valeram: {telemetry.invalidLaps}</div>
               )}

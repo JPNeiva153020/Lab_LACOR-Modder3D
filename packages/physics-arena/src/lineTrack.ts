@@ -1,4 +1,5 @@
 import { RESCUE_ROOM, roomFloorColor, type RescueRoom } from './rescueRoom.js';
+import { FINISH_STRIPE_MM, TILE_MM, decodeTiles, encodeTiles, headingYaw, layoutTiles, tileCenter, type TileBoard, type TileScene } from './trackTiles.js';
 import type { LineTrackTemplateId, Rgb } from './types.js';
 
 export interface TrackPoint2D {
@@ -23,6 +24,8 @@ export interface TrackControlPoint extends TrackPoint2D {
 
 export interface CustomTrack {
   points: TrackControlPoint[];
+  /** Pista montada por ladrilhos: quando existe, vale no lugar dos pontos. */
+  tiles?: TileBoard;
 }
 
 /** Uma pista pronta ou uma desenhada. */
@@ -178,7 +181,7 @@ export interface TrackLayout {
   /** false no trecho i → i+1 onde a linha some. */
   visible: boolean[];
   /** Caixas no caminho; yawRad acompanha a direção da linha. */
-  obstacles: Array<TrackPoint2D & { yawRad: number }>;
+  obstacles: Array<TrackPoint2D & { yawRad: number; y?: number }>;
   /** Braços sem saída dos cruzamentos com marca verde. */
   branches: Array<[TrackPoint2D, TrackPoint2D]>;
   /** Centro de cada quadrado verde; yawRad acompanha a linha de chegada. */
@@ -186,6 +189,10 @@ export interface TrackLayout {
   /** Centro de cada rampa; yawRad aponta para onde o robô segue. */
   ramps: Array<TrackPoint2D & { yawRad: number }>;
   room: RescueRoom | null;
+  /** Tamanho da mesa. */
+  board: { width: number; depth: number };
+  /** Só nas pistas por ladrilhos. */
+  tiles: TileScene | null;
 }
 
 /** Medidas da rampa: subida, topo plano e descida. Dá uma inclinação de 15°. */
@@ -243,6 +250,11 @@ function greenCrossing(from: TrackPoint2D, at: TrackPoint2D, to: TrackPoint2D) {
 export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
   const cached = typeof track === 'string' ? layouts.get(track) : customLayouts.get(track);
   if (cached) return cached;
+  if (typeof track !== 'string' && track.tiles) {
+    const made: TrackLayout = { ...layoutTiles(track.tiles), ramps: [] };
+    customLayouts.set(track, made);
+    return made;
+  }
 
   const control = controlPointsOf(track);
   const n = control.length;
@@ -291,7 +303,8 @@ export function getTrackLayout(track: TrackRef = 'chicane_s'): TrackLayout {
       visible.push(!p1.hidden && (!p1.gap || Math.abs((reach[s] + reach[s + 1]) / 2 - middle) > GAP_HALF_MM));
     }
   }
-  const layout = { points, visible, obstacles, branches, greens, ramps, room: roomOf(track) };
+  const board = { width: TRACK_BOARD_WIDTH_MM, depth: TRACK_BOARD_DEPTH_MM };
+  const layout: TrackLayout = { points, visible, obstacles, branches, greens, ramps, room: roomOf(track), board, tiles: null };
   if (typeof track === 'string') layouts.set(track, layout);
   else customLayouts.set(track, layout);
   return layout;
@@ -304,6 +317,12 @@ export function getTrackStartPose(track: TrackRef = 'chicane_s'): {
 } {
   // As pistas prontas têm a mesma reta à esquerda; a desenhada larga no primeiro ponto.
   if (typeof track === 'string') return { xMm: -620, zMm: 140, yawRad: 0 };
+  if (track.tiles) {
+    const { cells } = track.tiles;
+    const at = Math.max(0, cells.findIndex((t) => t?.kind === 'start'));
+    const { x, z } = tileCenter(track.tiles, at);
+    return { xMm: x, zMm: z, yawRad: headingYaw(cells[at]?.rot ?? 0) };
+  }
   const { points } = getTrackLayout(track);
   const [from, to] = [points[0], points[3]];
   return { xMm: from.x, zMm: from.z, yawRad: Math.atan2(from.x - to.x, from.z - to.z) };
@@ -320,11 +339,15 @@ export const toCustomTrack = (track: TrackRef): CustomTrack => ({
 });
 
 /** Pista em texto curto, para salvar no projeto ou mandar para a equipe: "-620,240 0,100c 300,0g". */
-export const encodeTrack = ({ points }: CustomTrack): string =>
-  points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}${p.green ? 'v' : ''}${p.ramp ? 'r' : ''}`).join(' ');
+export const encodeTrack = ({ points, tiles }: CustomTrack): string =>
+  tiles ? encodeTiles(tiles) : points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}${p.green ? 'v' : ''}${p.ramp ? 'r' : ''}`).join(' ');
 
 export function decodeTrack(text: string): CustomTrack | null {
   if (text.length > 1000) return null;
+  if (text.trim().startsWith('obr')) {
+    const tiles = decodeTiles(text);
+    return tiles && { points: [], tiles };
+  }
   const items = text.trim().split(/\s+/);
   if (items.length < MIN_TRACK_POINTS || items.length > MAX_TRACK_POINTS) return null;
   const points: TrackControlPoint[] = [];
@@ -401,6 +424,15 @@ export function sampleTrackReflectance(
 const WHITE: Rgb = [0.95, 0.95, 0.95];
 const BLACK: Rgb = [0.08, 0.08, 0.08];
 const GREEN: Rgb = [0.12, 0.55, 0.22];
+const RED: Rgb = [0.78, 0.12, 0.12];
+
+/** Faixa vermelha de ponta a ponta, no meio do ladrilho de chegada. */
+function onFinishStripe({ x, z, yawRad }: TrackPoint2D & { yawRad: number }, xMm: number, zMm: number): boolean {
+  const [dx, dz] = [xMm - x, zMm - z];
+  const along = dx * Math.sin(yawRad) + dz * Math.cos(yawRad);
+  const across = dx * Math.cos(yawRad) - dz * Math.sin(yawRad);
+  return Math.abs(along) <= FINISH_STRIPE_MM / 2 && Math.abs(across) <= TILE_MM / 2;
+}
 
 /** Cor do piso em um ponto: branco, linha preta, marca verde ou o que há na Sala de Resgate. */
 export function sampleTrackColor(xMm: number, zMm: number, track: TrackRef = 'chicane_s'): Rgb {
@@ -411,7 +443,8 @@ export function sampleTrackColor(xMm: number, zMm: number, track: TrackRef = 'ch
     return Math.max(Math.abs(along), Math.abs(across)) <= TRACK_GREEN_MM / 2;
   });
   if (inGreen) return GREEN;
-  const { room } = getTrackLayout(track);
+  const { room, tiles } = getTrackLayout(track);
+  if (tiles?.finish && onFinishStripe(tiles.finish, xMm, zMm)) return RED;
   const painted = room && roomFloorColor(room, xMm, zMm);
   if (painted) return painted;
   const { onBlack } = sampleTrackReflectance(xMm, zMm, track);
