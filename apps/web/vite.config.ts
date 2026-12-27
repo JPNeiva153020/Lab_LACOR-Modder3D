@@ -54,9 +54,19 @@ const protection: Plugin = {
   generateBundle(_options, bundle) {
     for (const file of Object.values(bundle)) if (file.type === 'chunk') file.code = `${NOTICE}\n${file.code}`;
   },
-  // Fora da lista do sw.js: a hospedagem consome este arquivo e não o entrega.
-  writeBundle: ({ dir }) => writeFileSync(join(dir ?? 'dist', '_headers'), HEADERS),
+  // Fora da lista do sw.js: são da hospedagem, não do sistema.
+  writeBundle: ({ dir }) => {
+    writeFileSync(join(dir ?? 'dist', '_headers'), HEADERS);
+    writeFileSync(join(dir ?? 'dist', '404.html'), NOT_FOUND);
+  },
 };
+
+/**
+ * Sem este arquivo a Cloudflare responde a tela inicial, com 200, para arquivo que falta. Quem entrasse
+ * no meio de uma publicação guardaria essa página no lugar de um script, e o sw.js não perceberia.
+ */
+const NOT_FOUND =
+  '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Página não encontrada</title><p>Esta página não existe. <a href="/">Abrir o Lab LACOR Modder3D</a></p></html>\n';
 
 const NOTICE = '/*! (c) 2026 Joao Pedro Neiva, Vinicius Prado & LACOR. All Rights Reserved. Proprietary: copying or reverse engineering is prohibited. */';
 
@@ -80,6 +90,9 @@ const offline: Plugin = {
       hash.update(name).update(file.type === 'chunk' ? file.code : file.source);
     }
     for (const file of publicFiles) hash.update(readFileSync(file));
+    const worker = readFileSync(join(import.meta.dirname, 'src/sw.js'), 'utf8');
+    // Mudou o próprio sw.js: versão nova, e o que estava guardado é baixado de novo.
+    hash.update(worker);
     const files = [
       './',
       ...names.filter((name) => name !== 'index.html'),
@@ -91,7 +104,7 @@ const offline: Plugin = {
       source:
         `const VERSION = ${JSON.stringify(hash.digest('hex').slice(0, 12))};\n` +
         `const FILES = ${JSON.stringify(files)};\n` +
-        readFileSync(join(import.meta.dirname, 'src/sw.js'), 'utf8'),
+        worker,
     });
   },
 };
