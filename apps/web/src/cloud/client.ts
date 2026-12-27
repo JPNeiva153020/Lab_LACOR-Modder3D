@@ -18,6 +18,8 @@ export interface CloudProfile {
   guardian: string | null;
   /** Quantas contas dependem da autorização desta. */
   wards: number;
+  /** Vê o painel de administração do laboratório. */
+  siteAdmin: boolean;
   institutions: Array<{ id: string; name: string; role: 'admin' | 'teacher' | 'student'; accepted: boolean }>;
 }
 
@@ -36,6 +38,8 @@ export interface CloudClient {
   call: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   /** Projeto de um link de leitura; não exige conta. null se o link foi desligado. */
   view: (token: string) => Promise<unknown>;
+  /** Conta um minuto de uso; não exige conta. */
+  recordUse: (visitor: string, area: string, device: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   projects: RemoteProjects;
@@ -113,6 +117,7 @@ export function createCloudClient(url: string, key: string): CloudClient {
     profile: () => rpc('my_profile'),
     call: rpc,
     view: (token) => send('view_project', { p_token: token }),
+    recordUse: (visitor, area, device) => send('record_use', { p_visitor: visitor, p_area: area, p_device: device }),
     acceptTerms: (version, name, adult) => rpc('accept_terms', { p_terms_version: version, p_adult: adult, p_name: name }),
     signOut: async () => {
       await supabase.auth.signOut({ scope: 'local' });

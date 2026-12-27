@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
 /** Páginas da tela inicial. */
-export type HomePage = 'start' | 'training' | 'events' | 'classes' | 'projects';
-const PAGES: HomePage[] = ['start', 'training', 'events', 'classes', 'projects'];
+export type HomePage = 'start' | 'training' | 'events' | 'classes' | 'projects' | 'admin';
+const PAGES: HomePage[] = ['start', 'training', 'events', 'classes', 'projects', 'admin'];
 const PAGE_KEY = 'lacor_home_area';
 const readPage = (): HomePage => {
   try {

@@ -164,7 +164,7 @@ describe('turma, entrega e correção', () => {
     expect((await detail('prof')).activities[0].title).toBe('Pisca LED');
   });
 
-  it('ninguém lê as tabelas direto e quem não entrou só usa o link de leitura', async () => {
+  it('ninguém lê as tabelas direto e quem não entrou só usa o link de leitura e a contagem de uso', async () => {
     for (const table of ['classes', 'class_members', 'activities', 'submissions']) {
       await expect(sql('ana', `select * from public.${table}`), table).rejects.toThrow('permission denied');
     }
@@ -173,8 +173,9 @@ describe('turma, entrega e correção', () => {
     }
     const open = await db.query(`
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-       where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')`);
-    expect(open.rows).toEqual([{ proname: 'view_project' }]);
+       where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
+       order by p.proname`);
+    expect(open.rows).toEqual([{ proname: 'record_use' }, { proname: 'view_project' }]);
     const definer = await db.query(`
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname in ('public', 'private') and p.prosecdef and p.proconfig is null`);

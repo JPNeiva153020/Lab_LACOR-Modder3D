@@ -56,6 +56,12 @@ const RPC = {
   get_sumo_robot: ['p_id'],
   put_sumo_robot: ['p_id', 'p_doc', 'p_expected_rev'],
   delete_sumo_robot: ['p_id', 'p_expected_rev'],
+  record_use: ['p_visitor', 'p_area', 'p_device'],
+  admin_overview: ['p_days'],
+  admin_people: [],
+  admin_invite: ['p_email', 'p_teacher'],
+  admin_cancel_invite: ['p_email'],
+  admin_create_institution: ['p_name', 'p_email'],
   renew_class_code: ['p_class'],
   delete_class: ['p_class'],
   leave_class: ['p_class', 'p_user'],
@@ -229,12 +235,13 @@ export async function startCloud({ port = 54321, invites = [], onCode = () => {}
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const invites = ['aluno@ensaio.test', 'colega@ensaio.test', 'professor@ensaio.test'];
+  const invites = ['aluno@ensaio.test', 'colega@ensaio.test', 'professor@ensaio.test', 'admin@ensaio.test'];
   const cloud = await startCloud({
     invites,
     onCode: (email, code) => console.log(`Código para ${email}: ${code}`),
   });
   await cloud.db.query("select private.create_institution('Escola de Ensaio', 'direcao@ensaio.test')");
+  await cloud.db.query("insert into private.site_admins (email) values ('admin@ensaio.test')");
   const web = join(import.meta.dirname, '../apps/web');
   spawn(process.execPath, [join(import.meta.dirname, '../node_modules/vite/bin/vite.js'), '--port', '5174'], {
     cwd: web,
