@@ -3,7 +3,9 @@ import type { CircuitPartInstance, Wire } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { buildComponentMesh, getPartBaseYOffset } from './componentBuilders.js';
 import { disposeObjectTree } from './disposeUtils.js';
-import { applyStudioLight } from './studioLight.js';
+import { applyStudioLight, studioReady } from './studioLight.js';
+import { mergePart } from './mergeStatic.js';
+import { whenCalm } from './frameLoop.js';
 import { buildWireMesh } from './wireBuilder.js';
 
 export interface ThumbCircuit {
@@ -28,12 +30,6 @@ const cache = new Map<string, Promise<string | null>>();
 /** Um só contexto WebGL para todas as miniaturas, devolvido ao navegador quando a fila acaba. */
 function openStudio(): Studio {
   if (idleTimer) clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    studio?.scene.environment?.dispose();
-    studio?.renderer.dispose();
-    studio?.renderer.forceContextLoss();
-    studio = null;
-  }, IDLE_MS);
   if (studio) return studio;
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setClearColor(0x000000, 0);
@@ -42,6 +38,15 @@ function openStudio(): Studio {
   renderer.shadowMap.enabled = false;
   studio = { renderer, scene, camera: new THREE.PerspectiveCamera(24, 1, 1, 10_000) };
   return studio;
+}
+
+function closeLater(): void {
+  idleTimer = setTimeout(() => {
+    studio?.scene.environment?.dispose();
+    studio?.renderer.dispose();
+    studio?.renderer.forceContextLoss();
+    studio = null;
+  }, IDLE_MS);
 }
 
 /** Afasta a câmera só o bastante para a caixa da peça caber no quadro. */
@@ -68,22 +73,22 @@ function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, aspect: number)
   camera.updateProjectionMatrix();
 }
 
-function draw({ parts, wires }: ThumbCircuit, width: number, height: number): string | null {
+async function draw({ parts, wires }: ThumbCircuit, width: number, height: number): Promise<string | null> {
   const known = parts.filter((p) => CATALOG_BY_ID[p.componentId]);
   if (known.length === 0) return null;
   const { renderer, scene, camera } = openStudio();
   const root = new THREE.Group();
   for (const part of known) {
-    root.add(
-      buildComponentMesh({
-        part,
-        manifest: CATALOG_BY_ID[part.componentId],
-        selected: false,
-        alert: 'none',
-        viewMode: '3d',
-        baseYOffsetMm: getPartBaseYOffset(part, known),
-      }),
-    );
+    const mesh = buildComponentMesh({
+      part,
+      manifest: CATALOG_BY_ID[part.componentId],
+      selected: false,
+      alert: 'none',
+      viewMode: '3d',
+      baseYOffsetMm: getPartBaseYOffset(part, known),
+    });
+    mergePart(mesh);
+    root.add(mesh);
   }
   const partsById = Object.fromEntries(known.map((p) => [p.instanceId, p]));
   wires.forEach((wire, wireIndex) => {
@@ -98,15 +103,20 @@ function draw({ parts, wires }: ThumbCircuit, width: number, height: number): st
     if (mesh) root.add(mesh);
   });
 
-  scene.add(root);
   try {
+    await studioReady(renderer);
+    scene.add(root);
     renderer.setSize(width, height, false);
     frame(camera, new THREE.Box3().setFromObject(root), width / height);
+    await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);
-    return renderer.domElement.toDataURL('image/webp', 0.9);
+    // A cópia sai neste mesmo instante; só a compactação da imagem fica para depois
+    const image = await new Promise<Blob | null>((resolve) => renderer.domElement.toBlob(resolve, 'image/webp', 0.9));
+    return image && URL.createObjectURL(image);
   } finally {
     scene.remove(root);
     disposeObjectTree(root);
+    closeLater();
   }
 }
 
@@ -121,9 +131,9 @@ export function circuitThumb(
   let result = cache.get(id);
   if (!result) {
     result = queue.then(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await whenCalm();
       const circuit = await load();
-      return circuit && draw(circuit, width, height);
+      return circuit && (await draw(circuit, width, height));
     }).catch(() => null);
     queue = result;
     cache.set(id, result);

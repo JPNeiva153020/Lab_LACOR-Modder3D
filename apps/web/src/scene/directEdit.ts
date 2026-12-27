@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pickRaycaster } from './mergeStatic.js';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 
@@ -20,7 +21,7 @@ export function onSceneClick(
     if (!start || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 4) return;
     start = null;
     const box = dom.getBoundingClientRect();
-    const ray = new THREE.Raycaster();
+    const ray = pickRaycaster();
     ray.setFromCamera(
       new THREE.Vector2(((ev.clientX - box.left) / box.width) * 2 - 1, 1 - ((ev.clientY - box.top) / box.height) * 2),
       camera,

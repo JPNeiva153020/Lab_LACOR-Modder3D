@@ -36,6 +36,9 @@ import {
 import { cadWorkerClient } from '../cad/cadWorkerClient.js';
 import { cyl, propellerBlade } from '../scene/partShapes.js';
 import { buildSpokedWheel } from '../scene/wheelBuilder.js';
+import { mergePart } from '../scene/mergeStatic.js';
+import { disposeObjectTree } from '../scene/disposeUtils.js';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { buildComponentMesh } from '../scene/componentBuilders.js';
 import { AlignPanel } from './AlignPanel.js';
@@ -320,8 +323,6 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
 
     applyStudioLight(scene, renderer, { extent: 200 });
@@ -362,17 +363,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     scene.add(tc.getHelper());
     transformRef.current = tc;
 
-    let cancelled = false;
-    let rafId = 0;
-    let dirtyFrames = 4;
-    let lastTime = performance.now();
-
-    const wakeForGizmo = () => {
-      dirtyFrames = Math.max(dirtyFrames, 3);
-      if (!rafId && activeRef.current) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
+    const wakeForGizmo = () => loop.wake(3);
     tc.addEventListener('dragging-changed', (ev) => {
       controls.enabled = !ev.value;
       wakeForGizmo();
@@ -429,15 +420,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     };
     window.addEventListener('keydown', onKeyDown);
 
-    const renderFrame = (now: number) => {
-      rafId = 0;
-      if (cancelled || !activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
-        lastTime = now;
-        return;
-      }
-      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
-      lastTime = now;
-
+    const renderFrame = (_now: number, dt: number) => {
       if (spinRef.current && partsRootRef.current) {
         partsRootRef.current.traverse((obj) => {
           if (obj.userData.spinRole === 'propeller') {
@@ -452,21 +435,16 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       renderer.render(scene, camera);
       viewCubeRef.current?.sync(camera);
 
-      dirtyFrames = Math.max(0, dirtyFrames - 1);
-      if (spinRef.current || dirtyFrames > 0) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
+      return spinRef.current;
     };
 
-    const wake = (frames = 4) => {
-      dirtyFrames = Math.max(dirtyFrames, frames);
-      if (!rafId && !cancelled && activeRef.current) {
-        lastTime = performance.now();
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
-    wakeRef.current = () => wake(4);
-    controls.addEventListener('change', () => wake(2));
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => activeRef.current && container.clientWidth > 0 && container.clientHeight > 0,
+      draw: renderFrame,
+    });
+    wakeRef.current = () => loop.wake(4);
+    controls.addEventListener('change', () => loop.look(2));
 
     const ro = new ResizeObserver(() => {
       const w = container.clientWidth;
@@ -474,8 +452,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       if (w > 0 && h > 0) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
-        wake(2);
+        loop.resize(w, h);
       }
     });
     ro.observe(container);
@@ -490,11 +467,11 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       getAnalysis: () => useAssemblyStore.getState().analysis,
     };
 
-    wake(6);
+    loop.resize(container.clientWidth, container.clientHeight);
+    loop.prepare(scene, camera);
 
     return () => {
-      cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      loop.stop();
       window.removeEventListener('keydown', onKeyDown);
       stopClicks();
       ro.disconnect();
@@ -526,7 +503,11 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
 
     transformRef.current?.detach();
     attachedPartIdRef.current = null;
+    // Só refaz o que mudou: mover ou escolher uma peça não reconstrói as outras
+    const kept = new Map<string, THREE.Object3D>();
+    for (const holder of partsRoot.children) kept.set(String(holder.userData.pickId), holder.children[0]);
     partsRoot.clear();
+    disposeObjectTree(overlayRoot);
     overlayRoot.clear();
 
     const collidingIds = new Set<string>();
@@ -536,10 +517,18 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
     }
 
     for (const part of doc.parts) {
-      let nodeObj: THREE.Object3D | null = null;
+      const cached = part.sourceKind === 'cad_preset' ? cadPresetMeshCache.get(part.refId) : undefined;
+      const { positionMm: _at, rotationDeg, ...shape } = part;
+      const lying = rotationDeg[0] !== 0 || rotationDeg[2] !== 0;
+      const isSelected = part.id === selectedPartId || extraIds.includes(part.id);
+      const buildKey = JSON.stringify([shape, lying, isSelected, collidingIds.has(part.id)]);
+      const cadMesh = part.sourceKind === 'cad_active' ? activeCadMesh : cached;
+      const old = kept.get(part.id);
+      const reused = old?.userData.buildKey === buildKey && old.userData.cadMesh === cadMesh;
+      let nodeObj: THREE.Object3D | null = reused ? old : null;
 
-      if (part.sourceKind === 'cad_preset') {
-        const cached = cadPresetMeshCache.get(part.refId);
+      if (reused) kept.delete(part.id);
+      else if (part.sourceKind === 'cad_preset') {
         if (cached) {
           nodeObj = buildCadResultGroup(cached, part.colorHex ?? '#38bdf8');
         } else {
@@ -569,7 +558,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
               attrs,
             },
             manifest,
-            selected: part.id === selectedPartId || extraIds.includes(part.id),
+            selected: isSelected,
             alert: collidingIds.has(part.id) ? 'critical' : 'none',
             viewMode: '3d',
             baseYOffsetMm: 0,
@@ -581,10 +570,12 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         nodeObj = buildAssemblyPropellerMesh(part.spinDirection ?? 'CW', part.colorHex ?? '#facc15');
       }
 
+      if (nodeObj && !reused) {
+        if (part.sourceKind === 'catalog' && lying) nodeObj.position.y -= part.dimensionsMm[1] / 2;
+        Object.assign(nodeObj.userData, { buildKey, cadMesh });
+        mergePart(nodeObj);
+      }
       if (nodeObj) {
-        if (part.sourceKind === 'catalog' && (part.rotationDeg[0] !== 0 || part.rotationDeg[2] !== 0)) {
-          nodeObj.position.y -= part.dimensionsMm[1] / 2;
-        }
         const holder = new THREE.Group();
         holder.userData.pickId = part.id;
         holder.position.set(part.positionMm[0], part.positionMm[1], part.positionMm[2]);
@@ -604,6 +595,8 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
         }
       }
     }
+
+    for (const gone of kept.values()) disposeObjectTree(gone);
 
     // Official Competition Inspection Gauge Box
     if (showGauge && analysis.gauge.maxSizeMm) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadEnvironment, readyEnvironment } from './studioEnvironment.js';
 
 /**
  * Estúdio com painéis difusos sobre fundo escuro. O contraste entre painel e fundo é o que
@@ -45,21 +46,11 @@ export interface StudioLightOptions {
   exposure?: number;
 }
 
-/** Iluminação comum aos estúdios. Devolve a luz principal, que projeta as sombras. */
-export function applyStudioLight(
-  scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer,
-  { extent, exposure = 1 }: StudioLightOptions,
-): THREE.DirectionalLight {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = exposure;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-
+/** Calcula a luz na hora: só quando o arquivo pronto não veio. */
+function renderEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const studio = buildStudioScene();
-  scene.environment = pmrem.fromScene(studio, 0.03).texture;
-  scene.environmentIntensity = 0.85;
+  const { texture } = pmrem.fromScene(studio, 0.03);
   pmrem.dispose();
   studio.traverse((o) => {
     if (o instanceof THREE.Mesh) {
@@ -67,6 +58,37 @@ export function applyStudioLight(
       (o.material as THREE.Material).dispose();
     }
   });
+  return texture;
+}
+
+const lit = new WeakMap<THREE.WebGLRenderer, Promise<void>>();
+/** Resolve quando a luz do estúdio está no lugar; antes disso não vale a pena desenhar. */
+export const studioReady = (renderer: THREE.WebGLRenderer): Promise<void> => lit.get(renderer) ?? Promise.resolve();
+
+/** Iluminação comum aos estúdios. Devolve a luz principal, que projeta as sombras. */
+export function applyStudioLight(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+  { extent, exposure = 1 }: StudioLightOptions,
+): THREE.DirectionalLight {
+  // A conferência de erro obriga a esperar cada material ficar pronto, um por um
+  renderer.debug.checkShaderErrors = import.meta.env?.DEV ?? false;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = exposure;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  scene.environment = readyEnvironment();
+  scene.environmentIntensity = 0.85;
+  if (!scene.environment) {
+    lit.set(
+      renderer,
+      loadEnvironment().then(() => {
+        if (renderer.getContext().isContextLost()) return;
+        scene.environment = readyEnvironment() ?? renderEnvironment(renderer);
+      }),
+    );
+  }
 
   const key = new THREE.DirectionalLight('#fff4e6', 2.1);
   key.position.set(0.42, 0.85, 0.5).multiplyScalar(extent * 1.5);

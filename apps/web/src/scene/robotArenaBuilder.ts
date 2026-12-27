@@ -783,6 +783,7 @@ function buildArenaRobotBody(cfg: RobotArenaConfig, customCadResult?: CadEvalRes
   const customHex = cfg.chassisColorOverride ?? null;
 
   const chassisMat = new THREE.MeshStandardMaterial({
+    userData: { live: true },
     color:
       customHex ??
       (useCad

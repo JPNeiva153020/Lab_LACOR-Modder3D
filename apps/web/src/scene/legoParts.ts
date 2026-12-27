@@ -163,7 +163,7 @@ function spikeHub(kit: LegoKit): HubVisual {
   top.rotation.x = -Math.PI / 2;
   // Botões: esquerda e direita em uma faixa larga, o do meio com o anel de luz
   kit.box(root, [42, 1.6, 12], '#cdd1d2', [0, 16.3, 31], 0.7);
-  const lightMat = new THREE.MeshStandardMaterial({ color: '#dfe5ea', roughness: 0.3 });
+  const lightMat = new THREE.MeshStandardMaterial({ color: '#dfe5ea', roughness: 0.3, userData: { live: true } });
   kit.add(root, new THREE.TorusGeometry(7.4, 1.2, 10, 36).rotateX(Math.PI / 2), lightMat, [0, 16.9, 31]);
   kit.disc(root, 6.4, 2.4, 'y', '#fafbfa', [0, 16.6, 31]);
   kit.disc(root, 3.2, 1.6, 'y', '#cdd1d2', [18.5, 16.3, -35]);
@@ -235,7 +235,7 @@ function ev3Brick(kit: LegoKit): HubVisual {
   }
 
   // Botões em losango; a luz fica na base deles
-  const lightMat = new THREE.MeshStandardMaterial({ color: '#c4c9cd', roughness: 0.4 });
+  const lightMat = new THREE.MeshStandardMaterial({ color: '#c4c9cd', roughness: 0.4, userData: { live: true } });
   const base = kit.add(root, new THREE.CylinderGeometry(17, 17, 1.4, 8).rotateY(Math.PI / 8), lightMat, [0, 23.9, 13]);
   base.scale.set(1.15, 1, 0.9);
   kit.box(root, [10, 2, 9], '#3b4147', [0, 24.4, 13], 0.9);

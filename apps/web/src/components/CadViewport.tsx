@@ -7,6 +7,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 import { selectedFeatureIds, useCadStore } from '../store/useCadStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { createPrecisionGridMesh } from '../scene/gridShader.js';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import {
   describeMove,
@@ -158,8 +159,6 @@ export function CadViewport() {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
 
     applyStudioLight(scene, renderer, { extent: 170 });
@@ -199,28 +198,21 @@ export function CadViewport() {
     overlayGroupRef.current = overlayGroup;
 
     // On-demand rendering loop: sleeps at 0% GPU when idle or tab is hidden!
-    let framesLeft = 2;
-    let rafId = 0;
-    const renderLoop = () => {
-      rafId = 0;
-      if (container.clientWidth === 0 || container.clientHeight === 0) return;
-      controls.update();
-      renderer.render(scene, camera);
-      viewCubeRef.current?.sync(camera);
-      framesLeft--;
-      if (framesLeft > 0) {
-        rafId = requestAnimationFrame(renderLoop);
-      }
-    };
-    const markDirty = (frames = 2) => {
-      framesLeft = Math.max(framesLeft, frames);
-      if (!rafId) {
-        rafId = requestAnimationFrame(renderLoop);
-      }
-    };
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => container.clientWidth > 0 && container.clientHeight > 0,
+      draw: () => {
+        controls.update();
+        renderer.render(scene, camera);
+        viewCubeRef.current?.sync(camera);
+      },
+    });
+    const markDirty = loop.wake;
     markDirtyRef.current = markDirty;
+    loop.resize(width, height);
+    loop.prepare(scene, camera);
 
-    controls.addEventListener('change', () => markDirty(2));
+    controls.addEventListener('change', () => loop.look(2));
 
     const tc = new TransformControls(camera, renderer.domElement);
     tc.setSize(0.75);
@@ -308,8 +300,7 @@ export function CadViewport() {
       if (w === 0 || h === 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      markDirty(2);
+      loop.resize(w, h);
     });
     resizeObserver.observe(container);
 
@@ -364,7 +355,7 @@ export function CadViewport() {
     markDirty(4);
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      loop.stop();
       window.removeEventListener('keydown', onKeyDown);
       stopClicks();
       resizeObserver.disconnect();

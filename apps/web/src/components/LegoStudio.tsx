@@ -10,6 +10,8 @@ import { LegoRobot } from '../lego/robot.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
 import { buildArenaStageMesh, buildVictim } from '../scene/robotArenaBuilder.js';
+import { mergeStatic } from '../scene/mergeStatic.js';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { CODE_WIDTH, usePrefs } from '../store/prefs.js';
@@ -101,7 +103,6 @@ export function LegoStudio({ active }: { active: boolean }) {
     const eye = new THREE.PerspectiveCamera(42, 1, 5, 10000);
     eye.position.set(-380, 330, 480);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     container.appendChild(renderer.domElement);
     applyStudioLight(scene, renderer, { extent: 1200, exposure: 0.9 });
     const controls = new OrbitControls(eye, renderer.domElement);
@@ -112,10 +113,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     controls.target.set(-620, 40, 90);
 
     const engine = new ArenaPhysicsEngine(arenaConfigOf(useLegoStore.getState().config));
-    let frame = 0;
-    let idleFrames = 4;
     let closed = false;
-    let last = performance.now();
     let debt = 0;
     let pushedAt = 0;
 
@@ -173,11 +171,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       }
       place();
     };
-    const draw = (now: number) => {
-      frame = 0;
-      if (closed || !live.current.active || container.clientWidth === 0) return;
-      const elapsed = Math.min(0.1, (now - last) / 1000);
-      last = now;
+    const draw = (now: number, elapsed: number) => {
       if (live.current.running) {
         debt += elapsed * (live.current.fast ? 4 : 1);
         const steps = Math.floor(debt / TICK);
@@ -188,32 +182,32 @@ export function LegoStudio({ active }: { active: boolean }) {
           push();
         }
       }
+      let gliding = false;
       if (live.current.follow && !live.current.building) {
         const [x, , z] = engine.getTelemetry().posMm;
         const shift = new THREE.Vector3(x, 40, z).sub(controls.target).multiplyScalar(0.12);
         controls.target.add(shift);
         eye.position.add(shift);
-        if (shift.length() > 0.2) idleFrames = Math.max(idleFrames, 2);
+        gliding = shift.length() > 0.2;
       }
       controls.update();
       renderer.render(scene, eye);
-      if (live.current.running || --idleFrames > 0) frame = requestAnimationFrame(draw);
+      if (gliding) loop.look(2);
+      return live.current.running;
     };
-    const wake = () => {
-      idleFrames = Math.max(idleFrames, 4);
-      if (!frame && !closed) {
-        last = performance.now();
-        frame = requestAnimationFrame(draw);
-      }
-    };
-    controls.addEventListener('change', wake);
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => !closed && live.current.active && container.clientWidth > 0,
+      draw,
+    });
+    const wake = () => loop.wake(4);
+    controls.addEventListener('change', () => loop.look(2));
     const observer = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = container;
       if (w === 0 || h === 0) return;
       eye.aspect = w / h;
       eye.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      wake();
+      loop.resize(w, h);
     });
     observer.observe(container);
 
@@ -241,15 +235,16 @@ export function LegoStudio({ active }: { active: boolean }) {
       state.ready = true;
       place();
       push();
-      wake();
+      loop.prepare(scene, eye);
     });
     return () => {
       closed = true;
-      cancelAnimationFrame(frame);
+      loop.stop();
       observer.disconnect();
       tool.dispose();
       controls.dispose();
       disposeObjectTree(scene);
+      scene.environment?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       world.current = null;
@@ -297,6 +292,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       w.scene.remove(old);
     }
     w.stage = buildArenaStageMesh({ ...DEFAULT_ARENA_CONFIG, ...arenaConfigOf(config) }).root;
+    mergeStatic(w.stage);
     w.robotMesh = buildLegoRobot(config, GROUND_MM);
     w.scene.add(w.stage, w.robotMesh.root);
     rewind();

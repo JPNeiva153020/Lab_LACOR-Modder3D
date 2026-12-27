@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from './mergeStatic.js';
 import type { LegoPort, LegoSection } from '@lacor/schema';
 import { CLAW, clawGapMm, layoutRobot, type PlacedPart } from '../lego/parts.js';
 import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildPiece, buildSensor, buildWheel } from './legoParts.js';
@@ -200,5 +201,7 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   setArm(0);
   setClaw(0);
   const spin = (side: -1 | 1, rad: number) => turning[side].forEach((o) => (o.rotation.x += rad));
+  // Cada peça que se pega, gira ou abre continua sendo um grupo próprio
+  mergeStatic(root, [arm, ...fingers, ...turning[-1], ...turning[1], ...pickable.values()]);
   return { root, body, pickable, spin, setHub: show, setArm, setClaw };
 }

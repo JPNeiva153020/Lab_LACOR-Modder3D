@@ -1,13 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ACCENTS, DEFAULT_PREFS, THEMES, usePrefs, type Prefs } from '../store/prefs.js';
+import { qualityMode, setQualityMode, type QualityMode } from '../scene/quality.js';
 import { useUiStore } from '../store/useUiStore.js';
+
+const QUALITY: Record<QualityMode, [name: string, about: string]> = {
+  auto: ['Automática', 'Se o computador não acompanhar, a imagem fica menos nítida só enquanto você mexe e volta inteira ao parar.'],
+  max: ['Máxima', 'Sempre com toda a nitidez. Para computador com placa de vídeo.'],
+  light: ['Leve', 'Menos nitidez o tempo todo, com as mesmas peças e detalhes. Para computador simples.'],
+};
 
 const chip = (on: boolean) => `min-h-8 px-3 rounded border ${on ? 'border-accent bg-accent/15 text-accent-ink' : 'border-line bg-raised text-ink'}`;
 
 /** Cores e organização da tela. Vale para este navegador, não vai no projeto. */
 export function AppearanceDialog() {
   const prefs = usePrefs();
+  const [quality, setQuality] = useState(qualityMode);
+  const pickQuality = (mode: QualityMode) => {
+    setQualityMode(mode);
+    setQuality(mode);
+  };
   const close = () => useUiStore.getState().setAppearanceOpen(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -71,7 +83,25 @@ export function AppearanceDialog() {
             </div>
             <p className="mt-1.5 text-ink-2">Arraste a divisa entre o editor e a cena para mudar a largura.</p>
           </fieldset>
-          <button type="button" data-testid="appearance-reset" onClick={() => prefs.set(DEFAULT_PREFS)} className="min-h-8 px-3 rounded bg-raised hover:bg-raised/70">
+          <fieldset>
+            <legend className="mb-1.5 text-ink-2">Imagem 3D neste computador</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(QUALITY) as QualityMode[]).map((id) => (
+                <button key={id} type="button" data-testid={`quality-${id}`} aria-pressed={quality === id} onClick={() => pickQuality(id)} className={chip(quality === id)}>
+                  {QUALITY[id][0]}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-ink-2">{QUALITY[quality][1]}</p>
+          </fieldset>
+          <button
+            type="button"
+            data-testid="appearance-reset"
+            onClick={() => {
+              prefs.set(DEFAULT_PREFS);
+              pickQuality('auto');
+            }}
+            className="min-h-8 px-3 rounded bg-raised hover:bg-raised/70">
             Voltar ao padrão
           </button>
         </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SumoBuild } from '@lacor/physics-arena';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildSumoRobot } from '../sumo/robotMesh.js';
@@ -18,7 +19,6 @@ export function SumoPreview({ build, color }: { build: SumoBuild; color: string 
     const camera = new THREE.PerspectiveCamera(32, 1, 5, 3000);
     camera.position.set(-190, 130, -250);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     host.appendChild(renderer.domElement);
     applyStudioLight(scene, renderer, { extent: 200, exposure: 0.95 });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(95, 64), new THREE.MeshStandardMaterial({ color: '#20242c', roughness: 0.8 }));
@@ -30,19 +30,24 @@ export function SumoPreview({ build, color }: { build: SumoBuild; color: string 
     controls.enablePan = false;
     controls.minDistance = 180;
     controls.maxDistance = 520;
-    const draw = () => renderer.render(scene, camera);
-    controls.addEventListener('change', draw);
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => host.clientWidth > 0 && host.clientHeight > 0,
+      draw: () => renderer.render(scene, camera),
+    });
+    const draw = () => loop.wake(1);
+    controls.addEventListener('change', () => loop.look(1));
     view.current = { scene, draw, robot: null };
     const resize = new ResizeObserver(() => {
       const { clientWidth: w, clientHeight: h } = host;
       if (!w || !h) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      draw();
+      loop.resize(w, h);
     });
     resize.observe(host);
     return () => {
+      loop.stop();
       resize.disconnect();
       controls.dispose();
       disposeObjectTree(scene);

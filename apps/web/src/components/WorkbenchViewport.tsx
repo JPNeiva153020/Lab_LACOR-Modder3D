@@ -16,6 +16,8 @@ import {
   snapPartToBreadboardIfOver,
 } from '../scene/componentBuilders.js';
 import { buildWireMesh, getWireEditableHandles } from '../scene/wireBuilder.js';
+import { createFrameLoop } from '../scene/frameLoop.js';
+import { mergePart, pickRaycaster } from '../scene/mergeStatic.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { simLiveState } from '../sim/simController.js';
 import { audioEngine } from '../sim/audioEngine.js';
@@ -247,6 +249,8 @@ export function WorkbenchViewport() {
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null);
   const hoverMarkerRef = useRef<THREE.Mesh | null>(null);
   const markDirtyRef = useRef<(frames?: number) => void>(() => {});
+  const firstBuildRef = useRef(true);
+  const prepareRef = useRef<() => void>(() => {});
 
   const activeCameraRef = useRef<THREE.Camera | null>(null);
   const orthoFrustumRef = useRef<number>(235);
@@ -285,8 +289,6 @@ export function WorkbenchViewport() {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(width, height);
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -706,7 +708,7 @@ export function WorkbenchViewport() {
     };
 
     // Raycasting & pointer interaction
-    const raycaster = new THREE.Raycaster();
+    const raycaster = pickRaycaster();
     const pointer = new THREE.Vector2();
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hitPoint = new THREE.Vector3();
@@ -1084,12 +1086,7 @@ export function WorkbenchViewport() {
     window.addEventListener('pointerup', onPointerUp);
 
     // On-demand render loop: 0% GPU when idle or hidden; 60 FPS only when animating/simulating!
-    let framesLeft = 4;
-    let rafId = 0;
     const renderLoop = () => {
-      rafId = 0;
-      if (container.clientWidth === 0 || container.clientHeight === 0) return;
-
       controls.update();
 
       if (partsGroupRef.current && (simLiveState.running || simLiveState.stepping)) {
@@ -1142,21 +1139,19 @@ export function WorkbenchViewport() {
         renderer.render(scene, cam);
       }
 
-      framesLeft--;
-      if (framesLeft > 0 || simLiveState.running || simLiveState.stepping) {
-        rafId = requestAnimationFrame(renderLoop);
-      }
+      return simLiveState.running || simLiveState.stepping;
     };
 
-    const markDirty = (frames = 2) => {
-      framesLeft = Math.max(framesLeft, frames);
-      if (!rafId) {
-        rafId = requestAnimationFrame(renderLoop);
-      }
-    };
+    const loop = createFrameLoop({
+      renderer,
+      draw: renderLoop,
+      visible: () => container.clientWidth > 0 && container.clientHeight > 0,
+    });
+    const markDirty = loop.wake;
     markDirtyRef.current = markDirty;
+    prepareRef.current = () => loop.prepare(scene, activeCameraRef.current ?? persp);
 
-    controls.addEventListener('change', () => markDirty(2));
+    controls.addEventListener('change', () => loop.look(2));
 
     // Resize observer
     const resizeObserver = new ResizeObserver(() => {
@@ -1174,8 +1169,7 @@ export function WorkbenchViewport() {
       ortho.bottom = -f / 2;
       ortho.updateProjectionMatrix();
 
-      renderer.setSize(w, h);
-      markDirty(2);
+      loop.resize(w, h);
     });
     resizeObserver.observe(container);
 
@@ -1304,10 +1298,10 @@ export function WorkbenchViewport() {
       },
     };
 
-    markDirty(4);
+    loop.resize(width, height);
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      loop.stop();
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -1489,12 +1483,26 @@ export function WorkbenchViewport() {
     const handlesRoot = wireHandlesGroupRef.current;
     if (!partsRoot || !wiresRoot) return;
 
-    disposeObjectTree(partsRoot);
-    disposeObjectTree(wiresRoot);
+    // Só refaz o que mudou: escolher uma peça não reconstrói a bancada inteira
+    const kept = new Map<string, THREE.Object3D>();
+    for (const root of [partsRoot, wiresRoot]) {
+      for (const child of root.children) kept.set(String(child.userData.buildKey), child);
+    }
+    const reuse = (key: string, root: THREE.Object3D, build: () => THREE.Object3D | null): THREE.Object3D | null => {
+      const old = kept.get(key);
+      if (old) {
+        kept.delete(key);
+        return old;
+      }
+      const made = build();
+      if (made) {
+        made.userData.buildKey = key;
+        root.add(made);
+      }
+      return made;
+    };
     if (handlesRoot) disposeObjectTree(handlesRoot, SHARED_HANDLE_GEOS);
 
-    partsRoot.clear();
-    wiresRoot.clear();
     handlesRoot?.clear();
 
     const partsById: Record<string, (typeof project.circuit.parts)[number]> = {};
@@ -1502,36 +1510,36 @@ export function WorkbenchViewport() {
       partsById[part.instanceId] = part;
       const manifest = CATALOG_BY_ID[part.componentId];
       if (!manifest) continue;
-      const mesh = buildComponentMesh({
-        part,
-        manifest,
+      const look = {
         selected: part.instanceId === selectedPartId,
         alert: ercReport.partAlerts[part.instanceId] ?? 'none',
         ledState: ercReport.ledStates[part.instanceId],
         viewMode,
-        baseYOffsetMm: getPartBaseYOffset(part, project.circuit.parts),
+      };
+      const baseYOffsetMm = getPartBaseYOffset(part, project.circuit.parts);
+      const { positionMm, ...shape } = part;
+      const mesh = reuse(`peça ${JSON.stringify([shape, look])}`, partsRoot, () => {
+        const made = buildComponentMesh({ part, manifest, ...look, baseYOffsetMm });
+        mergePart(made);
+        return made;
       });
-      partsRoot.add(mesh);
+      mesh?.position.set(positionMm[0], baseYOffsetMm, positionMm[1]);
     }
 
     project.circuit.wires.forEach((wire, idx) => {
       const fromKey = makePinKey(wire.from.partId, wire.from.pinId);
       const wireNetId = ercReport.netlist.pinToNetId[fromKey];
       const isSelected = wire.id === selectedWireId;
-      const wireMesh = buildWireMesh({
-        wire,
-        partsById,
-        catalog: CATALOG_BY_ID,
-        viewMode,
-        theme2d,
-        netId: wireNetId,
-        alert: ercReport.wireAlerts[wire.id],
-        selected: isSelected,
-        wireIndex: idx,
+      const look = { viewMode, theme2d, netId: wireNetId, alert: ercReport.wireAlerts[wire.id], selected: isSelected, wireIndex: idx };
+      const ends = [wire.from, wire.to].map(({ partId }) => {
+        const end = partsById[partId];
+        return end && [end.componentId, end.positionMm, end.rotationDeg, getPartBaseYOffset(end, project.circuit.parts)];
       });
-      if (wireMesh) {
-        wiresRoot.add(wireMesh);
-      }
+      reuse(`fio ${JSON.stringify([wire, ends, look])}`, wiresRoot, () => {
+        const made = buildWireMesh({ wire, partsById, catalog: CATALOG_BY_ID, ...look });
+        if (made) mergePart(made);
+        return made;
+      });
 
       // Render Tinkercad-style draggable bend-point nodes + '+' midpoint pull handles for selected wire!
       if (isSelected && handlesRoot) {
@@ -1561,6 +1569,12 @@ export function WorkbenchViewport() {
       }
     });
 
+    for (const old of kept.values()) {
+      old.removeFromParent();
+      disposeObjectTree(old);
+    }
+    if (firstBuildRef.current) prepareRef.current();
+    firstBuildRef.current = false;
     markDirtyRef.current(2);
   }, [project, ercReport, selectedPartId, selectedWireId, viewMode, theme2d]);
 
