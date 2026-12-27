@@ -89,7 +89,7 @@ function getCarbonFiberTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function getMcuTopTexture(): THREE.CanvasTexture {
+export function getMcuTopTexture(): THREE.CanvasTexture {
   return makeTex('arena_mcu_lf07_v1', 512, 384, (ctx, w, h) => {
     ctx.fillStyle = '#0e7a48';
     ctx.fillRect(0, 0, w, h);
@@ -648,7 +648,7 @@ function buildFtcRobotMesh(
   };
 }
 
-function buildMiniUltrasonicMesh(): THREE.Group {
+export function buildMiniUltrasonicMesh(): THREE.Group {
   const g = new THREE.Group();
   const pcb = new THREE.Mesh(
     new THREE.BoxGeometry(45, 20, 2.2),

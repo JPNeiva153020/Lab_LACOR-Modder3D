@@ -3,21 +3,66 @@ import { z } from 'zod';
 const pin = z.string().regex(/^[AD]\d{1,2}$/).nullable();
 const channel = z.object({ forward: pin, reverse: pin });
 const pinNumber = z.number().int().min(0).max(19);
+const between = (min: number, max: number) => z.number().min(min).max(max);
+
+/** As peças de um mini-sumô. Os limites são os mesmos da oficina. */
+export const SumoBuildSchema = z.object({
+  chassis: z.enum(['aluminio', 'carbono', 'impresso']),
+  widthMm: between(70, 100),
+  lengthMm: between(70, 100),
+  motor: z.enum(['hp30', 'hp50', 'hp75', 'hp100', 'hp150', 'tt']),
+  motorCount: z.union([z.literal(2), z.literal(4)]),
+  battery: z.enum(['lipo_2s', 'aaa_4x']),
+  wheelMm: between(22, 40),
+  tire: z.enum(['plastico', 'borracha', 'silicone']),
+  axleMm: between(-10, 30),
+  blade: z.enum(['aco', 'impressa', 'nenhuma']),
+  bladeDeg: between(15, 60),
+  bladeGapMm: between(0, 3),
+  rearBlade: z.boolean(),
+  skirts: z.boolean(),
+  ballastG: between(0, 350),
+  ballastMm: between(-35, 35),
+  eyes: z.object({ front: z.boolean(), diagonal: z.boolean(), side: z.boolean(), rear: z.boolean() }),
+  eyeRangeCm: between(10, 80),
+  edges: z.union([z.literal(2), z.literal(4)]),
+});
 
 /**
- * O robô que um lado manda ao outro para um duelo. Só o programa compilado: o código, o circuito e
- * o projeto não saem do computador de quem fez. Vem da internet, por isso é conferido antes de rodar.
+ * O robô que um lado manda ao outro para um duelo: as peças e o programa compilado. O código, o
+ * circuito e o projeto não saem do computador de quem fez. Vem da internet, por isso é conferido.
  */
 export const DuelRobotSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(2),
   name: z.string().min(1).max(120),
   /** Os 32 kB de memória do Uno em base64. */
   flash: z.string().max(43_692).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-  motors: z.object({ left: channel, right: channel }),
-  line: z.array(pin).length(5),
-  sonars: z.array(z.object({ trig: pinNumber, echo: pinNumber })).max(4),
-  motorId: z.enum(['n20_600rpm', 'n20_200rpm', 'tt_140rpm']),
-  batteryId: z.enum(['lipo_2s', 'aa_4x', 'lipo_3s']),
-  massGrams: z.number().min(100).max(500),
+  build: SumoBuildSchema,
+  /** Só para robô que veio de um projeto: os fios da bancada e o peso calculado lá. */
+  project: z
+    .object({
+      motors: z.object({ left: channel, right: channel }),
+      line: z.array(pin).length(5),
+      sonars: z.array(z.object({ trig: pinNumber, echo: pinNumber })).max(4),
+      massGrams: between(100, 500),
+    })
+    .nullable(),
 });
 export type DuelRobot = z.infer<typeof DuelRobotSchema>;
+
+/** Robô guardado na oficina, neste navegador. */
+export const SumoRobotSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(60),
+  build: SumoBuildSchema,
+  strategy: z.object({
+    opening: z.enum(['charge', 'curve', 'turn']),
+    search: z.enum(['spin', 'patrol', 'wait']),
+    attack: z.enum(['direct', 'smooth']),
+    unstick: z.boolean(),
+    attackPct: z.number().min(20).max(100),
+    searchPct: z.number().min(20).max(100),
+    escapeMs: z.number().min(60).max(800),
+  }),
+  code: z.string().max(40_000).nullable(),
+});
