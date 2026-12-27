@@ -162,6 +162,39 @@ input[type='checkbox'] {
   scrollbar-color: var(--scrollbar) transparent;
 }
 
+/* Celular e tablet em pé: a cena fica presa em cima e os controles rolam embaixo */
+@media (max-width: 1023px) {
+  .studio {
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .studio > * {
+    order: 2;
+    flex: none;
+    width: 100% !important;
+    max-height: none;
+    overflow: visible;
+    border-inline: 0;
+  }
+  .studio > .studio-view {
+    order: 0;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 46dvh;
+    overflow: hidden;
+  }
+  .studio > .studio-code {
+    order: 1;
+    height: 60dvh;
+    overflow: hidden;
+  }
+  .studio > .studio-divider {
+    display: none;
+  }
+}
+
 /* O relatório de inspeção sai sozinho na folha */
 @media print {
   body:has(.report-layer) > *:not(.report-layer),

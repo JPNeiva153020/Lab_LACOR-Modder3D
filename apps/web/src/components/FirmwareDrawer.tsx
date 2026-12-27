@@ -34,6 +34,17 @@ function blockPins(): { sonarPins?: { trig: string; echo: string }; wheelPins?: 
   };
 }
 
+const PYTHON_START = `def setup():
+    pinMode(13, OUTPUT)
+
+def loop():
+    digitalWrite(13, HIGH)
+    delay(500)
+    digitalWrite(13, LOW)
+    delay(500)
+`;
+
+const PythonEditor = lazy(() => import('./PythonEditor.js'));
 const BlocklyEditor = lazy(() =>
   import('./BlocklyEditor.js').then((m) => ({ default: m.BlocklyEditor })),
 );
@@ -55,6 +66,7 @@ export function FirmwareDrawer() {
   const loadExternalHex = useLabStore((s) => s.loadExternalHex);
   const clearSerial = useLabStore((s) => s.clearSerial);
 
+  const startSimulation = useLabStore((s) => s.startSimulation);
   const debug = useLabStore((s) => s.debug);
   const slowMotion = useLabStore((s) => s.slowMotion);
   const stepSimulation = useLabStore((s) => s.stepSimulation);
@@ -67,10 +79,20 @@ export function FirmwareDrawer() {
   const stop = lastStop.current;
 
   const savedBlocks = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.blocks);
+  const python = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.python);
+  const language = useLabStore((s) => s.firmwareByPartId[s.activeMcuPartId ?? '']?.language ?? 'cpp');
+  const setPythonCode = useLabStore((s) => s.setPythonCode);
   const projectId = useProjectStore((s) => s.currentId);
+  const inChallenge = useProjectStore((s) => s.currentChallenge !== null);
   const workspaceTab = useLabStore((s) => s.workspaceTab);
   const [output, setOutput] = useState<'serial' | 'plot' | 'scope'>('serial');
-  const [editorMode, setEditorMode] = useState<'code' | 'blocks'>('code');
+  const [editorMode, setEditorMode] = useState<'code' | 'blocks' | 'python'>('code');
+  // Cada projeto e cada placa abrem na linguagem em que foram escritos
+  useEffect(() => {
+    const { firmwareByPartId, activeMcuPartId: id } = useLabStore.getState();
+    const saved = firmwareByPartId[id ?? '']?.language ?? 'cpp';
+    setEditorMode(saved === 'cpp' ? 'code' : saved);
+  }, [projectId, activeMcuPartId]);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorViewRef = useRef<EditorView | null>(null);
   const [serialInput, setSerialInput] = useState('');
@@ -150,12 +172,12 @@ export function FirmwareDrawer() {
   return (
     <section
       className={`${
-        editorMode === 'blocks' || output !== 'serial' ? 'h-[310px]' : 'h-[235px]'
-      } shrink-0 bg-panel border-t border-line flex flex-col select-none transition-[height] duration-150`}
+        editorMode !== 'code' || output !== 'serial' || inChallenge ? 'h-[310px]' : 'h-[235px]'
+      } max-lg:h-[56dvh] shrink-0 bg-panel border-t border-line flex flex-col select-none transition-[height] duration-150`}
     >
       {/* Drawer Header */}
       <div className="h-9 px-2.5 border-b border-line flex items-center justify-between gap-2 overflow-x-auto">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 max-lg:shrink-0">
           <FileCode2 className="w-3.5 h-3.5 text-accent-ink shrink-0" />
 
           {/* Multi-MCU Board Selector (Arduino Uno / Heltec V3 independent code!) */}
@@ -212,9 +234,17 @@ export function FirmwareDrawer() {
               <Blocks className="w-3 h-3" />
               <span>Blocos</span>
             </button>
+            <button
+              type="button"
+              data-testid="btn-fw-python"
+              onClick={() => setEditorMode('python')}
+              className={`px-2 py-0.5 rounded transition-colors ${editorMode === 'python' ? 'bg-accent/30 text-accent-ink' : 'text-ink-2 hover:text-ink'}`}
+            >
+              Python
+            </button>
           </div>
 
-          {editorMode === 'code' && (
+          {editorMode !== 'blocks' && (
             <div className="flex items-center gap-1 text-[11px]">
               <button
                 type="button"
@@ -262,6 +292,7 @@ export function FirmwareDrawer() {
             onChange={(e) => selectFirmwarePreset(e.target.value)}
             className="h-6 bg-input border border-line rounded px-2 text-[12px] text-ink focus:outline-none focus:border-accent"
           >
+            {!FIRMWARE_PRESETS.some((fw) => fw.id === firmwareId) && <option value={firmwareId}>Meu código</option>}
             {FIRMWARE_PRESETS.map((fw) => (
               <option key={fw.id} value={fw.id}>
                 {fw.name}
@@ -287,7 +318,7 @@ export function FirmwareDrawer() {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:shrink-0">
           <div
             className={`font-mono-tech text-[11px] px-2 py-0.5 rounded border flex items-center gap-1.5 ${
               compileStatus.ok
@@ -311,10 +342,32 @@ export function FirmwareDrawer() {
       </div>
 
       {/* Split body: CodeMirror 6 (60%) | Serial Monitor (40%) */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        <div className="w-[60%] h-full border-r border-line flex flex-col min-w-0">
+      <div className="flex-1 flex max-lg:flex-col min-h-0 overflow-hidden">
+        <div className="w-[60%] max-lg:w-full max-lg:flex-1 max-lg:min-h-0 h-full border-r border-line flex flex-col min-w-0">
           {editorMode === 'code' ? (
             <div ref={editorContainerRef} className="flex-1 min-h-0 overflow-hidden" />
+          ) : editorMode === 'python' ? (
+            <>
+              {language !== 'python' && (
+                <div className="shrink-0 px-2.5 py-1.5 bg-raised flex items-center gap-3 text-[12px]">
+                  <span className="flex-1">A placa está usando o código em {language === 'blocks' ? 'Blocos' : 'C++'}.</span>
+                  <button type="button" data-testid="python-use" onClick={() => setPythonCode(python ?? PYTHON_START)} className="h-7 px-2.5 rounded bg-accent-solid text-white">
+                    Usar este Python
+                  </button>
+                </div>
+              )}
+              <div className="flex-1 min-h-0 overflow-hidden">
+                <Suspense fallback={<p className="p-3 text-[12px] text-ink-2">Abrindo o editor…</p>}>
+                  <PythonEditor
+                    key={`${projectId}:${activeMcuPartId}`}
+                    code={python ?? PYTHON_START}
+                    line={stop?.line ?? null}
+                    onChange={(next) => next !== (python ?? PYTHON_START) && setPythonCode(next)}
+                    onRun={startSimulation}
+                  />
+                </Suspense>
+              </div>
+            </>
           ) : (
             <div className="flex-1 min-h-0 overflow-hidden">
               <Suspense
@@ -334,19 +387,21 @@ export function FirmwareDrawer() {
               </Suspense>
             </div>
           )}
-          <div className="h-5 px-2.5 bg-panel border-t border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-3">
+          <div className="h-5 max-lg:hidden px-2.5 bg-panel border-t border-line flex items-center justify-between text-[11px] font-mono-tech text-ink-3">
             <span>
               {isHeltecActive
                 ? 'ESP32-S3 (Heltec LoRa 32 V3) · Código independente salvo por placa'
                 : editorMode === 'blocks'
                   ? 'Google Blockly (Apache-2.0) → C++ ATmega328P ao vivo'
+                  : editorMode === 'python'
+                    ? 'Python com os comandos do Arduino. O sistema traduz para a placa.'
                   : 'avr8js (MIT) · Subset C++ nativo + Intel HEX externo'}
             </span>
             <span>Ciclos CPU: {simCycles.toLocaleString('pt-BR')}</span>
           </div>
         </div>
 
-        <div className="w-[40%] h-full flex flex-col bg-input min-w-0">
+        <div className="w-[40%] max-lg:w-full max-lg:h-[34%] h-full flex flex-col bg-input min-w-0">
           {stop && (
             <div data-testid="debug-variables" className="max-h-[50%] shrink-0 overflow-y-auto border-b border-line text-[12px]">
               <div className="h-6 px-2.5 bg-panel flex items-center text-ink-2">

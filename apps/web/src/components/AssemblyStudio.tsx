@@ -703,7 +703,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-input text-ink select-none">
+    <div className="studio flex-1 flex min-h-0 overflow-hidden bg-input text-ink select-none">
       {/* Left Sidebar: Presets, Palette, Parts Tree & Mate Snap */}
       <aside className="w-[288px] shrink-0 bg-panel border-r border-line flex flex-col min-h-0 overflow-y-auto p-3 space-y-3 text-[12px]">
         <div className="space-y-1.5">
@@ -939,7 +939,7 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
       </aside>
 
       {/* Center 3D Assembly Viewport */}
-      <div className="flex-1 relative min-w-0 min-h-0">
+      <div className="studio-view flex-1 relative min-w-0 min-h-0">
         <div ref={containerRef} className="w-full h-full" />
 
         {/* Top-left HUD */}

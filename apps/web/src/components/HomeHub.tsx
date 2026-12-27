@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   ChartColumn,
   Check,
   CircleUser,
@@ -10,6 +11,7 @@ import {
   GraduationCap,
   House,
   Lightbulb,
+  MapPinHouse,
   Palette,
   Users,
   type LucideIcon,
@@ -32,8 +34,13 @@ import { UsageNotice, UsageSwitch } from './UsageNotice.js';
 
 const AdminArea = lazy(() => import('./AdminArea.js').then((m) => ({ default: m.AdminArea })));
 
+const ScenariosArea = lazy(() => import('./ScenariosArea.js').then((m) => ({ default: m.ScenariosArea })));
+const LearnArea = lazy(() => import('./LearnArea.js').then((m) => ({ default: m.LearnArea })));
+
 const PAGES: { id: HomePage; label: string; icon: LucideIcon }[] = [
   { id: 'start', label: 'Início', icon: House },
+  { id: 'scenarios', label: 'Projetos reais', icon: MapPinHouse },
+  { id: 'learn', label: 'Aprender', icon: BookOpen },
   { id: 'training', label: 'Treino', icon: GraduationCap },
   { id: 'events', label: 'Eventos LACOR', icon: Flag },
   { id: 'classes', label: 'Turmas', icon: Users },
@@ -246,6 +253,9 @@ export function HomeHub() {
 
           {page === 'start' && <UsageNotice />}
           {page === 'start' && <HomeStart />}
+          {(page === 'scenarios' || page === 'learn') && (
+            <Suspense fallback={<p className="text-[13px] text-ink-2">Carregando…</p>}>{page === 'learn' ? <LearnArea /> : <ScenariosArea />}</Suspense>
+          )}
           {(page === 'training' || page === 'events') && <AreaPage area={page} />}
           {page === 'classes' && (
             <>

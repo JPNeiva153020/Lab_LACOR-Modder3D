@@ -4,6 +4,7 @@ import { CatalogSidebar } from './components/CatalogSidebar.js';
 import { BenchContextBar } from './components/BenchContextBar.js';
 import { MissionPanel } from './components/MissionPanel.js';
 import { RightInspector } from './components/RightInspector.js';
+import { BenchTabs } from './components/BenchTabs.js';
 import { StatusBar } from './components/StatusBar.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
@@ -33,6 +34,8 @@ const AssemblyStudio = lazy(() =>
 const ArenaStudio = lazy(() =>
   import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
 );
+const ChallengeStage = lazy(() => import('./components/ChallengeStage.js').then((m) => ({ default: m.ChallengeStage })));
+const ChallengePanel = lazy(() => import('./components/ChallengePanel.js').then((m) => ({ default: m.ChallengePanel })));
 const DuelArena = lazy(() => import('./components/DuelArena.js').then((m) => ({ default: m.DuelArena })));
 const LegoStudio = lazy(() =>
   import('./components/LegoStudio.js').then((m) => ({ default: m.LegoStudio })),
@@ -50,6 +53,11 @@ export function App() {
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const stage = useUiStore((s) => s.stage);
+  const inChallenge = useProjectStore((s) => s.currentChallenge !== null);
+  /** No projeto de cenário, o guia usa a coluna toda até a pessoa escolher uma peça ou abrir a conferência. */
+  const rightOpen = useLabStore((s) => s.rightOpen);
+  const picking = useLabStore((s) => s.selectedPartId !== null || s.selectedWireId !== null || s.rightTab === 'erc');
   const duelOpen = useUiStore((s) => s.duelOpen);
   const tourStep = useUiStore((s) => s.tourStep);
   const appearanceOpen = useUiStore((s) => s.appearanceOpen);
@@ -92,7 +100,7 @@ export function App() {
         ui.setPaletteOpen(!ui.paletteOpen);
         return;
       }
-      if (ui.paletteOpen || ui.duelOpen || ui.tourStep !== null || project.homeOpen) return;
+      if (ui.paletteOpen || ui.duelOpen || ui.stage || ui.tourStep !== null || project.homeOpen) return;
 
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -154,29 +162,35 @@ export function App() {
               workspaceTab === 'electronics' ? '' : 'hidden'
             }`}
           >
-            <main className="flex-1 flex min-h-0 overflow-hidden">
+            <main className="flex-1 flex max-lg:flex-col min-h-0 overflow-hidden">
               <CatalogSidebar />
-              <div className="relative flex-1 flex min-w-0">
+              <div className="relative flex-1 flex min-w-0 min-h-0 max-lg:order-first">
                 <Suspense fallback={<div className="flex-1 grid place-items-center text-[12px] text-ink-2">Abrindo a bancada…</div>}>
                   <WorkbenchViewport />
                 </Suspense>
                 <BenchContextBar />
               </div>
-              <div className={`shrink-0 flex flex-col min-h-0 ${currentMissionId ? 'w-[292px]' : ''}`}>
+              <div className={`shrink-0 flex flex-col min-h-0 max-lg:w-full max-lg:h-[54%] max-lg:overflow-y-auto max-lg:[&>*]:flex-none max-lg:[&>*]:max-h-none ${rightOpen ? '' : 'max-lg:hidden'} ${currentMissionId || inChallenge ? 'w-[292px]' : ''}`}>
                 <MissionPanel key={currentId} />
-                <RightInspector />
+                {inChallenge && (
+                  <Suspense fallback={null}>
+                    <ChallengePanel key={`${currentId}-projeto`} />
+                  </Suspense>
+                )}
+                {(!inChallenge || picking) && <RightInspector />}
               </div>
             </main>
             <Suspense fallback={<div className="h-9 shrink-0 bg-panel border-t border-line" />}>
               <FirmwareDrawer />
             </Suspense>
             <StatusBar />
+            <BenchTabs projectId={currentId} guided={inChallenge || currentMissionId !== null} />
           </div>
 
           {/* Dual 3D CAD Studio (lazy-mounted once, then kept alive for instant tab switching) */}
           {cadMounted && (
             <main
-              className={`flex-1 flex min-h-0 overflow-hidden ${
+              className={`flex-1 flex max-lg:flex-col min-h-0 overflow-hidden ${
                 workspaceTab === 'cad' ? '' : 'hidden'
               }`}
             >
@@ -188,7 +202,7 @@ export function App() {
                 }
               >
                 <CadStudio />
-                {studioMission && <div className="w-[250px] shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
+                {studioMission && <div className="w-[250px] max-lg:w-full max-lg:max-h-[34%] max-lg:overflow-y-auto shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
               </Suspense>
             </main>
           )}
@@ -196,7 +210,7 @@ export function App() {
           {/* Free 3D Mechanical Assembly Studio (lazy-mounted once, kept alive) */}
           {assemblyMounted && (
             <main
-              className={`flex-1 flex min-h-0 overflow-hidden ${
+              className={`flex-1 flex max-lg:flex-col min-h-0 overflow-hidden ${
                 workspaceTab === 'assembly' ? '' : 'hidden'
               }`}
             >
@@ -208,7 +222,7 @@ export function App() {
                 }
               >
                 <AssemblyStudio active={workspaceTab === 'assembly' && !homeOpen} />
-                {studioMission && <div className="w-[250px] shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
+                {studioMission && <div className="w-[250px] max-lg:w-full max-lg:max-h-[34%] max-lg:overflow-y-auto shrink-0 flex flex-col bg-panel"><MissionPanel key={currentId} /></div>}
               </Suspense>
             </main>
           )}
@@ -216,7 +230,7 @@ export function App() {
           {/* Rapier3D Physics Arena Studio (lazy-mounted once, pauses RAF cleanly when hidden) */}
           {arenaMounted && (
             <main
-              className={`flex-1 flex min-h-0 overflow-hidden ${
+              className={`flex-1 flex max-lg:flex-col min-h-0 overflow-hidden ${
                 workspaceTab === 'arena' ? '' : 'hidden'
               }`}
             >
@@ -233,7 +247,7 @@ export function App() {
           )}
 
           {legoMounted && (
-            <main className={`flex-1 flex min-h-0 overflow-hidden ${workspaceTab === 'lego' ? '' : 'hidden'}`}>
+            <main className={`flex-1 flex max-lg:flex-col min-h-0 overflow-hidden ${workspaceTab === 'lego' ? '' : 'hidden'}`}>
               <Suspense
                 fallback={
                   <div className="flex-1 flex items-center justify-center text-[12px] text-ink-2">Carregando a oficina EV3 e SPIKE…</div>
@@ -261,6 +275,11 @@ export function App() {
       {duelOpen && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo o dojô…</div>}>
           <DuelArena />
+        </Suspense>
+      )}
+      {stage && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo a casa…</div>}>
+          <ChallengeStage />
         </Suspense>
       )}
       {tourStep !== null && ready && <Tour step={tourStep} />}

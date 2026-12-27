@@ -199,7 +199,7 @@ export function CadStudio() {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-input text-ink">
+    <div className="studio flex-1 flex min-h-0 overflow-hidden bg-input text-ink">
       {/* Left Panel: Resizable Dual Mode (Visual CSG Tree OR Code-CAD JS + Sliders) */}
       <aside
         style={{ width: `${sidebarWidth}px` }}
@@ -901,7 +901,7 @@ export function CadStudio() {
           resizingRef.current = true;
           document.body.style.cursor = 'col-resize';
         }}
-        className="w-1.5 shrink-0 cursor-col-resize bg-raised hover:bg-accent transition-colors"
+        className="studio-divider w-1.5 shrink-0 cursor-col-resize bg-raised hover:bg-accent transition-colors"
       />
 
       {/* Center: 3D CAD PBR Viewport */}

@@ -104,7 +104,12 @@ export const FirmwareSlotSchema = z.object({
   code: z.string(),
   /** Blocos do Blockly em JSON, para voltar a eles depois. */
   blocks: z.string().max(1_000_000).optional(),
+  /** Programa em Python; code é a tradução dele para C++. */
+  python: z.string().max(50_000).optional(),
+  /** Editor em que o código foi escrito. Sem isto, C++. */
+  language: z.enum(['cpp', 'blocks', 'python']).optional(),
 });
+export type FirmwareLanguage = NonNullable<z.infer<typeof FirmwareSlotSchema>['language']>;
 
 export const ElectronicsSectionSchema = z.object({
   parts: z.array(CircuitPartInstanceSchema).max(MAX_PROJECT_PARTS),
@@ -267,6 +272,13 @@ export const ProjectMetadataSchema = z.object({
   appVersion: z.string().default('0.5.0'),
   /** Missão guiada que originou o projeto, para o painel de passos reabrir com ele. */
   missionId: z.string().optional(),
+  /** Projeto de cenário: qual é, e o sensor e o lugar que a pessoa escolheu para cada função. */
+  challenge: z
+    .object({
+      id: z.string().max(60),
+      picks: z.array(z.object({ part: z.string().max(40), spot: z.string().max(40) })).max(8),
+    })
+    .optional(),
 });
 
 export const LacorProjectV2Schema = z.object({

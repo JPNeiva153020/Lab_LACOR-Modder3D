@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   type CircuitPartInstance,
   type ElectronicsSection,
+  type FirmwareLanguage,
   type PinRef,
   type ProjectDocument,
   type RotationDeg,
@@ -9,8 +10,9 @@ import {
 } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
-import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
+import { FIRMWARE_PRESETS, pythonToArduino } from '@lacor/sim-kernel';
 import { feedBenchInputs } from '../sim/benchInputs.js';
+import { programOf } from '../sim/program.js';
 import { serialHistory } from '../sim/signals.js';
 import { simController, type DebugStop } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
@@ -98,6 +100,9 @@ interface FirmwareSlot {
   firmwareId: string;
   code: string;
   blocks?: string;
+  /** Programa em Python; code guarda a tradução para C++. */
+  python?: string;
+  language?: FirmwareLanguage;
 }
 
 interface LabState {
@@ -202,6 +207,9 @@ interface LabState {
   selectFirmwarePreset: (firmwareId: string) => void;
   /** blocks acompanha o código quando ele veio dos blocos. */
   setFirmwareCode: (code: string, blocks?: string) => void;
+  setPythonCode: (python: string) => void;
+  /** Troca uma peça por outra no mesmo lugar. Os fios da antiga saem. */
+  swapPart: (part: CircuitPartInstance, wires: ProjectDocument['circuit']['wires']) => void;
   startSimulation: () => void;
   stepSimulation: () => void;
   toggleSlowMotion: () => void;
@@ -305,9 +313,12 @@ export const useLabStore = create<LabState>((set, get) => {
     });
   });
 
+  let lineOf = (line: number) => line;
+
   /** Grava o código na placa, sem ligar. */
   const flash = (): boolean => {
-    const res = simController.compileAndLoadSource(get().firmwareCode);
+    const program = programOf({ ...get().firmwareByPartId[get().activeMcuPartId ?? ''], code: get().firmwareCode });
+    const res = program.ok ? simController.compileAndLoadSource(program.code) : program;
     if (!res.ok) {
       set({
         simRunning: false,
@@ -324,6 +335,7 @@ export const useLabStore = create<LabState>((set, get) => {
       });
       return false;
     }
+    if (program.ok) lineOf = program.lineOf;
     serialHistory.clear();
     set({
       simRunning: false,
@@ -537,6 +549,23 @@ export const useLabStore = create<LabState>((set, get) => {
       const mcu = newParts.find((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu');
       if (mcu && !get().activeMcuPartId) get().setActiveMcuPartId(mcu.instanceId);
       get().requestFitAll();
+    },
+
+    swapPart: (part, newWires) => {
+      get().pushHistorySnapshot();
+      const { project } = get();
+      const old = project.circuit.parts.find((p) => p.instanceId === part.instanceId);
+      const parts = [
+        ...project.circuit.parts.filter((p) => p !== old),
+        { ...part, positionMm: old?.positionMm ?? part.positionMm, rotationDeg: old?.rotationDeg ?? part.rotationDeg },
+      ];
+      const wires = [...project.circuit.wires.filter((w) => w.from.partId !== part.instanceId && w.to.partId !== part.instanceId), ...newWires];
+      set({
+        project: { ...project, circuit: { parts, wires } },
+        ercReport: runErc(parts, wires, CATALOG_BY_ID),
+        selectedPartId: null,
+        selectedWireId: null,
+      });
     },
 
     duplicateSelectedPart: () => {
@@ -898,7 +927,7 @@ export const useLabStore = create<LabState>((set, get) => {
       simController.stop();
       const s = get();
       const nextMap = s.activeMcuPartId
-        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { ...s.firmwareByPartId[s.activeMcuPartId], firmwareId: found.id, code: found.code } }
+        ? { ...s.firmwareByPartId, [s.activeMcuPartId]: { ...s.firmwareByPartId[s.activeMcuPartId], firmwareId: found.id, code: found.code, language: 'cpp' as const } }
         : s.firmwareByPartId;
       set({
         firmwareByPartId: nextMap,
@@ -921,6 +950,8 @@ export const useLabStore = create<LabState>((set, get) => {
     },
 
     setFirmwareCode: (firmwareCode, blocks) => {
+      // O editor também avisa quando só mostrou o código que já era este
+      if (firmwareCode === get().firmwareCode && blocks === undefined) return;
       // A placa roda o que foi gravado: código editado só vale ao ligar de novo.
       if ((get().simRunning || get().debug) && firmwareCode !== get().firmwareCode) get().stopSimulation();
       set((s) => ({
@@ -929,13 +960,27 @@ export const useLabStore = create<LabState>((set, get) => {
           ? {
               ...s.firmwareByPartId,
               [s.activeMcuPartId]: {
+                ...s.firmwareByPartId[s.activeMcuPartId],
                 firmwareId: s.firmwareId,
                 code: firmwareCode,
                 blocks: blocks ?? s.firmwareByPartId[s.activeMcuPartId]?.blocks,
+                language: blocks === undefined ? ('cpp' as const) : ('blocks' as const),
               },
             }
           : s.firmwareByPartId,
       }));
+    },
+
+    setPythonCode: (python) => {
+      if (get().simRunning || get().debug) get().stopSimulation();
+      const made = pythonToArduino(python);
+      set((s) => {
+        if (!s.activeMcuPartId) return s;
+        // Com erro no Python, fica a última tradução que funcionou; o erro aparece ao simular
+        const code = made.ok ? made.code : s.firmwareCode;
+        const slot = { ...s.firmwareByPartId[s.activeMcuPartId], firmwareId: s.firmwareId, code, python, language: 'python' as const };
+        return { firmwareCode: code, firmwareByPartId: { ...s.firmwareByPartId, [s.activeMcuPartId]: slot } };
+      });
     },
 
     startSimulation: () => {
@@ -951,7 +996,7 @@ export const useLabStore = create<LabState>((set, get) => {
       if (!simRunning && !debug && !flash()) return;
       if (!simController.canStep) return;
       set({ simRunning: false, debug: { stop: null } });
-      simController.stepStatement((stop) => set({ debug: { stop } }));
+      simController.stepStatement((stop) => set({ debug: { stop: stop && { ...stop, line: lineOf(stop.line) } } }));
     },
 
     toggleSlowMotion: () => {

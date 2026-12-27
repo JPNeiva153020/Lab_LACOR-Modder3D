@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   ClipboardCheck,
   Code2,
@@ -11,15 +12,16 @@ import {
 } from 'lucide-react';
 import {
   CATALOG_BY_ID,
-  MORE_PARTS,
-  MOTOR_DRIVERS,
   PART_BEHAVIOR,
-  isSimulatedBoard,
+  isCustomPart,
   type PartControl,
   formatResistance,
   getResistorColorBands,
 } from '@lacor/catalog';
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
+import { useUiStore } from '../store/useUiStore.js';
+import { useProjectStore } from '../project/useProjectStore.js';
+import { NOT_SIMULATED } from '../sim/simulated.js';
 import { useLabStore } from '../store/useLabStore.js';
 
 /** Peças cujo estado na bancada se ajusta com barras. */
@@ -41,10 +43,13 @@ const BENCH_SLIDERS: Record<string, Array<[key: string, label: string, min: numb
   ],
 };
 
-/** Fontes, passivos e pontes H fazem parte do circuito mesmo sem um comportamento próprio. */
-const NOT_SIMULATED = new Set(
-  MORE_PARTS.filter(({ id }) => !PART_BEHAVIOR[id] && !MOTOR_DRIVERS[id] && !isSimulatedBoard(id) && !id.startsWith('power.') && id !== 'actuator.pump.mini').map((p) => p.id),
-);
+/** Abre a explicação da peça na área de aprender. O projeto continua aberto por trás. */
+function studyPart(id: string): void {
+  const ui = useUiStore.getState();
+  ui.openLesson(`peca:${id}`);
+  ui.setHomeArea('learn');
+  void useProjectStore.getState().openHome();
+}
 
 function PartControlField({ control, value, onChange }: { control: PartControl; value: string | number | boolean | undefined; onChange: (value: number | boolean) => void }) {
   if ('toggle' in control) {
@@ -119,7 +124,7 @@ export function RightInspector() {
   };
 
   return (
-    <aside className="w-[292px] flex-1 min-h-0 bg-panel border-l border-line flex flex-col select-none">
+    <aside className="w-[292px] max-lg:w-full flex-1 min-h-0 bg-panel border-l border-line flex flex-col select-none">
       {/* Compact Tabs */}
       <div className="h-9 border-b border-line grid grid-cols-2 text-[12px] font-medium">
         <button
@@ -301,19 +306,19 @@ export function RightInspector() {
               {selectedPart.componentId === 'indicator.led.5mm' && (
                 <div className="space-y-2 pt-2 border-t border-line">
                   <div className="text-[12px] text-ink-2">Cor do LED</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {(['red', 'green', 'blue', 'yellow'] as const).map((c) => (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([['red', 'Vermelho'], ['green', 'Verde'], ['blue', 'Azul'], ['yellow', 'Amarelo'], ['white', 'Branco']] as const).map(([c, name]) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => updatePartAttr(selectedPart.instanceId, 'color', c)}
-                        className={`py-1 rounded text-[11px] uppercase font-mono-tech border ${
+                        className={`py-1.5 rounded text-[12px] border ${
                           selectedPart.attrs.color === c
                             ? 'border-accent bg-raised text-ink'
                             : 'border-line bg-input text-ink-2'
                         }`}
                       >
-                        {c}
+                        {name}
                       </button>
                     ))}
                   </div>
@@ -567,6 +572,12 @@ export function RightInspector() {
               {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).map((control) => (
                 <PartControlField key={control.key} control={control} value={selectedPart.attrs[control.key]} onChange={(v) => updatePartAttr(selectedPart.instanceId, control.key, v)} />
               ))}
+              {manifest && !isCustomPart(manifest.id) && (
+                <button type="button" data-testid="part-study" onClick={() => studyPart(selectedPart.componentId)} className="mt-2 h-8 -ml-1.5 px-1.5 rounded flex items-center gap-1 text-[12px] text-accent-ink hover:bg-raised">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Como esta peça funciona
+                </button>
+              )}
               {NOT_SIMULATED.has(selectedPart.componentId) && (
                 <p data-testid="part-not-simulated" className="pt-2 text-[12px] text-warn-ink leading-snug">
                   Esta peça serve para montar e conferir os fios. O que ela faz com o código ligado ainda não é simulado.

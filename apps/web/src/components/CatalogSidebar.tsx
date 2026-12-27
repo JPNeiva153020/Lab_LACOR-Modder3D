@@ -70,7 +70,7 @@ export function CatalogSidebar() {
   if (!leftOpen) return null;
 
   return (
-    <aside className="w-[252px] shrink-0 bg-panel border-r border-line flex flex-col select-none">
+    <aside className="w-[252px] max-lg:w-full max-lg:h-[54%] shrink-0 bg-panel border-r max-lg:border-r-0 max-lg:border-t border-line flex flex-col select-none">
       <div className="px-3 py-2 border-b border-line flex items-center justify-between">
         <span className="text-[12px] font-semibold uppercase tracking-wider text-ink-2">
           Catálogo LACOR

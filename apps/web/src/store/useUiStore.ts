@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
 /** Páginas da tela inicial. */
-export type HomePage = 'start' | 'training' | 'events' | 'classes' | 'projects' | 'admin';
-const PAGES: HomePage[] = ['start', 'training', 'events', 'classes', 'projects', 'admin'];
+export type HomePage = 'start' | 'scenarios' | 'learn' | 'training' | 'events' | 'classes' | 'projects' | 'admin';
+const PAGES: HomePage[] = ['start', 'scenarios', 'learn', 'training', 'events', 'classes', 'projects', 'admin'];
 const PAGE_KEY = 'lacor_home_area';
 const readPage = (): HomePage => {
   try {
@@ -12,7 +12,18 @@ const readPage = (): HomePage => {
   }
 };
 
+/** Cenário 3D aberto: escolher peça e lugar, ou ver o projeto funcionando. */
+export interface Stage {
+  challengeId: string;
+  mode: 'plan' | 'test';
+}
+
 interface UiState {
+  stage: Stage | null;
+  setStage: (stage: Stage | null) => void;
+  /** Módulo ou peça aberta na área de aprender. */
+  lesson: string | null;
+  openLesson: (id: string | null) => void;
   homeArea: HomePage;
   setHomeArea: (area: HomePage) => void;
   paletteOpen: boolean;
@@ -40,6 +51,10 @@ export const useUiStore = create<UiState>((set) => ({
       // Sem localStorage, a escolha vale só até recarregar.
     }
   },
+  stage: null,
+  setStage: (stage) => set({ stage }),
+  lesson: null,
+  openLesson: (lesson) => set({ lesson }),
   paletteOpen: false,
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   partsOpen: false,

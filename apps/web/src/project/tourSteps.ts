@@ -28,6 +28,18 @@ export const TOUR_STEPS: TourStep[] = [
     text: 'Treino é para aulas e estudo. Eventos tem os robôs de prova e a pista. Em Meus projetos fica tudo o que você criou.',
   },
   {
+    area: 'scenarios',
+    target: '[data-testid="scenario-next"]',
+    title: 'Projetos reais',
+    text: 'Um morador conta um problema. Você entra na casa em 3D, escolhe a peça e o lugar, monta, programa e testa.',
+  },
+  {
+    area: 'learn',
+    target: '[data-testid="module-eletricidade"]',
+    title: 'Aprender do zero',
+    text: 'Módulos com aulas curtas e quiz, e a explicação de cada peça do sistema.',
+  },
+  {
     area: 'training',
     target: '[data-testid="template-training-blink"]',
     title: 'Comece por um modelo',

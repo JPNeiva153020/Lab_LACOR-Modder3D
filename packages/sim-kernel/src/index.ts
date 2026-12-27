@@ -35,3 +35,4 @@ export {
   type PythonStatus,
 } from './python/runtime.js';
 export { MAX_SOURCE_CHARS, PyError, parsePython } from './python/syntax.js';
+export { pythonToArduino, type PythonToArduinoResult } from './python/toArduino.js';

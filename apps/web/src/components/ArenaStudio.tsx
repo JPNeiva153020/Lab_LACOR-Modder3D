@@ -744,7 +744,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   };
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden bg-input select-none">
+    <div className="studio flex-1 flex min-h-0 overflow-hidden bg-input select-none">
       {/* Left Configuration Sidebar */}
       <aside className="w-[276px] shrink-0 bg-panel border-r border-line flex flex-col overflow-y-auto p-3 space-y-3 text-[12px]">
         {config.compiledAssembly && (
@@ -1394,7 +1394,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       </aside>
 
       {/* Center 3D Physics Viewport */}
-      <div className="flex-1 relative min-w-0 min-h-0">
+      <div className="studio-view flex-1 relative min-w-0 min-h-0">
         <div ref={containerRef} className="w-full h-full" />
         {editingTrack === 'tiles' && active && (
           <TileEditor

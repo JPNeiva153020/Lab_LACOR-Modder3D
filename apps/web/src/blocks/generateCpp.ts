@@ -17,6 +17,11 @@ function sanitizeSerialText(raw: string): string {
   return raw.replace(/["\\\r\n]/g, ' ').slice(0, 60);
 }
 
+/** Nome de variável digitado no bloco, do jeito que o C++ aceita. O v_ evita palavras reservadas. */
+const variable = (block: BlockLike) =>
+  `v_${field(block, 'NAME', 'valor').normalize('NFD').replace(/[^A-Za-z0-9_]/g, '').slice(0, 24) || 'valor'}`;
+const COMPARE = ['<', '>', '==', '!=', '<=', '>='];
+
 /** Monta o C++ a partir do bloco principal. O resultado compila aqui e na IDE do Arduino. */
 export function generateLacorCpp(root: BlockLike | null, wheelPins: WheelPins = DEFAULT_WHEEL_PINS): string {
   const outputPins = new Set<string>();
@@ -24,6 +29,57 @@ export function generateLacorCpp(root: BlockLike | null, wheelPins: WheelPins = 
   let usesServo = false;
   let usesWheels = false;
   const echoPins = new Set<string>();
+
+  const inputPins = new Map<string, string>();
+  const variables = new Set<string>();
+
+  const sonar = (block: BlockLike) => {
+    const trig = field(block, 'TRIG', DEFAULT_SONAR_PINS.trig);
+    const echo = field(block, 'ECHO', DEFAULT_SONAR_PINS.echo);
+    outputPins.add(trig);
+    echoPins.add(echo);
+    return `distanciaCm(${trig}, ${echo})`;
+  };
+
+  /** Bloco de encaixe redondo: um valor ou uma pergunta. */
+  const emitValue = (block: BlockLike | null, empty = '0'): string => {
+    if (!block) return empty;
+    const input = (name: string, fallback = '0') => emitValue(block.getInputTargetBlock(name), fallback);
+    switch (block.type) {
+      case 'lacor_number':
+        return String(Math.round(Number(block.getFieldValue('NUM') ?? 0)));
+      case 'lacor_analog_read':
+        return `analogRead(${field(block, 'PIN', 'A0')})`;
+      case 'lacor_digital_read': {
+        const pin = field(block, 'PIN', '2');
+        inputPins.set(pin, field(block, 'MODE', 'INPUT'));
+        return `digitalRead(${pin})`;
+      }
+      case 'lacor_distance':
+        return sonar(block);
+      case 'lacor_millis':
+        return '(long)millis()';
+      case 'lacor_var_get':
+        variables.add(variable(block));
+        return variable(block);
+      case 'lacor_math': {
+        const op = field(block, 'OP', '+');
+        return `(${input('A')} ${['+', '-', '*', '/'].includes(op) ? op : '+'} ${input('B', op === '/' ? '1' : '0')})`;
+      }
+      case 'lacor_map':
+        return `constrain(map(${input('VALUE')}, ${input('FROM_LOW')}, ${input('FROM_HIGH', '1023')}, ${input('TO_LOW')}, ${input('TO_HIGH', '180')}), 0, 255)`;
+      case 'lacor_compare': {
+        const op = field(block, 'OP', '>');
+        return `(${input('A')} ${COMPARE.includes(op) ? op : '>'} ${input('B')})`;
+      }
+      case 'lacor_logic':
+        return `(${input('A', 'false')} ${field(block, 'OP', '&&') === '||' ? '||' : '&&'} ${input('B', 'false')})`;
+      case 'lacor_not':
+        return `!${input('A', 'false')}`;
+      default:
+        return empty;
+    }
+  };
 
   const emitChain = (firstBlock: BlockLike | null): string[] => {
     const lines: string[] = [];
@@ -65,16 +121,41 @@ export function generateLacorCpp(root: BlockLike | null, wheelPins: WheelPins = 
           }
           break;
         }
+        case 'lacor_if': {
+          const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
+          lines.push(`  if (${emitValue(cur.getInputTargetBlock('COND'), 'false')}) {`);
+          lines.push(...emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`));
+          if (elseLines.length > 0) lines.push('  } else {', ...elseLines);
+          lines.push('  }');
+          break;
+        }
+        case 'lacor_var_set': {
+          const name = variable(cur);
+          variables.add(name);
+          lines.push(`  ${name} = ${emitValue(cur.getInputTargetBlock('VALUE'))};`);
+          break;
+        }
+        case 'lacor_pwm_write': {
+          const pin = field(cur, 'PIN', '5');
+          outputPins.add(pin);
+          lines.push(`  analogWrite(${pin}, ${emitValue(cur.getInputTargetBlock('VALUE'))});`);
+          break;
+        }
+        case 'lacor_servo_value':
+          usesServo = true;
+          lines.push(`  lacorServo.write(${emitValue(cur.getInputTargetBlock('VALUE'), '90')});`);
+          break;
+        case 'lacor_print_value':
+          usesSerial = true;
+          lines.push(`  Serial.println(${emitValue(cur.getInputTargetBlock('VALUE'))});`);
+          break;
         case 'lacor_if_distance': {
-          const trig = field(cur, 'TRIG', DEFAULT_SONAR_PINS.trig);
-          const echo = field(cur, 'ECHO', DEFAULT_SONAR_PINS.echo);
-          outputPins.add(trig);
-          echoPins.add(echo);
+          const distance = sonar(cur);
           const op = cur.getFieldValue('OP') === '>' ? '>' : '<';
           const cm = Math.max(2, Math.min(250, Math.round(Number(cur.getFieldValue('CM') ?? 30))));
           const thenLines = emitChain(cur.getInputTargetBlock('DO')).map((l) => `  ${l}`);
           const elseLines = emitChain(cur.getInputTargetBlock('ELSE')).map((l) => `  ${l}`);
-          lines.push(`  if (distanciaCm(${trig}, ${echo}) ${op} ${cm}) {`);
+          lines.push(`  if (${distance} ${op} ${cm}) {`);
           lines.push(...(thenLines.length > 0 ? thenLines : ['    delay(50);']));
           if (elseLines.length > 0) {
             lines.push('  } else {');
@@ -122,6 +203,8 @@ export function generateLacorCpp(root: BlockLike | null, wheelPins: WheelPins = 
     header.push('#include <Servo.h>', 'Servo lacorServo;', '');
   }
 
+  if (variables.size > 0) header.push(...[...variables].map((name) => `long ${name} = 0;`), '');
+
   if (usesWheels) {
     header.push(
       '',
@@ -163,6 +246,7 @@ export function generateLacorCpp(root: BlockLike | null, wheelPins: WheelPins = 
   for (const pin of [...outputPins].sort((a, b) => Number(a) - Number(b))) {
     autoSetup.push(`  pinMode(${pin}, OUTPUT);`);
   }
+  for (const [pin, mode] of inputPins) autoSetup.push(`  pinMode(${pin}, ${mode === 'INPUT_PULLUP' ? mode : 'INPUT'});`);
   for (const pin of echoPins) autoSetup.push(`  pinMode(${pin}, INPUT);`);
   if (usesServo) {
     autoSetup.push('  lacorServo.attach(9);');

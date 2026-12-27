@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { generateLacorCpp, type BlockLike } from '../apps/web/src/blocks/generateCpp.js';
+import { benchFor, toWires } from '../apps/web/src/challenges/bench.js';
+import { HOUSE_CHALLENGES } from '../apps/web/src/challenges/house.js';
+import { startTrial } from '../apps/web/src/challenges/trial.js';
+
+/** Bloco como o Blockly entrega ao gerador. */
+const b = (type: string, fields: Record<string, unknown> = {}, inputs: Record<string, BlockLike> = {}, next: BlockLike | null = null): BlockLike => ({
+  type,
+  getFieldValue: (n) => fields[n],
+  getInputTargetBlock: (n) => inputs[n] ?? null,
+  getNextBlock: () => next,
+});
+const num = (NUM: number) => b('lacor_number', { NUM });
+const analog = (op: string, limit: number) => b('lacor_compare', { OP: op }, { A: b('lacor_analog_read', { PIN: 'A0' }), B: num(limit) });
+const when = (COND: BlockLike, DO: BlockLike, ELSE: BlockLike) => b('lacor_setup_loop', {}, { LOOP: b('lacor_if', {}, { COND, DO, ELSE }) });
+const tone = (MODE: string) => b('lacor_tone', { PIN: '8', MODE });
+const pin = (PIN: string, STATE: string) => b('lacor_digital_write', { PIN, STATE });
+const digital = b('lacor_digital_read', { PIN: '2' });
+
+/** Os quatro projetos iniciais sugerem Blocos: eles precisam ter saída só com blocos. */
+const SOLVED: Record<string, BlockLike> = {
+  'casa-chuva-varal': when(analog('<', 700), tone('ON'), tone('OFF')),
+  'casa-luz-noite': when(analog('>', 600), pin('6', 'HIGH'), pin('6', 'LOW')),
+  'casa-campainha': when(digital, tone('ON'), tone('OFF')),
+  'casa-porta-aberta': when(digital, pin('11', 'HIGH'), pin('11', 'LOW')),
+};
+
+describe('projetos iniciais em Blocos', () => {
+  for (const c of HOUSE_CHALLENGES.filter((x) => x.level === 'inicial')) {
+    it(c.title, { timeout: 20_000 }, () => {
+      const picks = c.sensors.map((s) => ({ part: s.part, spot: s.spots[0] }));
+      const { parts, links } = benchFor(c, picks);
+      const start = startTrial(c, picks, { parts, wires: toWires(links) }, generateLacorCpp(SOLVED[c.id]));
+      if (!start.ok) throw new Error(start.error);
+      while (!start.trial.done) start.trial.advance(200);
+      expect(start.trial.frame.results.flatMap((r) => r.problems)).toEqual([]);
+    });
+  }
+});
