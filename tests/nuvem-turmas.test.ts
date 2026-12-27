@@ -175,7 +175,7 @@ describe('turma, entrega e correção', () => {
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
        order by p.proname`);
-    expect(open.rows).toEqual([{ proname: 'record_use' }, { proname: 'view_project' }]);
+    expect(open.rows).toEqual([{ proname: 'record_use' }, { proname: 'report_copy' }, { proname: 'view_project' }]);
     const definer = await db.query(`
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname in ('public', 'private') and p.prosecdef and p.proconfig is null`);

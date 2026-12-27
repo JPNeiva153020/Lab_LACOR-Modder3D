@@ -57,6 +57,8 @@ const RPC = {
   put_sumo_robot: ['p_id', 'p_doc', 'p_expected_rev'],
   delete_sumo_robot: ['p_id', 'p_expected_rev'],
   record_use: ['p_visitor', 'p_area', 'p_device'],
+  report_copy: ['p_host'],
+  admin_copies: [],
   admin_overview: ['p_days'],
   admin_people: [],
   admin_invite: ['p_email', 'p_teacher'],

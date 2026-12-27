@@ -1,3 +1,4 @@
+import { sealMark } from '../seal/seal.js';
 import { Suspense, lazy, useEffect } from 'react';
 import {
   ArrowLeft,
@@ -275,7 +276,7 @@ export function HomeHub() {
           {page === 'start' && hasProjects && <MyProjects full={false} />}
 
           <footer className="mt-12 pt-4 border-t border-line text-[12px] text-ink-2">
-            © 2026 João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema. <UsageSwitch />
+            © 2026{sealMark} João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema. <UsageSwitch />
           </footer>
         </div>
       </main>

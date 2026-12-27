@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { admin, peopleCsv, showMinutes, type AdminOverview, type AdminPerson, type UsageDay } from '../cloud/admin.js';
+import { admin, peopleCsv, showMinutes, type AdminOverview, type AdminPerson, type SiteCopy, type UsageDay } from '../cloud/admin.js';
 import { cloudErrorText } from '../cloud/classes.js';
 import { ConfirmButton } from './ConfirmButton.js';
 
@@ -289,11 +289,13 @@ export function AdminArea() {
   const [range, setRange] = useState(30);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [people, setPeople] = useState<AdminPerson[]>([]);
+  const [copies, setCopies] = useState<SiteCopy[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const [overview, list] = await Promise.all([admin.overview(range), admin.people()]);
+      const [overview, list, found] = await Promise.all([admin.overview(range), admin.people(), admin.copies()]);
+      setCopies(found);
       setData(overview);
       setPeople(list);
       setError(null);
@@ -384,6 +386,22 @@ export function AdminArea() {
           </div>
           <Invites act={act} />
           <People people={people} act={act} />
+          <Panel title="Cópias do site" note="Endereços onde alguém tentou abrir uma cópia do sistema. Ela não funciona lá.">
+            {copies.length === 0 ? (
+              <p className="text-ink-2">Nenhuma até agora.</p>
+            ) : (
+              <ul data-testid="admin-copies">
+                {copies.map((c) => (
+                  <li key={c.host} className="py-1.5 border-t border-line first:border-t-0 flex gap-3">
+                    <span className="min-w-0 flex-1 break-all">{c.host}</span>
+                    <span className="text-ink-2 whitespace-nowrap tabular-nums">
+                      {c.times === 1 ? '1 vez' : `${c.times} vezes`}, última {when(c.lastAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
           {data.log.length > 0 && (
             <Panel title="O que a administração fez">
               <ul className="divide-y divide-line">
