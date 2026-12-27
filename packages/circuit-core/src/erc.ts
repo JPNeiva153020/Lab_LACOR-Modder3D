@@ -5,7 +5,7 @@ import type {
   ProjectDocument,
   Wire,
 } from '@lacor/schema';
-import { CATALOG_BY_ID, calculateTotalMassGrams, isCustomPart } from '@lacor/catalog';
+import { CATALOG_BY_ID, MORE_PARTS, MOTOR_DRIVERS, PART_BEHAVIOR, calculateTotalMassGrams, isCustomPart } from '@lacor/catalog';
 import {
   buildNetlist,
   makePinKey,
@@ -34,6 +34,9 @@ export interface ErcReport {
   wireAlerts: Record<string, 'warning' | 'critical'>;
   ledStates: Record<string, LedEvalState>;
 }
+
+const RANGE_CHECKED = new Set(MORE_PARTS.map((p) => p.id));
+const MOTORS = new Set(['actuator.motor.tt', 'actuator.motor.fa130', 'actuator.pump.mini']);
 
 function getNetForPin(
   netlist: NetlistResult,
@@ -323,15 +326,13 @@ export function runErc(
 
   // 5b. DC Motor (TT or FA-130) connected directly to MCU GPIO (without L298N H-Bridge)
   for (const part of parts) {
-    if (part.componentId !== 'actuator.motor.tt' && part.componentId !== 'actuator.motor.fa130') {
-      continue;
-    }
+    if (!MOTORS.has(part.componentId)) continue;
     const stallMa = catalog[part.componentId]?.electrical.stallCurrentMa ?? 800;
     for (const pinId of ['M_POS', 'M_NEG']) {
       const motorNet = getNetForPin(netlist, part.instanceId, pinId);
       if (!motorNet) continue;
-      const hasL298n = motorNet.pins.some((p) => p.part.componentId === 'driver.l298n');
-      if (motorNet.hasMcuDigitalSource && !hasL298n) {
+      const hasDriver = motorNet.pins.some((p) => p.part.componentId in MOTOR_DRIVERS);
+      if (motorNet.hasMcuDigitalSource && !hasDriver) {
         pushIssue({
           code: 'ERC_MOTOR_DIRECT_GPIO',
           severity: 'CRITICAL',
@@ -507,12 +508,52 @@ export function runErc(
     }
   }
 
-  // Peças cadastradas pela equipe: a tensão de alimentação precisa caber na faixa informada
+  // LEDs sem resistor na placa: cada cor ou segmento precisa do seu
+  for (const part of parts) {
+    const behavior = PART_BEHAVIOR[part.componentId];
+    if (!behavior?.common || !behavior.lamps) continue;
+    const grounded = behavior.common.some((pin) => getNetForPin(netlist, part.instanceId, pin)?.hasGround);
+    const bare = Object.values(behavior.lamps).filter((pin) => {
+      const net = getNetForPin(netlist, part.instanceId, pin);
+      return net && (net.hasMcuDigitalSource || net.hasPower);
+    });
+    if (!grounded || bare.length === 0) continue;
+    pushIssue({
+      code: 'ERC_LED_NO_RESISTOR',
+      severity: 'CRITICAL',
+      title: `${part.label} sem resistor`,
+      message: `${bare.join(', ')} ${bare.length > 1 ? 'recebem' : 'recebe'} tensão direto, sem nada que limite a corrente.`,
+      suggestion: 'Ponha um resistor de 220 Ω em série com cada cor ou segmento.',
+      affectedPartIds: [part.instanceId],
+      affectedWireIds: bare.flatMap((pin) => getNetForPin(netlist, part.instanceId, pin)?.wireIds ?? []),
+      affectedPins: bare.map((pinId) => ({ partId: part.instanceId, pinId })),
+    });
+  }
+
+  // Regulador entrega tensão só se receber
+  for (const part of parts) {
+    if (!part.componentId.startsWith('power.regulator.')) continue;
+    const input = part.componentId.endsWith('lm2596') ? 'IN+' : 'VIN';
+    const output = getNetForPin(netlist, part.instanceId, input === 'IN+' ? 'OUT+' : 'OUT');
+    if (!output?.wireIds.length || getNetForPin(netlist, part.instanceId, input)?.hasPower) continue;
+    pushIssue({
+      code: 'ERC_REGULATOR_NO_INPUT',
+      severity: 'WARNING',
+      title: `${part.label} sem energia na entrada`,
+      message: `A saída está ligada, mas nada alimenta o pino ${input}.`,
+      suggestion: `Ligue a bateria em ${input} e una os GNDs.`,
+      affectedPartIds: [part.instanceId],
+      affectedWireIds: [],
+      affectedPins: [{ partId: part.instanceId, pinId: input }],
+    });
+  }
+
+  // Peças com faixa de tensão conhecida: a tensão de alimentação precisa caber na faixa informada
   for (const net of netlist.nets) {
     if (!net.hasPower) continue;
     for (const pin of net.pins) {
       const { vccMinV, vccMaxV } = pin.manifest.electrical;
-      if (pin.spec.type !== 'power' || !isCustomPart(pin.manifest.id)) continue;
+      if (pin.spec.type !== 'power' || pin.spec.nominalVoltageV !== undefined || !(isCustomPart(pin.manifest.id) || RANGE_CHECKED.has(pin.manifest.id))) continue;
       const volts = net.maxSupplyVoltageV;
       const over = vccMaxV !== undefined && volts > vccMaxV;
       const under = vccMinV !== undefined && volts < vccMinV;

@@ -11,6 +11,11 @@ import {
 } from 'lucide-react';
 import {
   CATALOG_BY_ID,
+  MORE_PARTS,
+  MOTOR_DRIVERS,
+  PART_BEHAVIOR,
+  isSimulatedBoard,
+  type PartControl,
   formatResistance,
   getResistorColorBands,
 } from '@lacor/catalog';
@@ -35,6 +40,49 @@ const BENCH_SLIDERS: Record<string, Array<[key: string, label: string, min: numb
     ['yPct', 'Eixo Y', 0, 100, '%'],
   ],
 };
+
+/** Fontes, passivos e pontes H fazem parte do circuito mesmo sem um comportamento próprio. */
+const NOT_SIMULATED = new Set(
+  MORE_PARTS.filter(({ id }) => !PART_BEHAVIOR[id] && !MOTOR_DRIVERS[id] && !isSimulatedBoard(id) && !id.startsWith('power.') && id !== 'actuator.pump.mini').map((p) => p.id),
+);
+
+function PartControlField({ control, value, onChange }: { control: PartControl; value: string | number | boolean | undefined; onChange: (value: number | boolean) => void }) {
+  if ('toggle' in control) {
+    return (
+      <label className="flex items-center gap-2 pt-2 text-[12px] text-ink">
+        <input type="checkbox" data-testid={`attr-${control.key}`} checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+        {control.label}
+      </label>
+    );
+  }
+  if ('hold' in control) {
+    const set = (on: boolean) => on !== Boolean(value) && onChange(on);
+    return (
+      <button
+        type="button"
+        data-testid={`attr-${control.key}`}
+        onPointerDown={() => set(true)}
+        onPointerUp={() => set(false)}
+        onPointerLeave={() => set(false)}
+        className={`mt-2 w-full min-h-8 rounded text-[12px] border ${value ? 'bg-accent/25 border-accent text-accent-ink' : 'bg-input border-line text-ink hover:border-accent'}`}
+      >
+        {control.label}
+      </button>
+    );
+  }
+  return (
+    <label className="block pt-2 text-[12px]">
+      <span className="flex justify-between text-ink-2">
+        {control.label}
+        <span className="font-mono-tech font-semibold text-accent-ink">
+          {String(Number(value ?? control.min)).replace('.', ',')}
+          {control.unit}
+        </span>
+      </span>
+      <input type="range" data-testid={`attr-${control.key}`} min={control.min} max={control.max} step={control.step ?? 1} value={Number(value ?? control.min)} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-accent" />
+    </label>
+  );
+}
 
 export function RightInspector() {
   const rightOpen = useLabStore((s) => s.rightOpen);
@@ -515,6 +563,15 @@ export function RightInspector() {
                   </label>
                 );
               })}
+
+              {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).map((control) => (
+                <PartControlField key={control.key} control={control} value={selectedPart.attrs[control.key]} onChange={(v) => updatePartAttr(selectedPart.instanceId, control.key, v)} />
+              ))}
+              {NOT_SIMULATED.has(selectedPart.componentId) && (
+                <p data-testid="part-not-simulated" className="pt-2 text-[12px] text-warn-ink leading-snug">
+                  Esta peça serve para montar e conferir os fios. O que ela faz com o código ligado ainda não é simulado.
+                </p>
+              )}
 
               {selectedPart.componentId === 'sensor.pir.hcsr501' && (
                 <label className="flex items-center gap-2 pt-2 border-t border-line text-[12px]">

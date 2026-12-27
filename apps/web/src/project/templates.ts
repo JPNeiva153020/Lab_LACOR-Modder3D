@@ -6,7 +6,7 @@ import {
   type ProjectCategory,
   type ProjectStamp,
 } from '@lacor/schema';
-import { LACOR_PRESETS } from '@lacor/catalog';
+import { isSimulatedBoard, LACOR_PRESETS } from '@lacor/catalog';
 import { TILE_TEMPLATES } from '@lacor/physics-arena';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { DEFAULT_CAMERA, PROGRAMS, defaultLego } from '../lego/config.js';
@@ -207,7 +207,7 @@ export async function buildProjectFromTemplate(
   }
 
   const firmware = FIRMWARE_PRESETS.find((f) => f.id === template.firmwareId);
-  const uno = project.electronics.parts.find((p) => p.componentId === 'board.arduino.uno');
+  const uno = project.electronics.parts.find((p) => isSimulatedBoard(p.componentId));
   if (firmware && uno) {
     project.electronics.firmwaresByMcuId[uno.instanceId] = {
       firmwareId: firmware.id,

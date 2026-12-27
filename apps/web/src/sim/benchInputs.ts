@@ -1,3 +1,4 @@
+import { CATALOG_BY_ID, PART_BEHAVIOR, isSimulatedBoard, ldrOhms, type PartBehavior } from '@lacor/catalog';
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
 import type { ColorInput, SonarInput, WireLevel } from '@lacor/sim-kernel';
@@ -11,7 +12,7 @@ const pinNumber = (pinId: string): number | null => {
 
 /** Pinos do Uno ligados a um pino de uma peça da bancada. */
 export function unoFinder(parts: CircuitPartInstance[], netlist: NetlistResult) {
-  const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
+  const uno = parts.find((p) => isSimulatedBoard(p.componentId));
   const net = (part: CircuitPartInstance, pin: string): ElectricalNet | undefined =>
     netlist.netById[netlist.pinToNetId[makePinKey(part.instanceId, pin)]];
   const unoPins = (n: ElectricalNet | undefined) =>
@@ -73,11 +74,61 @@ export function wiredColors(parts: CircuitPartInstance[], netlist: NetlistResult
   });
 }
 
-/** Fração da alimentação no pino S: de 1 lux no escuro a 10 mil sob o sol, com o LDR em 10 kΩ a 10 lux. */
+/** Fração da alimentação no pino S do módulo, com o LDR do lado do GND. */
 export function ldrShare(lightPct: number): number {
-  const lux = 10 ** (lightPct / 25);
-  const kohm = 10 * (lux / 10) ** -0.7;
-  return kohm / (kohm + 10);
+  const ohms = ldrOhms(lightPct);
+  return ohms / (ohms + 10_000);
+}
+
+type NetOf = (part: CircuitPartInstance, pin: string) => ElectricalNet | undefined;
+type PinsOf = (n: ElectricalNet | undefined) => number[];
+
+/** Resistência de uma peça de dois terminais, ou null para as outras. */
+function ohmsOf(part: CircuitPartInstance): number | null {
+  if (part.componentId === 'passive.resistor.tht') return Math.max(1, Number(part.attrs.resistanceOhms ?? 220));
+  return PART_BEHAVIOR[part.componentId]?.ohms?.(part.attrs) ?? null;
+}
+
+/** Divisor de tensão no meio de resistores: a conta que o multímetro mostraria em A0 a A5. */
+function feedDividers(parts: CircuitPartInstance[], net: NetOf, unoPins: PinsOf, set: (pin: number, volts: number) => void): void {
+  const links = parts.flatMap((part) => {
+    const ohms = ohmsOf(part);
+    const [a, b] = [net(part, 'A'), net(part, 'B')];
+    return ohms !== null && a && b && a !== b ? [{ a, b, ohms, sensor: part.componentId !== 'passive.resistor.tht' }] : [];
+  });
+  // Sem um sensor resistivo, resistores são só os dos LEDs e botões
+  if (!links.some((l) => l.sensor)) return;
+  const nodes = [...new Set(links.flatMap((l) => [l.a, l.b]))];
+  const volts = new Map(nodes.map((n) => [n, n.hasPower ? Math.min(5, n.maxSupplyVoltageV) : 0]));
+  const loose = nodes.filter((n) => !n.hasPower && !n.hasGround);
+  // Cada nó é a média dos vizinhos pelo peso da ligação; poucas peças, converge logo
+  for (let i = 0; i < 200; i++) {
+    for (const n of loose) {
+      let [sum, weight] = [0, 0];
+      for (const { a, b, ohms } of links) {
+        if (a !== n && b !== n) continue;
+        sum += volts.get(a === n ? b : a)! / ohms;
+        weight += 1 / ohms;
+      }
+      volts.set(n, sum / weight);
+    }
+  }
+  for (const n of loose) for (const pin of unoPins(n)) if (pin >= 14) set(pin, volts.get(n)!);
+}
+
+/** Chave mecânica: o pino da placa lê o lado que está fechado. Aberto contra o GND, vale o INPUT_PULLUP. */
+function feedContacts(part: CircuitPartInstance, { pairs, closed }: NonNullable<PartBehavior['contacts']>, net: NetOf, unoPins: PinsOf, set: (pin: number, high: boolean) => void): void {
+  const states = closed(part.attrs);
+  for (const pin of new Set(pairs.flat())) {
+    const targets = unoPins(net(part, pin));
+    if (targets.length === 0) continue;
+    const throws = pairs.flatMap(([a, b], i) => (a === pin || b === pin ? [{ to: net(part, a === pin ? b : a), on: states[i] }] : []));
+    const wired = throws.filter((t) => t.to?.hasGround || t.to?.hasPower);
+    if (wired.length === 0) continue;
+    const active = wired.find((t) => t.on);
+    const high = active ? Boolean(active.to?.hasPower) : wired.some((t) => t.to?.hasGround);
+    for (const target of targets) set(target, high);
+  }
 }
 
 /** Leva ao código os sensores da bancada pelos fios que o aluno ligou. */
@@ -86,7 +137,7 @@ export function feedBenchInputs(
   parts: CircuitPartInstance[],
   netlist: NetlistResult,
 ): void {
-  if (!parts.some((p) => p.componentId === 'board.arduino.uno')) return;
+  if (!parts.some((p) => isSimulatedBoard(p.componentId))) return;
   const { net, unoPins } = unoFinder(parts, netlist);
   /** Tensão em um pino de sinal, para a porta analógica e para a digital. */
   const setVolts = (part: CircuitPartInstance, pinId: string, volts: number) => {
@@ -96,7 +147,25 @@ export function feedBenchInputs(
     }
   };
 
+  const read = (pin: number, level: boolean) => runner.setExternalPinInput(pin, level);
+  feedDividers(parts, net, unoPins, (pin, volts) => {
+    runner.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
+    read(pin, volts > 2.5);
+  });
+
   for (const part of parts) {
+    const behavior = PART_BEHAVIOR[part.componentId];
+    if (behavior?.contacts) feedContacts(part, behavior.contacts, net, unoPins, read);
+    if (behavior?.volts) {
+      const pins = CATALOG_BY_ID[part.componentId]?.pins ?? [];
+      const needs = pins.find((p) => p.type === 'power');
+      const grounds = pins.filter((p) => p.type === 'ground');
+      const feed = needs && net(part, needs.id);
+      if ((needs && !feed?.hasPower) || !grounds.some((p) => net(part, p.id)?.hasGround)) continue;
+      const volts = behavior.volts(part.attrs, Math.min(5, feed?.maxSupplyVoltageV ?? 5));
+      for (const [pin, value] of Object.entries(volts)) setVolts(part, pin, Math.max(0, value));
+      continue;
+    }
     const supply = net(part, 'VCC');
     const powered = Boolean(supply?.hasPower && net(part, 'GND')?.hasGround);
     const vcc = Math.min(5, supply?.maxSupplyVoltageV ?? 0);
