@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { mergeStatic } from '../scene/mergeStatic.js';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import {
   Activity,
@@ -272,6 +274,10 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     stageVisRef.current = stageVis;
     robotVisRef.current = robotVis;
     if (cfg.scenario === 'sumo_push') engineRef.current?.setRobotHull(measureHull(robotVis.root));
+    const { leftWheel, rightWheel, frontAssembly, irLedMeshes, irGlowMeshes, launcherBarrel } = robotVis;
+    mergeStatic(robotVis.root, [leftWheel, rightWheel, frontAssembly, ...irLedMeshes, ...irGlowMeshes, ...(launcherBarrel ? [launcherBarrel] : [])]);
+    const { sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh } = stageVis;
+    mergeStatic(stageVis.root, [sumoCrateMesh, ...(ftcBallMeshes ?? []), ftcOpponentMesh, detachedPartMesh].filter((o) => o != null));
 
     // Position camera nicely for the scenario
     const cam = cameraRef.current;
@@ -313,8 +319,6 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.setSize(container.clientWidth, container.clientHeight);
     container.appendChild(renderer.domElement);
 
     applyStudioLight(scene, renderer, { extent: 1200, exposure: 0.9 });
@@ -331,10 +335,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     engineRef.current = engine;
 
     let cancelled = false;
-    let rafId = 0;
-    let dirtyFrames = 4;
     let isInternalCamUpdate = false;
-    let lastTime = performance.now();
     let lastUiPush = 0;
 
     const serialCamera = new SerialCamera();
@@ -370,16 +371,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       if (controlMode === 'firmware' && scenario === 'line_follower' && simLiveState.running) recordProgress(t);
     };
 
-    const renderFrame = (now: number) => {
-      rafId = 0;
-      if (cancelled || !activeRef.current || container.clientWidth === 0 || container.clientHeight === 0) {
-        lastTime = now;
-        return;
-      }
-
-      const dtSec = Math.min(0.05, Math.max(0.008, (now - lastTime) / 1000));
-      lastTime = now;
-
+    const renderFrame = (now: number, dt: number) => {
+      const dtSec = Math.max(0.008, dt);
       let snap = engine.getTelemetry();
       if (runningRef.current) {
         const keys = keysRef.current;
@@ -431,22 +424,19 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         noteProgress(snap);
       }
 
-      dirtyFrames = Math.max(0, dirtyFrames - 1);
-      if (runningRef.current || dirtyFrames > 0) {
-        rafId = requestAnimationFrame(renderFrame);
-      }
+      return runningRef.current;
     };
 
-    const wakeRender = (frames = 3) => {
-      dirtyFrames = Math.max(dirtyFrames, frames);
-      if (!rafId && !cancelled && activeRef.current) {
-        lastTime = performance.now();
-        rafId = requestAnimationFrame(renderFrame);
-      }
-    };
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => activeRef.current && container.clientWidth > 0 && container.clientHeight > 0,
+      draw: renderFrame,
+    });
+    loop.resize(container.clientWidth, container.clientHeight);
+    const wakeRender = loop.wake;
     wakeRenderRef.current = () => wakeRender(4);
     controls.addEventListener('change', () => {
-      if (!isInternalCamUpdate) wakeRender(2);
+      if (!isInternalCamUpdate) loop.look(2);
     });
 
     engine.init().then(() => {
@@ -456,7 +446,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       syncVisualsFromTelemetry(t0, 0);
       setTelemetry(t0);
       setReady(true);
-      wakeRender(6);
+      loop.prepare(scene, camera);
     });
 
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -475,7 +465,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       if (w > 0 && h > 0) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        loop.resize(w, h);
       }
     });
     ro.observe(container);
@@ -568,7 +558,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
     return () => {
       cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      loop.stop();
       ro.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

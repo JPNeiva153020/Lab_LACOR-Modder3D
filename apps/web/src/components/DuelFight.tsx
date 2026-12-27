@@ -13,6 +13,7 @@ import {
   type DuelWinner,
 } from '@lacor/physics-arena';
 import type { DuelRobot } from '@lacor/schema';
+import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { duelBody, duelDriver } from '../sim/duelRobot.js';
@@ -190,7 +191,6 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
     const camera = new THREE.PerspectiveCamera(36, 1, 5, 6000);
     camera.position.set(760, 560, 0);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     host.appendChild(renderer.domElement);
     applyStudioLight(scene, renderer, { extent: 700, exposure: 0.9 });
     const orbit = new OrbitControls(camera, renderer.domElement);
@@ -211,7 +211,6 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
     const visuals: Record<DuelSide, SumoMesh> = { a: mesh('a'), b: mesh('b') };
 
     let alive = true;
-    let frame = 0;
     let duel: SumoDuel | null = null;
     const results: Round[] = [];
     let attempt = 0;
@@ -332,13 +331,17 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
       void start().catch(fail);
     };
 
-    const tick = (now: number) => {
-      if (!alive) return;
-      frame = requestAnimationFrame(tick);
-      advance(now);
-      orbit.update();
-      renderer.render(scene, camera);
-    };
+    const loop = createFrameLoop({
+      renderer,
+      visible: () => true,
+      draw: (now) => {
+        if (!alive) return false;
+        advance(now);
+        orbit.update();
+        renderer.render(scene, camera);
+        return true;
+      },
+    });
     // Com a janela minimizada não há quadros, e o outro lado ficaria esperando o resultado.
     const hidden = setInterval(() => {
       if (alive && document.hidden) advance(performance.now());
@@ -351,14 +354,14 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
       // Em tela estreita, abre a lente para o dojô caber inteiro
       camera.fov = camera.aspect >= 1.2 ? 41 : Math.min(75, 49 / camera.aspect);
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      loop.resize(w, h);
     });
     resize.observe(host);
     void start().catch(fail);
-    frame = requestAnimationFrame(tick);
+    loop.wake();
     return () => {
       alive = false;
-      cancelAnimationFrame(frame);
+      loop.stop();
       clearInterval(hidden);
       resize.disconnect();
       orbit.dispose();

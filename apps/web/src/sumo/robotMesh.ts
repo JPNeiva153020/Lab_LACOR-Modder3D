@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from '../scene/mergeStatic.js';
 import type { SumoBuild } from '@lacor/physics-arena';
 import { rbox } from '../scene/partShapes.js';
 import { buildMiniUltrasonicMesh, getMcuTopTexture } from '../scene/robotArenaBuilder.js';
@@ -127,6 +128,7 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
   root.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
   });
+  mergeStatic(root, [tilt, ...left, ...right]);
   return { root, tilt, left, right };
 }
 
