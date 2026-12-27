@@ -1,3 +1,4 @@
+import { turnDirection } from './sumoMounts.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initRapier } from './arenaWorld.js';
 import { firmContact } from './sumoBody.js';
@@ -233,7 +234,7 @@ export class SumoDuel {
         RAPIER.ColliderDesc.roundCuboid(hx - EDGE_ROUND_M, hy - EDGE_ROUND_M, hz - EDGE_ROUND_M, EDGE_ROUND_M)
           .setMassProperties(
             kg,
-            { x: 0, y: -hy * 0.4, z: spec.centerMm / 1000 },
+            { x: spec.sideOffMm / 1000, y: -hy * 0.4, z: spec.centerMm / 1000 },
             { x: across(hy, hz), y: across(hx, hz), z: across(hx, hy) },
             { x: 0, y: 0, z: 0, w: 1 },
           )
@@ -317,6 +318,14 @@ export class SumoDuel {
     const range = build.eyeRangeCm / 100;
     const eyes = { ...NO_SENSORS.eyes };
     for (const id of EYE_IDS) {
+      const own = build.mounts?.eyes[id];
+      if (build.mounts) {
+        // Sensor posto à mão: enxerga a partir de onde está, para onde aponta
+        if (!own) continue;
+        const { dx, dz } = turnDirection(own.turn);
+        eyes[id] = look(own.x / 1000, own.z / 1000, dx, dz, BEAM, range) < range;
+        continue;
+      }
       const e = EYES[id];
       if (build.eyes[e.group]) eyes[id] = look(e.x * hx, e.z * hz, e.dx, e.dz, BEAM, range) < range;
     }
@@ -402,6 +411,9 @@ export class SumoDuel {
     const boost = f.volts / 6;
     f.amps = 0;
     const perWheel = load / (2 * axles.length);
+    // Peso torto carrega mais as rodas de um lado
+    const off = spec.sideOffMm / 1000;
+    const lean = clamp(off / half, 0.8);
     let push = 0;
     let torque = 0;
     for (const i of [0, 1] as const) {
@@ -412,8 +424,9 @@ export class SumoDuel {
         return length(p.x + at.x, p.z + at.z) < DUEL_RADIUS_M && p.y > DUEL_HEIGHT_M;
       }).length;
       const count = axles.length;
-      const normal = perWheel * grounded;
-      const ground = speed + (i === 0 ? -yaw : yaw) * half;
+      const normal = perWheel * (i === 0 ? 1 - lean : 1 + lean) * grounded;
+      const reach = x - off;
+      const ground = speed + yaw * reach;
       const wheel = f.wheels[i];
       const slip = wheel * radius - ground;
       const drive = count * stall * (f.power[i] * boost - wheel / free);
@@ -424,7 +437,7 @@ export class SumoDuel {
       // A força que vale é a do escorregamento depois do ajuste; no máximo a que iguala as velocidades
       const next = mu * normal * tireCurve(f.wheels[i] * radius - ground);
       push += next;
-      torque += (i === 0 ? -next : next) * half;
+      torque += next * reach;
       f.amps += (Math.abs(drive) / stall) * motor.stallA;
       if (Math.abs(f.wheels[i] * radius - ground) > SLIP_PEAK_MS * 2) f.slipping = true;
       // O pneu também segura de lado, com o que sobrou da aderência

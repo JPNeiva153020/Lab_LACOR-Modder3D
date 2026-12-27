@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../scene/mergeStatic.js';
-import type { SumoBuild } from '@lacor/physics-arena';
+import { sumoPieces, type SumoBuild } from '@lacor/physics-arena';
 import { rbox } from '../scene/partShapes.js';
 import { buildMiniUltrasonicMesh, getMcuTopTexture } from '../scene/robotArenaBuilder.js';
 import { buildSpokedWheel } from '../scene/wheelBuilder.js';
@@ -77,7 +77,7 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
   const tire = new THREE.MeshStandardMaterial({ color: TIRE_COLOR[b.tire], roughness: b.tire === 'plastico' ? 0.35 : 0.85 });
   const left: THREE.Group[] = [];
   const right: THREE.Group[] = [];
-  for (const z of axles) {
+  for (const z of b.mounts?.motors === false ? [] : axles) {
     for (const side of [-1, 1] as const) {
       const wheel = new THREE.Group();
       wheel.position.set(side * (halfX - WHEEL_WIDTH / 2 - 1), FLOOR + radius, z);
@@ -91,14 +91,15 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
   if (b.skirts) for (const side of [-1, 1]) add(rbox(1.2, 14, b.lengthMm * 0.5), paint, side * (halfX - 0.6), FLOOR + 8.4, halfZ - b.lengthMm * 0.25);
 
   const battery = new THREE.MeshStandardMaterial({ color: b.battery === 'lipo_2s' ? '#1d4ed8' : '#b45309', roughness: 0.5 });
-  add(rbox(Math.min(46, inner - 6), 11, 22), battery, 0, FLOOR + 21, Math.max(bodyFrom + 14, Math.min(bodyTo - 14, 8)));
-  if (b.ballastG > 0) {
+  const placed = b.mounts ? sumoPieces(b, b.mounts) : null;
+  if (!placed) add(rbox(Math.min(46, inner - 6), 11, 22), battery, 0, FLOOR + 21, Math.max(bodyFrom + 14, Math.min(bodyTo - 14, 8)));
+  if (!placed && b.ballastG > 0) {
     const long = Math.max(4, Math.min(40, b.ballastG / 6));
     add(rbox(inner - 8, 6, long), lead, 0, FLOOR + 10.5, Math.max(bodyFrom + long / 2, Math.min(bodyTo - long / 2, b.ballastMm)));
   }
   const board = new THREE.MeshStandardMaterial({ color: '#0a5c36', roughness: 0.4 });
   const top = new THREE.MeshStandardMaterial({ map: getMcuTopTexture(), roughness: 0.34 });
-  add(new THREE.BoxGeometry(Math.min(54, inner - 4), 2, 38), [board, board, top, board, board, board], 0, FLOOR + 33, Math.min(bodyTo - 20, 20));
+  if (!placed) add(new THREE.BoxGeometry(Math.min(54, inner - 4), 2, 38), [board, board, top, board, board, board], 0, FLOOR + 33, Math.min(bodyTo - 20, 20));
 
   // Cada sensor aponta para onde enxerga
   const eye = (x: number, z: number, turn: number) => {
@@ -116,10 +117,22 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
     tilt.add(g);
   };
   const noseZ = Math.min(bodyFrom + 6, 0);
-  if (b.eyes.front) for (const s of [-1, 1]) eye(s * 11, noseZ, 0);
-  if (b.eyes.diagonal) for (const s of [-1, 1]) eye(s * (inner / 2 - 4), noseZ + 2, (-s * Math.PI) / 4);
-  if (b.eyes.side) for (const s of [-1, 1]) eye(s * (inner / 2 - 2), noseZ + 18, (-s * Math.PI) / 2);
-  if (b.eyes.rear) eye(0, bodyTo - 4, Math.PI);
+  for (const p of placed ?? []) {
+    if (p.id === 'battery') add(rbox(p.w, 11, p.d), battery, p.x, FLOOR + 21, p.z);
+    else if (p.id === 'driver') {
+      add(rbox(p.w, 2, p.d), new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.45 }), p.x, FLOOR + 16.5, p.z);
+      add(rbox(p.w * 0.45, 3, p.d * 0.45), dark, p.x, FLOOR + 19, p.z);
+    } else if (p.id === 'board') add(new THREE.BoxGeometry(p.w, 2, p.d), [board, board, top, board, board, board], p.x, FLOOR + 33, p.z);
+    else if (p.id.startsWith('weight:')) add(rbox(p.w, 6, p.d), lead, p.x, FLOOR + 10.5, p.z);
+    else if (p.turn !== undefined) {
+      add(rbox(3, 26, 3), dark, p.x, FLOOR + 18, p.z);
+      eye(p.x, p.z, (-p.turn * Math.PI) / 12);
+    }
+  }
+  if (!placed && b.eyes.front) for (const s of [-1, 1]) eye(s * 11, noseZ, 0);
+  if (!placed && b.eyes.diagonal) for (const s of [-1, 1]) eye(s * (inner / 2 - 4), noseZ + 2, (-s * Math.PI) / 4);
+  if (!placed && b.eyes.side) for (const s of [-1, 1]) eye(s * (inner / 2 - 2), noseZ + 18, (-s * Math.PI) / 2);
+  if (!placed && b.eyes.rear) eye(0, bodyTo - 4, Math.PI);
   if (sonar) {
     const mesh = buildMiniUltrasonicMesh();
     mesh.position.set(0, FLOOR + 46, noseZ + 4);

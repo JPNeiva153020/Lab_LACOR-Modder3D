@@ -5,6 +5,9 @@ const channel = z.object({ forward: pin, reverse: pin });
 const pinNumber = z.number().int().min(0).max(19);
 const between = (min: number, max: number) => z.number().min(min).max(max);
 
+const spot = z.object({ x: between(-50, 50), z: between(-50, 50) });
+const eye = spot.extend({ turn: z.number().int().min(0).max(23) }).optional();
+
 /** As peças de um mini-sumô. Os limites são os mesmos da oficina. */
 export const SumoBuildSchema = z.object({
   chassis: z.enum(['aluminio', 'carbono', 'impresso']),
@@ -26,6 +29,18 @@ export const SumoBuildSchema = z.object({
   eyes: z.object({ front: z.boolean(), diagonal: z.boolean(), side: z.boolean(), rear: z.boolean() }),
   eyeRangeCm: between(10, 80),
   edges: z.union([z.literal(2), z.literal(4)]),
+  /** Peças postas à mão, em milímetros a partir do centro. */
+  mounts: z
+    .object({
+      motors: z.boolean(),
+      battery: spot.nullable(),
+      board: spot.nullable(),
+      driver: spot.nullable(),
+      weights: z.array(spot.extend({ grams: between(10, 150) })).max(4),
+      eyes: z.object({ frontL: eye, frontR: eye, diagL: eye, diagR: eye, sideL: eye, sideR: eye, rear: eye }).partial(),
+    })
+    .nullable()
+    .optional(),
 });
 
 /**
