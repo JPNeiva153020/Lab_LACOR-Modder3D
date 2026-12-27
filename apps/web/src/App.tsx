@@ -1,12 +1,10 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { TopBar } from './components/TopBar.js';
 import { CatalogSidebar } from './components/CatalogSidebar.js';
-import { WorkbenchViewport } from './components/WorkbenchViewport.js';
 import { BenchContextBar } from './components/BenchContextBar.js';
 import { MissionPanel } from './components/MissionPanel.js';
 import { RightInspector } from './components/RightInspector.js';
 import { StatusBar } from './components/StatusBar.js';
-import { FirmwareDrawer } from './components/FirmwareDrawer.js';
 import { HomeHub } from './components/HomeHub.js';
 import { CommandPalette } from './components/CommandPalette.js';
 import { AccountDialog } from './components/AccountDialog.js';
@@ -21,6 +19,9 @@ import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
 import { useUiStore } from './store/useUiStore.js';
 
+// Fora do primeiro carregamento: a tela inicial abre sem o 3D e sem os editores
+const WorkbenchViewport = lazy(() => import('./components/WorkbenchViewport.js').then((m) => ({ default: m.WorkbenchViewport })));
+const FirmwareDrawer = lazy(() => import('./components/FirmwareDrawer.js').then((m) => ({ default: m.FirmwareDrawer })));
 const AiPanel = lazy(() => import('./components/AiPanel.js').then((m) => ({ default: m.AiPanel })));
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
@@ -154,7 +155,9 @@ export function App() {
             <main className="flex-1 flex min-h-0 overflow-hidden">
               <CatalogSidebar />
               <div className="relative flex-1 flex min-w-0">
-                <WorkbenchViewport />
+                <Suspense fallback={<div className="flex-1 grid place-items-center text-[12px] text-ink-2">Abrindo a bancada…</div>}>
+                  <WorkbenchViewport />
+                </Suspense>
                 <BenchContextBar />
               </div>
               <div className={`shrink-0 flex flex-col min-h-0 ${currentMissionId ? 'w-[292px]' : ''}`}>
@@ -162,7 +165,9 @@ export function App() {
                 <RightInspector />
               </div>
             </main>
-            <FirmwareDrawer />
+            <Suspense fallback={<div className="h-9 shrink-0 bg-panel border-t border-line" />}>
+              <FirmwareDrawer />
+            </Suspense>
             <StatusBar />
           </div>
 

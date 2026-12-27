@@ -18,6 +18,7 @@ import { mixWheels } from '../apps/web/src/sumo/controls.js';
 import { buildSumoRobot } from '../apps/web/src/sumo/robotMesh.js';
 import { HOUSE_ROBOTS } from '../apps/web/src/sumo/robots.js';
 import { DEFAULT_STRATEGY, STRATEGY_TEXT, strategyCode, type SumoStrategy } from '../apps/web/src/sumo/strategy.js';
+import { trainMatch, trainingTip } from '../apps/web/src/sumo/training.js';
 import { fakeCanvas } from './helpers/desenho.js';
 
 const before = (globalThis as { document?: unknown }).document;
@@ -134,4 +135,21 @@ describe('a luta tem empurrão de verdade', () => {
     expect(['pushed', 'alone']).toContain(end.reason);
     if (one !== two) expect(end.winner).toBe('a');
   }, 60_000);
+});
+
+describe('treino contra a casa', () => {
+  it('dá sempre o mesmo resultado, e conta o placar', async () => {
+    const [mine, rival] = [packSumoRobot(house('navalha')), packSumoRobot(house('aprendiz'))];
+    const first = await trainMatch(mine, rival, 9);
+    expect(first).toMatchObject({ won: 2, lost: 0, winner: 'a', losses: [] });
+    expect(await trainMatch(mine, rival, 9)).toEqual(first);
+  }, 60_000);
+
+  it('a dica segue o motivo das derrotas', () => {
+    const lost = (...losses: ('pushed' | 'alone' | 'judge')[]) => [{ won: 0, lost: losses.length, winner: 'b' as const, losses }];
+    expect(trainingTip([{ won: 2, lost: 0, winner: 'a', losses: [] }])).toBeNull();
+    expect(trainingTip(lost('alone', 'pushed'))).toContain('sai sozinho');
+    expect(trainingTip(lost('pushed', 'pushed'))).toContain('empurrado');
+    expect(trainingTip(lost('judge'))).toContain('juiz');
+  });
 });

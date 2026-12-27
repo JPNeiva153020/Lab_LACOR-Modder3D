@@ -130,18 +130,3 @@ export function circuitThumb(
   }
   return result;
 }
-
-/** A peça sozinha, como ela aparece na bancada. */
-export const partCircuit = (componentId: string): ThumbCircuit => ({
-  parts: [
-    {
-      instanceId: 'thumb',
-      componentId,
-      label: '',
-      positionMm: [0, 0],
-      rotationDeg: 0,
-      attrs: { ...CATALOG_BY_ID[componentId]?.defaultAttrs },
-    },
-  ],
-  wires: [],
-});

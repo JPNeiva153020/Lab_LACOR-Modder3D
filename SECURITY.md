@@ -21,7 +21,8 @@ Se você encontrar uma vulnerabilidade de segurança neste repositório:
 - **Turmas e equipes:** as tabelas de turma e entrega não têm acesso direto; cada função confere o papel da pessoa. O aluno não vê colegas nem entregas dos outros, o professor só vê o que foi entregue, e só o dono compartilha ou exclui um projeto. Vinte códigos errados em uma hora travam novas tentativas. Ver `tests/nuvem-turmas.test.ts`.
 - **Link só para ver:** o endereço tem 122 bits sorteados, vai depois do `#` (não chega ao servidor do site) e o dono pode desligar. Quem abre passa pela mesma validação de um arquivo recebido e não grava nada.
 - **Menores e instituições:** a conta com responsável não lê nem grava nada até a autorização, por regra no banco. Quem cuida da instituição não vê projetos. Ver `tests/nuvem-instituicoes.test.ts`.
-- **Duelo:** só viajam o programa compilado e a ligação dos pinos, validados por esquema; um lado só recebe o robô do outro depois que os dois enviaram. Ver `tests/nuvem-duelo.test.ts`.
+- **Robôs de sumô:** cada pessoa só lê e grava os seus, até 24, por função do banco. Ver `tests/nuvem-robos.test.ts`.
+- **Duelo:** só viajam o nome, as peças, o programa compilado e a ligação dos pinos, nunca o código, validados por esquema; um lado só recebe o robô do outro depois que os dois enviaram. Ver `tests/nuvem-duelo.test.ts`.
 - **Chave da nuvem:** o build para se receber a chave secreta no lugar da pública.
 
 O build gera o arquivo `_headers`, que a Cloudflare aplica sozinha: impede que outro site mostre o laboratório dentro dele, entre outras proteções. Em outra hospedagem, configure os mesmos cabeçalhos.

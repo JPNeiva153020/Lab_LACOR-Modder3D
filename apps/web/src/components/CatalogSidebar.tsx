@@ -1,11 +1,26 @@
 import { useMemo, useState } from 'react';
 import { Box, Plus, Search, X } from 'lucide-react';
-import { CATALOG_COMPONENTS } from '@lacor/catalog';
-import { partCircuit } from '../scene/thumbnails.js';
+import { CATALOG_BY_ID, CATALOG_COMPONENTS } from '@lacor/catalog';
+import type { ThumbCircuit } from '../scene/thumbnails.js';
 import { mergeParts, usePartsStore } from '../parts/usePartsStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { Thumb } from './Thumb.js';
+
+/** A peça sozinha, como ela aparece na bancada. */
+const partCircuit = (componentId: string): ThumbCircuit => ({
+  parts: [
+    {
+      instanceId: 'thumb',
+      componentId,
+      label: '',
+      positionMm: [0, 0],
+      rotationDeg: 0,
+      attrs: { ...CATALOG_BY_ID[componentId]?.defaultAttrs },
+    },
+  ],
+  wires: [],
+});
 
 const CATEGORY_LABEL: Record<string, string> = {
   mcu: 'Microcontroladores',

@@ -103,11 +103,17 @@ export default defineConfig(({ mode }) => ({
   },
   worker: {
     format: 'es',
+    // O mesmo nome e conteúdo do pedaço da página: a física não é baixada duas vezes
+    rollupOptions: {
+      output: { manualChunks: (id) => (id.includes('node_modules/@dimforge/rapier3d-compat/') ? 'vendor-rapier' : undefined) },
+    },
   },
   build: {
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // Peças pequenas que todos usam: sem isto o Rollup as guarda dentro do Blockly, e a tela inicial o baixa inteiro
+          if (id.includes('commonjsHelpers') || id.includes('vite/preload-helper') || /node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
           if (id.includes('node_modules/three/')) return 'vendor-three';
           if (id.includes('node_modules/blockly/')) return 'vendor-blockly';
           if (id.includes('node_modules/@dimforge/rapier3d-compat/')) return 'vendor-rapier';
