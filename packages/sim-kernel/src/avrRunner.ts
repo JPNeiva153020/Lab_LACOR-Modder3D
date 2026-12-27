@@ -17,7 +17,7 @@ import {
   timer2Config,
   usart0Config,
 } from 'avr8js';
-import type { DebugVariable } from './arduinoCompiler.js';
+import type { DebugVariable, ServoSlot } from './arduinoCompiler.js';
 import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
@@ -124,6 +124,8 @@ export interface AvrRuntimeSnapshot {
   /** Fração do último passo em que o pino ficou em nível alto (0..1): é o PWM que o motor sente. */
   duty: Record<string, number>;
   servoAngleD9: number | null;
+  /** Ângulo pedido a cada servo, pelo pino do Arduino. */
+  servos: Record<string, number>;
 }
 
 const UCSR0A = 0xc0;
@@ -153,9 +155,16 @@ export class AvrSimulationRunner {
     D11: false,
     D12: false,
     D13: false,
+    A0: false,
+    A1: false,
+    A2: false,
+    A3: false,
+    A4: false,
+    A5: false,
   };
 
   private servoAngleD9: number | null = null;
+  private servoSlots: ServoSlot[] = [];
   private distanceCm = 50;
   private sonars: Array<SonarInput & { highSince: number | null; busy: boolean }> = [];
   private colors: Array<ColorInput & { high: boolean }> = [];
@@ -199,7 +208,10 @@ export class AvrSimulationRunner {
       }
       this.watchSonars();
     });
-    this.portC.addListener(() => this.watchSonars());
+    this.portC.addListener(() => {
+      for (let bit = 0; bit <= 5; bit++) this.trackPin(`A${bit}`, this.portC.pinState(bit) === PinState.High);
+      this.watchSonars();
+    });
     for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
 
     for (const color of this.colors) this.pulseColor(color);
@@ -308,7 +320,8 @@ export class AvrSimulationRunner {
     this.serialCallback = cb;
   }
 
-  loadWords(words: Uint16Array): number {
+  loadWords(words: Uint16Array, servos: ServoSlot[] = []): number {
+    this.servoSlots = servos;
     this.flashBytes.fill(0);
     this.flashWords.set(words.subarray(0, this.flashWords.length));
     this.initPeripherals();
@@ -316,6 +329,7 @@ export class AvrSimulationRunner {
   }
 
   loadIntelHex(hex: string): number {
+    this.servoSlots = [];
     this.flashBytes.fill(0);
     const bytes = parseIntelHex(hex, this.flashBytes);
     this.initPeripherals();
@@ -429,9 +443,20 @@ export class AvrSimulationRunner {
     }
 
     // Read ATmega328P GPIOR1/GPIOR2 registers written alongside Timer1 OCR1AL for D9 Servo
-    if (this.cpu.data[DATA_GPIOR2] === 0xa5) {
+    const slot = this.servoSlots.find((s) => s.pin === 9);
+    if (slot) {
+      if (this.cpu.data[slot.address + 1] === 0xa5) this.servoAngleD9 = this.cpu.data[slot.address];
+    } else if (this.servoSlots.length === 0 && this.cpu.data[DATA_GPIOR2] === 0xa5) {
       this.servoAngleD9 = Math.max(0, Math.min(180, this.cpu.data[DATA_GPIOR1]));
     }
+  }
+
+  private readServos(): Record<string, number> {
+    const { data } = this.cpu;
+    if (this.servoSlots.length === 0) return this.servoAngleD9 === null ? {} : { D9: this.servoAngleD9 };
+    return Object.fromEntries(
+      this.servoSlots.flatMap(({ pin, address }) => (data[address + 1] === 0xa5 ? [[pin >= 14 ? `A${pin - 14}` : `D${pin}`, data[address]]] : [])),
+    );
   }
 
   getState(): AvrRuntimeSnapshot {
@@ -441,6 +466,7 @@ export class AvrSimulationRunner {
       pins: { ...this.pins },
       duty: { ...this.duty },
       servoAngleD9: this.servoAngleD9,
+      servos: this.readServos(),
     };
   }
 }

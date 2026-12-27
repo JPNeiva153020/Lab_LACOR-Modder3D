@@ -20,6 +20,7 @@ import { createFrameLoop } from '../scene/frameLoop.js';
 import { mergePart, pickRaycaster } from '../scene/mergeStatic.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { simLiveState } from '../sim/simController.js';
+import { lampLevel, levelOf, spinSpeed, wiredOutputs, type PartOutputs } from '../sim/benchOutputs.js';
 import { audioEngine } from '../sim/audioEngine.js';
 
 const WIRE_QUICK_COLORS = ['#ef4444', '#1f2937', '#22c55e', '#eab308', '#38bdf8', '#a855f7'];
@@ -1086,23 +1087,28 @@ export function WorkbenchViewport() {
     window.addEventListener('pointerup', onPointerUp);
 
     // On-demand render loop: 0% GPU when idle or hidden; 60 FPS only when animating/simulating!
+    let outputsFor: unknown = null;
+    let outputs: Record<string, PartOutputs> = {};
     const renderLoop = () => {
       controls.update();
 
       if (partsGroupRef.current && (simLiveState.running || simLiveState.stepping)) {
         const d13High = Boolean(simLiveState.pins.D13);
-        const d5High = Boolean(simLiveState.pins.D5);
-        const d6High = Boolean(simLiveState.pins.D6);
-        const d8High = Boolean(simLiveState.pins.D8);
-        const targetAngle = simLiveState.servoAngleD9;
-        const hasBuzzer = useLabStore
-          .getState()
-          .project.circuit.parts.some((p) => p.componentId === 'indicator.buzzer.piezo');
-        audioEngine.setBuzzerActive(hasBuzzer && d8High, 2400);
+        const { project, ercReport } = useLabStore.getState();
+        if (outputsFor !== ercReport) {
+          outputsFor = ercReport;
+          outputs = wiredOutputs(project.circuit.parts, ercReport.netlist);
+        }
+        audioEngine.setBuzzerActive(
+          simLiveState.running && Object.values(outputs).some((o) => levelOf(o.sound, simLiveState) > 0.05),
+          2400,
+        );
 
         partsGroupRef.current.traverse((obj) => {
           const role = obj.userData?.dynamicRole as string | undefined;
           if (!role) return;
+          const out = outputs[obj.userData.partId as string];
+          const light = out?.lamps[0] ? lampLevel(out.lamps[0], simLiveState) : 0;
 
           if (role === 'uno_led_l' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshStandardMaterial;
@@ -1112,24 +1118,41 @@ export function WorkbenchViewport() {
             const burning = Boolean(obj.userData.burning);
             const baseB = Number(obj.userData.baseBrightness ?? 0.8);
             if (!burning) {
-              mat.emissiveIntensity = d13High ? 0.8 + baseB * 3.8 : 0.04;
+              mat.emissiveIntensity = 0.04 + light * (0.76 + baseB * 3.8);
             }
           } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshPhysicalMaterial;
             const burning = Boolean(obj.userData.burning);
             const baseB = Number(obj.userData.baseBrightness ?? 0.8);
             if (!burning) {
-              mat.emissiveIntensity = d13High ? 0.14 + baseB * 0.65 : 0.02;
+              mat.emissiveIntensity = 0.02 + light * (0.12 + baseB * 0.65);
             }
-          } else if (role === 'servo_horn' && targetAngle !== null) {
-            const targetRad = THREE.MathUtils.degToRad(targetAngle - 90);
+          } else if (role === 'lamp' && obj instanceof THREE.Mesh) {
+            const mat = obj.material as THREE.MeshStandardMaterial;
+            const of = (name: string) => {
+              const lamp = out?.lamps.find((l) => l.name === name);
+              return lamp ? lampLevel(lamp, simLiveState) : 0;
+            };
+            if (obj.userData.lamp === 'rgb') {
+              const [r, g, b] = [of('red'), of('green'), of('blue')];
+              mat.emissive.setRGB(r, g, b);
+              mat.emissiveIntensity = r + g + b > 0 ? 2.2 : 0;
+            } else mat.emissiveIntensity = of(obj.userData.lamp as string) * 2.6;
+          } else if (role === 'spin' && out?.spin) {
+            const speed = spinSpeed(out.spin, simLiveState);
+            if (obj.userData.axis === 'x') obj.rotation.x += speed * 0.7;
+            else {
+              // Vibração: treme em volta do lugar
+              obj.userData.home ??= obj.position.clone();
+              const home = obj.userData.home as THREE.Vector3;
+              const phase = simLiveState.simTimeMs * 0.9;
+              obj.position.set(home.x + Math.sin(phase) * 0.35 * speed, home.y, home.z + Math.cos(phase * 1.3) * 0.35 * speed);
+            }
+          } else if (role === 'servo_horn' && out?.servo && simLiveState.servos[out.servo] !== undefined) {
+            const targetRad = THREE.MathUtils.degToRad(simLiveState.servos[out.servo] - 90);
             obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
-          } else if (role === 'tt_wheel') {
-            if (d5High && !d6High) {
-              obj.rotation.z -= 0.16;
-            } else if (d6High && !d5High) {
-              obj.rotation.z += 0.16;
-            }
+          } else if (role === 'tt_wheel' && out?.spin) {
+            obj.rotation.z -= 0.16 * spinSpeed(out.spin, simLiveState);
           }
         });
       }

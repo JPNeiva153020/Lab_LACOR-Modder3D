@@ -4,6 +4,7 @@ import type {
   PinSpec,
   Wire,
 } from '@lacor/schema';
+import { LEADED_PARTS } from '@lacor/catalog';
 import { UnionFind } from './unionFind.js';
 
 export function makePinKey(partId: string, pinId: string): string {
@@ -82,7 +83,7 @@ export function buildNetlist(
         } else {
           bbGroupFirstKey.set(groupKey, key);
         }
-        if (manifest.category === 'base') {
+        if (part.componentId.startsWith('base.')) {
           const [wx, wz] = getPinWorldXZ(part, spec);
           breadboardHoles.push({ wx, wz, key });
         }
@@ -95,7 +96,7 @@ export function buildNetlist(
     const couplingCategories = new Set(['passive', 'indicator', 'sensor']);
     for (const part of parts) {
       const manifest = catalog[part.componentId];
-      if (!manifest || !couplingCategories.has(manifest.category)) continue;
+      if (!manifest || !(couplingCategories.has(manifest.category) || LEADED_PARTS.has(part.componentId))) continue;
 
       for (const spec of manifest.pins) {
         const [wx, wz] = getPinWorldXZ(part, spec);
@@ -168,9 +169,7 @@ export function buildNetlist(
     for (const entry of entries) {
       pinToNetId[entry.key] = netId;
       const isMcu = entry.manifest.category === 'mcu';
-      const isExternalPowerSource =
-        entry.part.componentId === 'power.battery.4xaa' ||
-        entry.part.componentId === 'power.battery.lipo2s';
+      const isExternalPowerSource = entry.part.componentId.startsWith('power.');
 
       if (entry.spec.type === 'ground' && (isMcu || isExternalPowerSource)) {
         hasGround = true;

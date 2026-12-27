@@ -16,6 +16,9 @@ export interface SimLiveRef {
   simTimeMs: number;
   pins: Record<string, boolean>;
   servoAngleD9: number | null;
+  /** Fração do tempo em nível alto, por pino: é o brilho do LED e a força do motor. */
+  duty: Record<string, number>;
+  servos: Record<string, number>;
 }
 
 /**
@@ -28,6 +31,8 @@ export const simLiveState: SimLiveRef = {
   simTimeMs: 0,
   pins: { D13: false, D9: false },
   servoAngleD9: null,
+  duty: {},
+  servos: {},
 };
 
 /** Amostras analógicas guardadas por canal. */
@@ -116,7 +121,7 @@ class SimController {
     if (!res.ok) return res;
     this.serialBuffer = '';
     this.pendingLines = [];
-    this.runner.loadWords(res.flashWords);
+    this.runner.loadWords(res.flashWords, res.debug.servos);
     this.debugInfo = res.debug;
     this.syncLiveFromRunner();
     return {
@@ -251,6 +256,8 @@ class SimController {
     simLiveState.simTimeMs = snap.simTimeMs;
     simLiveState.pins = snap.pins;
     simLiveState.servoAngleD9 = snap.servoAngleD9;
+    simLiveState.duty = snap.duty;
+    simLiveState.servos = snap.servos;
     return snap;
   }
 
@@ -268,6 +275,8 @@ class SimController {
     simLiveState.simTimeMs = snap.simTimeMs;
     simLiveState.pins = snap.pins;
     simLiveState.servoAngleD9 = snap.servoAngleD9;
+    simLiveState.duty = snap.duty;
+    simLiveState.servos = snap.servos;
     return snap;
   }
 }

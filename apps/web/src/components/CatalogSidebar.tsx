@@ -38,8 +38,11 @@ const CATEGORY_PILLS: Array<{ id: string; label: string }> = [
   { id: 'actuator', label: 'Atuadores' },
   { id: 'indicator', label: 'Sinal' },
   { id: 'passive', label: 'Passivos' },
-  { id: 'base', label: 'Base' },
+  { id: 'base', label: 'Energia' },
 ];
+
+/** Sem acentos, para "rele" achar "Relé". */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 export function CatalogSidebar() {
   const leftOpen = useLabStore((s) => s.leftOpen);
@@ -55,12 +58,12 @@ export function CatalogSidebar() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const words = plain(query).split(/\s+/).filter(Boolean);
     return all.filter((comp) => {
       if (categoryFilter !== 'all' && comp.category !== categoryFilter) return false;
-      if (!q) return true;
-      const hay = `${comp.name} ${comp.shortName} ${comp.id} ${comp.description} ${CATEGORY_LABEL[comp.category] ?? ''}`.toLowerCase();
-      return hay.includes(q);
+      if (words.length === 0) return true;
+      const hay = plain(`${comp.name} ${comp.shortName} ${comp.id} ${comp.description} ${CATEGORY_LABEL[comp.category] ?? ''}`);
+      return words.every((w) => hay.includes(w));
     });
   }, [all, query, categoryFilter]);
 

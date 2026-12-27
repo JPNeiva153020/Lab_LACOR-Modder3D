@@ -1,4 +1,4 @@
-import { CATALOG_BY_ID } from '@lacor/catalog';
+import { isSimulatedBoard, CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
 import {
   DEFAULT_SUMO_BUILD,
@@ -57,7 +57,7 @@ const MOTOR: Record<MotorPresetId, SumoMotorId> = { n20_600rpm: 'hp50', n20_200r
 /** Prepara o robô de um projeto, ou explica o que falta para ele lutar. */
 export function packDuelRobot(project: LacorProjectV2): DuelRobot {
   const { parts, wires, firmwaresByMcuId } = project.electronics;
-  const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
+  const uno = parts.find((p) => isSimulatedBoard(p.componentId));
   const code = uno && firmwaresByMcuId[uno.instanceId]?.code;
   if (!code) throw new Error('Este projeto não tem um Arduino com código. O modelo Mini-Sumô já vem pronto para lutar.');
   const { netlist } = runErc(parts, wires, CATALOG_BY_ID);

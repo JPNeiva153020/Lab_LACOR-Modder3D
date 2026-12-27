@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CircuitPartInstance, ComponentManifest, PinSpec } from '@lacor/schema';
-import { getResistorColorBands, isCustomPart } from '@lacor/catalog';
+import { CATALOG_BY_ID, LEADED_PARTS, getResistorColorBands, isCustomPart } from '@lacor/catalog';
 import type { LedEvalState, PartAlertKind } from '@lacor/circuit-core';
 import {
   getArduinoUnoSilkscreen,
@@ -22,6 +22,7 @@ import {
   getOledSsd1306Texture,
   getSht31Silkscreen,
 } from './silkscreen.js';
+import { buildMorePart, hasLook } from './morePartsBuilder.js';
 import {
   applyPlanarTopUVs,
   can,
@@ -183,6 +184,7 @@ function addPinHitboxes(
       manifest.id === 'sensor.color.tcs3200' ||
       SMALL_MODULES.has(manifest.id) ||
       isCustomPart(manifest.id) ||
+      (hasLook(manifest.id) && !LEADED_PARTS.has(manifest.id)) ||
       manifest.id === 'module.level_shifter.4ch'
     ) {
       // Male gold header pin + silver solder fillet cone
@@ -207,6 +209,7 @@ function addPinHitboxes(
         manifest.id === 'sensor.color.tcs3200' ||
         SMALL_MODULES.has(manifest.id) ||
         isCustomPart(manifest.id) ||
+        hasLook(manifest.id) ||
         manifest.id === 'input.potentiometer.10k' ||
         manifest.id === 'driver.l298n' ||
         manifest.id === 'actuator.motor.tt' ||
@@ -2380,7 +2383,8 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
       buildIrLineBar5Ch(group, part);
       break;
     default: {
-      buildCustomPart(group, part, manifest);
+      if (hasLook(manifest.id)) buildMorePart(group, part, manifest, makeCanvasTexture);
+      else buildCustomPart(group, part, manifest);
     }
   }
 
@@ -2435,6 +2439,7 @@ const THT_BREADBOARD_PARTS = new Set([
   'indicator.led.5mm',
   'input.button.tactile',
   'indicator.buzzer.piezo',
+  ...LEADED_PARTS,
 ]);
 
 export function getPartBaseYOffset(
@@ -2572,6 +2577,9 @@ export function formatBreadboardGroupLabel(group: string): string {
 /**
  * Snaps THT parts (Resistor / LED) directly onto exact breadboard sockets when dragged over a breadboard.
  */
+/** As duas fileiras caem em furos com a peça bem no meio da protoboard? */
+const rowsOnGrid = (rows: Set<number>): boolean => [...rows].every((z) => Math.abs((((Math.abs(z) - 3.81) / 2.54) % 1) - 0) < 0.05);
+
 export function snapPartToBreadboardIfOver(
   part: CircuitPartInstance,
   rawPos: [number, number],
@@ -2587,10 +2595,9 @@ export function snapPartToBreadboardIfOver(
       const lx = rawPos[0] - bx;
       const lz = rawPos[1] - bz;
       if (Math.abs(lx) <= 40 && Math.abs(lz) <= 26) {
-        const isHalfCol =
-          part.componentId === 'indicator.led.5mm' ||
-          part.componentId === 'indicator.buzzer.piezo' ||
-          part.componentId === 'passive.capacitor.electrolytic';
+        const pins = CATALOG_BY_ID[part.componentId]?.pins ?? [];
+        // Pernas em meio passo: o centro da peça cai entre duas colunas
+        const isHalfCol = pins.length > 0 && Math.abs((Math.abs(pins[0].posMm[0]) / PITCH) % 1 - 0.5) < 0.2;
         const isButton = part.componentId === 'input.button.tactile';
         const horizontal = part.rotationDeg % 180 === 0;
         let snappedLx: number;
@@ -2608,6 +2615,11 @@ export function snapPartToBreadboardIfOver(
             pos: [Number((bx + snappedLx).toFixed(2)), Number(bz.toFixed(2))],
             snappedToBreadboard: true,
           };
+        }
+        // Placas e displays com duas fileiras de pernas ficam sobre o canal central
+        const rows = new Set(pins.map((p) => p.posMm[2]));
+        if (!isButton && LEADED_PARTS.has(part.componentId) && rows.size === 2) {
+          return { pos: [Number((bx + snappedLx).toFixed(2)), Number((bz + 1.27 * (rowsOnGrid(rows) ? 0 : 1)).toFixed(2))], snappedToBreadboard: true };
         }
         // Snap Z to closest main row (a-e or f-j)
         const candidateRows = [

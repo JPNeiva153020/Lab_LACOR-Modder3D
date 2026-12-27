@@ -3,6 +3,16 @@ import { CATALOG_BY_ID } from './components.js';
 
 export { CATALOG_COMPONENTS, CATALOG_BY_ID } from './components.js';
 export { CUSTOM_PART_PREFIX, isCustomPart, setCustomParts } from './customParts.js';
+export {
+  LEADED_PARTS,
+  MOTOR_DRIVERS,
+  PART_BEHAVIOR,
+  isSimulatedBoard,
+  ldrOhms,
+  type PartBehavior,
+  type PartControl,
+} from './partBehavior.js';
+export { MORE_PARTS } from './moreParts.js';
 export { LACOR_PRESETS } from './presets.js';
 export {
   getResistorColorBands,

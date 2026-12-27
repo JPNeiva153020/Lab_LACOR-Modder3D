@@ -1,3 +1,4 @@
+import { isSimulatedBoard } from '@lacor/catalog';
 import { useEffect, useMemo, useState } from 'react';
 import { Download, Pause, Play } from 'lucide-react';
 import type { PinTrace } from '@lacor/sim-kernel';
@@ -158,7 +159,7 @@ export function PinScope() {
   const netlist = useLabStore((s) => s.ercReport.netlist);
   /** Peça ligada a cada pino do Uno. */
   const wired = useMemo(() => {
-    const uno = parts.find((p) => p.componentId === 'board.arduino.uno');
+    const uno = parts.find((p) => isSimulatedBoard(p.componentId));
     const names: Record<string, string> = {};
     for (const net of netlist.nets) {
       const other = net.pins.find((p) => p.partId !== uno?.instanceId && p.manifest.category !== 'base');

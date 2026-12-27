@@ -1,9 +1,8 @@
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type NetlistResult } from '@lacor/circuit-core';
+import { MOTOR_DRIVERS, isSimulatedBoard } from '@lacor/catalog';
 import { wiredCamera, type WiredCamera } from './serialCamera.js';
 
-const UNO = 'board.arduino.uno';
-const DRIVER = 'driver.l298n';
 const LINE_BAR = 'sensor.ir.line_5ch';
 const TT_MOTOR = 'actuator.motor.tt';
 
@@ -25,13 +24,13 @@ export interface RobotWiring {
   missing: string[];
 }
 
-/** OUT1/OUT2 movem a roda esquerda; OUT3/OUT4, a direita. */
+/** O primeiro canal da ponte H move a roda esquerda; o segundo, a direita. */
 export function resolveRobotWiring(
   parts: CircuitPartInstance[],
   netlist: NetlistResult,
 ): RobotWiring {
-  const uno = parts.find((p) => p.componentId === UNO);
-  const driver = parts.find((p) => p.componentId === DRIVER);
+  const uno = parts.find((p) => isSimulatedBoard(p.componentId));
+  const driver = parts.find((p) => p.componentId in MOTOR_DRIVERS);
   const bar = parts.find((p) => p.componentId === LINE_BAR);
   const missing: string[] = [];
 
@@ -47,11 +46,12 @@ export function resolveRobotWiring(
   let motors: RobotWiring['motors'] = null;
   if (!driver) missing.push('Coloque uma ponte H L298N para mover as rodas');
   else {
-    const powered = net(driver, 'V12')?.pins.some((p) => p.part.componentId.startsWith('power.')) ?? false;
-    if (!powered) missing.push('Ligue a bateria (+) no 12V da ponte H');
+    const spec = MOTOR_DRIVERS[driver.componentId];
+    const powered = net(driver, spec.supply)?.pins.some((p) => p.part.componentId.startsWith('power.')) ?? false;
+    if (!powered) missing.push(`Ligue a bateria (+) no ${spec.supply === 'V12' ? '12V' : spec.supply} da ponte H`);
     if (!grounded(driver)) missing.push('Una o GND da ponte H ao GND do Arduino');
 
-    const channel = (side: string, a: string, b: string, inA: string, inB: string): MotorChannel => {
+    const channel = (side: string, { inputs: [inA, inB], outputs: [a, b] }: (typeof spec.channels)[number]): MotorChannel => {
       const off = { forward: null, reverse: null };
       const reaches = (out: string, motorPin: string) =>
         net(driver, out)?.pins.some((p) => p.part.componentId === TT_MOTOR && p.pinId === motorPin) ?? false;
@@ -68,8 +68,8 @@ export function resolveRobotWiring(
       return direct ? { forward: pins[0], reverse: pins[1] } : { forward: pins[1], reverse: pins[0] };
     };
     motors = {
-      left: channel('esquerdo', 'OUT1', 'OUT2', 'IN1', 'IN2'),
-      right: channel('direito', 'OUT3', 'OUT4', 'IN3', 'IN4'),
+      left: channel('esquerdo', spec.channels[0]),
+      right: channel('direito', spec.channels[1]),
     };
   }
 

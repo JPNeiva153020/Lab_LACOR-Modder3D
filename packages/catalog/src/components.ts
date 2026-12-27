@@ -1,4 +1,5 @@
 import { ComponentManifestSchema, type ComponentManifest, type PinSpec } from '@lacor/schema';
+import { MORE_PARTS } from './moreParts.js';
 
 const PITCH = 2.54;
 
@@ -127,7 +128,7 @@ function buildArduinoUnoPins(): PinSpec[] {
     { id: '5V', name: '5V', type: 'power', nominalVoltageV: 5.0, maxCurrentMa: 500, x: -2.54 },
     { id: 'GND_1', name: 'GND', type: 'ground', nominalVoltageV: 0, x: 0.0 },
     { id: 'GND_2', name: 'GND', type: 'ground', nominalVoltageV: 0, x: 2.54 },
-    { id: 'VIN', name: 'VIN (7-12V)', type: 'power', nominalVoltageV: 9.0, x: 5.08 },
+    { id: 'VIN', name: 'VIN (7-12V)', type: 'power', x: 5.08 },
   ];
 
   for (const p of powerOrder) {
@@ -257,7 +258,7 @@ const rawCatalog: ComponentManifest[] = [
     shortName: 'Heltec V3',
     description: 'ESP32-S3 + rádio LoRa SX1262 + display OLED 0.96" I²C (GPIO17/18). Lógica estrita 3,3V.',
     category: 'mcu',
-    tier: 'pro',
+    tier: 'free',
     physical: {
       dimensionsMm: { width: 50.2, depth: 25.5, height: 10.2 },
       massGrams: 15.0,
@@ -336,7 +337,7 @@ const rawCatalog: ComponentManifest[] = [
     shortName: 'SHT31',
     description: 'Sensor digital de temperatura e umidade I²C (0x44/0x45). Limite absoluto em SDA/SCL: VDD + 0,3V.',
     category: 'sensor',
-    tier: 'pro',
+    tier: 'free',
     physical: {
       dimensionsMm: { width: 18.0, depth: 13.0, height: 4.5 },
       massGrams: 2.0,
@@ -363,7 +364,7 @@ const rawCatalog: ComponentManifest[] = [
     shortName: 'Servo MG995',
     description: 'Servo de alto torque (10 kgf·cm @ 6V) usado no Braço LACOR. Corrente de stall até 1,2 A.',
     category: 'actuator',
-    tier: 'pro',
+    tier: 'free',
     physical: {
       dimensionsMm: { width: 40.7, depth: 19.7, height: 42.9 },
       massGrams: 55.0,
@@ -773,7 +774,7 @@ const rawCatalog: ComponentManifest[] = [
     description:
       'Conversor bidirecional I²C/UART de 4 canais (BSS138) para integrar com segurança Arduino Uno (5V) e Heltec/SHT31 (3,3V).',
     category: 'sensor',
-    tier: 'pro',
+    tier: 'free',
     physical: {
       dimensionsMm: { width: 15.2, depth: 12.7, height: 3.5 },
       massGrams: 2.0,
@@ -932,7 +933,7 @@ const rawCatalog: ComponentManifest[] = [
   },
 ];
 
-export const CATALOG_COMPONENTS: ComponentManifest[] = rawCatalog.map((item) =>
+export const CATALOG_COMPONENTS: ComponentManifest[] = [...rawCatalog, ...MORE_PARTS].map((item) =>
   ComponentManifestSchema.parse(item),
 );
 

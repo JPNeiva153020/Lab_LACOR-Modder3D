@@ -49,6 +49,13 @@ export interface SketchDebugInfo {
   /** Endereço de máquina → linha do código, no início de cada comando. */
   lines: Map<number, number>;
   variables: DebugVariable[];
+  /** Servos do código: pino e onde fica o ângulo pedido (o byte seguinte marca que já houve um write). */
+  servos: ServoSlot[];
+}
+
+export interface ServoSlot {
+  pin: number;
+  address: number;
 }
 
 export interface CompileResultErr {
@@ -225,7 +232,8 @@ class Compiler {
   private readonly usesPwm: boolean;
   /** Endereços do relógio (millis, fração, estouros), quando o código usa o tempo. */
   private readonly clock: { ms: number; fraction: number; overflows: number } | null;
-  private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [] };
+  private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [], servos: [] };
+  private readonly servoAddress = new Map<string, number>();
   private readonly debugBySymbol = new Map<Sym, DebugVariable>();
   private readonly staticInits: Array<() => void> = [];
   /** Para onde vão as letras: endereço (0 = Serial) e quantas ainda cabem. */
@@ -339,6 +347,14 @@ class Compiler {
       });
     }
     return this.register(decl);
+  }
+
+  private servoSlot(name: string, line: number): number {
+    const known = this.servoAddress.get(name);
+    if (known !== undefined) return known;
+    const address = this.allocate(2, line);
+    this.servoAddress.set(name, address);
+    return address;
   }
 
   private allocate(bytes: number, line: number): number {
@@ -1267,17 +1283,24 @@ class Compiler {
     } else if (this.sketch.servos.has(e.object)) {
       if (e.name === 'attach') {
         this.arity(e, 1, 3);
-        if (this.constant(e.args[0]) !== 9) {
-          throw new SketchError('o simulador só move servo ligado ao pino 9.', e.line);
+        const pin = this.constant(e.args[0]);
+        if (pin === null || pin < 2 || pin > 19) {
+          throw new SketchError('o servo precisa de um pino fixo, de D2 a D13 ou de A0 a A5.', e.line);
         }
-        asm.sbi(0x04, 1);
-        this.features.add('Servo PWM D9');
+        if (pin === 9) asm.sbi(0x04, 1);
+        const slot = { pin, address: this.servoSlot(e.object, e.line) };
+        if (!this.debug.servos.some((s) => s.address === slot.address)) this.debug.servos.push(slot);
+        this.features.add(`Servo PWM ${pin >= 14 ? `A${pin - 14}` : `D${pin}`}`);
         return false;
       }
       if (e.name === 'write') {
         this.arity(e, 1);
         this.value(e.args[0]);
         asm.call(this.routine('servoWrite'));
+        const address = this.servoSlot(e.object, e.line);
+        asm.sts(address, 24);
+        asm.ldi(25, 0xa5);
+        asm.sts(address + 1, 25);
         this.features.add('Servo PWM');
         return false;
       }
@@ -2319,8 +2342,8 @@ class Compiler {
         asm.ldi(24, 180);
         asm.place(ok);
         asm.sts(GPIOR1_SERVO, 24);
-        asm.ldi(24, 0xa5);
-        asm.sts(GPIOR2_SERVO_ON, 24);
+        asm.ldi(25, 0xa5);
+        asm.sts(GPIOR2_SERVO_ON, 25);
         asm.ret();
         return;
       }
