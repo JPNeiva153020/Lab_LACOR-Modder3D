@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cloudErrorText, history } from '../cloud/classes.js';
+import { useCloudStore } from '../cloud/useCloudStore.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { ConfirmButton } from './ConfirmButton.js';
 
@@ -14,6 +15,8 @@ type Versions = Awaited<ReturnType<typeof history.versions>>;
 
 /** O que foi excluído da conta nos últimos 30 dias. */
 export function TrashPanel() {
+  const root = useRef<HTMLDetailsElement>(null);
+  const sync = useCloudStore((s) => s.sync);
   const [items, setItems] = useState<Trash | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = async () => {
@@ -24,6 +27,10 @@ export function TrashPanel() {
       setError(cloudErrorText(err));
     }
   };
+  // Aberta, acompanha o que acabou de ser excluído e só agora chegou à conta.
+  useEffect(() => {
+    if (sync === 'synced' && root.current?.open) void load();
+  }, [sync]);
   const erase = async (id: string | null) => {
     try {
       await history.erase(id);
@@ -41,7 +48,7 @@ export function TrashPanel() {
     }
   };
   return (
-    <details data-testid="trash" className="mt-6 text-[13px]" onToggle={(e) => e.currentTarget.open && void load()}>
+    <details ref={root} data-testid="trash" className="mt-6 text-[13px]" onToggle={(e) => e.currentTarget.open && void load()}>
       <summary className="cursor-pointer text-ink-2 hover:text-ink">Lixeira da conta</summary>
       <div className="pt-3 space-y-2">
         {error && (
