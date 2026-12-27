@@ -117,11 +117,11 @@ export function PhonePad({ code, side }: { code: string; side: DuelSide }) {
       <div className="flex-1 min-h-0 flex">
         {thumbs ? (
           <>
-            <Joystick key="f" label="Frente e ré" axis="forward" size={190} color={color} className="flex-1" onMove={(f) => set({ f: quantize(f) })} />
-            <Joystick key="t" label="Virar" axis="turn" size={190} color={color} className="flex-1" onMove={(_, t) => set({ t: quantize(t) })} />
+            <Joystick key="f" label="Frente e ré" axis="forward" size={190} color={color} className="relative flex-1" onMove={(f) => set({ f: quantize(f) })} />
+            <Joystick key="t" label="Virar" axis="turn" size={190} color={color} className="relative flex-1" onMove={(_, t) => set({ t: quantize(t) })} />
           </>
         ) : (
-          <Joystick label="Alavanca do robô" size={220} color={color} className="flex-1" onMove={(f, t) => set({ f: quantize(f), t: quantize(t) })} />
+          <Joystick label="Alavanca do robô" size={220} color={color} className="relative flex-1" onMove={(f, t) => set({ f: quantize(f), t: quantize(t) })} />
         )}
       </div>
       <footer className="px-4 pb-4 flex items-center justify-between gap-3">

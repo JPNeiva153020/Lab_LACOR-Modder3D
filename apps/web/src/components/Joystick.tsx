@@ -4,6 +4,7 @@ interface Props {
   label: string;
   /** both: uma alavanca só. As outras andam numa direção, para jogar com os dois polegares. */
   axis?: 'both' | 'forward' | 'turn';
+  /** Precisa posicionar a caixa: relative ou absolute. */
   className?: string;
   size?: number;
   color?: string;
@@ -14,7 +15,7 @@ const DEAD = 0.12;
 const free = (v: number) => (Math.abs(v) < DEAD ? 0 : v);
 
 /** Alavanca na tela: o ponto onde o dedo encosta é o centro. */
-export function Joystick({ label, axis = 'both', className = '', size = 132, color = 'var(--color-accent)', onMove }: Props) {
+export function Joystick({ label, axis = 'both', className = 'relative', size = 132, color = 'var(--color-accent)', onMove }: Props) {
   const [at, setAt] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const start = useRef<{ id: number; x: number; y: number } | null>(null);
   const reach = size / 2 - 18;
@@ -28,7 +29,7 @@ export function Joystick({ label, axis = 'both', className = '', size = 132, col
     <div
       role="group"
       aria-label={label}
-      className={`relative touch-none select-none ${className}`}
+      className={`touch-none select-none ${className}`}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (start.current) return;

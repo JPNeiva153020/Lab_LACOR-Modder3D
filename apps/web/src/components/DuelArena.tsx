@@ -353,9 +353,9 @@ export function DuelArena() {
             <ArrowLeft className="w-4 h-4" />
           </button>
         )}
-        <h2 className="text-[14px] font-medium whitespace-nowrap">{editing ? 'Oficina de sumô' : 'Duelo de sumô'}</h2>
+        <h2 className={`text-[14px] font-medium whitespace-nowrap ${!editing && !fight && !roomId ? 'max-sm:sr-only' : ''}`}>{editing ? 'Oficina de sumô' : 'Duelo de sumô'}</h2>
         {!editing && !fight && !roomId && (
-          <div role="group" aria-label="Tipo de disputa" className="ml-2 flex gap-1">
+          <div role="group" aria-label="Tipo de disputa" className="sm:ml-2 flex gap-1">
             {(
               [
                 ['free', 'Luta livre'],
@@ -363,7 +363,7 @@ export function DuelArena() {
                 ['league', 'Torneio'],
               ] as const
             ).map(([id, name]) => (
-              <button key={id} type="button" data-testid={`duel-mode-${id}`} aria-pressed={mode === id} onClick={() => setMode(id)} className={`h-9 px-3 rounded ${mode === id ? 'bg-raised font-medium' : 'text-ink-2 hover:text-ink'}`}>
+              <button key={id} type="button" data-testid={`duel-mode-${id}`} aria-pressed={mode === id} onClick={() => setMode(id)} className={`h-9 px-3 rounded whitespace-nowrap ${mode === id ? 'bg-raised font-medium' : 'text-ink-2 hover:text-ink'}`}>
                 {name}
               </button>
             ))}

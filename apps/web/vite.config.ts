@@ -76,7 +76,7 @@ export const HOMES = ['lab-lacor.pages.dev', 'localhost', '127.0.0.1', '[::1]'];
 const COPY_NOTE = [
   'Cópia não autorizada',
   'Este sistema é o Lab LACOR Modder3D, de João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados.',
-  'Ele foi copiado para um endereço que não é o dele, por isso não abre aqui. O endereço desta cópia foi registrado.',
+  'Ele foi copiado para um endereço que não é o dele, por isso não abre aqui. O endereço desta cópia pode ser registrado.',
   'O sistema verdadeiro está em https://lab-lacor.pages.dev',
 ].join('\n');
 
