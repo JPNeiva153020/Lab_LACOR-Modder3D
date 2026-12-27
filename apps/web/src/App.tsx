@@ -33,6 +33,8 @@ const AssemblyStudio = lazy(() =>
 const ArenaStudio = lazy(() =>
   import('./components/ArenaStudio.js').then((m) => ({ default: m.ArenaStudio })),
 );
+const ChallengeStage = lazy(() => import('./components/ChallengeStage.js').then((m) => ({ default: m.ChallengeStage })));
+const ChallengePanel = lazy(() => import('./components/ChallengePanel.js').then((m) => ({ default: m.ChallengePanel })));
 const DuelArena = lazy(() => import('./components/DuelArena.js').then((m) => ({ default: m.DuelArena })));
 const LegoStudio = lazy(() =>
   import('./components/LegoStudio.js').then((m) => ({ default: m.LegoStudio })),
@@ -50,6 +52,10 @@ export function App() {
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const stage = useUiStore((s) => s.stage);
+  const inChallenge = useProjectStore((s) => s.currentChallenge !== null);
+  /** No projeto de cenário, o guia usa a coluna toda até a pessoa escolher uma peça ou abrir a conferência. */
+  const picking = useLabStore((s) => s.selectedPartId !== null || s.selectedWireId !== null || s.rightTab === 'erc');
   const duelOpen = useUiStore((s) => s.duelOpen);
   const tourStep = useUiStore((s) => s.tourStep);
   const appearanceOpen = useUiStore((s) => s.appearanceOpen);
@@ -92,7 +98,7 @@ export function App() {
         ui.setPaletteOpen(!ui.paletteOpen);
         return;
       }
-      if (ui.paletteOpen || ui.duelOpen || ui.tourStep !== null || project.homeOpen) return;
+      if (ui.paletteOpen || ui.duelOpen || ui.stage || ui.tourStep !== null || project.homeOpen) return;
 
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -162,9 +168,14 @@ export function App() {
                 </Suspense>
                 <BenchContextBar />
               </div>
-              <div className={`shrink-0 flex flex-col min-h-0 ${currentMissionId ? 'w-[292px]' : ''}`}>
+              <div className={`shrink-0 flex flex-col min-h-0 ${currentMissionId || inChallenge ? 'w-[292px]' : ''}`}>
                 <MissionPanel key={currentId} />
-                <RightInspector />
+                {inChallenge && (
+                  <Suspense fallback={null}>
+                    <ChallengePanel key={`${currentId}-projeto`} />
+                  </Suspense>
+                )}
+                {(!inChallenge || picking) && <RightInspector />}
               </div>
             </main>
             <Suspense fallback={<div className="h-9 shrink-0 bg-panel border-t border-line" />}>
@@ -261,6 +272,11 @@ export function App() {
       {duelOpen && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo o dojô…</div>}>
           <DuelArena />
+        </Suspense>
+      )}
+      {stage && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo a casa…</div>}>
+          <ChallengeStage />
         </Suspense>
       )}
       {tourStep !== null && ready && <Tour step={tourStep} />}

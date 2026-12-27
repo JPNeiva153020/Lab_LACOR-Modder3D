@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Blocks, Box, Check, CircuitBoard, Circle, GraduationCap, Route, Swords, X, type LucideIcon } from 'lucide-react';
+import { Blocks, Box, Check, BookOpen, CircuitBoard, Circle, MapPinHouse, Route, Swords, X, type LucideIcon } from 'lucide-react';
 import { readCompletedMissions } from '../project/missions.js';
 import { PROJECT_TEMPLATES } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
-import { useUiStore } from '../store/useUiStore.js';
+import { useUiStore, type HomePage } from '../store/useUiStore.js';
 import { tourSeen } from './Tour.js';
 
 /** Abre um modelo já no estúdio em que a pessoa quer trabalhar. */
@@ -15,9 +15,23 @@ async function openIn(templateId: string, tab: WorkspaceTab): Promise<void> {
   await useProjectStore.getState().createFromTemplate(template);
   if (!useProjectStore.getState().homeOpen) useLabStore.getState().setWorkspaceTab(tab);
 }
-const goTo = (area: 'training' | 'projects') => useUiStore.getState().setHomeArea(area);
+const goTo = (area: HomePage) => useUiStore.getState().setHomeArea(area);
 
 const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: () => void }[] = [
+  {
+    id: 'scenario',
+    icon: MapPinHouse,
+    title: 'Resolver um problema real',
+    text: 'Entre em uma casa em 3D, escolha a peça e o lugar, monte e programe.',
+    run: () => goTo('scenarios'),
+  },
+  {
+    id: 'learn',
+    icon: BookOpen,
+    title: 'Aprender do zero',
+    text: 'Aulas curtas em módulos, guia de cada peça e um quiz no fim.',
+    run: () => goTo('learn'),
+  },
   {
     id: 'circuit',
     icon: CircuitBoard,
@@ -52,13 +66,6 @@ const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: (
     title: 'Programar EV3 ou SPIKE',
     text: 'Monte o caminho do robô com blocos ou Python.',
     run: () => void openIn('lego-spike', 'lego'),
-  },
-  {
-    id: 'learn',
-    icon: GraduationCap,
-    title: 'Aprender passo a passo',
-    text: 'Missões curtas. O sistema confere se deu certo.',
-    run: () => goTo('training'),
   },
 ];
 

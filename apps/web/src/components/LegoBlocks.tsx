@@ -204,7 +204,7 @@ export default function LegoBlocks({ config, onChange }: Props) {
           </button>
         </div>
       )}
-      <div ref={containerRef} data-testid="lego-blocks" className="w-full flex-1 min-h-0 overflow-hidden" />
+      <div ref={containerRef} data-testid="lego-blocks" className="isolate w-full flex-1 min-h-0 overflow-hidden" />
     </div>
   );
 }

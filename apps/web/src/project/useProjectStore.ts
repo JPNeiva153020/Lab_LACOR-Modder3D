@@ -52,6 +52,8 @@ interface ProjectState {
   currentId: string | null;
   currentName: string;
   currentMissionId: string | null;
+  /** Projeto de cenário aberto, com as escolhas feitas nele. */
+  currentChallenge: ChallengeChoice | null;
   saveStatus: SaveStatus;
   notice: string | null;
 
@@ -64,6 +66,7 @@ interface ProjectState {
   loadCircuit: (projectId: string) => Promise<LacorProjectV2['electronics'] | null>;
   createFromTemplate: (template: ProjectTemplate) => Promise<void>;
   renameCurrent: (name: string) => void;
+  setChallengePicks: (picks: ChallengeChoice['picks']) => void;
   duplicateProject: (projectId: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
   importText: (text: string) => Promise<void>;
@@ -82,6 +85,8 @@ interface ProjectState {
   /** Mostra o que a sincronização trocou, inclusive no projeto aberto. */
   applySync: (result: SyncResult) => Promise<void>;
 }
+
+type ChallengeChoice = NonNullable<LacorProjectV2['metadata']['challenge']>;
 
 let repo: ProjectRepository = createMemoryRepository();
 let accountId: string | null = null;
@@ -114,7 +119,7 @@ let baseUpdatedAt: string | null = null;
 /** O projeto como estava nessa versão, para juntar com o que chegar de fora. */
 let baseProject: LacorProjectV2 | null = null;
 
-const newStamp = () => ({
+export const newStamp = () => ({
   projectId: `prj_${crypto.randomUUID()}`,
   now: new Date().toISOString(),
 });
@@ -165,7 +170,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     dirty = false;
     closeCurrentProject();
     rememberOpen(null);
-    set({ currentId: null, currentName: '', currentMissionId: null, homeOpen: true, saveStatus: 'saved', viewing: null });
+    set({ currentId: null, currentName: '', currentMissionId: null, currentChallenge: null, homeOpen: true, saveStatus: 'saved', viewing: null });
   };
 
   /** A nuvem ou outra aba gravou por baixo: junta as partes. false quando os dois mudaram a mesma. */
@@ -272,6 +277,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       currentId: project.projectId,
       currentName: project.metadata.name,
       currentMissionId: project.metadata.missionId ?? null,
+      currentChallenge: project.metadata.challenge ?? null,
       saveStatus: 'saved',
       homeOpen: false,
       viewing: null,
@@ -352,6 +358,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
     currentId: null,
     currentName: '',
     currentMissionId: null,
+    currentChallenge: null,
     saveStatus: 'saved',
     notice: null,
 
@@ -416,6 +423,16 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       if (!project || !clean || clean === project.metadata.name || get().viewing) return;
       updateCurrentProject({ metadata: { ...project.metadata, name: clean } });
       set({ currentName: clean });
+      markDirty();
+    },
+
+    setChallengePicks: (picks) => {
+      const project = getCurrentProject();
+      const challenge = project?.metadata.challenge;
+      if (!project || !challenge) return;
+      const next = { ...challenge, picks };
+      updateCurrentProject({ metadata: { ...project.metadata, challenge: next } });
+      set({ currentChallenge: next });
       markDirty();
     },
 

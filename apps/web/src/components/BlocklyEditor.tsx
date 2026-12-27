@@ -5,6 +5,35 @@ import { DEFAULT_SONAR_PINS, generateLacorCpp, type WheelPins } from '../blocks/
 
 const SONAR_PIN_OPTIONS = Array.from({ length: 12 }, (_, i) => [`D${i + 2}`, String(i + 2)]);
 
+const PINS = Array.from({ length: 12 }, (_, i) => [`D${i + 2}`, String(i + 2)]);
+const PWM_PINS = ['3', '5', '6', '9', '10', '11'].map((pin) => [`D${pin}`, pin]);
+const ANALOG_PINS = Array.from({ length: 6 }, (_, i) => [`A${i}`, `A${i}`]);
+const value = (name: string, check = 'Number') => ({ type: 'input_value', name, check });
+const SENSOR = { colour: '#0891b2' };
+const DECIDE = { colour: '#9333ea', inputsInline: true };
+const COUNT = { colour: '#ca8a04', inputsInline: true };
+const ACT = { previousStatement: null, nextStatement: null };
+
+/** Blocos que leem qualquer sensor, fazem conta e decidem. */
+const GENERAL_BLOCKS = [
+  { type: 'lacor_if', message0: 'Se %1 %2 %3 senão %4 %5', args0: [value('COND', 'Boolean'), { type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }, { type: 'input_dummy' }, { type: 'input_statement', name: 'ELSE' }], ...ACT, colour: '#9333ea', tooltip: 'Faz a parte de cima quando a pergunta é verdadeira e a de baixo quando não é' },
+  { type: 'lacor_compare', message0: '%1 %2 %3', args0: [value('A'), { type: 'field_dropdown', name: 'OP', options: [['>', '>'], ['<', '<'], ['=', '=='], ['≠', '!='], ['≥', '>='], ['≤', '<=']] }, value('B')], output: 'Boolean', ...DECIDE, tooltip: 'Compara dois valores' },
+  { type: 'lacor_logic', message0: '%1 %2 %3', args0: [value('A', 'Boolean'), { type: 'field_dropdown', name: 'OP', options: [['e', '&&'], ['ou', '||']] }, value('B', 'Boolean')], output: 'Boolean', ...DECIDE, tooltip: 'Junta duas perguntas' },
+  { type: 'lacor_not', message0: 'não %1', args0: [value('A', 'Boolean')], output: 'Boolean', ...DECIDE, tooltip: 'Inverte a resposta' },
+  { type: 'lacor_analog_read', message0: 'Ler sensor analógico %1', args0: [{ type: 'field_dropdown', name: 'PIN', options: ANALOG_PINS }], output: 'Number', ...SENSOR, tooltip: 'Devolve de 0 (0 V) a 1023 (5 V)' },
+  { type: 'lacor_digital_read', message0: 'Ler pino digital %1 %2', args0: [{ type: 'field_dropdown', name: 'PIN', options: PINS }, { type: 'field_dropdown', name: 'MODE', options: [['normal', 'INPUT'], ['com resistor interno', 'INPUT_PULLUP']] }], output: 'Number', ...SENSOR, tooltip: 'Devolve 1 com 5 V no pino e 0 sem tensão' },
+  { type: 'lacor_distance', message0: 'Distância em cm (TRIG %1 ECHO %2)', args0: [{ type: 'field_dropdown', name: 'TRIG', options: SONAR_PIN_OPTIONS }, { type: 'field_dropdown', name: 'ECHO', options: SONAR_PIN_OPTIONS }], output: 'Number', ...SENSOR, tooltip: 'Lê o HC-SR04' },
+  { type: 'lacor_number', message0: '%1', args0: [{ type: 'field_number', name: 'NUM', value: 500, precision: 1 }], output: 'Number', ...COUNT, tooltip: 'Um número' },
+  { type: 'lacor_math', message0: '%1 %2 %3', args0: [value('A'), { type: 'field_dropdown', name: 'OP', options: [['+', '+'], ['−', '-'], ['×', '*'], ['÷', '/']] }, value('B')], output: 'Number', ...COUNT, tooltip: 'Faz uma conta com números inteiros' },
+  { type: 'lacor_map', message0: 'Converter %1 de %2 a %3 para %4 a %5', args0: [value('VALUE'), value('FROM_LOW'), value('FROM_HIGH'), value('TO_LOW'), value('TO_HIGH')], output: 'Number', ...COUNT, tooltip: 'Muda a escala: por exemplo, de 0 a 1023 para 0 a 180 graus' },
+  { type: 'lacor_millis', message0: 'Tempo ligado (ms)', output: 'Number', ...COUNT, tooltip: 'Milissegundos desde que a placa ligou' },
+  { type: 'lacor_var_set', message0: 'Guardar em %1 o valor %2', args0: [{ type: 'field_input', name: 'NAME', text: 'valor' }, value('VALUE')], ...ACT, ...COUNT, tooltip: 'Guarda um número para usar depois' },
+  { type: 'lacor_var_get', message0: 'Valor de %1', args0: [{ type: 'field_input', name: 'NAME', text: 'valor' }], output: 'Number', ...COUNT, tooltip: 'Usa o número guardado' },
+  { type: 'lacor_pwm_write', message0: 'Força no pino %1 = %2', args0: [{ type: 'field_dropdown', name: 'PIN', options: PWM_PINS }, value('VALUE')], ...ACT, inputsInline: true, colour: '#16a34a', tooltip: 'De 0 (desligado) a 255 (força total)' },
+  { type: 'lacor_servo_value', message0: 'Servo D9 no ângulo %1', args0: [value('VALUE')], ...ACT, inputsInline: true, colour: '#7c3aed', tooltip: 'De 0 a 180 graus' },
+  { type: 'lacor_print_value', message0: 'Mostrar na Serial %1', args0: [value('VALUE')], ...ACT, inputsInline: true, colour: '#0891b2', tooltip: 'Escreve o número no monitor serial' },
+];
+
 interface BlocklyEditorProps {
   /** Pinos ligados na bancada: os blocos novos já saem com eles. */
   sonarPins?: { trig: string; echo: string };
@@ -21,6 +50,7 @@ function registerLacorBlocks(): void {
   if (blocksRegistered) return;
   blocksRegistered = true;
 
+  Blockly.defineBlocksWithJsonArray(GENERAL_BLOCKS);
   Blockly.defineBlocksWithJsonArray([
     {
       type: 'lacor_setup_loop',
@@ -248,18 +278,48 @@ function registerLacorBlocks(): void {
   ]);
 }
 
+const num = (n: number) => ({ shadow: { type: 'lacor_number', fields: { NUM: n } } });
+const block = (type: string, extra: object = {}) => ({ kind: 'block', type, ...extra });
+const group = (name: string, colour: string, contents: object[]) => ({ kind: 'category', name, colour, contents });
+
 const toolbox = (sonar: { trig: string; echo: string }) => ({
-  kind: 'flyoutToolbox',
+  kind: 'categoryToolbox',
   contents: [
-    { kind: 'block', type: 'lacor_if_line' },
-    { kind: 'block', type: 'lacor_wheels' },
-    { kind: 'block', type: 'lacor_if_distance', fields: { TRIG: sonar.trig, ECHO: sonar.echo } },
-    { kind: 'block', type: 'lacor_repeat' },
-    { kind: 'block', type: 'lacor_digital_write' },
-    { kind: 'block', type: 'lacor_delay' },
-    { kind: 'block', type: 'lacor_servo_write' },
-    { kind: 'block', type: 'lacor_serial_println' },
-    { kind: 'block', type: 'lacor_tone' },
+    group('Decidir', '#9333ea', [
+    block('lacor_if', { inputs: { COND: { block: { type: 'lacor_compare', inputs: { A: { block: { type: 'lacor_analog_read' } }, B: num(500) } } } } }),
+    block('lacor_compare', { inputs: { A: num(0), B: num(500) } }),
+    block('lacor_logic'),
+    block('lacor_not'),
+    block('lacor_repeat'),
+    ]),
+    group('Sensores', '#0891b2', [
+    block('lacor_analog_read'),
+    block('lacor_digital_read'),
+    block('lacor_distance', { fields: { TRIG: sonar.trig, ECHO: sonar.echo } }),
+    ]),
+    group('Ações', '#2563eb', [
+    block('lacor_digital_write'),
+    block('lacor_pwm_write', { inputs: { VALUE: num(255) } }),
+    block('lacor_tone'),
+    block('lacor_servo_write'),
+    block('lacor_servo_value', { inputs: { VALUE: num(90) } }),
+    block('lacor_delay'),
+    block('lacor_serial_println'),
+    block('lacor_print_value', { inputs: { VALUE: num(0) } }),
+    ]),
+    group('Números', '#ca8a04', [
+    block('lacor_var_set', { inputs: { VALUE: num(0) } }),
+    block('lacor_var_get'),
+    block('lacor_number'),
+    block('lacor_math', { inputs: { A: num(0), B: num(1) } }),
+    block('lacor_map', { inputs: { VALUE: num(0), FROM_LOW: num(0), FROM_HIGH: num(1023), TO_LOW: num(0), TO_HIGH: num(180) } }),
+    block('lacor_millis'),
+    ]),
+    group('Robô', '#16a34a', [
+    block('lacor_if_line'),
+    block('lacor_wheels'),
+    block('lacor_if_distance', { fields: { TRIG: sonar.trig, ECHO: sonar.echo } }),
+    ]),
   ],
 });
 
@@ -436,7 +496,7 @@ export function BlocklyEditor({
       <div
         ref={containerRef}
         data-testid="blockly-workspace"
-        className="w-full flex-1 min-h-0 overflow-hidden"
+        className="isolate w-full flex-1 min-h-0 overflow-hidden"
       />
     </div>
   );

@@ -113,6 +113,7 @@ const LED_CRYSTAL_HEX: Record<string, string> = {
   red: '#dc2626',
   green: '#16a34a',
   blue: '#2563eb',
+  white: '#dfe7ee',
   yellow: '#eab308',
 };
 
@@ -120,6 +121,7 @@ const LED_EMISSIVE_HEX: Record<string, string> = {
   red: '#ff1e1e',
   green: '#22ff55',
   blue: '#3b82f6',
+  white: '#f4f8ff',
   yellow: '#facc15',
 };
 
