@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   ArrowLeft,
+  ChartColumn,
   Check,
   CircleUser,
   Files,
@@ -27,6 +28,9 @@ import { HomeStart } from './HomeStart.js';
 import { Logo } from './Logo.js';
 import { MyProjects } from './MyProjects.js';
 import { Thumb } from './Thumb.js';
+import { UsageNotice, UsageSwitch } from './UsageNotice.js';
+
+const AdminArea = lazy(() => import('./AdminArea.js').then((m) => ({ default: m.AdminArea })));
 
 const PAGES: { id: HomePage; label: string; icon: LucideIcon }[] = [
   { id: 'start', label: 'Início', icon: House },
@@ -34,6 +38,7 @@ const PAGES: { id: HomePage; label: string; icon: LucideIcon }[] = [
   { id: 'events', label: 'Eventos LACOR', icon: Flag },
   { id: 'classes', label: 'Turmas', icon: Users },
   { id: 'projects', label: 'Meus projetos', icon: Files },
+  { id: 'admin', label: 'Administração', icon: ChartColumn },
 ];
 
 const AREAS: Record<HomeArea, { title: string; lead: string; start: string; missions: string }> = {
@@ -167,7 +172,9 @@ export function HomeHub() {
   const waiting = useCloudStore((s) => s.phase === 'waiting');
   const picked = useUiStore((s) => s.homeArea);
   const setHomeArea = useUiStore((s) => s.setHomeArea);
-  const page = picked === 'classes' && !signedIn ? 'start' : picked;
+  const siteAdmin = useCloudStore((s) => s.phase === 'ready' && s.profile?.siteAdmin === true);
+  const allowed = (id: HomePage) => (id === 'classes' ? signedIn : id === 'admin' ? siteAdmin : true);
+  const page = allowed(picked) ? picked : 'start';
   useEffect(() => {
     document.querySelector('[data-testid="home-page"]')?.scrollTo(0, 0);
   }, [page]);
@@ -197,7 +204,7 @@ export function HomeHub() {
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Lab Modder3D</span>
         </div>
         <nav aria-label="Área" className="order-last w-full -mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]! lg:order-none lg:mx-0 lg:flex-col lg:overflow-visible">
-          {PAGES.filter(({ id }) => id !== 'classes' || signedIn).map(({ id, label, icon: Icon }) => (
+          {PAGES.filter(({ id }) => allowed(id)).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -237,6 +244,7 @@ export function HomeHub() {
             </p>
           )}
 
+          {page === 'start' && <UsageNotice />}
           {page === 'start' && <HomeStart />}
           {(page === 'training' || page === 'events') && <AreaPage area={page} />}
           {page === 'classes' && (
@@ -245,11 +253,19 @@ export function HomeHub() {
               <ClassesArea />
             </>
           )}
+          {page === 'admin' && (
+            <>
+              <h1 className="text-[22px] font-semibold tracking-tight">Administração</h1>
+              <Suspense fallback={<p className="mt-4 text-[13px] text-ink-2">Carregando…</p>}>
+                <AdminArea />
+              </Suspense>
+            </>
+          )}
           {page === 'projects' && <MyProjects full />}
           {page === 'start' && hasProjects && <MyProjects full={false} />}
 
           <footer className="mt-12 pt-4 border-t border-line text-[12px] text-ink-2">
-            © 2026 João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema.
+            © 2026 João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema. <UsageSwitch />
           </footer>
         </div>
       </main>

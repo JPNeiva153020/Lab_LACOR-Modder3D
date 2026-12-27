@@ -1,6 +1,6 @@
 # Configurar o Supabase para as contas
 
-Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`, `colega@ensaio.test`, `professor@ensaio.test` ou `direcao@ensaio.test` (cuida de uma instituição): o código aparece no terminal.
+Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar conta em lugar nenhum, use `npm run dev:nuvem` e entre com `aluno@ensaio.test`, `colega@ensaio.test`, `professor@ensaio.test` , `direcao@ensaio.test` (cuida de uma instituição) ou `admin@ensaio.test` (painel de administração): o código aparece no terminal.
 
 ## 1. Criar o projeto
 
@@ -38,6 +38,16 @@ Aluno com menos de 17 anos entra só pela instituição, com o e-mail do respons
 
 Use letras minúsculas. Tirar o convite não apaga uma conta que já existe: para isso, exclua a pessoa em **Authentication > Users**.
 
+### Painel de administração
+
+Dá à pessoa a aba **Administração**: quem está usando, tempo por área, convites e instituições. Só pelo SQL, de propósito: nenhuma tela do site dá esse acesso.
+
+```sql
+insert into private.site_admins (email) values ('pessoa@exemplo.org');
+```
+
+Para tirar, use `delete from private.site_admins where email = 'pessoa@exemplo.org';`.
+
 ## 4. E-mail com o código
 
 1. Configure um **SMTP próprio** em **Authentication > Emails > SMTP Settings**. Faça isto primeiro: no plano grátis, o Supabase só deixa mudar o texto do e-mail depois disso. O envio que vem nele manda um link, que o site não usa, só 2 vezes por hora e apenas para a equipe do projeto. Com Gmail, use uma senha de app (16 letras), não a senha da conta. Se o código não chegar, veja o motivo em **Logs > Auth**: `535` é usuário ou senha recusados.
@@ -62,6 +72,6 @@ Copie `apps/web/.env.example` para `apps/web/.env.production.local` e preencha o
 - [ ] Cada modelo da tela inicial abre nos cinco estúdios, sem erro no console.
 - [ ] Os cabeçalhos do arquivo `_headers` chegam ao navegador (aba Rede, resposta da página).
 - [ ] Baixar os dados e apagar a conta funcionam.
-- [ ] Em **Advisors > Security**, não há erro. Os avisos "Can Execute SECURITY DEFINER Function" são esperados: são as funções que o site chama, e cada uma confere a pessoa. Sem entrar, só `view_project` (link compartilhado) pode aparecer.
+- [ ] Em **Advisors > Security**, não há erro. Os avisos "Can Execute SECURITY DEFINER Function" são esperados: são as funções que o site chama, e cada uma confere a pessoa. Sem entrar, só `view_project` (link compartilhado) e `record_use` (contagem de uso) podem aparecer.
 - [ ] O texto do que a conta guarda passou por revisão jurídica.
 - [ ] O Supabase e a Cloudflare responderam sobre as cláusulas-padrão da ANPD.

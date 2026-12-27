@@ -21,8 +21,12 @@ function Privacy() {
       <li>O professor da turma vê seu nome e o que você entregar. Os colegas de turma não veem.</li>
       <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
       <li>No duelo pela internet, o outro lado recebe seu nome, o robô com as peças e o programa compilado, nunca o código.</li>
-      <li>Quem administra o banco tem acesso técnico para fazer manutenção.</li>
-      <li>Não há anúncios, e seus dados não são vendidos nem usados para traçar perfil.</li>
+      <li>
+        O laboratório está em fase de testes: contamos os dias e minutos em que você usa cada área e o tipo de aparelho, para saber o que
+        melhorar. Isso some depois de 90 dias, e você pode desligar no fim da tela inicial.
+      </li>
+      <li>Quem administra o laboratório vê seu nome, seu e-mail, seu tempo de uso e quantos projetos você tem. O banco dá a essa equipe acesso técnico para manutenção.</li>
+      <li>Não há anúncios, e seus dados não são vendidos nem usados para propaganda.</li>
       <li>Você pode baixar tudo ou apagar a conta quando quiser, nesta mesma janela.</li>
       <li>Este é um piloto: mantenha uma cópia em arquivo do que for importante.</li>
     </ul>

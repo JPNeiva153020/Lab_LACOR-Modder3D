@@ -12,6 +12,7 @@ import { ViewBanner } from './components/ViewBanner.js';
 import { Tour } from './components/Tour.js';
 import { AppearanceDialog } from './components/AppearanceDialog.js';
 import { useCloudStore } from './cloud/useCloudStore.js';
+import { startUsage } from './cloud/usage.js';
 import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
 import { findMission } from './project/missions.js';
@@ -75,6 +76,7 @@ export function App() {
 
   useEffect(() => {
     void useCloudStore.getState().start();
+    startUsage();
   }, []);
   const accountOpen = useCloudStore((s) => s.dialogOpen);
 
