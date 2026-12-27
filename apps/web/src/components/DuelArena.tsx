@@ -25,6 +25,7 @@ import { DEFAULT_STRATEGY } from '../sumo/strategy.js';
 import { GARAGE_MAX, useGarage } from '../sumo/useGarage.js';
 import { DUEL_COLORS, DuelFight } from './DuelFight.js';
 import { SumoPreview } from './SumoPreview.js';
+import { SumoTraining } from './SumoTraining.js';
 import { SumoWorkshop } from './SumoWorkshop.js';
 
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
@@ -197,6 +198,7 @@ export function DuelArena() {
   const signedIn = useCloudStore((s) => s.phase === 'ready');
   const garage = useGarage((s) => s.robots);
   const saved = useGarage((s) => s.saved);
+  const loose = useGarage((s) => s.loose.length);
   const [mine, setMine] = useState(() => garage[0]?.id ?? projects.find((p) => p.category === 'sumo')?.projectId ?? 'casa-relampago');
   const [other, setOther] = useState('casa-aprendiz');
   const [controls, setControls] = useState(AUTONOMOUS);
@@ -438,6 +440,8 @@ export function DuelArena() {
               </p>
             </div>
 
+            <SumoTraining robotId={mine} load={robotOf} />
+
             <section className="p-4 rounded-md bg-panel space-y-3">
               <h3 className="font-medium">Contra outra pessoa, pela internet</h3>
               {signedIn ? (
@@ -504,7 +508,17 @@ export function DuelArena() {
                 <li>Se os dois travarem ou caírem juntos, o juiz recomeça até {DUEL_RESTARTS} vezes. Depois vence quem empurrou mais.</li>
               </ul>
             </details>
-            <p className="text-ink-2">Os robôs da oficina ficam guardados neste navegador, fora da conta.</p>
+            <p className="text-ink-2">
+              {signedIn ? 'Os robôs da oficina ficam na sua conta e abrem em qualquer computador.' : 'Os robôs da oficina ficam guardados neste navegador.'}
+            </p>
+            {signedIn && loose > 0 && (
+              <div className="flex flex-wrap items-center gap-3">
+                <p>{loose === 1 ? 'Há 1 robô' : `Há ${loose} robôs`} só neste computador. Se for seu, guarde na conta.</p>
+                <button type="button" data-testid="sumo-adopt" disabled={garage.length >= GARAGE_MAX} className={PLAIN} onClick={() => useGarage.getState().adopt()}>
+                  Guardar na conta
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

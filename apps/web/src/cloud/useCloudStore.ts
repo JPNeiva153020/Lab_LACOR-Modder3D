@@ -10,6 +10,8 @@ import type { CloudClient, CloudInvite, CloudProfile } from './client.js';
 import { CLOUD_KEY, CLOUD_URL, TERMS_VERSION, cloudAvailable } from './config.js';
 import { clearSession, loadUser, saveUser, setRemember, type CloudUser } from './session.js';
 import { RemoteError, syncProjects } from './syncEngine.js';
+import { syncGarage } from './syncGarage.js';
+import { setGarageListener, useGarage } from '../sumo/useGarage.js';
 import { downloadJson } from '../project/downloadJson.js';
 import { useLabStore } from '../store/useLabStore.js';
 
@@ -112,7 +114,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
     lastSync = Date.now();
     set({ sync: 'syncing' });
     try {
-      const { projects } = await cloud();
+      const { projects, robots } = await cloud();
       await oneTab(async () => {
         const result = await syncProjects(projectRepository(), projects, userId, undefined, simulatingId());
         await useProjectStore.getState().applySync(result);
@@ -121,15 +123,23 @@ export const useCloudStore = create<CloudState>((set, get) => {
         if (!kinds.length && Object.values(useProjectStore.getState().cloud).includes('pending')) {
           schedule(PUSH_DELAY_MS);
         }
+        const garage = await syncGarage(robots, userId).then(
+          () => null,
+          (err: unknown) => {
+            if (err instanceof RemoteError && ['offline', 'auth', 'no_profile', 'guardian_pending'].includes(err.kind)) throw err;
+            return 'Os robôs da oficina de sumô não subiram para a conta. Eles continuam salvos neste computador.';
+          },
+        );
+        if (!garage && useGarage.getState().entries.some((e) => e.dirty)) schedule(PUSH_DELAY_MS);
         set({
-          sync: kinds.length ? 'problem' : 'synced',
+          sync: kinds.length || garage ? 'problem' : 'synced',
           message: kinds.includes('full')
             ? 'A conta está cheia (200 projetos ou 50 MB). Exclua algum projeto para enviar os outros.'
             : kinds.includes('too_large')
               ? 'Um projeto passa de 5 MB e ficou só neste computador. Peças STL grandes costumam ser a causa.'
               : kinds.length
                 ? 'Alguns projetos não puderam ser sincronizados. Eles continuam salvos neste computador.'
-                : null,
+                : garage,
         });
       });
     } catch (err) {
@@ -153,6 +163,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
     user = null;
     clearSession();
     client = null;
+    useGarage.getState().setOwner(null);
     await useProjectStore.getState().setAccount(null, keepOpen);
     set({ phase: 'signed_out', email: '', userId: null, name: '', canTeach: false, profile: null, invite: null, sync: 'synced', message });
   };
@@ -184,6 +195,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
   const enter = async () => {
     if (!user) return;
     await useProjectStore.getState().setAccount(user.id);
+    useGarage.getState().setOwner(user.id);
     set({ phase: 'ready', email: user.email, userId: user.id, name: user.name, canTeach: user.canTeach, message: null });
     await get().syncNow();
     void refreshProfile();
@@ -242,10 +254,14 @@ export const useCloudStore = create<CloudState>((set, get) => {
     start: () =>
       (starting ??= (async () => {
         user = cloudAvailable ? loadUser() : null;
-        if (user?.terms === TERMS_VERSION) presetAccount(user.id);
+        if (user?.terms === TERMS_VERSION) {
+          presetAccount(user.id);
+          useGarage.getState().setOwner(user.id);
+        }
         await useProjectStore.getState().init();
         if (!cloudAvailable) return;
         setLocalChangeListener(() => schedule(PUSH_DELAY_MS));
+        setGarageListener(() => schedule(PUSH_DELAY_MS));
         window.addEventListener('online', () => schedule(0));
         window.addEventListener('hashchange', () => void openViewLink());
         setInterval(() => {
@@ -332,8 +348,10 @@ export const useCloudStore = create<CloudState>((set, get) => {
         await get().syncNow();
         if (!user) return;
         const { links, pending } = await pendingIds(id);
-        left = pending.size + links.filter((l) => l.deleted).length;
+        const garage = useGarage.getState();
+        left = pending.size + links.filter((l) => l.deleted).length + garage.entries.filter((e) => e.dirty).length;
         if (left > 0 && !force) return;
+        garage.release(false);
         const repo = projectRepository();
         for (const { projectId } of links) {
           // O que já está na nuvem sai do computador; o que não subiu fica, sem dono.
@@ -365,6 +383,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
         const { id } = user;
         if (running) await running;
         await (await cloud()).deleteAccount();
+        useGarage.getState().release(true);
         const repo = projectRepository();
         for (const link of await repo.links()) {
           if (link.userId === id) await repo.editLink(link.projectId, () => null);

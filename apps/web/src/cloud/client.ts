@@ -1,6 +1,7 @@
 import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, sessionStore } from './session.js';
 import { RemoteError, type RemoteErrorKind, type RemoteProjects } from './syncEngine.js';
+import type { RemoteRobots } from './syncGarage.js';
 
 const TIMEOUT_MS = 20_000;
 
@@ -38,6 +39,7 @@ export interface CloudClient {
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   projects: RemoteProjects;
+  robots: RemoteRobots;
 }
 
 const withTimeout: typeof fetch = (input, init) =>
@@ -51,6 +53,7 @@ const withTimeout: typeof fetch = (input, init) =>
 const KIND_BY_MESSAGE: Record<string, RemoteErrorKind> = {
   project_too_large: 'too_large',
   account_full: 'full',
+  garage_full: 'full',
   no_profile: 'no_profile',
   guardian_pending: 'guardian_pending',
   not_signed_in: 'auth',
@@ -121,6 +124,12 @@ export function createCloudClient(url: string, key: string): CloudClient {
       get: (id) => rpc('get_project', { p_id: id }),
       put: (doc, rev) => rpc('put_project', { p_id: doc.projectId, p_doc: doc, p_expected_rev: rev }),
       remove: (id, rev) => rpc('delete_project', { p_id: id, p_expected_rev: rev }),
+    },
+    robots: {
+      list: () => rpc('list_sumo_robots'),
+      get: (id) => rpc('get_sumo_robot', { p_id: id }),
+      put: (robot, rev) => rpc('put_sumo_robot', { p_id: robot.id, p_doc: robot, p_expected_rev: rev }),
+      remove: (id, rev) => rpc('delete_sumo_robot', { p_id: id, p_expected_rev: rev }),
     },
   };
 }

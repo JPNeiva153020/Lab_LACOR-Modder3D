@@ -13,14 +13,14 @@ const FIELD = 'w-full h-9 px-2.5 rounded bg-input border border-line text-[13px]
 function Privacy() {
   return (
     <ul className="list-disc pl-4 space-y-1 text-ink-2">
-      <li>Guardamos seu e-mail, seu nome, seus projetos, suas turmas e a data em que você aceitou este texto.</li>
+      <li>Guardamos seu e-mail, seu nome, seus projetos, seus robôs de sumô, suas turmas e a data em que você aceitou este texto.</li>
       <li>Tudo fica em São Paulo, no serviço Supabase, que também registra data e endereço IP das entradas.</li>
-      <li>Só você vê seus projetos, a não ser que você compartilhe com a equipe ou por link.</li>
+      <li>Só você vê seus projetos e robôs. Um projeto só aparece para outra pessoa se você compartilhar com a equipe ou por link.</li>
       <li>Quem tem menos de 17 anos só usa a conta com autorização do responsável, que pode ver, baixar, pausar ou apagar tudo.</li>
       <li>Quem cuida da sua instituição vê seu e-mail, seu nome, suas turmas e, se houver, o e-mail do responsável. Não vê seus projetos, e só vê suas entregas se assumir a sua turma.</li>
       <li>O professor da turma vê seu nome e o que você entregar. Os colegas de turma não veem.</li>
       <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
-      <li>No duelo pela internet, o outro lado recebe seu nome, o nome do projeto e o programa compilado, nunca o código.</li>
+      <li>No duelo pela internet, o outro lado recebe seu nome, o robô com as peças e o programa compilado, nunca o código.</li>
       <li>Quem administra o banco tem acesso técnico para fazer manutenção.</li>
       <li>Não há anúncios, e seus dados não são vendidos nem usados para traçar perfil.</li>
       <li>Você pode baixar tudo ou apagar a conta quando quiser, nesta mesma janela.</li>
@@ -262,11 +262,11 @@ function Account() {
             {left === 1 ? 'Uma mudança ainda não chegou' : `${left} mudanças ainda não chegaram`} à nuvem.
           </p>
           <button type="button" disabled={busy} onClick={() => void signOut(true)} className={PLAIN}>
-            Sair e deixar os projetos neste computador
+            Sair e deixar o que falta neste computador
           </button>
         </div>
       ) : (
-        <p className="text-ink-2">Ao sair, os projetos da conta saem deste computador e continuam na nuvem.</p>
+        <p className="text-ink-2">Ao sair, os projetos e robôs da conta saem deste computador e continuam na nuvem.</p>
       )}
       {localOnly.length > 0 && (
         <div className="space-y-2 border-t border-line pt-3">
@@ -287,7 +287,7 @@ function Account() {
             Baixar meus dados
           </button>
           <DeleteAccount>
-            A conta, os projetos na nuvem com suas versões e a lixeira, as entregas e as turmas que você criou somem de vez.
+            A conta, os robôs de sumô, os projetos na nuvem com suas versões e a lixeira, as entregas e as turmas que você criou somem de vez.
             Turmas de instituição passam para quem cuida dela. Projetos seus somem também para a equipe. Os que estão neste
             computador ficam aqui, visíveis para quem usar este navegador.
           </DeleteAccount>

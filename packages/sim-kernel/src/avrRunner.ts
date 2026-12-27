@@ -401,20 +401,25 @@ export class AvrSimulationRunner {
   }
 
   stepCycles(cyclesToRun: number): AvrRuntimeSnapshot {
-    this.run(cyclesToRun, () => false);
+    this.run(cyclesToRun);
     return this.getState();
   }
 
-  private run(cyclesToRun: number, stop: () => boolean): void {
+  private run(cyclesToRun: number, stop?: () => boolean): void {
     const start = this.cpu.cycles;
     const target = start + cyclesToRun;
     for (const key of Object.keys(this.pins)) {
       this.highCycles[key] = 0;
       this.highSince[key] = start;
     }
-    while (this.cpu.cycles < target && !stop()) {
-      avrInstruction(this.cpu);
-      this.cpu.tick();
+    // tick() só faz algo com um evento de relógio vencido ou uma interrupção na fila; os dois
+    // campos são privados no avr8js, e olhar daqui evita milhões de chamadas à toa por segundo
+    const { cpu } = this;
+    const queue = cpu as unknown as { nextClockEvent: { cycles: number } | null; nextInterrupt: number };
+    const execute = avrInstruction;
+    while (cpu.cycles < target && !stop?.()) {
+      execute(cpu);
+      if (queue.nextInterrupt >= 0 || (queue.nextClockEvent !== null && queue.nextClockEvent.cycles <= cpu.cycles)) cpu.tick();
       if (this.serialQueue.length > 0) this.feedSerial();
     }
     const elapsed = Math.max(1, this.cpu.cycles - start);
