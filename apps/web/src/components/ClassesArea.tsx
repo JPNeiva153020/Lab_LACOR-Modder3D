@@ -451,7 +451,11 @@ export function ClassesArea() {
               </button>
             </form>
           )}
-          {list?.length === 0 && <p className="text-ink-2">Você ainda não está em nenhuma turma. Peça o código ao professor.</p>}
+          {list?.length === 0 && (
+            <p className="text-ink-2">
+              Você ainda não está em nenhuma turma. {canTeach ? 'Crie uma acima e passe o código aos alunos.' : 'Peça o código ao professor.'}
+            </p>
+          )}
           <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {list?.map((c) => (
               <li key={c.id}>

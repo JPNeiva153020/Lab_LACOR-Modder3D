@@ -1,5 +1,5 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyProjectV2, type LacorProjectV2 } from '@lacor/schema';
 import { createCloudClient, type CloudClient } from '../apps/web/src/cloud/client.js';
 import { RemoteError, syncProjects, type RemoteProjects } from '../apps/web/src/cloud/syncEngine.js';
@@ -264,6 +264,20 @@ describe('do navegador ao banco, com o cliente de verdade', () => {
     await api.sendCode('ana@x.test');
     return { api, id: (await api.verifyCode('ana@x.test', codes.get('ana@x.test')!)).id };
   };
+
+  it('falha no envio do e-mail não vira falta de internet', async () => {
+    const answer = (status: number) =>
+      vi.stubGlobal('fetch', async () => Response.json({ code: status, msg: 'Error sending confirmation email' }, { status }));
+    const visitor = createCloudClient(server.url, 'sb_publishable_teste');
+    try {
+      answer(500);
+      await expect(visitor.sendCode('ana@x.test')).rejects.toThrow('não conseguiu enviar');
+      answer(503);
+      await expect(visitor.sendCode('ana@x.test')).rejects.toThrow('Sem conexão');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it('convite, código, aceite, sincronização e conta apagada', async () => {
     const visitor = createCloudClient(server.url, 'sb_publishable_teste');

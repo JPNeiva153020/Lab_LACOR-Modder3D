@@ -246,7 +246,7 @@ export function TopBar() {
         <span
           data-testid="save-status"
           role="status"
-          className={`hidden xl:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
+          className={`hidden min-[1400px]:inline w-[60px] text-[11px] ${saveFailed ? 'text-warn-ink' : 'text-ink-3'}`}
         >
           {viewing ? 'Só vendo' : persistent ? SAVE_LABEL[saveStatus] : 'Não salvo'}
         </span>

@@ -88,6 +88,10 @@ export function createCloudClient(url: string, key: string): CloudClient {
     sendCode: async (email) => {
       const { error } = await supabase.auth.signInWithOtp({ email });
       if (!error) return;
+      // 500 aqui é o serviço de e-mail recusando o envio; a internet da pessoa está boa.
+      if (error.status === 500) {
+        throw new Error('O laboratório não conseguiu enviar o e-mail com o código. Avise quem cuida do laboratório.');
+      }
       if (isAuthRetryableFetchError(error)) throw new Error('Sem conexão com a nuvem. Tente de novo em instantes.');
       if (error.message.includes('invite_required')) {
         throw new Error('Este e-mail ainda não tem convite. Peça a quem cuida do laboratório.');

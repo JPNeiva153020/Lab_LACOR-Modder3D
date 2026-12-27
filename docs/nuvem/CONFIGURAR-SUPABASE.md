@@ -5,7 +5,7 @@ Só quem administra o projeto faz isto, uma vez. Para experimentar sem criar con
 ## 1. Criar o projeto
 
 1. Em supabase.com, crie a conta com um e-mail do projeto e ligue a verificação em duas etapas.
-2. Crie o projeto na região **South America (São Paulo)**. A região não pode ser trocada depois.
+2. Crie o projeto na região **South America (São Paulo)**. A região não pode ser trocada depois. Deixe **Enable Data API** ligado e **Grant API access to new tables automatically** desligado.
 3. Antes do primeiro aluno, passe para o plano Pro: o grátis pausa depois de 7 dias parado e não faz cópia de segurança.
 
 ## 2. Criar o banco
@@ -40,9 +40,9 @@ Use letras minúsculas. Tirar o convite não apaga uma conta que já existe: par
 
 ## 4. E-mail com o código
 
-1. Em **Authentication > Emails**, nos modelos **Magic link or OTP** e **Confirm sign up**, troque o link por `{{ .Token }}`. Sugestão: `Seu código do Lab LACOR Modder3D é {{ .Token }}. Não passe para ninguém.`
-2. Configure um **SMTP próprio**. O envio que vem no Supabase é só para teste: 2 mensagens por hora, e apenas para a equipe do projeto.
-3. Em **Sign In / Providers > Email**, confira se o código tem 6 números e reduza a validade para 10 minutos (600 segundos).
+1. Configure um **SMTP próprio** em **Authentication > Emails > SMTP Settings**. Faça isto primeiro: no plano grátis, o Supabase só deixa mudar o texto do e-mail depois disso. O envio que vem nele manda um link, que o site não usa, só 2 vezes por hora e apenas para a equipe do projeto. Com Gmail, use uma senha de app (16 letras), não a senha da conta. Se o código não chegar, veja o motivo em **Logs > Auth**: `535` é usuário ou senha recusados.
+2. Nos modelos **Magic link or OTP** e **Confirm sign up**, troque o link por `{{ .Token }}`. Sugestão: `Seu código do Lab LACOR Modder3D é {{ .Token }}. Não passe para ninguém.`
+3. Em **Sign In / Providers > Email**, mude o código para 6 números (o Supabase vem com 8) e a validade para 10 minutos (600 segundos).
 4. Desligue os outros provedores de entrada que não forem usados.
 
 ## 5. Ligar o site
@@ -62,6 +62,6 @@ Copie `apps/web/.env.example` para `apps/web/.env.production.local` e preencha o
 - [ ] Cada modelo da tela inicial abre nos cinco estúdios, sem erro no console.
 - [ ] Os cabeçalhos do arquivo `_headers` chegam ao navegador (aba Rede, resposta da página).
 - [ ] Baixar os dados e apagar a conta funcionam.
-- [ ] Em **Advisors > Security**, não há alerta vermelho.
+- [ ] Em **Advisors > Security**, não há erro. Os avisos "Can Execute SECURITY DEFINER Function" são esperados: são as funções que o site chama, e cada uma confere a pessoa. Sem entrar, só `view_project` (link compartilhado) pode aparecer.
 - [ ] O texto do que a conta guarda passou por revisão jurídica.
 - [ ] O Supabase e a Cloudflare responderam sobre as cláusulas-padrão da ANPD.
