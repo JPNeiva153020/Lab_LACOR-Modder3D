@@ -1,10 +1,13 @@
 import type { WorkspaceTab } from '../store/useLabStore.js';
+import type { HomePage } from '../store/useUiStore.js';
 
 export interface TourStep {
   /** O que fica em destaque; sem alvo, o cartão vai para o centro. */
   target?: string;
   /** Estúdio que precisa estar aberto; sem ele, o passo acontece na tela inicial. */
   studio?: WorkspaceTab;
+  /** Página da tela inicial; sem ela, o Início. */
+  area?: HomePage;
   title: string;
   text: string;
 }
@@ -15,16 +18,23 @@ export const TOUR_STEPS: TourStep[] = [
     text: 'Em uns dois minutos você vê onde fica cada coisa. Nada do que aparecer aqui é salvo.',
   },
   {
-    target: '[role="group"][aria-label="Área"]',
-    title: 'Treino e Eventos',
-    text: 'Treino é para aulas e estudo. Eventos tem os robôs de prova, a pista e o duelo de sumô.',
+    target: '[data-testid="goal-circuit"]',
+    title: 'Escolha o que quer fazer',
+    text: 'Cada cartão abre um projeto pronto, já no lugar certo: circuito, peça em 3D, pista, sumô ou EV3 e SPIKE.',
   },
   {
-    target: '[data-testid="template-training-blink"], [data-testid="template-line-follower"]',
+    target: 'nav[aria-label="Área"]',
+    title: 'As áreas do laboratório',
+    text: 'Treino é para aulas e estudo. Eventos tem os robôs de prova e a pista. Em Meus projetos fica tudo o que você criou.',
+  },
+  {
+    area: 'training',
+    target: '[data-testid="template-training-blink"]',
     title: 'Comece por um modelo',
     text: 'Cada cartão abre um projeto pronto para você mudar. Se preferir criar do zero, use o Projeto em branco.',
   },
   {
+    area: 'training',
     target: '#missoes',
     title: 'Missões',
     text: 'Aqui você aprende fazendo: cada missão tem passos curtos e o sistema confere se deu certo.',
@@ -91,6 +101,6 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     title: 'Pronto',
-    text: 'Escolha um modelo para começar. O botão Tutorial, no alto desta tela, mostra tudo de novo.',
+    text: 'Escolha um modelo para começar. O botão Tutorial, nesta tela, mostra tudo de novo.',
   },
 ];

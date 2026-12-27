@@ -13,7 +13,7 @@ import {
 import type { DuelRobot } from '@lacor/schema';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
-import { buildArenaRobotMesh, buildArenaStageMesh } from '../scene/robotArenaBuilder.js';
+import { buildArenaStageMesh, buildMiniSumo } from '../scene/robotArenaBuilder.js';
 import { duelDriver } from '../sim/duelRobot.js';
 
 const SIDES = ['a', 'b'] as const;
@@ -62,17 +62,11 @@ export function DuelFight({ robots, names, seed, onDone }: Props) {
     scene.add(stage.root);
     const visuals = Object.fromEntries(
       SIDES.map((side) => {
-        const visual = buildArenaRobotMesh({
-          ...STAGE,
-          showIrBar: true,
-          showSumoBlade: true,
-          showUltrasonicSensor: true,
-          chassisColorOverride: DUEL_COLORS[side],
-        });
+        const visual = buildMiniSumo(DUEL_COLORS[side]);
         scene.add(visual.root);
         return [side, visual];
       }),
-    ) as Record<DuelSide, ReturnType<typeof buildArenaRobotMesh>>;
+    ) as Record<DuelSide, ReturnType<typeof buildMiniSumo>>;
 
     let alive = true;
     let frame = 0;

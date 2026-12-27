@@ -46,6 +46,7 @@ import {
 } from '@lacor/physics-arena';
 import {
   buildArenaRobotMesh,
+  measureHull,
   buildArenaStageMesh,
   lineTrackOf,
   type ArenaRobotVisual,
@@ -270,6 +271,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
     scene.add(robotVis.root);
     stageVisRef.current = stageVis;
     robotVisRef.current = robotVis;
+    if (cfg.scenario === 'sumo_push') engineRef.current?.setRobotHull(measureHull(robotVis.root));
 
     // Position camera nicely for the scenario
     const cam = cameraRef.current;

@@ -8,7 +8,9 @@ import {
   FTC_ARENA_SIZE_M,
   FTC_BALL_RADIUS_M,
   FTC_TRUSS_Z_M,
+  HULL_SPLIT_MM,
   LINE_TRACK_TEMPLATES,
+  MINI_SUMO_MM,
   RESCUE_MM,
   roomWalls,
   type ArenaObject,
@@ -27,6 +29,7 @@ import {
   TRACK_OBSTACLE_MM,
   TRACK_RAMP_LENGTH_MM,
   TRACK_RAMP_MM,
+  type HullSlice,
   type TrackRef,
   type RobotArenaConfig,
 } from '@lacor/physics-arena';
@@ -1331,7 +1334,7 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
 
     // Weighted dynamic crate
     if (cfg.sumoRival && cfg.sumoRival !== 'box') {
-      sumoCrateMesh = buildSumoRival(cfg.sumoRival === 'competidor' ? '#dc2626' : '#d97706');
+      sumoCrateMesh = buildMiniSumo(cfg.sumoRival === 'competidor' ? '#dc2626' : '#d97706').root;
       root.add(sumoCrateMesh);
       return { root, sumoCrateMesh, ftcBallMeshes, ftcOpponentMesh, detachedPartMesh: buildDetachedPart(root) };
     }
@@ -1503,35 +1506,81 @@ export function buildArenaStageMesh(cfg: RobotArenaConfig): ArenaStageVisual {
 }
 
 /** Robô adversário do sumô. A origem é o centro do casco, a 24 mm do piso; a frente é -Z. */
-function buildSumoRival(color: string): THREE.Group {
-  const group = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.15 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#181c22', roughness: 0.6 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.85 });
-  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+/** Mini-sumô de 100 × 100 mm. Nada passa das medidas que a física usa para o contato. */
+export function buildMiniSumo(color: string): { root: THREE.Group; leftWheel: THREE.Group; rightWheel: THREE.Group } {
+  const root = new THREE.Group();
+  const halfX = MINI_SUMO_MM.width / 2;
+  const front = -MINI_SUMO_MM.depth / 2;
+  const back = MINI_SUMO_MM.depth / 2;
+  const floor = -MINI_SUMO_MM.height / 2;
+  const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.18 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#181c22', roughness: 0.6 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.85 });
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    root.add(mesh);
     return mesh;
   };
-  add(rbox(82, 34, 84), bodyMat, 0, 4, 14);
-  add(rbox(60, 8, 50), darkMat, 0, 25, 18);
-  // Rampa de aço que entra por baixo do outro robô
-  const wedge = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(34, 0), new THREE.Vector2(34, 30)]);
-  const blade = add(new THREE.ExtrudeGeometry(wedge, { depth: 104, bevelEnabled: false }), steelMat, 52, -22, -60);
+
+  // Rampa de aço: a ponta rente ao chão é a primeira parte a tocar o outro robô
+  const wedge = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(38, 0), new THREE.Vector2(38, 30)]);
+  const blade = add(
+    new THREE.ExtrudeGeometry(wedge, { depth: MINI_SUMO_MM.width, bevelEnabled: false }),
+    steel,
+    halfX,
+    floor + 0.6,
+    front,
+  );
   blade.rotation.y = -Math.PI / 2;
-  for (const side of [-1, 1]) {
-    const wheel = add(new THREE.CylinderGeometry(20, 20, 14, 28), darkMat, side * 48, -4, 30);
-    wheel.rotation.z = Math.PI / 2;
-    const hub = add(new THREE.CylinderGeometry(9, 9, 15, 20), steelMat, side * 48, -4, 30);
-    hub.rotation.z = Math.PI / 2;
-    // Os dois olhos do ultrassom
-    const eye = add(new THREE.CylinderGeometry(8, 8, 8, 24), steelMat, side * 13, 12, -30);
-    eye.rotation.x = Math.PI / 2;
-  }
-  return group;
+  // Entre as rodas, o casco estreita; atrás delas, volta à largura toda
+  add(rbox(68, 30, 62), paint, 0, 2, back - 31);
+  add(rbox(MINI_SUMO_MM.width, 24, 12), paint, 0, 2, back - 6);
+  add(rbox(60, 3, 46), dark, 0, 18.5, 22);
+  const board = new THREE.MeshStandardMaterial({ color: '#0a5c36', roughness: 0.4 });
+  const boardTop = new THREE.MeshStandardMaterial({ map: getMcuTopTexture(), roughness: 0.34 });
+  add(new THREE.BoxGeometry(54, 2, 40), [board, board, boardTop, board, board, board], 0, 22, 22);
+  const sonar = buildMiniUltrasonicMesh();
+  sonar.position.set(0, 28, -8);
+  root.add(sonar);
+
+  const wheel = (side: -1 | 1) => {
+    const group = new THREE.Group();
+    group.position.set(side * (halfX - 7.5), floor + 16.5, 14);
+    group.add(buildSpokedWheel(16.5, 13, dark, steel));
+    root.add(group);
+    return group;
+  };
+  const [leftWheel, rightWheel] = [wheel(-1), wheel(1)];
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
+  });
+  return { root, leftWheel, rightWheel };
+}
+
+/** Contorno do robô como ele aparece na tela, para a física usar no contato. */
+export function measureHull(robot: THREE.Object3D): HullSlice[] {
+  robot.updateMatrixWorld(true);
+  const toRobot = robot.matrixWorld.clone().invert();
+  const slices: HullSlice[] = [
+    { halfX: 0, zFrom: HULL_SPLIT_MM, zTo: HULL_SPLIT_MM },
+    { halfX: 0, zFrom: HULL_SPLIT_MM, zTo: HULL_SPLIT_MM },
+  ];
+  const [rear, front] = slices;
+  const at = new THREE.Vector3();
+  robot.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const points = o.geometry.getAttribute('position');
+    const matrix = toRobot.clone().multiply(o.matrixWorld);
+    for (let i = 0; i < points.count; i++) {
+      at.fromBufferAttribute(points, i).applyMatrix4(matrix);
+      const slice = at.z >= HULL_SPLIT_MM ? rear : front;
+      slice.halfX = Math.max(slice.halfX, Math.abs(at.x));
+      rear.zTo = Math.max(rear.zTo, at.z);
+      front.zFrom = Math.min(front.zFrom, at.z);
+    }
+  });
+  return slices.filter((s) => s.zTo - s.zFrom > 1 && s.halfX > 1);
 }
 
 /** Barra da frente que se solta na ruptura; fica escondida até lá. */

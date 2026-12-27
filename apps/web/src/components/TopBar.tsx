@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Blocks,
   Box,
   Cable,
   CheckCircle2,
+  CircuitBoard,
   Code2,
   Copy,
   Download,
+  Flag,
   Home,
   Maximize2,
   MousePointer2,
@@ -14,6 +17,7 @@ import {
   PanelLeft,
   PanelRight,
   Play,
+  Puzzle,
   Redo2,
   RotateCcw,
   Scissors,
@@ -22,18 +26,19 @@ import {
   Sparkles,
   Square,
   Undo2,
+  type LucideIcon,
 } from 'lucide-react';
 import { useProjectStore, type SaveStatus } from '../project/useProjectStore.js';
 import { redoStudio, undoStudio, useStudioHistory } from '../project/studioRegistry.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 
-const TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: 'electronics', label: 'Eletrônica' },
-  { id: 'cad', label: 'CAD 3D' },
-  { id: 'assembly', label: 'Montagem 3D' },
-  { id: 'arena', label: 'Arena 3D' },
-  { id: 'lego', label: 'EV3 e SPIKE' },
+const TABS: { id: WorkspaceTab; label: string; hint: string; icon: LucideIcon }[] = [
+  { id: 'electronics', label: 'Eletrônica', hint: 'Ligar as peças, programar e simular', icon: CircuitBoard },
+  { id: 'cad', label: 'CAD 3D', hint: 'Desenhar o chassi e outras peças', icon: Box },
+  { id: 'assembly', label: 'Montagem 3D', hint: 'Juntar as peças no robô e conferir tamanho e peso', icon: Puzzle },
+  { id: 'arena', label: 'Arena 3D', hint: 'Testar o robô na pista, na rampa ou no sumô', icon: Flag },
+  { id: 'lego', label: 'EV3 e SPIKE', hint: 'Programar robôs LEGO em blocos ou Python', icon: Blocks },
 ];
 
 const SAVE_LABEL: Record<SaveStatus, string> = {
@@ -253,19 +258,21 @@ export function TopBar() {
       </div>
 
       <nav aria-label="Estúdios" className="flex items-center h-full">
-        {TABS.map(({ id, label }) => (
+        {TABS.map(({ id, label, hint, icon: Icon }) => (
           <button
             key={id}
             type="button"
             data-testid={`tab-${id}`}
             aria-current={tab === id ? 'page' : undefined}
+            title={hint}
             onClick={() => setWorkspaceTab(id)}
-            className={`h-full px-2 2xl:px-2.5 text-[12px] font-medium whitespace-nowrap border-b-2 ${
+            className={`h-full px-2 2xl:px-2.5 flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap border-b-2 ${
               tab === id
                 ? 'border-accent text-ink'
                 : 'border-transparent text-ink-2 hover:text-ink'
             }`}
           >
+            <Icon className={`hidden min-[1500px]:block w-4 h-4 ${tab === id ? 'text-accent-ink' : ''}`} />
             {label}
           </button>
         ))}
