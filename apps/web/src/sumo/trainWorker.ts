@@ -1,10 +1,10 @@
 /// <reference lib="webworker" />
-import type { DuelRobot } from '@lacor/schema';
+import type { OffscreenMatch } from './trainAll.js';
 import { trainMatch } from './training.js';
 
 declare const self: DedicatedWorkerGlobalScope;
 
-self.onmessage = async ({ data }: MessageEvent<{ mine: DuelRobot; rival: DuelRobot; seed: number }>) => {
+self.onmessage = async ({ data }: MessageEvent<OffscreenMatch>) => {
   try {
     self.postMessage({ result: await trainMatch(data.mine, data.rival, data.seed) });
   } catch (err) {

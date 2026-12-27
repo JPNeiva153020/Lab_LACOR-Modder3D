@@ -44,7 +44,7 @@ interface Props {
   names: Record<DuelSide, string>;
   seed: number;
   controls: Record<DuelSide, SumoControl>;
-  onDone: (winner: DuelWinner) => void;
+  onDone: (winner: DuelWinner, score: Record<DuelSide, number>) => void;
 }
 interface Round {
   winner: DuelWinner;
@@ -325,7 +325,7 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
         finished = true;
         show({ kind: 'over' });
         draw(film.at(-1) ?? capture(duel), 0);
-        return done.current(winner);
+        return done.current(winner, { a, b });
       }
       attempt = 0;
       void start().catch(fail);

@@ -2,6 +2,8 @@
  * Peças de um mini-sumô e o que elas valem na luta. Só contas exatas em qualquer máquina
  * (soma, produto, divisão e raiz): os dois computadores de um duelo precisam chegar ao mesmo número.
  */
+import { mountProblems, type SumoMounts } from './sumoMounts.js';
+
 export type SumoMotorId = 'hp30' | 'hp50' | 'hp75' | 'hp100' | 'hp150' | 'tt';
 export type SumoTireId = 'plastico' | 'borracha' | 'silicone';
 export type SumoBatteryId = 'lipo_2s' | 'aaa_4x';
@@ -35,6 +37,8 @@ export interface SumoBuild {
   eyeRangeCm: number;
   /** Sensores de borda: só na frente ou nos quatro cantos. */
   edges: 2 | 4;
+  /** Montagem feita à mão. Com ela, valem estes lugares e pesos no lugar do lastro e dos olhos de cima. */
+  mounts?: SumoMounts | null;
 }
 
 interface MotorPart {
@@ -119,6 +123,9 @@ export const DEFAULT_SUMO_BUILD: SumoBuild = {
 const G = 9.81;
 /** Placa, ponte H, módulo de largada, parafusos e fios. */
 const ELECTRONICS_G = 45;
+/** Com a montagem à mão, a eletrônica se divide entre a placa, a ponte H e o que fica preso no chassi. */
+const BOARD_G = 25;
+const DRIVER_G = 8;
 const EYE_G = 4;
 const EDGE_G = 1.5;
 const SKIRTS_G = 18;
@@ -129,6 +136,8 @@ export interface SumoSpec {
   parts: { name: string; grams: number }[];
   /** Centro de massa a partir do centro do robô, em mm; positivo atrás. */
   centerMm: number;
+  /** Centro de massa para o lado; positivo à direita. Torto, uma roda agarra mais que a outra. */
+  sideOffMm: number;
   /** Parte do peso que cai sobre as rodas; o resto arrasta na rampa ou no apoio de trás. */
   wheelShare: number;
   /** Altura da ponta da rampa, do lado e da traseira. */
@@ -155,20 +164,36 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
   const eyes = (Object.keys(SUMO_EYES) as SumoEyeId[]).reduce((n, id) => n + (b.eyes[id] ? SUMO_EYES[id].count : 0), 0);
   const nose = -b.lengthMm / 2;
   const area = (b.widthMm * b.lengthMm) / 10_000;
-  const pieces: [name: string, grams: number, atMm: number][] = [
+  const m = b.mounts;
+  const pieces: [name: string, grams: number, atMm: number, sideMm?: number][] = [
     ['Chassi', SUMO_CHASSIS[b.chassis].grams * area, 0],
-    ['Motores', motor.grams * b.motorCount, four ? 0 : b.axleMm],
-    ['Rodas', tire.grams * b.motorCount * (b.wheelMm / 32), four ? 0 : b.axleMm],
-    ['Bateria', battery.grams, 8],
-    ['Eletrônica', ELECTRONICS_G, 8],
+    ['Motores', m && !m.motors ? 0 : motor.grams * b.motorCount, four ? 0 : b.axleMm],
+    ['Rodas', m && !m.motors ? 0 : tire.grams * b.motorCount * (b.wheelMm / 32), four ? 0 : b.axleMm],
+    ...(m
+      ? ([
+          ['Bateria', m.battery ? battery.grams : 0, m.battery?.z ?? 0, m.battery?.x],
+          ['Placa Arduino', m.board ? BOARD_G : 0, m.board?.z ?? 0, m.board?.x],
+          ['Ponte H', m.driver ? DRIVER_G : 0, m.driver?.z ?? 0, m.driver?.x],
+          ['Fios e parafusos', ELECTRONICS_G - BOARD_G - DRIVER_G, 0],
+        ] satisfies [string, number, number, number?][])
+      : ([
+          ['Bateria', battery.grams, 8],
+          ['Eletrônica', ELECTRONICS_G, 8],
+        ] satisfies [string, number, number][])),
     ['Rampa', (blade.grams * b.widthMm) / 100, nose + 12],
     ['Rampa de trás', b.rearBlade ? (blade.grams * b.widthMm) / 100 : 0, -nose - 12],
     ['Chapas laterais', b.skirts ? SKIRTS_G : 0, 0],
-    ['Sensores', eyes * EYE_G + b.edges * EDGE_G, -20],
-    ['Lastro', b.ballastG, b.ballastMm],
+    ...(m
+      ? [
+          ['Sensores de borda', b.edges * EDGE_G, -20] as [string, number, number],
+          ...Object.values(m.eyes).flatMap((e): [string, number, number, number][] => (e ? [['Sensor', EYE_G, e.z, e.x]] : [])),
+          ...m.weights.map((w): [string, number, number, number] => ['Lastro', w.grams, w.z, w.x]),
+        ]
+      : [['Sensores', eyes * EYE_G + b.edges * EDGE_G, -20] as [string, number, number], ['Lastro', b.ballastG, b.ballastMm] as [string, number, number]]),
   ];
   const sum = pieces.reduce((n, p) => n + p[1], 0);
   const centerMm = pieces.reduce((n, p) => n + p[1] * p[2], 0) / sum;
+  const sideOffMm = pieces.reduce((n, p) => n + p[1] * (p[3] ?? 0), 0) / sum;
   const mass = massG ?? sum;
   // Alavanca entre as rodas e a ponta que encosta no chão
   const wheelShare = four
@@ -184,11 +209,12 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
   const gripN = tire.mu * (mass / 1000) * G * wheelShare;
   return {
     massG: mass,
-    parts: pieces
+    parts: [...pieces.reduce((all, [name, grams]) => all.set(name, (all.get(name) ?? 0) + grams), new Map<string, number>())]
       .filter((p) => p[1] > 0)
       .map(([name, grams]) => ({ name, grams }))
       .sort((x, y) => y.grams - x.grams),
     centerMm,
+    sideOffMm,
     wheelShare: Math.max(0.2, Math.min(1, wheelShare)),
     frontMm: blade.tipMm + (blade.cap > 0 ? b.bladeGapMm + lifted : 0),
     sideMm: b.skirts ? 1.2 : 4.5,
@@ -209,6 +235,7 @@ export function sumoProblems(b: SumoBuild, spec = sumoSpec(b)): string[] {
     problems.push(`Passou ${Math.ceil(spec.massG - SUMO_MAX_GRAMS)} g do limite de ${SUMO_MAX_GRAMS} g. Tire lastro ou troque uma peça.`);
   }
   if (b.motorCount === 4 && b.wheelMm * 2 > b.lengthMm - 12) problems.push('Quatro rodas deste tamanho não cabem no comprimento.');
+  if (b.mounts) problems.push(...mountProblems(b, b.mounts));
   return problems;
 }
 
@@ -220,6 +247,7 @@ export function sumoAdvice(b: SumoBuild, spec = sumoSpec(b)): string[] {
   if (spec.motorN < spec.gripN * 1.15) tips.push('O motor trava antes de o pneu escorregar. Use mais redução ou roda menor.');
   if (b.blade === 'nenhuma') tips.push('Sem rampa, qualquer lâmina entra por baixo do robô.');
   else if (spec.frontMm > 1.5) tips.push('A ponta da rampa está alta: uma lâmina mais baixa entra por baixo.');
+  if (Math.abs(spec.sideOffMm) > 4) tips.push(`O peso está para a ${spec.sideOffMm > 0 ? 'direita' : 'esquerda'}: o robô vai puxar para um lado.`);
   if (!b.eyes.front && !b.eyes.diagonal) tips.push('Sem sensor na frente, o programa não acha o adversário.');
   return tips;
 }

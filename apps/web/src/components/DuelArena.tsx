@@ -20,10 +20,11 @@ import { projectRepository, useProjectStore } from '../project/useProjectStore.j
 import { packDuelRobot, packSumoRobot, readDuelRobot } from '../sim/duelRobot.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { CONTROL_TEXT, type SumoControl } from '../sumo/controls.js';
-import { HOUSE_ROBOTS, type SumoRobot } from '../sumo/robots.js';
+import { HOUSE_ROBOTS, LEVELS, LEVEL_TEXT, type SumoRobot } from '../sumo/robots.js';
 import { DEFAULT_STRATEGY } from '../sumo/strategy.js';
 import { GARAGE_MAX, useGarage } from '../sumo/useGarage.js';
 import { DUEL_COLORS, DuelFight } from './DuelFight.js';
+import { SumoCup } from './SumoCup.js';
 import { SumoPreview } from './SumoPreview.js';
 import { SumoTraining } from './SumoTraining.js';
 import { SumoWorkshop } from './SumoWorkshop.js';
@@ -73,7 +74,7 @@ function RobotSelect({ label, value, onChange }: { label: string; value: string;
   const garage = useGarage((s) => s.robots);
   const groups = [
     { label: 'Meus robôs', items: garage },
-    { label: 'Robôs da casa, do mais fácil ao mais difícil', items: HOUSE_ROBOTS },
+    ...LEVELS.map((level) => ({ label: `Robôs da casa, nível ${LEVEL_TEXT[level].name.toLowerCase()}`, items: HOUSE_ROBOTS.filter((r) => r.level === level) })),
     { label: 'Meus projetos', items: projects.map((p) => ({ id: p.projectId, name: p.name })) },
   ].filter((g) => g.items.length > 0);
   return (
@@ -140,6 +141,26 @@ function Corner({ side, robotId, control, onRobot, onControl, onEdit }: CornerPr
       </div>
       <div className="p-4 pt-2 space-y-3 flex-1 flex flex-col">
         <RobotSelect label="Robô" value={robotId} onChange={onRobot} />
+        {side === 'b' && (
+          <div role="group" aria-label="Sortear adversário por nível" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1">Sortear</span>
+            {LEVELS.map((level) => (
+              <button
+                key={level}
+                type="button"
+                data-testid={`duel-level-${level}`}
+                aria-pressed={house?.level === level}
+                className={`min-h-8 px-3 rounded border ${house?.level === level ? 'border-accent bg-accent/15 text-accent-ink' : 'border-line bg-raised'}`}
+                onClick={() => {
+                  const list = HOUSE_ROBOTS.filter((r) => r.level === level && r.id !== robotId);
+                  if (list.length > 0) onRobot(list[Math.floor(Math.random() * list.length)].id);
+                }}
+              >
+                {LEVEL_TEXT[level].name}
+              </button>
+            ))}
+          </div>
+        )}
         {build && spec && (
           <p className="text-ink-2">
             {house && !own ? `${house.summary} ` : ''}
@@ -200,9 +221,10 @@ export function DuelArena() {
   const saved = useGarage((s) => s.saved);
   const loose = useGarage((s) => s.loose.length);
   const [mine, setMine] = useState(() => garage[0]?.id ?? projects.find((p) => p.category === 'sumo')?.projectId ?? 'casa-relampago');
-  const [other, setOther] = useState('casa-aprendiz');
+  const [other, setOther] = useState('casa-sentinela');
   const [controls, setControls] = useState(AUTONOMOUS);
   const [editing, setEditing] = useState<{ side: DuelSide; robot: SumoRobot } | null>(null);
+  const [mode, setMode] = useState<'free' | 'cup'>('free');
   const [code, setCode] = useState('');
   const [roomId, setRoomId] = useState<string | null>(null);
   const [room, setRoom] = useState<DuelState | null>(null);
@@ -224,7 +246,7 @@ export function DuelArena() {
   useEffect(() => {
     const exists = (id: string) => sumoRobot(id) !== undefined || projects.some((p) => p.projectId === id);
     if (!exists(mine)) setMine('casa-relampago');
-    if (!exists(other)) setOther('casa-aprendiz');
+    if (!exists(other)) setOther('casa-sentinela');
   }, [garage, projects, mine, other]);
 
   const attempt = async (task: () => Promise<void>) => {
@@ -334,6 +356,20 @@ export function DuelArena() {
           </button>
         )}
         <h2 className="text-[14px] font-medium whitespace-nowrap">{editing ? 'Oficina de sumô' : 'Duelo de sumô'}</h2>
+        {!editing && !fight && !roomId && (
+          <div role="group" aria-label="Tipo de disputa" className="ml-2 flex gap-1">
+            {(
+              [
+                ['free', 'Luta livre'],
+                ['cup', 'Campeonato'],
+              ] as const
+            ).map(([id, name]) => (
+              <button key={id} type="button" data-testid={`duel-mode-${id}`} aria-pressed={mode === id} onClick={() => setMode(id)} className={`h-9 px-3 rounded ${mode === id ? 'bg-raised font-medium' : 'text-ink-2 hover:text-ink'}`}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         {room && <span className="ml-auto text-ink-2 whitespace-nowrap">Sala {showCode(room.code)}</span>}
       </header>
       {error && (
@@ -399,7 +435,20 @@ export function DuelArena() {
           }}
         />
       )}
-      {!fight && !roomId && !editing && (
+      {mode === 'cup' && !fight && !roomId && !editing && (
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          <SumoCup
+            robotId={mine}
+            load={robotOf}
+            picker={<RobotSelect label="Seu robô" value={mine} onChange={setMine} />}
+            onEdit={(() => {
+              const own = garage.find((r) => r.id === mine);
+              return own ? () => setEditing({ side: 'a', robot: own }) : null;
+            })()}
+          />
+        </div>
+      )}
+      {mode === 'free' && !fight && !roomId && !editing && (
         <div className="flex-1 overflow-y-auto">
           <div className="max-w-[960px] mx-auto p-4 sm:p-6 space-y-5">
             {!saved && (

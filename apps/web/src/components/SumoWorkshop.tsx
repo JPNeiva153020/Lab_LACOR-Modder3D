@@ -17,6 +17,7 @@ import {
 import { compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import type { SumoRobot } from '../sumo/robots.js';
 import { STRATEGY_TEXT, strategyCode, type SumoStrategy } from '../sumo/strategy.js';
+import { SumoAssembly } from './SumoAssembly.js';
 import { SumoPreview } from './SumoPreview.js';
 
 const SumoCode = lazy(() => import('./SumoCode.js'));
@@ -24,6 +25,7 @@ const SumoCode = lazy(() => import('./SumoCode.js'));
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
 const TABS = [
+  { id: 'assembly', label: 'Montar' },
   { id: 'body', label: 'Chassi e peso' },
   { id: 'drive', label: 'Motores e rodas' },
   { id: 'blade', label: 'Rampa' },
@@ -105,7 +107,7 @@ interface Props {
 /** Oficina: escolher as peças, a estratégia e o programa de um mini-sumô. */
 export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
   const [robot, setRobot] = useState(start);
-  const [tab, setTab] = useState<TabId>('body');
+  const [tab, setTab] = useState<TabId>('assembly');
   const { build, strategy } = robot;
   const spec = useMemo(() => sumoSpec(build), [build]);
   const problems = sumoProblems(build, spec);
@@ -193,6 +195,7 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
         </nav>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5">
+          {tab === 'assembly' && <SumoAssembly build={build} spec={spec} onChange={set} />}
           {tab === 'body' && (
             <>
               <Choice label="Chassi" options={SUMO_CHASSIS} value={build.chassis} onChange={(chassis) => set({ chassis })} />
@@ -200,6 +203,8 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
               <div className="grid sm:grid-cols-2 gap-4">
                 <Range label="Largura" value={build.widthMm} limits={SUMO_LIMITS.widthMm} unit="mm" onChange={(widthMm) => set({ widthMm })} />
                 <Range label="Comprimento" value={build.lengthMm} limits={SUMO_LIMITS.lengthMm} unit="mm" onChange={(lengthMm) => set({ lengthMm })} />
+                {!build.mounts && (
+                  <>
                 <Range label="Lastro" value={build.ballastG} limits={SUMO_LIMITS.ballastG} step={5} unit="g" hint="Peso extra para agarrar mais no chão." onChange={(ballastG) => set({ ballastG })} />
                 <Range
                   label="Posição do lastro"
@@ -209,6 +214,8 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
                   hint="Negativo fica na frente. Perto do eixo, o peso vai para as rodas."
                   onChange={(ballastMm) => set({ ballastMm })}
                 />
+                  </>
+                )}
               </div>
               <details>
                 <summary className="cursor-pointer">De onde vem o peso</summary>
@@ -264,6 +271,9 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
           )}
           {tab === 'sensors' && (
             <>
+              {build.mounts ? (
+                <p>Você pôs os sensores à mão. Para mudar o lugar ou a direção deles, use a aba Montar.</p>
+              ) : (
               <fieldset>
                 <legend className="mb-1 font-medium">Sensores de adversário</legend>
                 {(Object.keys(SUMO_EYES) as SumoEyeId[]).map((id) => (
@@ -275,6 +285,7 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
                   />
                 ))}
               </fieldset>
+              )}
               <Range label="Alcance" value={build.eyeRangeCm} limits={SUMO_LIMITS.eyeRangeCm} step={5} unit="cm" hint="O dojô tem 77 cm de diâmetro." onChange={(eyeRangeCm) => set({ eyeRangeCm })} />
               <Toggle
                 label="Sensores de borda também atrás"
