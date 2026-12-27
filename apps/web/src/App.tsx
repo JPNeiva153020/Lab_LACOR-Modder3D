@@ -57,7 +57,7 @@ export function App() {
   const inChallenge = useProjectStore((s) => s.currentChallenge !== null);
   /** No projeto de cenário, o guia usa a coluna toda até a pessoa escolher uma peça ou abrir a conferência. */
   const rightOpen = useLabStore((s) => s.rightOpen);
-  const picking = useLabStore((s) => s.selectedPartId !== null || s.selectedWireId !== null || s.rightTab === 'erc');
+  const picking = useLabStore((s) => s.selectedPartId !== null || s.rightTab === 'erc');
   const duelOpen = useUiStore((s) => s.duelOpen);
   const tourStep = useUiStore((s) => s.tourStep);
   const appearanceOpen = useUiStore((s) => s.appearanceOpen);

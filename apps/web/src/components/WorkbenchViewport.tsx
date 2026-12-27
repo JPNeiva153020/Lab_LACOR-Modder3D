@@ -1639,20 +1639,21 @@ export function WorkbenchViewport() {
         </span>
         <span>|</span>
         <span>GRID 2.54 / 10 mm</span>
-        {wiringStart && (
-          <>
-            <span>|</span>
-            <span className="text-warn-ink">
-              FIANDO: {wiringStart.partId}:{wiringStart.pinId}
-              {wiringWaypoints.length > 0 ? ` (${wiringWaypoints.length} dobras)` : ''} → clique no
-              destino ou espaço vazio p/ dobrar (ESC cancela)
-            </span>
-          </>
-        )}
       </div>
 
+      {wiringStart && (
+        <p
+          role="status"
+          data-testid="wire-hint"
+          className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-24px)] rounded bg-panel/95 border border-line px-3 py-1.5 text-[12px] text-ink"
+        >
+          Fio saindo de {project.circuit.parts.find((p) => p.instanceId === wiringStart.partId)?.label ?? 'peça'}, pino {wiringStart.pinId}. Clique no pino de destino.{' '}
+          <span className="text-ink-2">Clique no vazio para dobrar, Esc cancela.</span>
+        </p>
+      )}
+
       {/* Floating Wire Quick-Edit Bar (shown when a jumper is selected in 2D or 3D) */}
-      {selectedWire && (
+      {selectedWire && !wiringStart && (
         <div
           data-testid="wire-quick-bar"
           className="absolute top-3 right-3 flex items-center gap-2 bg-panel/95 border border-accent/70 px-2.5 py-1 rounded shadow-lg text-[11px] font-mono-tech"
