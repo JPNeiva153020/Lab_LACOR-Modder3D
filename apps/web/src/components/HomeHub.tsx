@@ -196,7 +196,7 @@ export function HomeHub() {
           <Logo className="w-28 lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Lab Modder3D</span>
         </div>
-        <nav aria-label="Área" className="order-last w-full -mx-1 flex gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden! lg:order-none lg:mx-0 lg:flex-col lg:overflow-visible">
+        <nav aria-label="Área" className="order-last w-full -mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]! lg:order-none lg:mx-0 lg:flex-col lg:overflow-visible">
           {PAGES.filter(({ id }) => id !== 'classes' || signedIn).map(({ id, label, icon: Icon }) => (
             <button
               key={id}
