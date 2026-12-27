@@ -189,7 +189,7 @@ export const LEGO_COLORS = ['azure', 'yellow', 'red', 'orange', 'green', 'blue',
 export const LEGO_WHEELS = ['w43', 'w56', 'w69', 'w88'] as const;
 
 /** Peças soltas que a equipe põe onde quiser. O tamanho e o peso de cada uma ficam no estúdio. */
-export const LEGO_PIECES = ['beam3', 'beam5', 'beam7', 'beam9', 'beam11', 'beam13', 'beam15', 'axle8', 'panel', 'weight50', 'caster'] as const;
+export const LEGO_PIECES = ['beam3', 'beam5', 'beam7', 'beam9', 'beam11', 'beam13', 'beam15', 'axle8', 'panel', 'weight50', 'caster', 'axle4', 'axle12', 'beamL', 'beamT', 'frame7', 'frame11', 'gear24', 'gear40', 'pulley', 'panel7', 'weight100'] as const;
 /** Peças do robô que podem sair do lugar de fábrica. */
 export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro'] as const;
 export const MAX_LEGO_EXTRAS = 80;

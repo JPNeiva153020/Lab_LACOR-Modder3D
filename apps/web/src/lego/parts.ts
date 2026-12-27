@@ -107,6 +107,18 @@ export const PIECES: Record<LegoPiece, PartSpec> = {
   panel: { name: 'Placa de 5 × 11 módulos', size: [40, 8, 88], grams: 8, estimated: true },
   weight50: { name: 'Contrapeso de aço de 50 g', size: [24, 12, 24], grams: 50 },
   caster: CASTER,
+  axle4: { name: 'Eixo de 4 módulos', size: [4.8, 4.8, 32], grams: axleGrams(32) },
+  axle12: { name: 'Eixo de 12 módulos', size: [4.8, 4.8, 96], grams: axleGrams(96) },
+  // Sem ficha do fabricante: peso pela quantidade de furos de uma viga reta
+  beamL: { name: 'Viga em L de 3 × 5 furos', size: [24, 8, 40], grams: beamGrams(7) + 2 * PIN_GRAMS, estimated: true },
+  beamT: { name: 'Viga em T de 3 × 3 furos', size: [24, 8, 24], grams: beamGrams(5) + 2 * PIN_GRAMS, estimated: true },
+  frame7: { name: 'Quadro de 5 × 7 furos', size: [40, 8, 56], grams: 2 * beamGrams(7) + 2 * beamGrams(3) + 4 * PIN_GRAMS, estimated: true },
+  frame11: { name: 'Quadro de 5 × 11 furos', size: [40, 8, 88], grams: 2 * beamGrams(11) + 2 * beamGrams(3) + 4 * PIN_GRAMS, estimated: true },
+  gear24: { name: 'Engrenagem de 24 dentes', size: [8, 26, 26], grams: 1.9, estimated: true },
+  gear40: { name: 'Engrenagem de 40 dentes', size: [8, 42, 42], grams: 3.6, estimated: true },
+  pulley: { name: 'Roda livre de 24 mm', size: [8, 24, 24], grams: 2.5, estimated: true },
+  panel7: { name: 'Placa de 3 × 7 módulos', size: [24, 8, 56], grams: 3.5, estimated: true },
+  weight100: { name: 'Contrapeso de aço de 100 g', size: [24, 24, 24], grams: 100 },
 };
 
 /** Braço de vigas. O comprimento cresce com a altura do motor, para sempre alcançar o chão à frente. */

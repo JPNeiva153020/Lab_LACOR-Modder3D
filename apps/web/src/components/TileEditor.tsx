@@ -31,8 +31,8 @@ import {
 
 const GROUPS: { name: string; kinds: TileKind[] }[] = [
   { name: 'Começo e fim', kinds: ['start', 'finish'] },
-  { name: 'Linha', kinds: ['straight', 'curve', 'corner', 'wave', 'zigzag', 'detour'] },
-  { name: 'Perigos', kinds: ['gap', 'gaps', 'bump', 'bumps', 'obstacle', 'gate'] },
+  { name: 'Linha', kinds: ['straight', 'curve', 'corner', 'wave', 'zigzag', 'detour', 'arch', 'spike', 'saw'] },
+  { name: 'Perigos', kinds: ['gap', 'gaps', 'gapCurve', 'bump', 'bumps', 'bumpSkew', 'bumpCurve', 'debris', 'obstacle', 'gate', 'corridor'] },
   { name: 'Altura', kinds: ['ramp', 'seesaw'] },
   { name: 'Cruzamentos', kinds: ['cross', 'tee'] },
 ];
@@ -77,6 +77,12 @@ function BoardArt({ board }: { board: TileBoard }) {
       <path d={line} fill="none" stroke="#14171c" strokeWidth={TRACK_LINE_WIDTH_MM} strokeLinecap="round" strokeLinejoin="round" />
       {tiles.bumps.map((t) => (
         <rect key={`${t.x},${t.z}`} x={-120} y={-18} width={240} height={36} rx={14} transform={at(t)} fill="#fff" stroke="#64748b" strokeWidth={5} />
+      ))}
+      {tiles.sticks.map((t) => (
+        <rect key={`${t.x},${t.z}`} x={-30} y={-5} width={60} height={10} rx={4} transform={at(t)} fill="#b98d5b" stroke="#7c5a2e" strokeWidth={3} />
+      ))}
+      {tiles.walls.map((t) => (
+        <rect key={`${t.x},${t.z}`} x={-8} y={-HALF + 2} width={16} height={TILE_MM - 4} transform={at(t)} fill="#94a3b8" stroke="#475569" strokeWidth={4} />
       ))}
       {greens.map((g) => (
         <rect key={`${g.x},${g.z}`} x={g.x - TRACK_GREEN_MM / 2} y={g.z - TRACK_GREEN_MM / 2} width={TRACK_GREEN_MM} height={TRACK_GREEN_MM} fill="#15803d" />

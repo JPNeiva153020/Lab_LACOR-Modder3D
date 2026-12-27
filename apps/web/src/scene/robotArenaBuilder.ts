@@ -21,7 +21,9 @@ import {
   SUMO_DOHYO_RADIUS_M,
   BUMP_MM,
   FINISH_STRIPE_MM,
+  CORRIDOR_MM,
   GATE_MM,
+  STICK_MM,
   SEESAW,
   SEESAW_PIVOT_MM,
   TILE_MM,
@@ -1284,7 +1286,7 @@ function buildTileStage(root: THREE.Group, tiles: TileScene, size: { width: numb
     add(root, new THREE.Mesh(slab, [floorMat, wood]), t.x, 0, t.z).rotation.y = yaw;
   }
 
-  for (const { x, z, y, yawRad } of tiles.bumps) {
+  for (const { x, z, y, yawRad, skew = 0 } of tiles.bumps) {
     const { depth, height, width } = BUMP_MM;
     const arch = new THREE.Shape([
       new THREE.Vector2(-depth / 2, 0),
@@ -1298,6 +1300,9 @@ function buildTileStage(root: THREE.Group, tiles: TileScene, size: { width: numb
     // A linha continua por cima da lombada
     const line = new THREE.ExtrudeGeometry(arch, { depth: TRACK_LINE_WIDTH_MM, bevelEnabled: false });
     line.scale(1.01, 1.06, 1);
+    // Lombada torta: a linha cruza na diagonal dela
+    const at = line.getAttribute('position');
+    if (skew) for (let i = 0; i < at.count; i++) at.setZ(i, at.getZ(i) + at.getX(i) * Math.tan(skew));
     add(g, new THREE.Mesh(line, black), -TRACK_LINE_WIDTH_MM / 2, 0, 0).rotation.y = Math.PI / 2;
     g.position.set(x, y, z);
     g.rotation.y = yawRad;
@@ -1312,6 +1317,15 @@ function buildTileStage(root: THREE.Group, tiles: TileScene, size: { width: numb
     g.position.set(x, y, z);
     g.rotation.y = yawRad;
     root.add(g);
+  }
+
+  for (const { x, z, y, yawRad } of tiles.sticks) {
+    const { length, width, height } = STICK_MM;
+    add(root, new THREE.Mesh(rbox(length, height, width), wood), x, y + height / 2, z).rotation.y = yawRad;
+  }
+  for (const { x, z, y, yawRad } of tiles.walls) {
+    const { thick, height } = CORRIDOR_MM;
+    add(root, new THREE.Mesh(rbox(thick, height, TILE_MM - 4), white), x, y + height / 2, z).rotation.y = yawRad;
   }
 
   for (const { x, z, y } of tiles.checkpoints) add(root, new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 30, 20), orange), x, y + 15, z);
