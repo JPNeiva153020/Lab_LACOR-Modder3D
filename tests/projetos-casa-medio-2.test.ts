@@ -1,3 +1,3 @@
 import { testLevel } from './helpers/projetosCasa.js';
 
-testLevel('medio');
+testLevel('medio', 1, 2);

@@ -25,10 +25,10 @@ const python = (source: string) => {
   return made.code;
 };
 
-/** Testes completos dos projetos de um nível. Um arquivo por nível: rodam ao mesmo tempo. */
-export const testLevel = (level: Level) =>
+/** Testes completos dos projetos de um nível, repartidos em arquivos que rodam ao mesmo tempo. */
+export const testLevel = (level: Level, part = 0, parts = 1) =>
   describe(`projetos da Casa: ${level}`, () => {
-  for (const c of HOUSE_CHALLENGES.filter((x) => x.level === level)) {
+  for (const c of HOUSE_CHALLENGES.filter((x) => x.level === level).filter((_, i) => i % parts === part)) {
     describe(c.title, () => {
       it('a solução em C++ passa em todas as situações', { timeout: 20_000 }, () => {
         for (const spot of c.sensors[0].spots) {

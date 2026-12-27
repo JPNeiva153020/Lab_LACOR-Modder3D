@@ -1,7 +1,8 @@
+import { HOUSE_CHALLENGES_2 } from './houseMore.js';
 import type { Challenge } from './types.js';
 
 /** Os projetos da Casa. Cada solução é testada em C++ e em Python em tests/projetos-casa.test.ts. */
-export const HOUSE_CHALLENGES: Challenge[] = [
+const FIRST: Challenge[] = [
   {
     id: 'casa-chuva-varal',
     title: 'Chuva no varal',
@@ -691,5 +692,9 @@ def loop():
     },
   },
 ];
+
+const LEVEL_ORDER = ['inicial', 'medio', 'dificil'];
+/** Todos, do mais fácil ao mais difícil. */
+export const HOUSE_CHALLENGES: Challenge[] = [...FIRST, ...HOUSE_CHALLENGES_2].sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
 
 export const findChallenge = (id: string | null | undefined): Challenge | undefined => HOUSE_CHALLENGES.find((c) => c.id === id);

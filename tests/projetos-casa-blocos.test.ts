@@ -18,12 +18,15 @@ const tone = (MODE: string) => b('lacor_tone', { PIN: '8', MODE });
 const pin = (PIN: string, STATE: string) => b('lacor_digital_write', { PIN, STATE });
 const digital = b('lacor_digital_read', { PIN: '2' });
 
-/** Os quatro projetos iniciais sugerem Blocos: eles precisam ter saída só com blocos. */
+/** Os projetos iniciais sugerem Blocos: eles precisam ter saída só com blocos. */
 const SOLVED: Record<string, BlockLike> = {
   'casa-chuva-varal': when(analog('<', 700), tone('ON'), tone('OFF')),
   'casa-luz-noite': when(analog('>', 600), pin('6', 'HIGH'), pin('6', 'LOW')),
   'casa-campainha': when(digital, tone('ON'), tone('OFF')),
   'casa-porta-aberta': when(digital, pin('11', 'HIGH'), pin('11', 'LOW')),
+  'casa-caixa-cheia': when(analog('>', 600), tone('ON'), tone('OFF')),
+  'casa-choro-bebe': when(analog('>', 750), pin('11', 'HIGH'), pin('11', 'LOW')),
+  'casa-geladeira': when(analog('<', 600), tone('ON'), tone('OFF')),
 };
 
 describe('projetos iniciais em Blocos', () => {

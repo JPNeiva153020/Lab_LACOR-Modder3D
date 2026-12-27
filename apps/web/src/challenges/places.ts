@@ -21,6 +21,13 @@ export const HOUSE_SPOTS = {
   fogao: s('Teto, em cima do fogão', [-2.42, 2.1, -1.2], 'fica no alto, para onde o ar quente sobe'),
   botijao: s('Rente ao piso, perto do botijão', [-1.6, 0.2, -0.36], 'fica no ponto mais baixo da cozinha'),
   quadro: s('Dentro do quadro de luz', [-2.82, 1.5, 0.62], 'fica encostado nos fios que alimentam a casa'),
+  bocas: s('Parede atrás do fogão', [-2.2, 1.32, -1.42], 'fica de frente para as bocas do fogão'),
+  cozinha: s('Parede da cozinha', [-1.24, 1.5, -1.0], 'vê quem está em volta do fogão'),
+  geladeira: s('Dentro da geladeira', [-2.72, 1.5, -0.96], 'fica fechado no escuro e no frio'),
+  lavadora: s('Lateral da máquina de lavar', [-2.3, 0.62, 1.32], 'fica colado na máquina e treme junto com ela'),
+  aquario: s('Água do aquário', [0.86, 0.86, 0.36], 'fica mergulhado na água dos peixes'),
+  caixa: s('Dentro da caixa d’água', [-5.7, 3.0, -0.35], 'fica mergulhado na água da caixa'),
+  garagem: s('Moldura do portão da garagem', [-4.02, 1.7, 1.55], 'fica virado para a entrada, onde passam as pessoas e o carro'),
 } satisfies Record<string, Spot>;
 
 export type SpotId = keyof typeof HOUSE_SPOTS;
@@ -28,13 +35,13 @@ export const spotOf = (id: SpotId): Spot => HOUSE_SPOTS[id];
 export const isSpotId = (id: string): id is SpotId => Object.hasOwn(HOUSE_SPOTS, id);
 
 /** O que na casa cada saída do projeto comanda. */
-export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula';
+export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula' | 'bomba' | 'aquecedor' | 'portao' | 'fechadura';
 
 /** Como a casa está em um momento do teste. */
 export interface HouseState {
   sky: 'dia' | 'noite' | 'chuva';
   /** Onde há uma pessoa. */
-  person?: 'porta' | 'sala' | 'quarto';
+  person?: 'porta' | 'sala' | 'quarto' | 'cozinha' | 'garagem';
   doorOpen?: boolean;
   /** Vazamento, de 0 a 1. */
   gas?: number;
@@ -43,4 +50,11 @@ export interface HouseState {
   /** Dia de calor. */
   heat?: boolean;
   dryGarden?: boolean;
+  /** Água na caixa, de 0 a 1. Em 1 ela transborda. */
+  tank?: number;
+  fridgeOpen?: boolean;
+  washing?: boolean;
+  /** Fogo aceso no fogão. */
+  flame?: boolean;
+  baby?: 'dorme' | 'chora';
 }

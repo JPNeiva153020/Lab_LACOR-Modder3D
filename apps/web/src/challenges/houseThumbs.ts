@@ -18,12 +18,22 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   toldo: [4.7, 1.2, -0.4],
   persiana: [-0.4, 1.4, -1.2],
   exaustor: [-1.7, 1.3, -0.8],
+  bomba: [-5.2, 2.3, -0.5],
+  aquecedor: [0.7, 1.0, 0],
+  portao: [-5.2, 1.3, 0.8],
+  fechadura: [0.5, 1.3, -1.1],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
 const ANGLE: Record<string, [number, number, number]> = {
   'casa-chuva-varal': [3.4, 1.5, -0.6],
   'casa-quadro-quente': [-2, 1.5, -0.2],
+  'casa-caixa-cheia': [-5.4, 2.4, -0.4],
+  'casa-choro-bebe': [1.3, 1, 0.2],
+  'casa-geladeira': [-2.2, 1.3, -0.7],
+  'casa-lavadora': [-2.2, 0.9, 0.9],
+  'casa-luz-quintal': [-4.1, 1.4, 1.2],
+  'casa-fogao-esquecido': [-1.8, 1.4, -0.8],
 };
 
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
@@ -43,7 +53,7 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const scene = new THREE.Scene();
   try {
-    const sun = applyStudioLight(scene, renderer, { extent: 7.5, exposure: 0.95 });
+    const sun = applyStudioLight(scene, renderer, { extent: 8.4, exposure: 0.95 });
     const house = buildHouse();
     scene.add(house.root);
     scene.background = house.sky.color;

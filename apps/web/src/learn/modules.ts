@@ -136,7 +136,7 @@ export const STUDY_MODULES: StudyModule[] = [
         ],
       },
     ],
-    practice: ['casa-luz-noite', 'casa-rega-horta'],
+    practice: ['casa-luz-noite', 'casa-rega-horta', 'casa-bomba'],
     links: [
       { label: 'Arduino: lista de todos os comandos (inglês)', url: `${ARDUINO}/language-reference/` },
       { label: 'Tutorial oficial de Python em português', url: 'https://docs.python.org/pt-br/3/tutorial/' },
@@ -243,7 +243,7 @@ export const STUDY_MODULES: StudyModule[] = [
         ],
       },
     ],
-    practice: ['casa-porta-aberta', 'casa-alarme', 'mission-sonar'],
+    practice: ['casa-porta-aberta', 'casa-alarme', 'casa-fechadura', 'mission-sonar'],
     links: [{ label: 'Arduino: pinos digitais (inglês)', url: `${ARDUINO}/learn/microcontrollers/digital-pins/` }],
     quiz: [
       { ask: 'Com INPUT_PULLUP e o botão ligado ao GND, o que se lê quando ele está apertado?', options: ['HIGH', 'LOW', 'Um número de 0 a 1023'], right: 1, why: 'Apertado, o pino vai direto ao GND.' },
@@ -295,7 +295,7 @@ export const STUDY_MODULES: StudyModule[] = [
         ],
       },
     ],
-    practice: ['casa-chuva-varal', 'casa-quadro-quente', 'casa-gas'],
+    practice: ['casa-chuva-varal', 'casa-geladeira', 'casa-quadro-quente', 'casa-gas'],
     links: [
       { label: 'Arduino: entradas analógicas (inglês)', url: `${ARDUINO}/learn/microcontrollers/analog-input/` },
       { label: 'Makeability Lab: aulas de sensores (inglês)', url: 'https://makeabilitylab.github.io/physcomp/' },
@@ -346,7 +346,7 @@ export const STUDY_MODULES: StudyModule[] = [
         ],
       },
     ],
-    practice: ['mission-motor', 'casa-toldo-varal', 'casa-ventilador'],
+    practice: ['mission-motor', 'casa-toldo-varal', 'casa-ventilador', 'casa-portao'],
     links: [
       { label: 'Arduino: servos (inglês)', url: `${ARDUINO}/learn/electronics/servo-motors/` },
       { label: 'SparkFun: escolher o motor certo (inglês)', url: 'https://learn.sparkfun.com/tutorials/motors-and-selecting-the-right-one' },
