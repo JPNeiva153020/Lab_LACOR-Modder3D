@@ -55,7 +55,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     renderer.domElement.style.touchAction = 'none';
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
-    const sun = applyStudioLight(scene, renderer, { extent: 7.5, exposure: 0.95 });
+    const sun = applyStudioLight(scene, renderer, { extent: 8.4, exposure: 0.95 });
     const house = buildHouse();
     scene.add(house.root);
     scene.background = house.sky.color;
@@ -72,8 +72,8 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     const base = new THREE.Vector3(2.2, 3.4, 11.5).normalize();
     /** Tela estreita precisa de mais distância para a casa inteira caber. */
     const place = (aspect: number) => {
-      const distance = Math.max(11.6, 19.5 / Math.max(aspect, 0.55));
-      controls.target.set(1.15, 1.15, -0.2);
+      const distance = Math.max(13.5, 25.5 / Math.max(aspect, 0.55));
+      controls.target.set(0, 1.1, -0.2);
       camera.position.copy(controls.target).addScaledVector(base, distance);
       controls.minDistance = 3.5;
       controls.maxDistance = distance * 1.15;

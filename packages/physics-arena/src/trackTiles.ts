@@ -14,13 +14,17 @@ export const RAMP_DEGREES = [15, 20, 25] as const;
 export const SEESAW = { deg: 20, thickMm: 12 } as const;
 export const BUMP_MM = { height: 8, depth: 44, width: 280 } as const;
 export const GATE_MM = { inside: 250, post: 20 } as const;
+/** Graveto do ladrilho de detritos e parede do corredor. */
+export const STICK_MM = { length: 60, width: 6, height: 3 } as const;
+export const CORRIDOR_MM = { inside: 250, thick: 12, height: 80 } as const;
 export const FINISH_STRIPE_MM = 25;
 
 /** 0 para cima, 1 para a direita, 2 para baixo, 3 para a esquerda. */
 export type Heading = 0 | 1 | 2 | 3;
 export type TileKind =
   | 'start' | 'finish' | 'straight' | 'curve' | 'corner' | 'zigzag' | 'wave' | 'detour'
-  | 'gap' | 'gaps' | 'obstacle' | 'bump' | 'bumps' | 'gate' | 'seesaw' | 'ramp' | 'cross' | 'tee';
+  | 'gap' | 'gaps' | 'obstacle' | 'bump' | 'bumps' | 'gate' | 'seesaw' | 'ramp' | 'cross' | 'tee'
+  | 'saw' | 'arch' | 'spike' | 'gapCurve' | 'bumpCurve' | 'bumpSkew' | 'debris' | 'corridor';
 
 export interface Tile {
   kind: TileKind;
@@ -68,6 +72,15 @@ export const TILES: Record<TileKind, TileInfo> = {
   ramp: { name: 'Rampa', code: 'u', arms: [0, 2], points: 10 },
   cross: { name: 'Cruzamento', code: 'x', arms: [0, 1, 2, 3], points: 10 },
   tee: { name: 'Cruzamento em T', code: 't', arms: [1, 2, 3], points: 10 },
+  // Variações para treinar. As que não estão no manual não valem pontos.
+  saw: { name: 'Dente de serra', code: 'e', arms: [0, 2], points: 0 },
+  arch: { name: 'Meia-lua', code: 'b', arms: [0, 2], points: 0 },
+  spike: { name: 'Curva em V', code: 'v', arms: [0, 2], points: 0 },
+  gapCurve: { name: 'Curva com gap', code: 'j', arms: [1, 2], points: 10 },
+  bumpCurve: { name: 'Lombada na curva', code: 'k', arms: [1, 2], points: 10 },
+  bumpSkew: { name: 'Lombada torta', code: 'i', arms: [0, 2], points: 10 },
+  debris: { name: 'Detritos', code: 'n', arms: [0, 2], points: 0 },
+  corridor: { name: 'Corredor', code: 'y', arms: [0, 2], points: 0 },
 };
 export const TILE_KINDS = Object.keys(TILES) as TileKind[];
 
@@ -123,6 +136,11 @@ const SHAPES: Partial<Record<TileKind, Stroke>> = {
   gap: [s(0, HALF), s(0, 56, true), s(0, -56), s(0, -HALF)],
   gaps: [s(0, HALF), s(0, 105, true), s(0, 30), s(0, -30, true), s(0, -105), s(0, -HALF)],
   finish: [s(0, HALF), s(0, 0)],
+  saw: [s(0, HALF), s(0, 120), s(55, 80), s(0, 40), s(55, 0), s(0, -40), s(55, -80), s(0, -120), s(0, -HALF)],
+  arch: [s(0, HALF), ...Array.from({ length: 13 }, (_, i) => s(90 * Math.sin((i / 12) * Math.PI), 90 * Math.cos((i / 12) * Math.PI))), s(0, -HALF)],
+  spike: [s(0, HALF), s(0, 85), s(85, 0), s(0, -85), s(0, -HALF)],
+  gapCurve: arc.map((p, i) => s(p.at[0], p.at[1], i === 3 || i === 4)),
+  bumpCurve: arc,
 };
 const STRAIGHT: Stroke = [s(0, HALF), s(0, -HALF)];
 const armEnd = (h: Heading) => s(AHEAD[h].x * HALF, AHEAD[h].z * HALF);
@@ -274,13 +292,21 @@ export interface RaisedTile extends TrackPoint2D {
   to: number;
 }
 type Placed = TrackPoint2D & { yawRad: number; y: number };
+/** Quanto a lombada torta foge de ficar atravessada na linha. */
+const BUMP_SKEW = Math.PI / 6;
+/** Gravetos do ladrilho de detritos: lugar e giro, sem girar o ladrilho. */
+const STICKS = [[-28, 105, 0.5], [34, 70, -0.9], [-12, 28, 1.3], [40, -8, 0.2], [-38, -30, -0.5], [8, -64, 0.9], [-24, -108, -1.2], [46, -100, 0.6]] as const;
 
 export interface TileScene {
   board: TileBoard;
   route: TileRoute;
   raised: RaisedTile[];
-  bumps: Placed[];
+  /** skew: quanto a lombada está torta em relação à linha. */
+  bumps: Array<Placed & { skew?: number }>;
   gates: Placed[];
+  sticks: Placed[];
+  /** Paredes do corredor, uma por lado. */
+  walls: Placed[];
   /** yawRad aponta para onde o robô segue: o lado de onde ele vem começa no chão. */
   seesaws: Placed[];
   finish: Placed | null;
@@ -367,7 +393,7 @@ export function layoutTiles(b: TileBoard): TileLayout {
   const greens: TileLayout['greens'] = [];
   const heightOf = new Map<number, TileStep>();
   for (const step of route.steps) if (step.cell >= 0 && !heightOf.has(step.cell)) heightOf.set(step.cell, step);
-  const scene: TileScene = { board: b, route, raised: [], bumps: [], gates: [], seesaws: [], finish: null, checkpoints: [] };
+  const scene: TileScene = { board: b, route, raised: [], bumps: [], gates: [], sticks: [], walls: [], seesaws: [], finish: null, checkpoints: [] };
   const obstacles: Placed[] = [];
   b.cells.forEach((tile, cell) => {
     if (!tile || inRoom(b, cell)) return;
@@ -397,6 +423,13 @@ export function layoutTiles(b: TileBoard): TileLayout {
     if (tile.kind === 'obstacle') obstacles.push(at());
     if (tile.kind === 'bump') scene.bumps.push(at());
     if (tile.kind === 'bumps') scene.bumps.push(at(0, 80), at(0, 0), at(0, -80));
+    if (tile.kind === 'bumpCurve') {
+      const middle = HALF - HALF * Math.SQRT1_2;
+      scene.bumps.push({ ...at(middle, middle), yawRad: headingYaw(tile.rot) - Math.PI / 4 });
+    }
+    if (tile.kind === 'bumpSkew') scene.bumps.push({ ...at(), yawRad: headingYaw(tile.rot) + BUMP_SKEW, skew: BUMP_SKEW });
+    if (tile.kind === 'debris') for (const [sx, sz, angle] of STICKS) scene.sticks.push({ ...at(sx, sz), yawRad: headingYaw(tile.rot) + angle });
+    if (tile.kind === 'corridor') for (const side of [-1, 1]) scene.walls.push(at((side * (CORRIDOR_MM.inside + CORRIDOR_MM.thick)) / 2));
     if (tile.kind === 'gate') scene.gates.push(at());
     if (tile.kind === 'seesaw') scene.seesaws.push(at());
     if (tile.kind === 'finish') scene.finish = at();
@@ -576,6 +609,9 @@ export const TILE_TEMPLATES: TileTemplate[] = [
     name: 'Difícil: passagem, beco sem saída e obstáculo',
     code: 'obr8x6/20 A6p0 A5u0 A4l0 A3r0 A2u2 A1q0 B1h1 C1a1 D1r1* E1t0:4 E2s0 E3x0 E4r0* E5x0:2 E6t2:6 F5o1 G5r1* H5q2 H4g0 H3w0 H2r0* H1f0',
   },
+  { id: 'curvas', name: 'Médio: serra, meia-lua e curva em V', code: 'obr7x5/15 A5p0 A4e0 A3b0 A2v0 A1j0 B1r1* C1k1 C2i0 C3n0 C4y0 C5c3 D5r1* E5k2 E4g0 E3b2 E2e0 E1f0' },
+  { id: 'armadilhas', name: 'Difícil: detritos e corredor no alto', code: 'obr8x6/20 A6p0 A5i0 A4u0 A3r0* A2n0 A1q0 B1y1 C1u3 D1r1* E1k1 E2e0 E3m0 E4j3 F4i1 G4r1* H4q2 H3s0 H2r0* H1f0' },
   { id: 'resgate', name: 'Completa: percurso e Sala de Resgate', code: 'obr8x5/15 A5p0 A4g0 A3l0 A2r0* A1q0 B1o1 C1r1 D1r1* E1r1 E4r1* D4l1 C4g1 B4f3 R5,0,0' },
   { id: 'volta', name: 'Treino em voltas', code: 'obr5x4/15 A3p0 A2r0 A1c0 B1r1 C1g1 D1l1 E1c1 E2r0 E3s0 E4c2 D4z1 C4r1 B4d1 A4c3' },
+  { id: 'volta-dificil', name: 'Treino em voltas, com lombadas', code: 'obr5x4/15 A3p0 A2e0 A1c0 B1i1 C1r1 D1m1 E1k1 E2b0 E3r0 E4c2 D4v1 C4n1 B4r1 A4c3' },
 ];

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import {
   DUEL_ROUNDS,
   SumoDuel,
@@ -17,12 +16,14 @@ import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { duelBody, duelDriver } from '../sim/duelRobot.js';
-import { CONTROL_TEXT, KEYS, humanInput, type HumanInput, type Move, type SumoControl } from '../sumo/controls.js';
+import { CONTROL_TEXT, KEYS, humanInput, type HumanInput, type SumoControl } from '../sumo/controls.js';
+import { DUEL_COLORS } from '../sumo/colors.js';
+import { tellPhones, usePhone } from '../sumo/phone.js';
 import { buildDohyo } from '../sumo/dohyo.js';
 import { buildSumoRobot, tiltRobot, type SumoMesh } from '../sumo/robotMesh.js';
+import { Joystick } from './Joystick.js';
 
 const SIDES = ['a', 'b'] as const;
-export const DUEL_COLORS: Record<DuelSide, string> = { a: '#2563eb', b: '#dc2626' };
 /** Os 5 segundos parados da regra. */
 const COUNTDOWN_SEC = 5;
 /** Depois de cada rodada, o lance final passa de novo, devagar. */
@@ -68,6 +69,7 @@ export function roundText({ winner, reason }: Round, names: Record<DuelSide, str
 const dec = (v: number, digits = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 function Panel({ side, name, control, data, right }: { side: DuelSide; name: string; control: SumoControl; data: DuelTelemetry | null; right?: boolean }) {
+  const phoneOn = usePhone((s) => s.on[side]);
   const state = !data
     ? 'Esperando a largada'
     : data.lifted > 0.25
@@ -97,40 +99,8 @@ function Panel({ side, name, control, data, right }: { side: DuelSide; name: str
           </div>
         ))}
       </dl>
-      <p className="mt-1 text-[12px] text-ink-2 truncate">{control === 'program' ? 'Programa no comando' : `${CONTROL_TEXT[control].name}: ${CONTROL_TEXT[control].hint}`}</p>
+      <p className="mt-1 text-[12px] text-ink-2 truncate">{control === 'program' ? 'Programa no comando' : control === 'phone' ? (phoneOn ? 'Celular no comando' : 'Celular desligado: leia o código de novo') : `${CONTROL_TEXT[control].name}: ${CONTROL_TEXT[control].hint}`}</p>
     </section>
-  );
-}
-
-const PAD: { move: Move; label: string; icon: ReactNode; at: string }[] = [
-  { move: 'up', label: 'Frente', icon: <ArrowUp className="w-5 h-5" />, at: 'col-start-2 row-start-1' },
-  { move: 'left', label: 'Virar à esquerda', icon: <ArrowLeft className="w-5 h-5" />, at: 'col-start-1 row-start-2' },
-  { move: 'down', label: 'Ré', icon: <ArrowDown className="w-5 h-5" />, at: 'col-start-2 row-start-2' },
-  { move: 'right', label: 'Virar à direita', icon: <ArrowRight className="w-5 h-5" />, at: 'col-start-3 row-start-2' },
-];
-
-/** Botões na tela, para celular e tablet. */
-function TouchPad({ name, held, right }: { name: string; held: Set<Move>; right: boolean }) {
-  return (
-    <div role="group" aria-label={`Controle de ${name}`} className={`absolute bottom-3 ${right ? 'right-3' : 'left-3'} hidden pointer-coarse:grid grid-cols-3 gap-1.5 touch-none select-none`}>
-      {PAD.map(({ move, label, icon, at }) => (
-        <button
-          key={move}
-          type="button"
-          aria-label={label}
-          className={`${at} w-12 h-12 rounded bg-raised/80 active:bg-accent-solid grid place-items-center`}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            held.add(move);
-          }}
-          onPointerUp={() => held.delete(move)}
-          onPointerCancel={() => held.delete(move)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {icon}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -152,7 +122,7 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
       Object.fromEntries(
         SIDES.flatMap((side) => {
           const control = controls[side];
-          return control === 'program' ? [] : [[side, humanInput(control)]];
+          return control === 'program' ? [] : [[side, humanInput(control, side)]];
         }),
       ) as Partial<Record<DuelSide, HumanInput>>,
   );
@@ -172,7 +142,10 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
         else humans[side]?.held.delete(move);
       }
     };
-    const drop = () => SIDES.forEach((side) => humans[side]?.held.clear());
+    const drop = () => SIDES.forEach((side) => {
+        humans[side]?.held.clear();
+        Object.assign(humans[side]?.stick ?? {}, { forward: 0, turn: 0 });
+      });
     window.addEventListener('keydown', press, true);
     window.addEventListener('keyup', press, true);
     window.addEventListener('blur', drop);
@@ -376,6 +349,22 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
 
   const { a, b } = duelScore(rounds.map((r) => r.winner));
   const latest = rounds.at(-1);
+  // O celular recebe o placar e a contagem
+  const left = phase.kind === 'countdown' ? phase.left : null;
+  useEffect(() => {
+    if (controls.a !== 'phone' && controls.b !== 'phone') return;
+    const won = latest?.winner;
+    const text =
+      left !== null
+        ? `Rodada ${rounds.length + 1}: largada em ${left}`
+        : phase.kind === 'fight'
+          ? `Rodada ${rounds.length + 1}: lute!`
+          : phase.kind === 'over'
+            ? a === b ? 'Luta empatada' : `${names[a > b ? 'a' : 'b']} venceu a luta`
+            : 'Replay na tela do computador';
+    tellPhones({ names, a, b, text, last: won === 'a' || won === 'b' ? won : null });
+  }, [controls, names, a, b, left, phase.kind, rounds.length, latest]);
+  useEffect(() => () => tellPhones(null), []);
   const status = error
     ? `A luta parou: ${error}`
     : phase.kind === 'countdown'
@@ -421,7 +410,17 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
         )}
         {SIDES.map((side) => {
           const human = humans[side];
-          return human && <TouchPad key={side} name={names[side]} held={human.held} right={side === 'b' || !humans.b} />;
+          if (!human || controls[side] === 'phone') return null;
+          const right = side === 'b' || !humans.b;
+          return (
+            <Joystick
+              key={side}
+              label={`Controle de ${names[side]}`}
+              color={DUEL_COLORS[side]}
+              className={`absolute bottom-0 h-44 w-44 ${right ? 'right-0' : 'left-0'} ${controls[side] === 'touch' ? '' : 'hidden pointer-coarse:block'}`}
+              onMove={(forward, turn) => Object.assign(human.stick, { forward, turn })}
+            />
+          );
         })}
       </div>
       <div className="border-t border-line flex shrink-0">

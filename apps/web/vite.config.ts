@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { cloudOriginOf } from './cloudOrigin.js';
+import { conceal, fingerprint, hide } from './src/seal/cipher.js';
 
 /**
  * Só no build: o servidor de desenvolvimento precisa de script embutido para recarregar.
@@ -26,7 +27,7 @@ const CSP = [
 
 /** A nuvem das contas só entra na lista quando o build tem uma (.env.example). */
 const csp = (cloudOrigin: string) =>
-  CSP.map((rule) => (cloudOrigin && rule.startsWith('connect-src') ? `${rule} ${cloudOrigin}` : rule)).join('; ');
+  CSP.map((rule) => (cloudOrigin && rule.startsWith('connect-src') ? `${rule} ${cloudOrigin} ${cloudOrigin.replace(/^http/, 'ws')}` : rule)).join('; ');
 
 const contentSecurityPolicy = (cloudOrigin: string): Plugin => ({
   name: 'lacor-csp',
@@ -70,6 +71,33 @@ const NOT_FOUND =
 
 const NOTICE = '/*! (c) 2026 Joao Pedro Neiva, Vinicius Prado & LACOR. All Rights Reserved. Proprietary: copying or reverse engineering is prohibited. */';
 
+/** Onde o sistema pode abrir. Domínio novo entra aqui antes de publicar nele. */
+export const HOMES = ['lab-lacor.pages.dev', 'localhost', '127.0.0.1', '[::1]'];
+const COPY_NOTE = [
+  'Cópia não autorizada',
+  'Este sistema é o Lab LACOR Modder3D, de João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados.',
+  'Ele foi copiado para um endereço que não é o dele, por isso não abre aqui. O endereço desta cópia pode ser registrado.',
+  'O sistema verdadeiro está em https://lab-lacor.pages.dev',
+].join('\n');
+
+/** Só no build: endereços permitidos, aviso cifrado e a marca que identifica esta publicação. */
+const seal: Plugin = {
+  name: 'lacor-seal',
+  resolveId: (id) => (id === 'virtual:lacor-seal' ? `\0${id}` : undefined),
+  load(id) {
+    if (id !== '\0virtual:lacor-seal') return undefined;
+    if (this.meta.watchMode || process.env.NODE_ENV !== 'production') return 'export default null';
+    const day = new Date().toISOString().slice(0, 10);
+    const salt = fingerprint(`lacor:${day}`).slice(0, 24);
+    return `export default ${JSON.stringify({
+      salt,
+      homes: HOMES.map((home) => fingerprint(`${salt}|${home}`)),
+      note: conceal(COPY_NOTE, salt),
+      mark: hide(`LACOR ${day} ${fingerprint(`Neiva|Prado|LACOR|${day}`).slice(0, 12)}`),
+    })}`;
+  },
+};
+
 /** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
 const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
 
@@ -110,7 +138,7 @@ const offline: Plugin = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), protection, offline],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), protection, seal, offline],
   optimizeDeps: {
     exclude: ['manifold-3d'],
   },

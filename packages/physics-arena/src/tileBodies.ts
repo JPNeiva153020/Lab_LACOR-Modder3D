@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BUMP_MM, GATE_MM, SEESAW, TILE_MM, headingYaw, type TileScene } from './trackTiles.js';
+import { BUMP_MM, CORRIDOR_MM, GATE_MM, STICK_MM, SEESAW, TILE_MM, headingYaw, type TileScene } from './trackTiles.js';
 
 const M = 1 / 1000;
 const HALF = TILE_MM / 2;
@@ -54,7 +54,7 @@ export class Seesaw {
 }
 
 /** Tudo o que sai do plano numa pista por ladrilhos. */
-export function buildTiles(world: RAPIER.World, { raised, bumps, gates, seesaws }: TileScene): Seesaw[] {
+export function buildTiles(world: RAPIER.World, { raised, bumps, gates, sticks, walls, seesaws }: TileScene): Seesaw[] {
   for (const t of raised) {
     if (t.from === t.to) {
       const block = [-1, 1].flatMap((sx) =>
@@ -93,6 +93,27 @@ export function buildTiles(world: RAPIER.World, { raised, bumps, gates, seesaws 
   );
   for (const { x, z, y, yawRad } of bumps) {
     world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(bump))!.setTranslation(x * M, y * M, z * M).setRotation(yawQuat(yawRad)).setFriction(SLIDE));
+  }
+
+  // Graveto com as laterais em rampa: a roda passa por cima, como nos palitos de verdade
+  const stick = [-1, 1].flatMap((side) =>
+    [
+      [-STICK_MM.width, -2],
+      [-STICK_MM.width / 4, STICK_MM.height],
+      [STICK_MM.width / 4, STICK_MM.height],
+      [STICK_MM.width, -2],
+    ].flatMap(([z, y]) => [(side * STICK_MM.length * M) / 2, y * M, z * M]),
+  );
+  for (const { x, z, y, yawRad } of sticks) {
+    world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(stick))!.setTranslation(x * M, y * M, z * M).setRotation(yawQuat(yawRad)).setFriction(SLIDE));
+  }
+  for (const { x, z, y, yawRad } of walls) {
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid((CORRIDOR_MM.thick * M) / 2, (CORRIDOR_MM.height * M) / 2, HALF * M)
+        .setTranslation(x * M, (y + CORRIDOR_MM.height / 2) * M, z * M)
+        .setRotation(yawQuat(yawRad))
+        .setFriction(SLIDE),
+    );
   }
 
   const { inside, post } = GATE_MM;

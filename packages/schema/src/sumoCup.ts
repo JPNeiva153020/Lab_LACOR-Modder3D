@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** Placar de uma luta do campeonato de sumô. */
-const CupScoreSchema = z.object({ a: z.number().int().min(0).max(3), b: z.number().int().min(0).max(3), winner: z.enum(['a', 'b', 'draw']) });
+export const CupScoreSchema = z.object({ a: z.number().int().min(0).max(3), b: z.number().int().min(0).max(3), winner: z.enum(['a', 'b', 'draw']) });
 export type CupScore = z.infer<typeof CupScoreSchema>;
 /** Campeonato guardado no navegador da pessoa. */
 export const CupSchema = z.object({

@@ -1,3 +1,4 @@
+import { atHome } from '../seal/seal.js';
 import { create } from 'zustand';
 import {
   linkToAccount,
@@ -62,7 +63,7 @@ let user: CloudUser | null = null;
 let client: Promise<CloudClient> | null = null;
 /** Baixado só por quem usa conta; a condição direta tira o arquivo do build sem nuvem. */
 export const cloud = () =>
-  (client ??= import.meta.env.VITE_CLOUD_URL
+  (client ??= import.meta.env.VITE_CLOUD_URL && atHome()
     ? import('./client.js').then((m) => m.createCloudClient(CLOUD_URL, CLOUD_KEY))
     : Promise.reject(new Error('Este site não tem contas.')));
 

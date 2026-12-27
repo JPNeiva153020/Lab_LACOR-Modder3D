@@ -1,22 +1,33 @@
-import { CupSchema, type Cup } from '@lacor/schema';
+import { CupSchema, LeagueSchema, TrophiesSchema, type Cup, type League, type Trophy } from '@lacor/schema';
 
-const KEY = 'lacor_sumo_cup';
+const CUP = 'lacor_sumo_cup';
+const LEAGUE = 'lacor_sumo_league';
+const TROPHIES = 'lacor_sumo_trophies';
+const TROPHIES_MAX = 30;
 
-export function readCup(): Cup | null {
+function read<T>(key: string, schema: { safeParse: (v: unknown) => { data?: T } }): T | null {
   try {
-    return CupSchema.safeParse(JSON.parse(localStorage.getItem(KEY) ?? 'null')).data ?? null;
+    return schema.safeParse(JSON.parse(localStorage.getItem(key) ?? 'null')).data ?? null;
   } catch {
     return null;
   }
 }
 
 /** Falso quando o navegador não deixou guardar. */
-export function writeCup(cup: Cup | null): boolean {
+function write(key: string, value: unknown): boolean {
   try {
-    if (cup) localStorage.setItem(KEY, JSON.stringify(cup));
-    else localStorage.removeItem(KEY);
+    if (value) localStorage.setItem(key, JSON.stringify(value));
+    else localStorage.removeItem(key);
     return true;
   } catch {
     return false;
   }
 }
+
+export const readCup = () => read<Cup>(CUP, CupSchema);
+export const writeCup = (cup: Cup | null) => write(CUP, cup);
+export const readLeague = () => read<League>(LEAGUE, LeagueSchema);
+export const writeLeague = (league: League | null) => write(LEAGUE, league);
+export const readTrophies = () => read<Trophy[]>(TROPHIES, TrophiesSchema) ?? [];
+/** O mais novo primeiro. */
+export const addTrophy = (trophy: Trophy) => write(TROPHIES, [trophy, ...readTrophies()].slice(0, TROPHIES_MAX));

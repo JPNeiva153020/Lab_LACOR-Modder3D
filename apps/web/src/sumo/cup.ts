@@ -1,5 +1,5 @@
 import { sumoProblems, type SumoBuild } from '@lacor/physics-arena';
-import type { Cup, CupScore } from '@lacor/schema';
+import type { Cup, CupScore, Trophy } from '@lacor/schema';
 import { HOUSE_ROBOTS, LEVELS, type SumoLevel, type SumoRobot } from './robots.js';
 
 /** Campeonato: oito grupos de quatro, os dois melhores de cada um vão ao mata-mata. */
@@ -18,7 +18,7 @@ const PAIRS = [
 export type CupMatch = readonly [a: number, b: number];
 
 /** Sorteio repetível: a mesma semente dá o mesmo campeonato. */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -27,7 +27,7 @@ function dice(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function shuffled<T>(list: readonly T[], roll: () => number): T[] {
+export function shuffled<T>(list: readonly T[], roll: () => number): T[] {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(roll() * (i + 1));
@@ -164,4 +164,19 @@ export function withScore(cup: Cup, round: number, index: number, score: CupScor
   row[index] = round >= GROUP_ROUNDS && score.winner === 'draw' ? { ...score, winner: score.a === score.b ? lighter : score.a > score.b ? 'a' : 'b' } : score;
   rounds[round] = row;
   return { ...cup, rounds };
+}
+
+/** O que fica no quadro de campanhas quando o campeonato termina. */
+export function campaign(cup: Cup, robot: string, at: number): Trophy | null {
+  const champion = cupChampion(cup);
+  if (champion === null) return null;
+  let [reached, wins, fights] = [0, 0, 0];
+  cup.rounds.forEach((row, r) => {
+    const i = cupMatches(cup, r)!.findIndex((m) => m[0] === 0);
+    if (i < 0) return;
+    reached = r;
+    fights += 1;
+    wins += Number(row[i]?.winner === 'a');
+  });
+  return { at, level: cup.level, robot: robot.slice(0, 120), reached: champion === 0 ? CUP_ROUNDS.length : reached, wins, fights };
 }

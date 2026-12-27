@@ -41,10 +41,19 @@ export interface AdminPerson {
   days: number;
 }
 
+/** Endereço onde uma cópia do sistema tentou abrir. */
+export interface SiteCopy {
+  host: string;
+  firstAt: string;
+  lastAt: string;
+  times: number;
+}
+
 const call = async <T>(name: string, args?: Record<string, unknown>) => (await cloud()).call<T>(name, args);
 
 export const admin = {
   overview: (days: number) => call<AdminOverview>('admin_overview', { p_days: days }),
+  copies: () => call<SiteCopy[]>('admin_copies'),
   people: () => call<AdminPerson[]>('admin_people'),
   invite: (email: string, teacher: boolean) => call<null>('admin_invite', { p_email: email, p_teacher: teacher }),
   cancelInvite: (email: string) => call<null>('admin_cancel_invite', { p_email: email }),

@@ -10,16 +10,16 @@ const eye = spot.extend({ turn: z.number().int().min(0).max(23) }).optional();
 
 /** As peças de um mini-sumô. Os limites são os mesmos da oficina. */
 export const SumoBuildSchema = z.object({
-  chassis: z.enum(['aluminio', 'carbono', 'impresso']),
+  chassis: z.enum(['aluminio', 'aco', 'acrilico', 'carbono', 'impresso']),
   widthMm: between(70, 100),
   lengthMm: between(70, 100),
-  motor: z.enum(['hp30', 'hp50', 'hp75', 'hp100', 'hp150', 'tt']),
+  motor: z.enum(['hp30', 'hp50', 'hp75', 'hp100', 'hp150', 'hp210', 'comum100', 'tt']),
   motorCount: z.union([z.literal(2), z.literal(4)]),
-  battery: z.enum(['lipo_2s', 'aaa_4x']),
+  battery: z.enum(['lipo_2s', 'lipo_2s_mini', 'nimh_5x', 'aaa_4x']),
   wheelMm: between(22, 40),
-  tire: z.enum(['plastico', 'borracha', 'silicone']),
+  tire: z.enum(['plastico', 'borracha', 'espuma', 'poliuretano', 'silicone']),
   axleMm: between(-10, 30),
-  blade: z.enum(['aco', 'impressa', 'nenhuma']),
+  blade: z.enum(['aco', 'estilete', 'aluminio', 'impressa', 'nenhuma']),
   bladeDeg: between(15, 60),
   bladeGapMm: between(0, 3),
   rearBlade: z.boolean(),
@@ -39,6 +39,10 @@ export const SumoBuildSchema = z.object({
       weights: z.array(spot.extend({ grams: between(10, 150) })).max(4),
       eyes: z.object({ frontL: eye, frontR: eye, diagL: eye, diagR: eye, sideL: eye, sideR: eye, rear: eye }).partial(),
     })
+    .nullable()
+    .optional(),
+  look: z
+    .object({ shell: z.enum(['aberto', 'capota', 'grade', 'aleta']), color: z.string().regex(/^#[0-9a-f]{6}$/) })
     .nullable()
     .optional(),
 });
@@ -71,9 +75,9 @@ export const SumoRobotSchema = z.object({
   name: z.string().min(1).max(60),
   build: SumoBuildSchema,
   strategy: z.object({
-    opening: z.enum(['charge', 'curve', 'turn']),
-    search: z.enum(['spin', 'patrol', 'wait']),
-    attack: z.enum(['direct', 'smooth']),
+    opening: z.enum(['charge', 'curve', 'turn', 'dodge']),
+    search: z.enum(['spin', 'patrol', 'wait', 'sweep']),
+    attack: z.enum(['direct', 'smooth', 'pulse']),
     unstick: z.boolean(),
     attackPct: z.number().min(20).max(100),
     searchPct: z.number().min(20).max(100),

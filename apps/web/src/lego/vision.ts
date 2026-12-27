@@ -1,5 +1,5 @@
 import {
-  GATE_MM,
+  CORRIDOR_MM, GATE_MM, TILE_MM,
   TRACK_OBSTACLE_MM,
   getTrackLayout,
   roomWalls,
@@ -118,6 +118,7 @@ export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, obj
         return [{ x: g.x + aside * Math.cos(g.yawRad), z: g.z - aside * Math.sin(g.yawRad), yawRad: g.yawRad, size: [GATE_MM.post, GATE_MM.inside, GATE_MM.post] }, OBSTACLE];
       }),
     ),
+    ...(tiles?.walls ?? []).map((w): [Box, Rgb] => [{ ...w, size: [CORRIDOR_MM.thick, CORRIDOR_MM.height, TILE_MM] }, WALL]),
     ...(room ? roomWalls(room).map((w): [Box, Rgb] => [w, WALL]) : []),
   ];
   const balls = visibleVictims(objects);

@@ -16,7 +16,7 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
    - **Modo Code-CAD (JS/TS em Sandbox):** API fluente (`cad.box(...).add(...).cut(...).slice(...)`), sliders automáticos via `param()`, conversão **Visual → Código**, execução isolada sem rede nem armazenamento e timeout de segurança.
    - **Propriedades Físicas & STL:** 7 materiais (PLA, PETG, ABS, Acrílico, MDF, Alumínio, Aço), cálculo real de **casca + infill**, **Centro de Massa 3D (CoM)** combinado com eletrônica e **Exportar STL binário (*watertight*)**.
 
-4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste. No seguidor de linha dá para desenhar a própria pista, com falhas, cruzamento, obstáculo, marca verde e rampa, comparar voltas por versão do código e baixar a telemetria em CSV. No sumô, o adversário pode ser outro robô, com placar, ou outra pessoa, no duelo por código de sala.
+4. **Montagem 3D e Arena física (`Rapier3D`):** gabaritos de competição, centro de massa, colisões e quatro cenários de teste. No seguidor de linha dá para desenhar a própria pista, com falhas, cruzamento, obstáculo, marca verde e rampa, comparar voltas por versão do código e baixar a telemetria em CSV. No sumô, o adversário pode ser outro robô, com placar, ou outra pessoa, no duelo por código de sala. O celular pode virar o controle, lendo um código na tela, e há campeonato contra a casa e torneio entre pessoas.
 5. **Projetos:** tela inicial com modelos, vários projetos salvos no navegador (IndexedDB), desfazer/refazer de 100 níveis e um único arquivo `.lacorproj.json` v2 para Eletrônica, CAD, Montagem e Arena. Arquivos v1 são convertidos ao abrir. Com a conta por convite (Onda 6A), os projetos também ficam na nuvem, com turmas, entregas corrigidas pelo professor, equipe no mesmo projeto e link só para ver (Onda 6B), instituições, autorização do responsável, lixeira e versões anteriores (Onda 6C); sem conta, limpar os dados do site apaga tudo: exporte os importantes.
 6. **Missões guiadas:** desafios com dicas, do primeiro LED ao robô desenhado, montado e levado à pista pelo aluno. Cada passo é conferido no circuito, no ERC, no CAD, na simulação ou na pista. A tela inicial separa **Treino** e **Eventos LACOR**.
 7. **Peças da equipe:** cadastro por formulário, sem programar, com conferência de tensão, contagem do armário e lista para exportar e importar.
@@ -25,6 +25,8 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
 10. **Sem internet:** depois da primeira visita ao site publicado, tudo abre e simula sem rede.
 
 ---
+
+> **Só abre no endereço do laboratório.** O build publicado confere o endereço e, fora da lista `HOMES` de `apps/web/vite.config.ts`, mostra um aviso no lugar do sistema. Domínio novo entra nessa lista antes de publicar. `node scripts/check-mark.mjs <site ou pasta>` procura a marca invisível que prova a origem de uma cópia.
 
 ## Execução Local (Node.js 22+)
 

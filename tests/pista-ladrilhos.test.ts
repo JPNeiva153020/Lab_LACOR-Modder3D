@@ -27,7 +27,7 @@ describe('pista por ladrilhos', () => {
   it.each(TILE_TEMPLATES)('$name: a linha chega ao fim e segue o manual', ({ code, id }) => {
     const track = decodeTrack(code)!;
     expect(tileRoute(track.tiles!).problem).toBeNull();
-    expect(tileRoute(track.tiles!).closed).toBe(id === 'volta');
+    expect(tileRoute(track.tiles!).closed).toBe(id.startsWith('volta'));
     expect(tileWarnings(track.tiles!).filter((w) => !w.startsWith('A linha volta'))).toEqual([]);
     expect(encodeTrack(decodeTrack(encodeTrack(track))!)).toBe(encodeTrack(track));
     const saved = serializeArenaConfig({ ...DEFAULT_ARENA_CONFIG, lineTrackTemplate: 'custom', customTrack: track });
@@ -97,13 +97,23 @@ describe('pista por ladrilhos', () => {
     expect(angles.at(-1)).toBeGreaterThan(0);
   });
 
-  it.each(['facil', 'medio', 'dificil'])('o programa completo faz a prova %s inteira', async (id) => {
+  it.each(['facil', 'medio', 'dificil', 'curvas', 'armadilhas'])('o programa completo faz a prova %s inteira', async (id) => {
     const track = decodeTrack(TILE_TEMPLATES.find((t) => t.id === id)!.code)!;
     const { end } = await drive(codeOf('fw-obr-completo'), 40, { track, parts, wires });
     expect(end.lapCount).toBe(1);
     expect(end.obr!.points).toBe(maxTilePoints(track.tiles!) - 60);
     // Até 40 s de robô simulado: com o computador cheio passa dos 5 s padrão
   }, 60_000);
+
+  it.each([
+    ...['e', 'b', 'v', 'i', 'n', 'y'].map((code) => `obr3x6/15 B6p0 B5r0 B4${code}0 B3r0 B2r0 B1f0`),
+    'obr3x5/15 C1p2 C2r0 C3j2 B3r1 A3f3',
+    'obr3x5/15 A1p2 A2r0 A3k3 B3r1 C3f1',
+    TILE_TEMPLATES.find((t) => t.id === 'volta-dificil')!.code,
+  ])('o robô passa pelos ladrilhos de treino: %s', async (code) => {
+    const { end } = await drive(codeOf('fw-obr-completo'), 14, { track: decodeTrack(code)!, parts, wires });
+    expect(end.lapCount).toBe(1);
+  }, 30_000);
 
   it('a chegada só vale depois de 5 segundos parado, e cada nova tentativa tira 5 pontos', async () => {
     const track = decodeTrack('obr3x6/15 B6p0 B5g0 B4r0* B3r0 B2r0 B1f0')!;

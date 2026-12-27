@@ -395,20 +395,54 @@ export function buildPiece(kit: LegoKit, piece: LegoPiece, color: string): THREE
   const holes = /^beam(\d+)$/.exec(piece);
   if (holes) root.add(kit.beam(Number(holes[1]), 'z', 'y', color));
   else if (piece === 'caster') root.add(buildCaster(kit));
-  else if (piece === 'axle8') {
-    kit.box(root, [4.8, 1.8, 64], '#2a2e33', [0, 0, 0], 0.3);
-    kit.box(root, [1.8, 4.8, 64], '#2a2e33', [0, 0, 0], 0.3);
-  } else if (piece === 'panel') {
-    kit.box(root, [39.4, 3.2, 87.4], color, [0, 2.2, 0], 1);
+  else if (piece.startsWith('axle')) {
+    const length = Number(piece.slice(4)) * 8;
+    kit.box(root, [4.8, 1.8, length], '#2a2e33', [0, 0, 0], 0.3);
+    kit.box(root, [1.8, 4.8, length], '#2a2e33', [0, 0, 0], 0.3);
+  } else if (piece === 'panel' || piece === 'panel7') {
+    const [across, along] = piece === 'panel' ? [5, 11] : [3, 7];
+    kit.box(root, [across * 8 - 0.6, 3.2, along * 8 - 0.6], color, [0, 2.2, 0], 1);
     // Bordas com furos, por onde ela é presa
     for (const s of [-1, 1]) {
-      const rail = kit.beam(5, 'x', 'y', color);
-      rail.position.z = s * 40;
+      const rail = kit.beam(across, 'x', 'y', color);
+      rail.position.z = s * (along - 1) * 4;
       root.add(rail);
     }
+  } else if (piece === 'frame7' || piece === 'frame11') {
+    const along = piece === 'frame7' ? 7 : 11;
+    for (const s of [-1, 1]) {
+      const side = kit.beam(along, 'z', 'x', color);
+      side.position.x = s * 16;
+      const end = kit.beam(3, 'x', 'y', color);
+      end.position.z = s * (along - 1) * 4;
+      root.add(side, end);
+    }
+  } else if (piece === 'beamL' || piece === 'beamT') {
+    const long = kit.beam(piece === 'beamL' ? 5 : 3, 'z', 'y', color);
+    long.position.x = piece === 'beamL' ? -8 : 0;
+    const short = kit.beam(3, 'x', 'y', color);
+    short.position.z = piece === 'beamL' ? 16 : 8;
+    root.add(long, short);
+  } else if (piece === 'gear24' || piece === 'gear40') {
+    const teeth = piece === 'gear24' ? 24 : 40;
+    const r = teeth / 2;
+    kit.disc(root, r - 1, 6, 'x', '#6b7178', [0, 0, 0], 0.4);
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      const tooth = kit.box(root, [6, 2, 1.7], '#6b7178', [0, Math.cos(a) * r, Math.sin(a) * r], 0.3);
+      tooth.rotation.x = a;
+    }
+    kit.disc(root, 4, 8, 'x', '#6b7178', [0, 0, 0], 0.4);
+    const holes = teeth === 24 ? 4 : 8;
+    kit.pins(root, 'x', Array.from({ length: holes }, (_, i) => [3, Math.cos((i / holes) * Math.PI * 2) * r * 0.62, Math.sin((i / holes) * Math.PI * 2) * r * 0.62] as [number, number, number]), DARK);
+  } else if (piece === 'pulley') {
+    kit.disc(root, 12, 7, 'x', '#1d2024', [0, 0, 0], 0.9);
+    kit.disc(root, 7.5, 8, 'x', '#c9ced2', [0, 0, 0], 0.4);
+    kit.pins(root, 'x', [[4, 0, 0]], DARK);
   } else {
-    kit.disc(root, 12, 12, 'y', '#aeb4ba', [0, 0, 0], 0.8);
-    kit.pins(root, 'y', [[0, 6, 0]], '#7d848b');
+    const tall = piece === 'weight100' ? 24 : 12;
+    kit.disc(root, 12, tall, 'y', '#aeb4ba', [0, 0, 0], 0.8);
+    kit.pins(root, 'y', [[0, tall / 2, 0]], '#7d848b');
   }
   return root;
 }
