@@ -115,7 +115,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     arenaScenario: 'sumo_push',
     arenaControl: 'firmware',
     // Sem peso e torque o robô patina e não move a caixa
-    arenaConfig: { motorId: 'n20_200rpm', extraPayloadGrams: 300 },
+    arenaConfig: { motorId: 'n20_200rpm', extraPayloadGrams: 300, showSumoBlade: true, showUltrasonicSensor: true },
   },
   {
     id: 'drone',

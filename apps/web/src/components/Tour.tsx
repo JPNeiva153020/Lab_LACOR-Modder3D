@@ -11,11 +11,11 @@ const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacit
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
 const GAP = 12;
 
-const wasSeen = () => {
+export const tourSeen = () => {
   try {
     return localStorage.getItem(SEEN_KEY) !== null;
   } catch {
-    return true;
+    return false;
   }
 };
 const markSeen = () => {
@@ -26,39 +26,12 @@ const markSeen = () => {
   }
 };
 
-/** Convite na primeira visita. Quem não quer, pula e não vê mais. */
-export function TourInvite() {
-  const [skipped, setSkipped] = useState(false);
-  const tourOpen = useUiStore((s) => s.tourStep !== null);
-  if (skipped || tourOpen || wasSeen()) return null;
-  return (
-    <section data-testid="tour-invite" className="mt-6 p-4 rounded-md bg-panel flex flex-wrap items-center gap-3 text-[13px]">
-      <p className="flex-1 min-w-[220px]">
-        <strong className="block font-medium text-[14px]">Primeira vez aqui?</strong>
-        Veja em dois minutos como montar, programar e testar um robô.
-      </p>
-      <button type="button" className={PRIMARY} onClick={() => useUiStore.getState().setTourStep(0)}>
-        Ver o tutorial
-      </button>
-      <button
-        type="button"
-        className={PLAIN}
-        onClick={() => {
-          markSeen();
-          setSkipped(true);
-        }}
-      >
-        Pular
-      </button>
-    </section>
-  );
-}
-
 /** Deixa na tela o que o passo mostra. O projeto de exemplo é aberto só para olhar: nada é salvo. */
 async function prepare(step: number): Promise<void> {
-  const { studio } = TOUR_STEPS[step];
+  const { studio, area = 'start' } = TOUR_STEPS[step];
   const project = useProjectStore.getState();
   if (!studio) {
+    useUiStore.getState().setHomeArea(area);
     if (project.viewing === LABEL) project.closeViewed();
     else if (!project.homeOpen) await project.openHome();
     return;

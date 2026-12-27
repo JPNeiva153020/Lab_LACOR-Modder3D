@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { SUMO_DOHYO_HEIGHT_M, SUMO_DOHYO_RADIUS_M, initRapier } from './arenaWorld.js';
+import { MINI_SUMO_MM, firmContact, miniSumoCollider } from './sumoBody.js';
 import { computeBatteryVoltage, computeMotorOutput } from './electromechanics.js';
 import {
   BATTERY_PRESETS,
@@ -45,11 +46,14 @@ export const DUEL_ROUND_SEC = 20;
 const DECISION_M = 0.02;
 
 const DT = 1 / 60;
+/** Passos curtos: com um só por quadro, um empurrão longo faz um robô afundar no outro. */
+const SUB = 6;
+const SUB_DT = DT / SUB;
 const EDGE_M = [0.434, 0.468] as const;
 const TRACK_WIDTH_M = 0.118;
 const START_M = 0.2;
 /** Na altura do meio do casco, senão o eco passa por cima do outro robô. */
-const SONAR = { nose: 0.06, height: 0.005, rangeM: 2 };
+const SONAR = { nose: 0.051, height: 0.005, rangeM: 2 };
 /** cos e sen de 0, ±0,1 e ±0,2 rad. */
 const SONAR_RAYS = [
   [1, 0],
@@ -59,7 +63,7 @@ const SONAR_RAYS = [
   [0.980067, -0.198669],
 ] as const;
 /** Sensores de linha: distância à frente do centro e entre vizinhos. */
-const BAR = { ahead: 0.062, pitch: 0.014 };
+const BAR = { ahead: 0.046, pitch: 0.014 };
 
 interface V {
   x: number;
@@ -109,7 +113,8 @@ export class SumoDuel {
 
   private constructor(specs: Record<DuelSide, DuelBody>, drivers: Record<DuelSide, DuelDriver>, seed: number, round: number) {
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    world.timestep = DT;
+    world.timestep = SUB_DT;
+    firmContact(world, SUB_DT);
     this.world = world;
     world.createCollider(RAPIER.ColliderDesc.cuboid(1.4, 0.02, 1.4).setTranslation(0, -0.02, 0).setFriction(0.5));
     world.createCollider(
@@ -123,7 +128,7 @@ export class SumoDuel {
       const { y, w } = startSpin(seed, round, side);
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
-          .setTranslation(0, SUMO_DOHYO_HEIGHT_M + 0.024, START_M * sign)
+          .setTranslation(0, SUMO_DOHYO_HEIGHT_M + MINI_SUMO_MM.height / 2000 + 0.001, START_M * sign)
           .setRotation({ x: 0, y, z: 0, w })
           .setLinearDamping(0.35)
           .setAngularDamping(3.8)
@@ -131,7 +136,7 @@ export class SumoDuel {
       );
       const spec = specs[side];
       world.createCollider(
-        RAPIER.ColliderDesc.roundCuboid(0.046, 0.011, 0.046, 0.008)
+        miniSumoCollider()
           .setMass(Math.max(DUEL_MIN_GRAMS, Math.min(DUEL_MAX_GRAMS, spec.massGrams)) / 1000)
           .setFriction(0.02)
           .setRestitution(0.04),
@@ -206,14 +211,14 @@ export class SumoDuel {
     const [l, r] = at(voltageV);
     const free = ((motor.freeRpm * 2 * Math.PI) / 60) * Math.max(0.2, voltageV / motor.nominalVoltageV) * radius;
     const [pl, pr] = [clamp(power.left, 1), clamp(power.right, 1)];
-    const push = upTo((l.driveForceN + r.driveForceN) * DT, (((pl + pr) / 2) * free - speed) * mass);
-    const hold = clamp(-dot(vel, right) * mass * 18, mu * normal) * DT;
+    const push = upTo((l.driveForceN + r.driveForceN) * SUB_DT, (((pl + pr) / 2) * free - speed) * mass);
+    const hold = clamp(-dot(vel, right) * mass * 18, mu * normal) * SUB_DT;
     body.applyImpulse(
       { x: fwd.x * push + right.x * hold, y: fwd.y * push + right.y * hold, z: fwd.z * push + right.z * hold },
       true,
     );
     const spin = upTo(
-      (r.driveForceN - l.driveForceN) * (TRACK_WIDTH_M / 2) * 1.45 * DT,
+      (r.driveForceN - l.driveForceN) * (TRACK_WIDTH_M / 2) * 1.45 * SUB_DT,
       (((pr - pl) * free) / TRACK_WIDTH_M - yaw) * body.principalInertia().y,
     );
     body.applyTorqueImpulse({ x: up.x * spin, y: up.y * spin, z: up.z * spin }, true);
@@ -223,9 +228,11 @@ export class SumoDuel {
     if (this.winner) return;
     // Os dois leem o mesmo instante antes de qualquer um andar.
     const powers = (['a', 'b'] as const).map((side) => this.fighters[side].driver(this.sense(side), DT));
-    this.drive('a', powers[0]);
-    this.drive('b', powers[1]);
-    this.world.step();
+    for (let i = 0; i < SUB; i++) {
+      this.drive('a', powers[0]);
+      this.drive('b', powers[1]);
+      this.world.step();
+    }
     this.steps += 1;
     const at = (side: DuelSide) => {
       const p = this.fighters[side].body.translation();

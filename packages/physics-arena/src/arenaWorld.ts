@@ -35,6 +35,7 @@ import {
 } from './lineTrack.js';
 
 import { VICTIM, placeVictims, roomWalls, zoneOf } from './rescueRoom.js';
+import { MINI_SUMO_MM, defaultSumoHull, firmContact, hullColliders, miniSumoCollider, type HullSlice } from './sumoBody.js';
 import { SUMO_RIVALS, SumoBrain } from './sumoRival.js';
 
 let rapierInitPromise: Promise<void> | null = null;
@@ -104,7 +105,7 @@ const ROBOT_REST_M = 0.0443;
 /** Quanto o centro da esfera pode estar fora do centro da garra, na altura e no comprimento. */
 const GRIP_REACH_MM = 16;
 
-const RIVAL_HALF_HEIGHT_M = 0.024;
+const RIVAL_HALF_HEIGHT_M = MINI_SUMO_MM.height / 2000;
 /** De frente, de lado e de costas, como nas largadas de campeonato. */
 const RIVAL_STARTS = [
   { x: 0, z: -0.25, yawRad: Math.PI },
@@ -127,6 +128,10 @@ export class ArenaPhysicsEngine {
   private lastFireCooldownSec = 0;
   private prevD8High = false;
   private config: RobotArenaConfig = { ...DEFAULT_ARENA_CONFIG };
+  private worldSteps = 1;
+  private hull: HullSlice[] | null = null;
+  private hullParts: RAPIER.Collider[] = [];
+  private hullHalfHeightM = 0.019;
 
   private simTimeSec = 0;
   private stepCount = 0;
@@ -221,6 +226,21 @@ export class ArenaPhysicsEngine {
     }
   }
 
+  /** Contorno medido no desenho do robô. No sumô, é ele que encosta no adversário. */
+  setRobotHull(slices: HullSlice[] | null): void {
+    this.hull = slices;
+    if (this.world && this.config.scenario === 'sumo_push') this.applyHull();
+  }
+
+  private applyHull(): void {
+    const { world, robotBody } = this;
+    if (!world || !robotBody) return;
+    for (const old of this.hullParts) world.removeCollider(old, true);
+    this.hullParts = hullColliders(this.hull ?? defaultSumoHull(this.config), this.hullHalfHeightM).map((desc) =>
+      world.createCollider(desc, robotBody),
+    );
+  }
+
   reset(nextConfig?: Partial<RobotArenaConfig>): ArenaTelemetry {
     if (nextConfig) {
       this.config = { ...this.config, ...nextConfig };
@@ -289,7 +309,10 @@ export class ArenaPhysicsEngine {
     }
 
     const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    world.timestep = 1 / 60;
+    // No sumô um robô empurra o outro por muito tempo: passos curtos mantêm os dois separados.
+    this.worldSteps = this.config.scenario === 'sumo_push' ? 6 : 1;
+    world.timestep = 1 / 60 / this.worldSteps;
+    if (this.worldSteps > 1) firmContact(world, world.timestep);
     this.world = world;
     this.sumoBoxBody = null;
     this.sumoBoxStart = { x: 0, z: -0.06 };
@@ -522,7 +545,7 @@ export class ArenaPhysicsEngine {
       // As rodas do robô entram como força; o casco desliza, igual ao robô do aluno
       const boxColliderDesc = (
         isRobot
-          ? RAPIER.ColliderDesc.roundCuboid(0.047, RIVAL_HALF_HEIGHT_M - 0.008, 0.052, 0.008).setFriction(0.02)
+          ? miniSumoCollider().setFriction(0.02)
           : RAPIER.ColliderDesc.cuboid(0.055, 0.045, 0.055).setFriction(Math.min(1.1, floor.frictionMu * 0.72))
       )
         .setMass(boxMassKg)
@@ -645,12 +668,18 @@ export class ArenaPhysicsEngine {
       : isFtc
         ? 0.115
         : 0.07;
+    const isSumo = this.config.scenario === 'sumo_push';
     const robotCollider = RAPIER.ColliderDesc.roundCuboid(halfW, halfH, halfD, 0.008)
       .setMass(isFtc && !asm ? totalMassKg + 0.42 : totalMassKg)
       .setFriction(0.02)
-      .setRestitution(0.04);
+      .setRestitution(0.04)
+      // No sumô esta caixa só dá a massa; quem encosta é o contorno.
+      .setSensor(isSumo);
     world.createCollider(robotCollider, robotBody);
     this.robotBody = robotBody;
+    this.hullParts = [];
+    this.hullHalfHeightM = halfH + 0.008;
+    if (isSumo) this.applyHull();
 
     this.lastTelemetry = this.sampleTelemetry(
       [0, 0],
@@ -1055,7 +1084,7 @@ export class ArenaPhysicsEngine {
     this.driveRival(pos, floor.frictionMu, dt);
 
     // Step Rapier3D physics
-    this.world.step();
+    for (let i = 0; i < this.worldSteps; i++) this.world.step();
     this.simTimeSec += dt;
     this.stepCount += 1;
     this.judgeVictims(dt);

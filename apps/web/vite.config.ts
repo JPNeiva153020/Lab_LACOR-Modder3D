@@ -58,7 +58,7 @@ const protection: Plugin = {
   writeBundle: ({ dir }) => writeFileSync(join(dir ?? 'dist', '_headers'), HEADERS),
 };
 
-const NOTICE = '/*! (c) 2026 Joao Pedro Neiva & LACOR. All Rights Reserved. Proprietary: copying or reverse engineering is prohibited. */';
+const NOTICE = '/*! (c) 2026 Joao Pedro Neiva, Vinicius Prado & LACOR. All Rights Reserved. Proprietary: copying or reverse engineering is prohibited. */';
 
 /** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
 const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
