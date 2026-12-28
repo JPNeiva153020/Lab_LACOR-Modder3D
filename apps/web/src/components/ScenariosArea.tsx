@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { HOUSE_CHALLENGES } from '../challenges/house.js';
 import { useOf } from '../challenges/parts.js';
@@ -6,20 +6,9 @@ import { useChallengeProgress } from '../challenges/progress.js';
 import { LEVELS, type Level } from '../challenges/types.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { LANGUAGE_NAMES } from './ChallengeStage.js';
+import { HousePhoto } from './HousePhoto.js';
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
-function Photo({ id, className }: { id: string; className: string }) {
-  const [src, setSrc] = useState<string>();
-  useEffect(() => {
-    let alive = true;
-    void import('../challenges/houseThumbs.js').then((m) => m.houseThumb(id)).then((url) => alive && setSrc(url));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return <span className={`block bg-raised overflow-hidden ${className}`}>{src && <img src={src} alt="" draggable={false} className="w-full h-full object-cover" />}</span>;
-}
 
 /** Vitrine dos projetos de cenário. */
 export function ScenariosArea() {
@@ -45,7 +34,7 @@ export function ScenariosArea() {
 
       {next && (
         <button type="button" data-testid="scenario-next" onClick={() => setStage({ challengeId: next.id, mode: 'plan' })} className="mt-6 w-full rounded-lg overflow-hidden bg-panel hover:bg-raised text-left flex flex-col md:flex-row">
-          <Photo key={next.id} id={next.id} className="md:w-[46%] aspect-[2/1] shrink-0" />
+          <HousePhoto key={next.id} id={next.id} className="md:w-[46%] aspect-[2/1] shrink-0" />
           <span className="flex-1 p-5 flex flex-col justify-center">
             <span className="block text-[13px] text-ink-2">{count === 0 ? 'Comece por este' : `${count} de ${HOUSE_CHALLENGES.length} concluídos. Agora:`}</span>
             <span className="block mt-0.5 text-[18px] font-semibold">{next.title}</span>
@@ -68,7 +57,7 @@ export function ScenariosArea() {
         {shown.map((c) => (
           <li key={c.id}>
             <button type="button" data-testid={c.id} onClick={() => setStage({ challengeId: c.id, mode: 'plan' })} className="w-full h-full rounded-lg overflow-hidden bg-panel hover:bg-raised text-left flex flex-col">
-              <Photo id={c.id} className="w-full aspect-[2/1]" />
+              <HousePhoto id={c.id} className="w-full aspect-[2/1]" />
               <span className="flex-1 p-4 flex flex-col">
               <span className="text-[15px] font-medium">{c.title}</span>
               <span className="mt-0.5 text-[13px] leading-snug text-ink-2">{c.summary}</span>

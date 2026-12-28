@@ -1,4 +1,4 @@
-export type ModuleId = 'eletricidade' | 'arduino' | 'programar' | 'saidas' | 'digital' | 'analogico' | 'motores' | 'comunicacao' | 'linha' | 'competicao' | 'lego' | 'montagem';
+export type ModuleId = 'eletricidade' | 'arduino' | 'programar' | 'saidas' | 'digital' | 'analogico' | 'motores' | 'memoria' | 'casa' | 'comunicacao' | 'linha' | 'competicao' | 'lego' | 'montagem';
 
 export interface Lesson {
   title: string;

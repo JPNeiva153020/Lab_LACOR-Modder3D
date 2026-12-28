@@ -102,14 +102,14 @@ export function ChallengePanel() {
           <button
             type="button"
             onClick={() => {
-              openLesson(challenge.study);
+              openLesson(`projeto:${challenge.id}`);
               setHomeArea('learn');
               void useProjectStore.getState().openHome();
             }}
             className="h-8 -ml-1.5 px-1.5 rounded flex items-center gap-1 text-accent-ink hover:bg-raised"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            Estudar este assunto
+            Aula deste projeto
           </button>
         </div>
       )}
