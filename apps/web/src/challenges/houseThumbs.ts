@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { whenCalm } from '../scene/frameLoop.js';
 import { applyStudioLight, studioReady } from '../scene/studioLight.js';
-import { HOUSE_CHALLENGES } from './house.js';
-import { buildHouse } from './houseScene.js';
-import type { Device } from './places.js';
+import type { House } from './houseScene.js';
+import type { Device, SceneId } from './places.js';
+import { BUILD_SCENE } from './sceneBuild.js';
+import { ALL_CHALLENGES, sceneOf } from './scenes.js';
 import type { Challenge } from './types.js';
 
 /** Onde olhar em cada foto: o aparelho que o projeto liga, e nunca o lugar do sensor. */
@@ -86,6 +87,30 @@ const ANGLE: Record<string, [number, number, number]> = {
   'casa-disjuntor': [-2.2, 1.5, 0.1],
   'casa-toldo-vento': [4.5, 1.3, -0.3],
   'casa-vazamento-escondido': [-4.6, 2.3, -0.4],
+  'fazenda-cocho': [-4.6, 1.1, 0.6],
+  'fazenda-raposa': [1.2, 0.9, -0.6],
+  'fazenda-estufa': [4.7, 1.1, -0.9],
+  'fazenda-espantalho': [3.7, 0.9, 1],
+  'fazenda-silo': [-1.6, 1.5, -1.2],
+  'fazenda-galinhas': [0.9, 0.9, -0.5],
+  'hospital-soro': [-2.9, 1.3, -0.8],
+  'hospital-gel': [-0.4, 1.3, -1],
+  'hospital-vacinas': [0.5, 1.4, -1.2],
+  'hospital-chamado': [-2.4, 1.3, -0.6],
+  'hospital-ambulancia': [-5.4, 1.1, 1],
+  'hospital-isolamento': [2.6, 1.3, -0.5],
+  'cidade-alagamento': [-4.5, 0.9, 1],
+  'cidade-trem': [4.6, 0.9, 0.4],
+  'cidade-cancela': [4.2, 0.9, 0.8],
+  'cidade-fonte': [-5.6, 1, -1],
+  'cidade-semaforo': [-1.5, 1.2, 1.4],
+  'cidade-radar': [1.2, 1.2, 0.2],
+  'fabrica-prensa': [-4.4, 1.3, -0.8],
+  'fabrica-etiqueta': [-1.6, 1.1, 0.2],
+  'fabrica-lote': [-0.3, 1.4, 0.1],
+  'fabrica-partida': [0.2, 1, 0.8],
+  'fabrica-separador': [2.7, 1.1, 0.7],
+  'fabrica-motor': [5, 1.1, -1.2],
 };
 
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
@@ -106,19 +131,29 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
   const scene = new THREE.Scene();
   try {
     const sun = applyStudioLight(scene, renderer, { extent: 8.4, exposure: 0.95 });
-    const house = buildHouse();
-    scene.add(house.root);
-    scene.background = house.sky.color;
+    const built = new Map<SceneId, House>();
+    /** Cada cenário é montado quando a primeira foto dele é pedida. */
+    const show = (id: SceneId): House => {
+      let house = built.get(id);
+      if (!house) {
+        built.set(id, (house = BUILD_SCENE[id]()));
+        scene.add(house.root);
+      }
+      for (const [key, h] of built) h.root.visible = key === id;
+      scene.background = house.sky.color;
+      return house;
+    };
     renderer.setSize(640, 320, false);
     const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     await studioReady(renderer);
-    const left = new Map(HOUSE_CHALLENGES.map((c) => [c.id, c]));
+    const left = new Map(ALL_CHALLENGES.map((c) => [c.id, c]));
     while (left.size) {
       await whenCalm();
       // Quem já está na tela passa na frente
       const asked = [...waiting.keys()].find((id) => left.has(id));
       const c = left.get(asked ?? left.keys().next().value!)!;
       left.delete(c.id);
+      const house = show(sceneOf(c));
       const { house: state, devices } = highlight(c);
       house.update(state, devices, 1, 1400);
       sun.intensity = house.sky.sun;
@@ -141,7 +176,7 @@ const ready = new Map<string, string>();
 const waiting = new Map<string, Array<(url: string) => void>>();
 let started = false;
 
-/** Foto da casa com o projeto funcionando. Todas saem de uma casa só, uma por quadro, a começar pelas pedidas. */
+/** Foto do cenário com o projeto funcionando. Todas saem de uma cena por cenário, uma por quadro, a começar pelas pedidas. */
 export function houseThumb(id: string): Promise<string> {
   const url = ready.get(id);
   if (url) return Promise.resolve(url);

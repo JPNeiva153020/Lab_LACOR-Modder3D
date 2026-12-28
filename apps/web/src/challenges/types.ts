@@ -1,6 +1,6 @@
 import type { FirmwareLanguage } from '@lacor/schema';
 import type { PartKey } from './parts.js';
-import type { Device, HouseState, SpotId } from './places.js';
+import type { Device, HouseState, SceneId, SpotId } from './places.js';
 
 export type Level = 'inicial' | 'medio' | 'dificil';
 export const LEVELS: Record<Level, string> = { inicial: 'Inicial', medio: 'Médio', dificil: 'Difícil' };
@@ -33,6 +33,8 @@ export interface Phase {
 
 export interface Challenge {
   id: string;
+  /** Onde se passa. Sem valor, é a casa. */
+  scene?: SceneId;
   title: string;
   level: Level;
   /** Uma linha, para o cartão. */

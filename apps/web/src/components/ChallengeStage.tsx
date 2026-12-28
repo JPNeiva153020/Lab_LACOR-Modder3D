@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Check, CircleDashed, Play, RotateCcw, X } from 'lucide-react';
 import type { FirmwareLanguage } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
-import { findChallenge, HOUSE_CHALLENGES } from '../challenges/house.js';
 import { isPartKey, useOf, type PartKey } from '../challenges/parts.js';
-import { HOUSE_SPOTS, isSpotId, spotOf, type Device, type SpotId } from '../challenges/places.js';
+import { isSpotId, spotOf, spotsIn, type Device } from '../challenges/places.js';
 import { useChallengeProgress } from '../challenges/progress.js';
+import { findChallenge, nextChallenge, sceneOf, SCENES } from '../challenges/scenes.js';
 import { beginChallenge, changePicks, tryAtHome } from '../challenges/session.js';
 import { pickProblems, type Trial, type TrialFrame, type TrialStart } from '../challenges/trial.js';
 import { LEVELS, type Challenge, type Pick } from '../challenges/types.js';
@@ -60,6 +60,7 @@ function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null
   const ready = draft.every((p): p is Pick => Boolean(p.part && p.spot));
   const current = draft[role];
   const { house } = challenge.phases[0];
+  const scene = sceneOf(challenge);
   const go = () => {
     if (!ready) return;
     if (saved) {
@@ -71,7 +72,7 @@ function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null
   return (
     <>
       <div className="flex-1 min-h-0 min-w-0">
-        <HouseView placed={draft} chosen={current.spot} onSpot={(spot) => change({ spot })} live={() => ({ house, devices: {}, moving: false })} />
+        <HouseView scene={scene} placed={draft} chosen={current.spot} onSpot={(spot) => change({ spot })} live={() => ({ house, devices: {}, moving: false })} />
       </div>
       <aside className="lg:w-[380px] max-lg:max-h-[58%] shrink-0 overflow-y-auto bg-panel border-line max-lg:border-t lg:border-l p-4 text-[13px]">
         <p className="text-[14px] leading-relaxed">“{challenge.brief}”</p>
@@ -117,7 +118,7 @@ function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null
         </ul>
 
         <label className="mt-5 block text-[14px] font-medium" htmlFor="lugar">
-          Em que lugar da casa ele fica?
+          Em que lugar {SCENES[scene].of} ele fica?
         </label>
         <select
           id="lugar"
@@ -127,11 +128,11 @@ function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null
           className="mt-2 w-full h-10 px-2.5 rounded-md bg-input border border-line text-[13px]"
         >
           <option value="" disabled>
-            Toque em um ponto da casa ou escolha aqui
+            Toque em um ponto do cenário ou escolha aqui
           </option>
-          {(Object.keys(HOUSE_SPOTS) as SpotId[]).map((id) => (
+          {spotsIn(scene).map((id) => (
             <option key={id} value={id}>
-              {HOUSE_SPOTS[id].name}
+              {spotOf(id).name}
             </option>
           ))}
         </select>
@@ -210,16 +211,17 @@ function Test({ challenge, picks }: { challenge: Challenge; picks: Pick[] }) {
     if (passed) finish(challenge.id);
   }, [passed, challenge.id, finish]);
   const now = Math.min(frame?.phase ?? 0, challenge.phases.length - 1);
-  const next = HOUSE_CHALLENGES[HOUSE_CHALLENGES.indexOf(challenge) + 1];
+  const next = nextChallenge(challenge);
+  const place = SCENES[sceneOf(challenge)];
 
   return (
     <>
       <div className="relative flex-1 min-h-0 min-w-0">
-        <HouseView placed={picks} live={live} />
+        <HouseView scene={sceneOf(challenge)} placed={picks} live={live} />
         {trial && (
           <div className="absolute inset-x-0 top-3 flex justify-center px-3 pointer-events-none">
             <p className="max-w-full px-4 py-2 rounded-md bg-black/75 text-white text-[14px] text-center" aria-live="polite">
-              {done ? (passed ? 'A casa funcionou em todas as situações.' : 'O teste acabou. Veja o que falhou.') : challenge.phases[now].say}
+              {done ? (passed ? `${place.the} funcionou em todas as situações.` : 'O teste acabou. Veja o que falhou.') : challenge.phases[now].say}
             </p>
           </div>
         )}
@@ -248,7 +250,7 @@ function Test({ challenge, picks }: { challenge: Challenge; picks: Pick[] }) {
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <h2 className="flex-1 text-[15px] font-medium">Teste na casa</h2>
+              <h2 className="flex-1 text-[15px] font-medium">Teste {place.at}</h2>
               <button type="button" aria-pressed={fast} onClick={() => setFast(!fast)} className={`h-8 px-2.5 rounded ${fast ? 'bg-accent/20 text-accent-ink' : 'bg-raised text-ink-2'}`}>
                 3× mais rápido
               </button>
@@ -319,7 +321,7 @@ function Test({ challenge, picks }: { challenge: Challenge; picks: Pick[] }) {
   );
 }
 
-/** Tela cheia do cenário: escolher na casa e, depois de montar, ver a casa funcionando. */
+/** Tela cheia do cenário: escolher peça e lugar e, depois de montar, ver tudo funcionando. */
 export function ChallengeStage() {
   const stage = useUiStore((s) => s.stage);
   const open = useProjectStore((s) => s.currentChallenge);

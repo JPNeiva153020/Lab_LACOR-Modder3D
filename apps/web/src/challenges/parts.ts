@@ -43,6 +43,7 @@ export const PART_USES = {
   hall: { componentId: 'sensor.hall', label: 'Sensor Hall', does: 'percebe um ímã que chega perto, sem encostar', attr: 'active', shows: 'Ímã por perto', signal: 'S', kind: 'digital', ...VG },
   corrente: { componentId: 'sensor.current', label: 'Sensor de corrente', does: 'mede quanta corrente um aparelho está puxando', attr: 'currentA', shows: 'Corrente', unit: ' A', signal: 'OUT', kind: 'analog', ...VG },
   tensao: { componentId: 'sensor.voltage', label: 'Sensor de tensão', does: 'mede os volts de uma bateria ou de um painel solar', attr: 'inputV', shows: 'Tensão', unit: ' V', signal: 'S', kind: 'analog', power: '+', ground: '-' },
+  faixa: { componentId: 'sensor.line.single', label: 'Sensor de linha', does: 'separa o claro do escuro bem à frente dele, a um dedo de distância', attr: 'blackPct', shows: 'Escuro à frente', unit: '%', signal: 'AO', kind: 'analog', ...VG },
 
   buzzer: { componentId: 'indicator.buzzer.piezo', label: 'Alarme sonoro', does: 'apita', signal: 'POS', kind: 'digital', pin: 'D8', ground: 'NEG' },
   vermelho: { componentId: 'indicator.led.5mm', label: 'LED vermelho', does: 'acende', attrs: { color: 'red' }, signal: 'ANODE', kind: 'digital', pin: 'D11', ground: 'CATHODE' },

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../scene/mergeStatic.js';
 import { buildExtras } from './houseExtras.js';
-import { ball, box, DARK, ease, live, mat, mesh, person, tube, WALL, WOOD, type V3 } from './houseKit.js';
+import { ball, box, DARK, ease, live, mat, mesh, person, SKIES, tube, WALL, WOOD, type V3 } from './houseKit.js';
 import type { Device, HouseState } from './places.js';
 
 /** Medidas em metros. A frente (z positivo) é aberta, como casa de boneca, para ver os cômodos. */
@@ -178,12 +178,6 @@ function buildMoreRooms(root: THREE.Group): void {
     for (let i = 0; i < 5; i++) root.add(box([0.02, 0.44, 0.02], [x, 0.61, 0.44 + i * 0.14], crib));
   }
 }
-
-const SKIES: Record<HouseState['sky'], { color: string; sun: number; ambient: number }> = {
-  dia: { color: '#a9d3ee', sun: 1.9, ambient: 0.62 },
-  chuva: { color: '#6d7f8e', sun: 0.6, ambient: 0.45 },
-  noite: { color: '#111a30', sun: 0.18, ambient: 0.17 },
-};
 
 export function buildHouse(): House {
   const root = new THREE.Group();

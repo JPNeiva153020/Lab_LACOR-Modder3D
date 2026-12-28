@@ -4,9 +4,9 @@ import { runErc } from '@lacor/circuit-core';
 import { pythonToArduino } from '@lacor/sim-kernel';
 import { LacorProjectV2Schema } from '@lacor/schema';
 import { benchFor, buildChallengeProject, starterCode, toWires } from '../../apps/web/src/challenges/bench.js';
-import { HOUSE_CHALLENGES } from '../../apps/web/src/challenges/house.js';
+import { SCENES, sceneOf } from '../../apps/web/src/challenges/scenes.js';
 import { pickProblems, startTrial } from '../../apps/web/src/challenges/trial.js';
-import { HOUSE_SPOTS, type SpotId } from '../../apps/web/src/challenges/places.js';
+import { spotsIn, type SceneId } from '../../apps/web/src/challenges/places.js';
 import type { Challenge, Level, Pick } from '../../apps/web/src/challenges/types.js';
 
 const right = (c: Challenge): Pick[] => c.sensors.map((s) => ({ part: s.part, spot: s.spots[0] }));
@@ -26,9 +26,9 @@ const python = (source: string) => {
 };
 
 /** Testes completos dos projetos de um nível, repartidos em arquivos que rodam ao mesmo tempo. */
-export const testLevel = (level: Level, part = 0, parts = 1) =>
-  describe(`projetos da Casa: ${level}`, () => {
-  for (const c of HOUSE_CHALLENGES.filter((x) => x.level === level).filter((_, i) => i % parts === part)) {
+export const testLevel = (level: Level, part = 0, parts = 1, scene: SceneId = 'casa') =>
+  describe(`${SCENES[scene].name}: ${level}`, () => {
+  for (const c of SCENES[scene].challenges.filter((x) => x.level === level).filter((_, i) => i % parts === part)) {
     describe(c.title, () => {
       it('a solução em C++ passa em todas as situações', { timeout: 20_000 }, () => {
         for (const spot of c.sensors[0].spots) {
@@ -55,7 +55,7 @@ export const testLevel = (level: Level, part = 0, parts = 1) =>
             expect(pickProblems(c, picks)).toHaveLength(1);
           }
           const picks = right(c);
-          picks[i].spot = (Object.keys(HOUSE_SPOTS) as SpotId[]).find((spot) => !s.spots.includes(spot))!;
+          picks[i].spot = spotsIn(sceneOf(c)).find((spot) => !s.spots.includes(spot))!;
           expect(passes(c, picks, c.solution.cpp), picks[i].spot).toBe(false);
           expect(pickProblems(c, picks)).toHaveLength(1);
         });

@@ -22,7 +22,7 @@ const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: (
     id: 'scenario',
     icon: MapPinHouse,
     title: 'Resolver um problema real',
-    text: 'Entre em uma casa em 3D, escolha a peça e o lugar, monte e programe.',
+    text: 'Entre em uma casa, fazenda, hospital, cidade ou fábrica em 3D, monte e programe.',
     run: () => goTo('scenarios'),
   },
   {

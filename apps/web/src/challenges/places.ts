@@ -1,8 +1,10 @@
 export type Vec3 = [x: number, y: number, z: number];
 
+export type SceneId = 'casa' | 'fazenda' | 'hospital' | 'cidade' | 'fabrica';
+
 export interface Spot {
   name: string;
-  /** Metros, com o chão em y = 0. O desenho da casa está em challenges/houseScene.ts. */
+  /** Metros, com o chão em y = 0. O desenho de cada cenário está em challenges/*Scene.ts. */
   at: Vec3;
   /** Como é o lugar. Ajuda a escolher e explica por que ele não serve. */
   trait: string;
@@ -44,14 +46,74 @@ export const HOUSE_SPOTS = {
   painel: s('Painel solar', [2.1, 3.04, -0.75], 'fica nos fios do painel, em cima do telhado'),
 } satisfies Record<string, Spot>;
 
-export type SpotId = keyof typeof HOUSE_SPOTS;
-export const spotOf = (id: SpotId): Spot => HOUSE_SPOTS[id];
-export const isSpotId = (id: string): id is SpotId => Object.hasOwn(HOUSE_SPOTS, id);
+export const FARM_SPOTS = {
+  cocho: s('Dentro do cocho', [-4.6, 0.62, 2.15], 'fica mergulhado na água que os animais bebem'),
+  ninhada: s('Dentro do galinheiro', [0.75, 1.42, -1.25], 'fica coberto, virado para os poleiros e para a entrada'),
+  portinhola: s('Portinhola do galinheiro', [0.3, 0.72, -0.72], 'fica na passagem estreita por onde as galinhas entram'),
+  mourao: s('Mourão no meio do pasto', [-2.75, 1.2, 0.65], 'fica a céu aberto, longe de qualquer sombra'),
+  estufaDentro: s('Dentro da estufa', [4.7, 1.0, -1.05], 'fica entre as mudas, no ar abafado da estufa'),
+  roca: s('Poste no meio da roça', [3.75, 1.15, 1.15], 'fica virado para as fileiras de milho'),
+  siloTopo: s('Tampa do silo, por dentro', [-2.1, 2.95, -1.35], 'olha de cima para a pilha de grãos'),
+  roscaMotor: s('Fio do motor da rosca', [-0.85, 0.75, -1.75], 'fica no fio que alimenta o motor que sobe os grãos'),
+} satisfies Record<string, Spot>;
+
+export const HOSPITAL_SPOTS = {
+  soro: s('Frasco de soro', [-3.02, 1.95, -1.2], 'fica dentro do frasco que pinga no paciente'),
+  leito: s('Lateral da cama', [-2.2, 0.85, -0.45], 'fica ao alcance da mão de quem está deitado'),
+  batente: s('Batente da porta do quarto', [-1.32, 1.35, 0.55], 'fica por onde a enfermeira entra no quarto'),
+  gel: s('Embaixo do frasco de álcool', [-0.75, 1.15, -1.42], 'fica virado para a mão de quem se aproxima do frasco'),
+  vacinas: s('Dentro da geladeira de vacinas', [0.95, 1.25, -1.2], 'fica fechado no frio, junto das doses'),
+  antecamara: s('Teto da antecâmara', [2.35, 2.2, -0.4], 'vê quem está entre as duas portas'),
+  isolamento: s('Porta do isolamento', [2.02, 1.2, 0.72], 'fica do lado de fora, na altura da mão'),
+  rampa: s('Entrada das ambulâncias', [-4.85, 1.1, 1.75], 'fica virado para a rampa por onde a ambulância chega'),
+  urgencia: s('Porta da urgência', [-4.75, 0.75, -0.9], 'fica na passagem estreita por onde entra a maca'),
+} satisfies Record<string, Spot>;
+
+export const CITY_SPOTS = {
+  bueiro: s('Boca do bueiro', [-3.7, 0.22, 2.35], 'fica no ponto mais baixo da rua, para onde a água corre'),
+  trilho: s('Colado ao trilho', [5.55, 0.3, -1.35], 'fica preso ao aço e treme quando o trem vem longe'),
+  semaforo: s('Poste do semáforo', [-1.75, 1.15, 2.45], 'fica na calçada, ao alcance de quem vai atravessar'),
+  lombada: s('Dentro da lombada', [0.75, 0.22, 1.35], 'fica embaixo do pneu de quem passa'),
+  asfalto: s('Enterrado depois da lombada', [2.55, 0.18, 1.35], 'fica debaixo do asfalto, dois metros à frente da lombada'),
+  coreto: s('Caixa de som da praça', [-6.35, 1.0, -0.7], 'fica ao lado de onde a banda toca'),
+  telhadoEscola: s('Telhado da escola', [2.1, 2.42, -2.0], 'fica a céu aberto, acima das árvores'),
+  posteRua: s('Poste da calçada', [-3.05, 1.6, 0.35], 'fica virado para a calçada, acima de quem passa'),
+} satisfies Record<string, Spot>;
+
+export const FACTORY_SPOTS = {
+  prensa: s('Boca da prensa', [-4.55, 1.2, -0.4], 'fica na entrada da prensa, por onde a mão passaria'),
+  etiqueta: s('Rente à lateral da esteira', [-1.7, 1.25, 0.92], 'fica a um dedo de distância da lateral da caixa'),
+  calhaPecas: s('Calha que solta as peças', [-0.45, 1.72, 0.3], 'fica no tubo por onde cai uma peça de cada vez'),
+  painelFabrica: s('Painel do operador', [0.65, 1.35, 1.55], 'fica na altura da mão de quem comanda a linha'),
+  portico: s('Pórtico em cima da esteira', [2.0, 2.05, 0.3], 'olha de cima para as caixas que passam'),
+  mancal: s('Carcaça do motor grande', [5.35, 1.05, -1.3], 'fica colado no motor: treme e esquenta junto com ele'),
+  janelao: s('Janela da fábrica', [2.6, 2.05, -2.35], 'recebe a luz da rua, longe das máquinas'),
+} satisfies Record<string, Spot>;
+
+/** Os lugares de cada cenário. */
+export const SCENE_SPOTS = { casa: HOUSE_SPOTS, fazenda: FARM_SPOTS, hospital: HOSPITAL_SPOTS, cidade: CITY_SPOTS, fabrica: FACTORY_SPOTS } satisfies Record<SceneId, Record<string, Spot>>;
+
+export type SpotId = keyof typeof HOUSE_SPOTS | keyof typeof FARM_SPOTS | keyof typeof HOSPITAL_SPOTS | keyof typeof CITY_SPOTS | keyof typeof FACTORY_SPOTS;
+const SPOTS: Record<SpotId, Spot> = { ...HOUSE_SPOTS, ...FARM_SPOTS, ...HOSPITAL_SPOTS, ...CITY_SPOTS, ...FACTORY_SPOTS };
+export const spotOf = (id: SpotId): Spot => SPOTS[id];
+export const isSpotId = (id: string): id is SpotId => Object.hasOwn(SPOTS, id);
+export const spotsIn = (scene: SceneId): SpotId[] => Object.keys(SCENE_SPOTS[scene]) as SpotId[];
 
 /** O que na casa cada saída do projeto comanda. */
-export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula' | 'bomba' | 'aquecedor' | 'portao' | 'fechadura' | 'luzAviso' | 'luzCama' | 'tremor' | 'cafeteira' | 'comedouro' | 'bebedouro' | 'calha' | 'vagaVerde' | 'vagaAmarela' | 'vagaVermelha' | 'lixeira' | 'registro' | 'tomada';
+export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula' | 'bomba' | 'aquecedor' | 'portao' | 'fechadura' | 'luzAviso' | 'luzCama' | 'tremor' | 'cafeteira' | 'comedouro' | 'bebedouro' | 'calha' | 'vagaVerde' | 'vagaAmarela' | 'vagaVermelha' | 'lixeira' | 'registro' | 'tomada'
+  | 'avisoCocho' | 'espantalho' | 'janelaEstufa' | 'roscaSilo' | 'roscaTravada' | 'portinhola'
+  | 'bombaGel' | 'avisoVacina' | 'luzQuarto' | 'cancelaRampa' | 'luzUrgencia' | 'portaIsolamento' | 'exaustorIsolamento' | 'luzIsolamento'
+  | 'placaRua' | 'cancelaTrem' | 'luzTrem' | 'fonte' | 'sinalVerde' | 'sinalAmarelo' | 'sinalVermelho' | 'radarVerde' | 'radarVermelho'
+  | 'prensa' | 'luzEtiqueta' | 'esteira' | 'loteCheio' | 'desvio' | 'cacambaCheia' | 'motorGrande' | 'avisoMotor';
 
-/** Como a casa está em um momento do teste. */
+/** O que acontece nos cenários além da casa. Cada cena diz o que faz com o número. */
+export type Fx =
+  | 'cocho' | 'raposa' | 'galinhas' | 'passaros' | 'calor' | 'grao' | 'pedra'
+  | 'soro' | 'chamando' | 'enfermeira' | 'mao' | 'vacinaAberta' | 'vacinaQuente' | 'ambulancia' | 'maca' | 'visitante'
+  | 'enchente' | 'trem' | 'musica' | 'pedestre' | 'carro'
+  | 'maoPrensa' | 'caixa' | 'semEtiqueta' | 'pecas' | 'caixaGrande' | 'cheias' | 'operador' | 'treme' | 'fumaca';
+
+/** Como o cenário está em um momento do teste. */
 export interface HouseState {
   sky: 'dia' | 'noite' | 'chuva';
   /** Onde há uma pessoa. */
@@ -101,4 +163,6 @@ export interface HouseState {
   wind?: boolean;
   /** Terra encharcada, com poça. */
   soggy?: boolean;
+  /** Só nos cenários além da casa. */
+  fx?: Partial<Record<Fx, number>>;
 }
