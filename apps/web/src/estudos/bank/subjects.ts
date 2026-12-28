@@ -31,6 +31,7 @@ export const SUBJECTS: Subject[] = [
   { id: 'web', name: 'Desenvolvimento web', area: 'sistemas', year: 1, summary: 'HTML, CSS, JavaScript e como a web funciona.', needs: ['algoritmos'] },
   { id: 'estruturas', name: 'Estruturas de dados', area: 'programar', year: 2, summary: 'Listas, pilhas, filas, árvores, heap e hash.', needs: ['algoritmos'] },
   { id: 'poo', name: 'Orientação a objetos', area: 'programar', year: 2, summary: 'Classes, herança, polimorfismo e bons projetos.', needs: ['algoritmos'] },
+  { id: 'linguagens', name: 'Linguagens de programação', area: 'programar', year: 2, summary: 'Python, Java, C, JavaScript e as outras do mercado, uma a uma.', needs: ['algoritmos'] },
   { id: 'estatistica', name: 'Probabilidade e estatística', area: 'matematica', year: 2, summary: 'Medidas, chances, distribuições e testes.', needs: ['calculo'] },
   { id: 'arquitetura', name: 'Arquitetura de computadores', area: 'maquinas', year: 2, summary: 'Processador, memória, cache e pipeline.', needs: ['digitais'] },
   { id: 'banco', name: 'Banco de dados', area: 'sistemas', year: 2, summary: 'Tabelas, SQL, normalização e transações.', needs: ['algoritmos'] },

@@ -1,5 +1,6 @@
-import { draw, hash, rng } from './bank/index.js';
-import { SUBJECTS, isSubject } from './bank/subjects.js';
+import { draw, hash, question, rng } from './bank/index.js';
+import { ESSAYS, type Essay } from './bank/discursivas.js';
+import { AREAS, SUBJECT, SUBJECTS, isSubject, type AreaId } from './bank/subjects.js';
 import type { Lang, Level, Question, SubjectId } from './bank/types.js';
 import { CODE_LANGS, PROBLEMS, languagesOf, type CodeLang, type Problem } from './code/problems.js';
 import { SQL_PROBLEMS, type SqlProblem } from './code/sql.js';
@@ -17,7 +18,23 @@ export interface ExamConfig {
   /** 0 = sem limite. */
   minutes: number;
   seed: number;
+  /** Prova com regra própria; sem isto, é uma prova comum de marcar. */
+  model?: Model;
+  /** Revisão de erros: exatamente estas questões. */
+  ids?: string[];
 }
+
+/** enade e poscomp seguem a divisão das provas reais; vidas acaba no terceiro erro; escrita é só de questões discursivas. */
+export type Model = 'enade' | 'poscomp' | 'vidas' | 'leitura' | 'escrita' | 'erros';
+export const MODELS: Record<Model, string> = {
+  enade: 'No formato do ENADE',
+  poscomp: 'No formato do POSCOMP',
+  vidas: 'Três vidas',
+  leitura: 'Leitura de código',
+  escrita: 'Prova discursiva',
+  erros: 'Revisão dos meus erros',
+};
+export const LIVES = 3;
 
 export const ALL_SUBJECTS = SUBJECTS.map((s) => s.id);
 export const ALL_LANGS = Object.keys(LANGS) as Lang[];
@@ -26,16 +43,56 @@ export const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1
 export const FULL = (seed = newSeed()): ExamConfig => ({ kind: 'completo', subjects: ALL_SUBJECTS, levels: [1, 2, 3], langs: ALL_LANGS, count: 35, minutes: 150, seed });
 export const OF_SUBJECT = (s: SubjectId, seed = newSeed()): ExamConfig => ({ kind: 'materia', subjects: [s], levels: [1, 2, 3], langs: ALL_LANGS, count: 10, minutes: 30, seed });
 
+type Preset = Partial<ExamConfig> & Pick<ExamConfig, 'count' | 'minutes'>;
+export const preset = (p: Preset, seed = newSeed()): ExamConfig => ({ kind: 'livre', subjects: ALL_SUBJECTS, levels: [1, 2, 3], langs: ALL_LANGS, seed, ...p });
+
+/** Edital do POSCOMP 2026: 20 de Matemática, 30 de Fundamentos e 20 de Tecnologia. */
+export const POSCOMP: Array<[name: string, count: number, subjects: SubjectId[]]> = [
+  ['Matemática', 20, ['discreta', 'calculo', 'algebra', 'estatistica']],
+  ['Fundamentos da computação', 30, ['algoritmos', 'estruturas', 'complexidade', 'grafos', 'paradigmas', 'linguagens', 'poo', 'digitais', 'arquitetura', 'so', 'automatos']],
+  ['Tecnologia da computação', 20, ['banco', 'compiladores', 'grafica', 'engsoft', 'ia', 'redes', 'distribuidos']],
+];
+const FIXED_MODELS: Partial<Record<Model, Preset>> = {
+  // Parte específica: 30 de marcar e 1 discursiva. As 4 horas da prova real incluem 15 questões de formação geral
+  enade: { count: 30, minutes: 160 },
+  poscomp: { count: 70, minutes: 240, subjects: POSCOMP.flatMap(([, , s]) => s) },
+  vidas: { count: 60, minutes: 0 },
+};
+export const ofModel = (model: Model, seed?: number, p?: Partial<ExamConfig>): ExamConfig => preset({ count: 10, minutes: 30, ...FIXED_MODELS[model], ...p, model }, seed);
+
+export const ofArea = (area: AreaId, seed?: number) => preset({ count: 20, minutes: 50, subjects: SUBJECTS.filter((s) => s.area === area).map((s) => s.id) }, seed);
+export const ofYear = (year: number, seed?: number) => preset({ count: 20, minutes: 50, subjects: SUBJECTS.filter((s) => s.year === year).map((s) => s.id) }, seed);
+
+const same = (a: SubjectId[], b: SubjectId[]) => a.length === b.length && a.every((x) => b.includes(x));
+/** O nome da prova, a partir da própria configuração. */
+export function examTitle(c: ExamConfig): string {
+  if (c.kind === 'completo') return 'Simulado completo';
+  if (c.kind === 'materia') return `Prova de ${SUBJECT[c.subjects[0]].name}`;
+  if (c.kind === 'pratico') return 'Simulado de código';
+  if (c.model === 'leitura') return `Leitura de código em ${c.langs.map((l) => LANGS[l]).join(', ')}`;
+  if (c.model) return MODELS[c.model];
+  const area = Object.entries(AREAS).find(([id]) => same(c.subjects, ofArea(id as AreaId, 1).subjects));
+  if (area) return `Simulado de ${area[1].name}`;
+  const year = [1, 2, 3, 4].find((y) => same(c.subjects, ofYear(y, 1).subjects));
+  return year ? `Simulado do ${year}º ano` : 'Simulado montado';
+}
+/** Vai no campo da matéria do banco, para o histórico saber que prova foi. */
+export const examTag = (c: ExamConfig): string | null => (c.kind === 'materia' ? c.subjects[0] : c.model ? `modelo-${c.model}` : null);
+export const modelOf = (tag: string | null): string | null => {
+  const m = tag?.startsWith('modelo-') ? tag.slice(7) : '';
+  return Object.hasOwn(MODELS, m) ? MODELS[m as Model] : null;
+};
+
 const KINDS: ExamKind[] = ['livre', 'completo', 'materia', 'pratico'];
 
 /** A prova cabe no endereço: quem abre o mesmo link recebe as mesmas questões na mesma ordem. */
 export const toCode = (c: ExamConfig): string => {
   const subjects = c.subjects.length === ALL_SUBJECTS.length ? '*' : c.subjects.join('.');
-  return [KINDS.indexOf(c.kind), c.count, c.minutes, c.levels.join(''), c.langs.length === ALL_LANGS.length ? '*' : c.langs.join('.'), subjects, c.seed.toString(36)].join('_');
+  return [KINDS.indexOf(c.kind), c.count, c.minutes, c.levels.join(''), c.langs.length === ALL_LANGS.length ? '*' : c.langs.join('.'), subjects, c.seed.toString(36), ...(c.model ? [c.model] : []), ...(c.ids ? [c.ids.join('~')] : [])].join('_');
 };
 
 export function fromCode(text: string): ExamConfig | null {
-  const [kind, count, minutes, levels, langs, subjects, seed] = text.split('_');
+  const [kind, count, minutes, levels, langs, subjects, seed, model, ids] = text.split('_');
   const c = {
     kind: KINDS[Number(kind)],
     count: Number(count),
@@ -50,12 +107,31 @@ export function fromCode(text: string): ExamConfig | null {
   // A prova que vale certificado tem formato fixo: ninguém encurta mudando o endereço
   if (c.kind === 'completo') return FULL(c.seed);
   if (c.kind === 'materia') return OF_SUBJECT(c.subjects[0], c.seed);
-  return c;
+  if (model === undefined) return c;
+  if (c.kind !== 'livre' || !Object.hasOwn(MODELS, model)) return null;
+  const m = model as Model;
+  if (FIXED_MODELS[m]) return ofModel(m, c.seed);
+  if (m === 'escrita' && c.count > 5) return null;
+  if (m !== 'erros') return { ...c, model: m };
+  const list = [...new Set((ids ?? '').split('~'))].filter((id) => question(id)).slice(0, 20);
+  return list.length ? { ...c, model: m, ids: list, count: list.length } : null;
 }
 
 export function buildExam(c: ExamConfig): Question[] {
+  if (c.model === 'escrita') return [];
+  if (c.ids) return c.ids.map(question).filter((q): q is Question => q !== null);
+  if (c.model === 'poscomp') return POSCOMP.flatMap(([, count, subjects], i) => draw({ subjects, levels: c.levels, langs: c.langs }, count, c.seed + i));
+  // Fica mais difícil conforme avança
+  if (c.model === 'vidas') return ([1, 2, 3] as Level[]).flatMap((level) => draw({ subjects: c.subjects, levels: [level], langs: c.langs }, 20, c.seed + level));
+  if (c.model === 'leitura') return draw({ subjects: c.subjects, levels: c.levels, langs: c.langs, code: true }, c.count, c.seed).sort((a, b) => a.level - b.level);
   const list = draw({ subjects: c.subjects, levels: c.levels, langs: c.langs }, c.count, c.seed);
   return c.kind === 'completo' ? list.sort((a, b) => ALL_SUBJECTS.indexOf(a.subject) - ALL_SUBJECTS.indexOf(b.subject)) : list;
+}
+
+/** As questões de escrever da prova: uma no formato do ENADE, todas na prova discursiva. */
+export function buildEssays(c: ExamConfig): Essay[] {
+  const count = c.model === 'enade' ? 1 : c.model === 'escrita' ? c.count : 0;
+  return count ? rng(c.seed ^ hash('escrita')).shuffle(ESSAYS.filter((e) => c.subjects.includes(e.subject))).slice(0, count) : [];
 }
 
 export type Practice = { lang: CodeLang; problem: Problem } | { lang: 'sql'; problem: SqlProblem };

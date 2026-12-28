@@ -49,7 +49,9 @@ it('certificado só sai com o requisito cumprido, um por trilha, e é conferido 
   await expect(rpc('ana', 'issue_certificate', { p_track: 'qualquer' })).rejects.toThrow('not_earned');
   await save('ana', { exams: [{ id: randomUUID(), kind: 'materia', subject: 'redes', hits: 7, total: 10, seconds: 300 }] });
   await expect(rpc('ana', 'issue_certificate', { p_track: 'materia:redes' })).rejects.toThrow('not_earned');
-  await save('ana', { done: [1, 2].map((i) => ({ kind: 'aula', item: `redes:${i}` })) });
+  await save('ana', { done: Array.from({ length: 8 }, (_, i) => ({ kind: 'aula', item: `redes:${i + 1}` })) });
+  await expect(rpc('ana', 'issue_certificate', { p_track: 'materia:redes' })).rejects.toThrow('not_earned');
+  await save('ana', { done: [{ kind: 'aula', item: 'redes:9' }] });
   const cert = await rpc('ana', 'issue_certificate', { p_track: 'materia:redes' });
   expect(cert).toMatchObject({ name: 'ana', track: 'materia:redes', code: expect.stringMatching(/^[A-Z2-9]{10}$/) });
   expect((await rpc('ana', 'issue_certificate', { p_track: 'materia:redes' })).code).toBe(cert.code);

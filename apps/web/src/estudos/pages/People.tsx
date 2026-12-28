@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp } from 'lucide-react';
 import { AREAS, SUBJECTS } from '../bank/subjects.js';
-import { bestStreak, count, isDone, lastDays, ofSubject, percent, sum, today, type Study } from '../data.js';
+import { bestStreak, count, lastDays, ofSubject, percent, sum, today, type Study } from '../data.js';
 import { trackName } from '../awards.js';
+import { OUTLINE } from '../lessons/outline.js';
+import { lessonsDone } from '../progress.js';
 import type { Remote } from '../remote.js';
 import { Bar, CARD, FIELD, PLAIN, Title } from '../ui.js';
 import { DayChart } from './DayChart.js';
@@ -174,7 +176,7 @@ export function Facts({ items }: { items: Array<[string | number, string]> }) {
 export function PersonReport({ person, onBack }: { person: Study & { name: string }; onBack: () => void }) {
   const all = sum(person.answers);
   const week = sum(lastDays(person.days, 7));
-  const seen = SUBJECTS.filter((s) => ofSubject(person, s.id).total > 0 || [1, 2, 3].some((n) => isDone(person, 'aula', `${s.id}:${n}`)));
+  const seen = SUBJECTS.filter((s) => ofSubject(person, s.id).total > 0 || lessonsDone(person, s.id) > 0);
   return (
     <div data-testid="person">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-[14px] text-ink-2 hover:text-ink mb-3">
@@ -218,13 +220,13 @@ export function PersonReport({ person, onBack }: { person: Study & { name: strin
             <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-3.5">
               {seen.map((s) => {
                 const x = ofSubject(person, s.id);
-                const lessons = [1, 2, 3].filter((n) => isDone(person, 'aula', `${s.id}:${n}`)).length;
+                const lessons = lessonsDone(person, s.id);
                 return (
                   <li key={s.id} className="text-[14px]">
                     <div className="flex justify-between gap-3 mb-1.5">
                       {s.name}
                       <span className="text-ink-2 tabular-nums whitespace-nowrap">
-                        {x.total ? `${x.hits} de ${x.total}` : 'sem questões'}, {lessons} de 3 aulas
+                        {x.total ? `${x.hits} de ${x.total}` : 'sem questões'}, {lessons} de {OUTLINE[s.id].length} aulas
                       </span>
                     </div>
                     <Bar label={s.name} value={x.total ? x.hits / x.total : 0} color={AREAS[s.area].color} />

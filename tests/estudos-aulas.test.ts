@@ -1,10 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
 import { SUBJECTS } from '../apps/web/src/estudos/bank/subjects.js';
 import { engine, type RunLang } from '../apps/web/src/estudos/code/engine.js';
-import { LESSONS, parseLesson } from '../apps/web/src/estudos/lessons/index.js';
+import { OUTLINE } from '../apps/web/src/estudos/lessons/outline.js';
+import { parseCourse, type Block } from '../apps/web/src/estudos/lessons/parse.js';
+import { LESSONS_FOR_CERTIFICATE } from '../apps/web/src/estudos/awards.js';
+import { topicsOf } from '../apps/web/src/estudos/bank/index.js';
 
 const require = createRequire(new URL('../apps/web/package.json', import.meta.url));
 const run = engine({
@@ -13,35 +17,52 @@ const run = engine({
   sql: async () => (await require('sql.js')({ wasmBinary: readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm')) })).Database,
 });
 const vizIds = [...readFileSync(new URL('../apps/web/src/estudos/viz/index.tsx', import.meta.url), 'utf8').matchAll(/^ {2}([a-z]+): \['/gm)].map((m) => m[1]);
-const all = SUBJECTS.flatMap((s) => LESSONS[s.id].lessons.map(([title, body], i) => ({ id: `${s.id}:${i + 1}`, title, blocks: parseLesson(body) })));
+const folder = new URL('../apps/web/src/estudos/lessons/cursos/', import.meta.url);
+const courses = readdirSync(folder).map((f) => ({ id: f.replace('.md', '') as (typeof SUBJECTS)[number]['id'], ...parseCourse(readFileSync(new URL(f, folder), 'utf8')) }));
+const words = (blocks: Block[]) =>
+  blocks.flatMap((b) => ('text' in b && b.kind !== 'code' ? [b.text] : b.kind === 'list' ? b.items : b.kind === 'think' ? [b.ask, b.answer] : b.kind === 'steps' ? b.frames.map((f) => f.note) : b.kind === 'table' ? b.rows.flat() : [])).join(' ').split(/\s+/).length;
 
-describe('aulas', () => {
-  it('três por matéria, com texto de verdade, algo para mexer em toda matéria e uma dica de mercado', () => {
-    expect(all).toHaveLength(78);
-    for (const s of SUBJECTS) {
-      const mine = all.filter((l) => l.id.startsWith(`${s.id}:`));
-      expect(mine.some((l) => l.blocks.some((b) => b.kind === 'viz')), `${s.id} sem figura`).toBe(true);
-      expect(LESSONS[s.id].market.length, s.id).toBeGreaterThan(80);
+describe('cursos', () => {
+  it('o índice e as questões estão em dia com os textos', () => {
+    execFileSync(process.execPath, ['scripts/aulas.mjs', '--check']);
+  });
+  it('toda matéria tem um curso completo, com referências e dica de mercado', () => {
+    expect(courses.map((c) => c.id).sort()).toEqual(SUBJECTS.map((s) => s.id).sort());
+    const titles = courses.flatMap((c) => c.lessons.map((l) => l.title));
+    expect(new Set(titles).size).toBe(titles.length);
+  });
+  it.each(courses.map((c) => [c.id, c] as const))('%s: aulas longas, com algo para fazer', (id, c) => {
+    expect(c.lessons.length).toBeGreaterThanOrEqual(LESSONS_FOR_CERTIFICATE);
+    expect(c.lessons.map((l) => l.title)).toEqual(OUTLINE[id].map((l) => l.title));
+    expect(c.market.length).toBeGreaterThan(80);
+    expect(c.references.length).toBeGreaterThanOrEqual(3);
+    for (const l of c.lessons) {
+      expect.soft(words(l.blocks), l.title).toBeGreaterThan(330);
+      expect(l.blocks.filter((b) => b.kind === 'title').length, l.title).toBeGreaterThanOrEqual(3);
+      expect(l.blocks.some((b) => b.kind === 'think'), l.title).toBe(true);
+      expect(l.blocks.some((b) => ['code', 'steps', 'viz', 'table'].includes(b.kind)), l.title).toBe(true);
+      for (const b of l.blocks) {
+        if (b.kind === 'steps') for (const f of b.frames) expect(f.note, `${l.title}: ${b.title}`).toBeTruthy();
+        if (b.kind === 'table') for (const r of b.rows) expect(r.length, `${l.title}: ${r.join(' | ')}`).toBe(b.head.length);
+      }
     }
-    for (const l of all) expect(l.blocks.map((b) => ('text' in b ? b.text : 'items' in b ? b.items.join(' ') : '')).join(' ').length, l.id).toBeGreaterThan(250);
-    expect(new Set(all.map((l) => l.title)).size).toBe(78);
+    for (const l of OUTLINE[id]) for (const t of l.topics) expect(topicsOf(id), `${id}: ${t}`).toContain(t);
   });
   it('toda figura citada existe, e toda figura feita é usada', () => {
-    const used = new Set(all.flatMap((l) => l.blocks.flatMap((b) => (b.kind === 'viz' ? [b.id as string] : []))));
+    const used = new Set(courses.flatMap((c) => c.lessons.flatMap((l) => l.blocks.flatMap((b) => (b.kind === 'viz' ? [b.id as string] : [])))));
     expect([...used].sort()).toEqual([...vizIds].sort());
   });
-  it('todo código de aula com botão de rodar funciona e mostra algo', async () => {
-    let n = 0;
-    for (const l of all)
+  it.each(courses.map((c) => [c.id, c] as const))('%s: todo código com botão de rodar funciona e mostra algo', async (id, c) => {
+    const report: string[] = [];
+    for (const [i, l] of c.lessons.entries())
       for (const b of l.blocks) {
-        if (b.kind !== 'code') continue;
-        expect(['python', 'javascript', 'c', 'java', 'sql']).toContain(b.lang);
-        if (!b.run) continue;
-        n++;
+        if (b.kind !== 'code' || !b.run) continue;
         const out = await run({ lang: b.lang as RunLang, code: b.text });
-        expect(out.error, `${l.id}\n${b.text}`).toBeUndefined();
-        expect(out.output.trim(), l.id).not.toBe('');
+        const shown = [out.output, ...(out.tables ?? []).map((t) => [t.columns, ...t.rows].map((r) => r.join(' | ')).join('\n'))].join('\n').trim();
+        expect(out.error, `${id}:${i + 1}\n${b.text}`).toBeUndefined();
+        expect(shown, `${id}:${i + 1} ${l.title}`).not.toBe('');
+        report.push(`## ${i + 1} ${l.title}\n${shown}`);
       }
-    expect(n).toBeGreaterThanOrEqual(40);
-  });
+    if (process.env.SAIDAS) writeFileSync(`${process.env.SAIDAS}/${id}.txt`, report.join('\n'));
+  }, 20_000);
 });
