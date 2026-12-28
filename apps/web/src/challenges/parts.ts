@@ -34,13 +34,20 @@ export const PART_USES = {
   luz: { componentId: 'sensor.light.ky018', label: 'Sensor de luz', does: 'mede a claridade do lugar', attr: 'lightPct', shows: 'Luz', unit: '%', signal: 'SIG', kind: 'analog', ...VG },
   presenca: { componentId: 'sensor.pir.hcsr501', label: 'Sensor de presença PIR', does: 'sente o calor de uma pessoa ou de um bicho se mexendo', attr: 'motion', shows: 'Alguém se mexendo', signal: 'OUT', kind: 'digital', ...VG },
   botao: { componentId: 'input.button.module', label: 'Botão', does: 'sente quando alguém aperta', attr: 'pressed', shows: 'Apertado', signal: 'S', kind: 'digital', ...VG },
+  distancia: { componentId: 'sensor.distance.sharp', label: 'Sensor de distância', does: 'mede a que distância está o que há na frente dele', attr: 'distanceCm', shows: 'Distância', unit: ' cm', signal: 'OUT', kind: 'analog', ...VG },
+  ar: { componentId: 'sensor.gas.mq135', label: 'Sensor de qualidade do ar', does: 'sente quando o ar está pesado, com gente demais e janela fechada', attr: 'gasPct', shows: 'Ar pesado', unit: '%', signal: 'AO', kind: 'analog', ...VG },
+  monoxido: { componentId: 'sensor.gas.mq7', label: 'Sensor de monóxido MQ-7', does: 'sente o gás sem cheiro que sai do escapamento', attr: 'gasPct', shows: 'Monóxido no ar', unit: '%', signal: 'AO', kind: 'analog', ...VG },
+  feixe: { componentId: 'sensor.optical', label: 'Sensor de fenda óptica', does: 'percebe quando algo corta um feixe de luz', attr: 'active', shows: 'Feixe cortado', signal: 'S', kind: 'digital', ...VG },
+  dial: { componentId: 'input.potentiometer.slide', label: 'Controle deslizante', does: 'diz em que posição uma pessoa o deixou', attr: 'valuePct', shows: 'Posição', unit: '%', signal: 'SIG', kind: 'analog', ...VG },
 
   buzzer: { componentId: 'indicator.buzzer.piezo', label: 'Alarme sonoro', does: 'apita', signal: 'POS', kind: 'digital', pin: 'D8', ground: 'NEG' },
   vermelho: { componentId: 'indicator.led.5mm', label: 'LED vermelho', does: 'acende', attrs: { color: 'red' }, signal: 'ANODE', kind: 'digital', pin: 'D11', ground: 'CATHODE' },
+  amarelo: { componentId: 'indicator.led.5mm', label: 'LED amarelo', does: 'acende', attrs: { color: 'yellow' }, signal: 'ANODE', kind: 'digital', pin: 'D12', ground: 'CATHODE' },
   verde: { componentId: 'indicator.led.5mm', label: 'LED verde', does: 'acende', attrs: { color: 'green' }, signal: 'ANODE', kind: 'digital', pin: 'D10', ground: 'CATHODE' },
   branco: { componentId: 'indicator.led.5mm', label: 'LED branco', does: 'acende', attrs: { color: 'white' }, signal: 'ANODE', kind: 'digital', pin: 'D6', ground: 'CATHODE' },
   rele: { componentId: 'module.relay.1ch', label: 'Relé', does: 'liga e desliga um aparelho da casa', signal: 'IN', kind: 'digital', pin: 'D7', ...VG },
   vento: { componentId: 'actuator.fan.l9110', label: 'Ventilador', does: 'sopra ar', signal: 'INA', kind: 'digital', pin: 'D5', ...VG },
+  tremor: { componentId: 'actuator.motor.vibration', label: 'Motor de vibração', does: 'treme', signal: 'IN', kind: 'digital', pin: 'D13', ...VG },
   servo: { componentId: 'actuator.servo.sg90', label: 'Servo', does: 'gira até um ângulo', signal: 'PWM', kind: 'digital', pin: 'D9', ...VG },
 } satisfies Record<string, PartUse>;
 

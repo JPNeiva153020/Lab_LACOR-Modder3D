@@ -16,7 +16,7 @@ export interface SensorRole {
   why: string;
 }
 
-/** Ligado, desligado, ou a faixa de ângulo do servo. */
+/** Ligado, desligado, ou uma faixa: ângulo do servo, e de 0 a 1 para a força das outras saídas. */
 export type Want = 'on' | 'off' | [min: number, max: number];
 
 export interface Phase {
