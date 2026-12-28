@@ -4,8 +4,10 @@ import {
   DEFAULT_SUMO_BUILD,
   DUEL_RESTARTS,
   DUEL_ROUND_SEC,
+  SUMO_FRONTS,
   SUMO_MAX_GRAMS,
   SUMO_MOTORS,
+  sumoFrontId,
   sumoSpec,
   type DuelSide,
   type DuelWinner,
@@ -169,7 +171,7 @@ function Corner({ side, robotId, control, onRobot, onControl, onEdit }: CornerPr
         {build && spec && (
           <p className="text-ink-2">
             {house && !own ? `${house.summary} ` : ''}
-            {SUMO_MOTORS[build.motor].name}, {Math.round(spec.massG)} g, até {spec.topSpeedMs.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s.
+            {build.blade === 'nenhuma' ? 'Sem garra' : `Garra: ${SUMO_FRONTS[sumoFrontId(build)].name}`}. {SUMO_MOTORS[build.motor].name}, {Math.round(spec.massG)} g, até {spec.topSpeedMs.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s.
           </p>
         )}
         <ControlSelect label="Quem comanda" value={control} onChange={onControl} />
@@ -554,7 +556,7 @@ export function DuelArena() {
             <details>
               <summary className="cursor-pointer">Regras da luta</summary>
               <ul className="mt-2 pl-5 list-disc space-y-1 text-ink-2">
-                <li>Dojô de 77 cm com borda branca de 2,5 cm. Robô de até {SUMO_MAX_GRAMS} g e 10 × 10 cm.</li>
+                <li>Dojô de 77 cm com borda branca de 2,5 cm. Robô de até {SUMO_MAX_GRAMS} g e 10 × 10 cm na largada. Depois, braços e bandeiras podem abrir; confira o regulamento da sua competição.</li>
                 <li>Melhor de três rodadas de até {DUEL_ROUND_SEC} segundos. Todos ficam parados 5 segundos antes da largada.</li>
                 <li>Perde a rodada quem encostar primeiro fora do dojô.</li>
                 <li>Largada de frente na primeira rodada, lado a lado na segunda e de costas na terceira.</li>

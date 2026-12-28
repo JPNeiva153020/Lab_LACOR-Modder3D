@@ -2,6 +2,7 @@ import { turnDirection } from './sumoMounts.js';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { initRapier } from './arenaWorld.js';
 import { firmContact } from './sumoBody.js';
+import { ARM_MM, FLAG_MM, FRONT_OPEN_AT_SEC, FRONT_OPEN_SEC, GAP_HEIGHT_MM, frontBackMm, frontDepthMm, sumoFront, sumoFrontId, type SumoFront } from './sumoFronts.js';
 import { SUMO_BATTERIES, SUMO_MOTORS, sumoSpec, type SumoBuild, type SumoEyeId, type SumoSpec } from './sumoBuild.js';
 
 /**
@@ -37,6 +38,8 @@ export interface DuelPose {
   quat: [number, number, number, number];
   /** Giro das rodas, em rad/s. */
   wheels: [number, number];
+  /** De 0 a 1: braços e bandeiras abertos. */
+  open: number;
 }
 /** O que o robô está passando agora, para o painel da luta. */
 export interface DuelTelemetry {
@@ -102,6 +105,11 @@ const EYES: Record<DuelEye, { group: SumoEyeId; x: number; z: number; dx: number
   sideR: { group: 'side', x: 1, z: 0, dx: 1, dz: 0 },
   rear: { group: 'rear', x: 0, z: 1, dx: 0, dz: 1 },
 };
+/** Pontos da frente onde se confere se a ponta entrou por baixo. */
+const TIPS = [-0.96, -0.8, -0.64, -0.48, -0.32, -0.16, 0, 0.16, 0.32, 0.48, 0.64, 0.8, 0.96] as const;
+const REAR_TIPS = [-0.95, -0.5, 0, 0.5, 0.95] as const;
+/** Braço aberto: fica um pouco mais alto que a lâmina. */
+const ARM_UP_MM = 0.5;
 const EYE_IDS = Object.keys(EYES) as DuelEye[];
 /** O feixe abre um pouco para os lados. */
 const BEAM = [-0.12, 0, 0.12] as const;
@@ -145,6 +153,14 @@ interface Fighter {
   body: RAPIER.RigidBody;
   build: SumoBuild;
   spec: SumoSpec;
+  front: SumoFront;
+  /** Onde a ponta toca, em metros a partir do centro. */
+  tips: { x: number; z: number; upMm: number }[];
+  /** Cantos que não podem tocar fora do dojô. */
+  corners: { x: number; z: number }[];
+  /** Partes que só valem depois de abrir. */
+  moving: RAPIER.Collider[];
+  arms: boolean;
   driver: DuelDriver;
   power: [number, number];
   /** Giro de cada roda, em rad/s. */
@@ -201,7 +217,11 @@ export class SumoDuel {
     this.world = world;
     world.createCollider(RAPIER.ColliderDesc.cuboid(1.4, 0.02, 1.4).setTranslation(0, -0.02, 0).setFriction(0.5));
     world.createCollider(
-      RAPIER.ColliderDesc.cylinder(DUEL_HEIGHT_M / 2, DUEL_RADIUS_M).setTranslation(0, DUEL_HEIGHT_M / 2, 0).setFriction(0.01),
+      // O corpo desliza igual no dojô seja qual for a garra: borracha na frente só agarra o outro robô
+      RAPIER.ColliderDesc.cylinder(DUEL_HEIGHT_M / 2, DUEL_RADIUS_M)
+        .setTranslation(0, DUEL_HEIGHT_M / 2, 0)
+        .setFriction(0.065)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min),
     );
     const place = (side: DuelSide): Fighter => {
       const { build, massGrams } = bodies[side];
@@ -230,22 +250,56 @@ export class SumoDuel {
       );
       const kg = spec.massG / 1000;
       const across = (p: number, q: number) => (kg * (p * p + q * q)) / 3;
-      world.createCollider(
-        RAPIER.ColliderDesc.roundCuboid(hx - EDGE_ROUND_M, hy - EDGE_ROUND_M, hz - EDGE_ROUND_M, EDGE_ROUND_M)
-          .setMassProperties(
-            kg,
-            { x: spec.sideOffMm / 1000, y: -hy * 0.4, z: spec.centerMm / 1000 },
-            { x: across(hy, hz), y: across(hx, hz), z: across(hx, hy) },
-            { x: 0, y: 0, z: 0, w: 1 },
-          )
-          .setFriction(0.12)
-          .setRestitution(0.05),
-        body,
-      );
+      const front = sumoFront(build);
+      const id = sumoFrontId(build);
+      const depth = frontDepthMm(front.outline) / 1000;
+      const solid = (desc: RAPIER.ColliderDesc) => world.createCollider(desc.setDensity(0).setFriction(front.friction).setRestitution(front.bounce), body);
+      const main = RAPIER.ColliderDesc.roundCuboid(hx - EDGE_ROUND_M, hy - EDGE_ROUND_M, hz - depth / 2 - EDGE_ROUND_M, EDGE_ROUND_M)
+        .setTranslation(0, 0, depth / 2)
+        .setMassProperties(
+          kg,
+          { x: spec.sideOffMm / 1000, y: -hy * 0.4, z: spec.centerMm / 1000 - depth / 2 },
+          { x: across(hy, hz), y: across(hx, hz), z: across(hx, hy) },
+          { x: 0, y: 0, z: 0, w: 1 },
+        );
+      // Na frente reta o corpo é a própria garra
+      world.createCollider(depth > 0 ? main.setFriction(0.12).setRestitution(0.05) : main.setFriction(front.friction).setRestitution(front.bounce), body);
+      for (let i = 1; depth > 0 && i < front.outline.length; i++) {
+        const [k0, back0] = front.outline[i - 1];
+        const [k1, back1] = front.outline[i];
+        const [z0, z1] = [back0 / 1000 - hz, back1 / 1000 - hz];
+        // O fundo do contorno já é a face do corpo
+        const inner = depth - hz + EDGE_ROUND_M;
+        if (k1 === k0) continue;
+        const points: number[] = [];
+        for (const y of [-hy, hy]) points.push(k0 * hx, y, z0, k1 * hx, y, z1, k0 * hx, y, inner, k1 * hx, y, inner);
+        const piece = RAPIER.ColliderDesc.convexHull(new Float32Array(points));
+        if (piece) solid(piece);
+      }
+      const moving: RAPIER.Collider[] = [];
+      for (const s of id === 'bracos' ? [-1, 1] : []) {
+        const half = ARM_MM.reach / 2000;
+        const arm = solid(RAPIER.ColliderDesc.cuboid(half, ARM_MM.height / 2000, ARM_MM.thick / 2000).setTranslation(s * (hx + half), ARM_MM.height / 2000 - hy, ARM_MM.thick / 2000 - hz));
+        moving.push(arm);
+      }
+      // O pano não segura ninguém: só aparece para os sensores
+      for (const s of id === 'bandeiras' ? [-1, 1] : []) {
+        const half = FLAG_MM.width / 2000;
+        const flag = solid(RAPIER.ColliderDesc.cuboid(half, FLAG_MM.height / 2000, 0.0006).setTranslation(s * (hx + FLAG_MM.from / 1000 + half), 0, FLAG_MM.backMm / 1000 - hz));
+        flag.setSensor(true);
+        moving.push(flag);
+      }
+      for (const c of moving) c.setEnabled(false);
+      const back = (k: number) => frontBackMm(front.outline, k) / 1000;
       return {
         body,
         build,
         spec,
+        front,
+        tips: TIPS.map((k) => ({ x: k * hx, z: back(k) - hz - 0.004, upMm: 0 })),
+        corners: [{ x: -hx, z: hz }, { x: hx, z: hz }, ...front.outline.map(([k, mm]) => ({ x: k * hx, z: mm / 1000 - hz }))],
+        moving,
+        arms: id === 'bracos',
         driver: drivers[side],
         power: [0, 0],
         wheels: [0, 0],
@@ -254,7 +308,7 @@ export class SumoDuel {
         grit: 1,
         roll,
         charge: 1 + roll() * 0.06,
-        tipMm: Math.max(0.05, spec.frontMm + roll() * 0.35),
+        tipMm: Math.max(0.05, spec.frontMm + roll() * 0.35 * (1 - front.follow)),
         lifted: 0,
         liftedFrom: 'front',
         carried: 0,
@@ -349,33 +403,41 @@ export class SumoDuel {
     const [ahx, ahz] = [attacker.build.widthMm / 2000, attacker.build.lengthMm / 2000];
     const [bhx, bhz] = [victim.build.widthMm / 2000, victim.build.lengthMm / 2000];
     let best = 0;
+    let rate = 1;
+    let carry = 0.35;
     let from: DuelFace = victim.liftedFrom;
     let touching = false;
-    for (const end of [-1, 1]) {
-      for (const k of [-0.95, -0.5, 0, 0.5, 0.95]) {
-        const tip = turn({ x: k * ahx, y: 0, z: end * (ahz + 0.004) }, qa);
-        const l = turn({ x: a.x + tip.x - b.x, y: a.y + tip.y - b.y, z: a.z + tip.z - b.z }, inv);
-        const [inX, inZ] = [bhx - Math.abs(l.x), bhz - Math.abs(l.z)];
-        if (inX < 0 || inZ < 0) continue;
-        touching = true;
-        const face: DuelFace = inZ <= inX ? (l.z < 0 ? 'front' : 'rear') : l.x < 0 ? 'left' : 'right';
-        const cap = end < 0 ? attacker.spec.bladeCap : attacker.spec.rearCap;
-        // Quem já foi erguido fica com a ponta mais alta: a desvantagem cresce até alguém ceder
-        const height = (face === 'front' ? victim.tipMm : face === 'rear' ? victim.spec.rearMm : victim.spec.sideMm) + RISE_MM * victim.lifted;
-        const tipMm = (end < 0 ? attacker.tipMm : attacker.spec.rearMm) + RISE_MM * attacker.lifted;
-        const under = Math.max(0, Math.min(1, (height - tipMm) / 1.2)) * cap;
-        if (under > best) {
-          best = under;
-          from = face;
-        }
+    const reach = (x: number, z: number, height: number, cap: number, front: SumoFront | null) => {
+      const tip = turn({ x, y: 0, z }, qa);
+      const l = turn({ x: a.x + tip.x - b.x, y: a.y + tip.y - b.y, z: a.z + tip.z - b.z }, inv);
+      const inX = bhx - Math.abs(l.x);
+      if (inX < 0) return;
+      const backMm = frontBackMm(victim.front.outline, l.x / bhx);
+      const [inFront, inRear] = [l.z + bhz - backMm / 1000, bhz - l.z];
+      const inZ = Math.min(inFront, inRear);
+      if (inZ < 0) return;
+      touching = true;
+      const face: DuelFace = inZ <= inX ? (inFront < inRear ? 'front' : 'rear') : l.x < 0 ? 'left' : 'right';
+      // No vão entre dois dentes não há ponta para barrar a entrada
+      const gap = victim.front.kind === 'dentes' && backMm >= 8 ? GAP_HEIGHT_MM : 0;
+      const own = face === 'front' ? Math.max(gap, victim.tipMm) : face === 'rear' ? victim.spec.rearMm : victim.spec.sideMm;
+      // Quem já foi erguido fica com a ponta mais alta: a desvantagem cresce até alguém ceder
+      const under = Math.max(0, Math.min(1, (own + RISE_MM * victim.lifted - height - RISE_MM * attacker.lifted) / 1.2)) * cap * (face === 'front' ? victim.front.guard : 1);
+      if (under > best) {
+        best = Math.min(1, under);
+        from = face;
+        rate = front?.rate ?? 1;
+        carry = front?.carry ?? 0.35;
       }
-    }
+    };
+    for (const t of attacker.tips) reach(t.x, t.z, attacker.tipMm + t.upMm, attacker.spec.bladeCap, attacker.front);
+    for (const k of REAR_TIPS) reach(k * ahx, ahz + 0.004, attacker.spec.rearMm, attacker.spec.rearCap, null);
     if (touching) attacker.touching = victim.touching = true;
     // Entrar por baixo leva uns décimos de segundo; soltar é mais rápido.
-    victim.lifted += clamp(best - victim.lifted, (best > victim.lifted ? 1.1 : 6) * SUB_DT);
+    victim.lifted += clamp(best - victim.lifted, (best > victim.lifted ? 1.1 * rate : 6) * SUB_DT);
     victim.liftedFrom = from;
     const weight = (victim.spec.massG / 1000) * G;
-    attacker.carried = 0.35 * victim.lifted * weight;
+    attacker.carried = carry * victim.lifted * weight;
   }
 
   private drive(f: Fighter): void {
@@ -463,14 +525,10 @@ export class SumoDuel {
     const p = f.body.translation();
     if (p.y < DUEL_HEIGHT_M) return true;
     const q = f.body.rotation();
-    const [hx, hz] = [f.build.widthMm / 2000, f.build.lengthMm / 2000];
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const c = turn({ x: sx * hx, y: -BODY_HEIGHT_M / 2, z: sz * hz }, q);
-        if (p.y + c.y < 0.004 && length(p.x + c.x, p.z + c.z) > DUEL_RADIUS_M) return true;
-      }
-    }
-    return false;
+    return f.corners.some(({ x, z }) => {
+      const c = turn({ x, y: -BODY_HEIGHT_M / 2, z }, q);
+      return p.y + c.y < 0.004 && length(p.x + c.x, p.z + c.z) > DUEL_RADIUS_M;
+    });
   }
 
   private judge(): void {
@@ -479,9 +537,25 @@ export class SumoDuel {
     this.reason = this.winner === 'draw' ? 'even' : 'judge';
   }
 
+  private get open(): number {
+    return Math.max(0, Math.min(1, (this.steps * DT - FRONT_OPEN_AT_SEC) / FRONT_OPEN_SEC));
+  }
+
+  /** Braços e bandeiras abrem de uma vez, logo depois da largada. */
+  private unfold(f: Fighter): void {
+    if (f.moving.length === 0 || this.open < 1) return;
+    for (const c of f.moving) c.setEnabled(true);
+    f.moving = [];
+    if (!f.arms) return;
+    const [hx, hz] = [f.build.widthMm / 2000, f.build.lengthMm / 2000];
+    for (const s of [-1, 1]) for (const mm of [4, 12, 20, 28]) f.tips.push({ x: s * (hx + mm / 1000), z: -hz - 0.004, upMm: ARM_UP_MM });
+  }
+
   step(): void {
     if (this.winner || this.restart) return;
     const { a, b } = this.fighters;
+    this.unfold(a);
+    this.unfold(b);
     // Os dois leem o mesmo instante antes de qualquer um andar.
     a.sensors = this.sense('a');
     b.sensors = this.sense('b');
@@ -539,7 +613,7 @@ export class SumoDuel {
     const { body, wheels } = this.fighters[side];
     const p = body.translation();
     const q = body.rotation();
-    return { pos: [p.x * 1000, p.y * 1000, p.z * 1000], quat: [q.x, q.y, q.z, q.w], wheels: [wheels[0], wheels[1]] };
+    return { pos: [p.x * 1000, p.y * 1000, p.z * 1000], quat: [q.x, q.y, q.z, q.w], wheels: [wheels[0], wheels[1]], open: this.open };
   }
 
   telemetry(side: DuelSide): DuelTelemetry {

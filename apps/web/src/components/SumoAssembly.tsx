@@ -3,6 +3,9 @@ import { RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import {
   EMPTY_MOUNTS,
   SUMO_BLADES,
+  SUMO_FRONTS,
+  frontDepthMm,
+  sumoFrontId,
   SUMO_EYE_SLOTS,
   SUMO_WEIGHTS_MAX,
   SUMO_WEIGHT_GRAMS,
@@ -22,6 +25,7 @@ import {
   type SumoPieceId,
   type SumoSpec,
 } from '@lacor/physics-arena';
+import { frontPath } from './SumoFronts.js';
 
 const PLAIN = 'min-h-9 px-3 rounded bg-raised hover:bg-raised/70 disabled:opacity-60';
 const PRIMARY = 'min-h-9 px-4 rounded bg-accent-solid text-white font-medium disabled:opacity-60';
@@ -147,7 +151,7 @@ export function SumoAssembly({ build, spec, onChange }: Props) {
       label: `Sensor: ${SUMO_EYE_SLOTS[s].name.toLowerCase()}`,
       add: () => place(`eye:${s}`, { ...m, eyes: { ...m.eyes, [s]: usualEyeSpot(build, s) } }),
     })),
-    ...(build.blade === 'nenhuma' ? [{ key: 'blade', label: 'Rampa de aço', add: () => onChange({ blade: 'aco' }) }] : []),
+    ...(build.blade === 'nenhuma' ? [{ key: 'blade', label: 'Garra de aço', add: () => onChange({ blade: 'aco' }) }] : []),
     ...(build.blade !== 'nenhuma' && !build.rearBlade ? [{ key: 'rear', label: 'Rampa atrás', add: () => onChange({ rearBlade: true }) }] : []),
     ...(build.skirts ? [] : [{ key: 'skirts', label: 'Chapas laterais', add: () => onChange({ skirts: true }) }]),
   ];
@@ -221,7 +225,7 @@ export function SumoAssembly({ build, spec, onChange }: Props) {
             Frente
           </text>
           <rect x={-hx} y={-hz} width={build.widthMm} height={build.lengthMm} rx={3} fill="#232a35" stroke="#5b6b83" strokeWidth={0.8} />
-          {build.blade !== 'nenhuma' && <rect x={-hx} y={-hz - 3} width={build.widthMm} height={6} fill="#cbd5e1" />}
+          {build.blade !== 'nenhuma' && <path d={frontPath(sumoFrontId(build), hx, -hz - 3, frontDepthMm(SUMO_FRONTS[sumoFrontId(build)].outline) + 6)} fill="#cbd5e1" />}
           {build.rearBlade && <rect x={-hx} y={hz - 3} width={build.widthMm} height={6} fill="#cbd5e1" />}
           {build.skirts && [-1, 1].map((s) => <rect key={s} x={s * hx - 1} y={0} width={2} height={hz - 3} fill="#cbd5e1" />)}
           {wheels.flatMap((w) => [-1, 1].map((s) => <rect key={`${w.z}${s}`} x={s * (hx - 7.5) - 6.5} y={w.z - build.wheelMm / 2} width={13} height={build.wheelMm} rx={2} fill="#0b0d11" stroke="#5b6b83" strokeWidth={0.6} />))}
@@ -300,7 +304,7 @@ export function SumoAssembly({ build, spec, onChange }: Props) {
             </button>
           ))}
         </div>
-        {build.blade !== 'nenhuma' && <p className="text-[12px] text-ink-2">{SUMO_BLADES[build.blade].name}: ajuste na aba Rampa. Tipo de motor, pneu e bateria ficam nas outras abas.</p>}
+        {build.blade !== 'nenhuma' && <p className="text-[12px] text-ink-2">Garra: {SUMO_FRONTS[sumoFrontId(build)].name}, {SUMO_BLADES[build.blade].name.toLowerCase()}: mude na aba Garra. Tipo de motor, pneu e bateria ficam nas outras abas.</p>}
         <button type="button" className={PLAIN} onClick={() => onChange({ mounts: null })}>
           Deixar a oficina arrumar
         </button>

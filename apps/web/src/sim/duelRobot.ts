@@ -43,7 +43,7 @@ export function packSumoRobot(robot: Pick<SumoRobot, 'name' | 'build' | 'strateg
   const [problem] = sumoProblems(robot.build);
   if (problem) throw new Error(problem);
   return DuelRobotSchema.parse({
-    v: 2,
+    v: 3,
     name: robot.name,
     flash: compile(robot.code ?? strategyCode(robot.strategy, robot.build)),
     build: robot.build,
@@ -74,7 +74,7 @@ export function packDuelRobot(project: LacorProjectV2): DuelRobot {
     throw new Error(`O robô tem ${Math.round(massGrams)} g e o limite do mini-sumô é ${SUMO_MAX_GRAMS} g.`);
   }
   return DuelRobotSchema.parse({
-    v: 2,
+    v: 3,
     name: project.metadata.name,
     flash,
     build: {

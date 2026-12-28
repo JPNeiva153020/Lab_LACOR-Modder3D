@@ -5,7 +5,7 @@ import type { SumoBuild } from '@lacor/physics-arena';
 import { createFrameLoop } from '../scene/frameLoop.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
-import { buildSumoRobot } from '../sumo/robotMesh.js';
+import { buildSumoRobot, openFront } from '../sumo/robotMesh.js';
 
 /** O robô da oficina em 3D; muda junto com as peças. */
 export function SumoPreview({ build, color }: { build: SumoBuild; color: string }) {
@@ -65,7 +65,10 @@ export function SumoPreview({ build, color }: { build: SumoBuild; color: string 
       v.scene.remove(v.robot);
       disposeObjectTree(v.robot);
     }
-    v.robot = buildSumoRobot(build, color).root;
+    const made = buildSumoRobot(build, color);
+    // Na oficina, braços e bandeiras aparecem abertos
+    openFront(made, 1);
+    v.robot = made.root;
     v.scene.add(v.robot);
     v.draw();
   }, [build, color]);

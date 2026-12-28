@@ -2,6 +2,7 @@
  * Peças de um mini-sumô e o que elas valem na luta. Só contas exatas em qualquer máquina
  * (soma, produto, divisão e raiz): os dois computadores de um duelo precisam chegar ao mesmo número.
  */
+import { sumoFront, type SumoFrontId } from './sumoFronts.js';
 import { mountProblems, type SumoMounts } from './sumoMounts.js';
 
 export type SumoMotorId = 'hp30' | 'hp50' | 'hp75' | 'hp100' | 'hp150' | 'hp210' | 'comum100' | 'tt';
@@ -24,7 +25,10 @@ export interface SumoBuild {
   tire: SumoTireId;
   /** Eixo das rodas a partir do centro, em mm. Positivo fica atrás. */
   axleMm: number;
+  /** Material da garra. */
   blade: SumoBladeId;
+  /** Formato da garra; sem escolha, reta. */
+  front?: SumoFrontId | null;
   bladeDeg: number;
   /** Folga entre a ponta da rampa e o chão. */
   bladeGapMm: number;
@@ -179,6 +183,7 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
   const tire = SUMO_TIRES[b.tire];
   const battery = SUMO_BATTERIES[b.battery];
   const blade = SUMO_BLADES[b.blade];
+  const front = sumoFront(b);
   const four = b.motorCount === 4;
   const eyes = (Object.keys(SUMO_EYES) as SumoEyeId[]).reduce((n, id) => n + (b.eyes[id] ? SUMO_EYES[id].count : 0), 0);
   const nose = -b.lengthMm / 2;
@@ -199,7 +204,7 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
           ['Bateria', battery.grams, 8],
           ['Eletrônica', ELECTRONICS_G, 8],
         ] satisfies [string, number, number][])),
-    ['Rampa', (blade.grams * b.widthMm) / 100, nose + 12],
+    ['Garra', ((blade.grams + front.grams) * b.widthMm) / 100, nose + 12],
     ['Rampa de trás', b.rearBlade ? (blade.grams * b.widthMm) / 100 : 0, -nose - 12],
     ['Chapas laterais', b.skirts ? SKIRTS_G : 0, 0],
     ['Carenagem', b.look ? SUMO_SHELLS[b.look.shell].grams : 0, 0],
@@ -236,10 +241,10 @@ export function sumoSpec(b: SumoBuild, massG?: number): SumoSpec {
     centerMm,
     sideOffMm,
     wheelShare: Math.max(0.2, Math.min(1, wheelShare)),
-    frontMm: blade.tipMm + (blade.cap > 0 ? b.bladeGapMm + lifted : 0),
+    frontMm: blade.tipMm + (blade.cap > 0 ? (b.bladeGapMm + lifted) * (1 - front.follow) + front.upMm : 0),
     sideMm: b.skirts ? 1.2 : 4.5,
     rearMm: b.rearBlade && blade.cap > 0 ? blade.tipMm + b.bladeGapMm + lifted : 4.5,
-    bladeCap: cap,
+    bladeCap: cap * front.lift,
     rearCap: b.rearBlade ? cap : 0,
     topSpeedMs: ((motor.rpm * boost) / 60) * 2 * Math.PI * radiusM,
     motorN: (motor.stallKgCm * 0.0980665 * boost * b.motorCount) / radiusM,
@@ -266,7 +271,7 @@ export function sumoAdvice(b: SumoBuild, spec = sumoSpec(b)): string[] {
   if (spec.wheelShare < 0.7) tips.push('Pouco peso nas rodas. Aproxime o lastro do eixo.');
   if (spec.motorN < spec.gripN * 1.15) tips.push('O motor trava antes de o pneu escorregar. Use mais redução ou roda menor.');
   if (b.blade === 'nenhuma') tips.push('Sem rampa, qualquer lâmina entra por baixo do robô.');
-  else if (spec.frontMm > 1.5) tips.push('A ponta da rampa está alta: uma lâmina mais baixa entra por baixo.');
+  else if (spec.frontMm > 1.5) tips.push('A ponta da garra está alta: uma lâmina mais baixa entra por baixo.');
   if (Math.abs(spec.sideOffMm) > 4) tips.push(`O peso está para a ${spec.sideOffMm > 0 ? 'direita' : 'esquerda'}: o robô vai puxar para um lado.`);
   if (!b.eyes.front && !b.eyes.diagonal) tips.push('Sem sensor na frente, o programa não acha o adversário.');
   return tips;
