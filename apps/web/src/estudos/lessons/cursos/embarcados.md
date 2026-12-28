@@ -585,7 +585,7 @@ Menos de um dia contra cinco meses, com a mesma pilha.
 
 ? Por que evitar delay em um robô?
 + O programa não lê sensores nem reage enquanto espera
-- A placa gasta mais memória a cada segundo de espera
+- A placa gasta mais memória a cada segundo de espera parada
 - Ele estraga o motor
 - Ele só funciona uma vez
 = Compare o tempo decorrido com millis e deixe o laço livre.
@@ -1040,7 +1040,7 @@ for passo in range(3):
 
 ## Como chego lá: planejar
 
-Divida o mapa em quadrados e use **A\***, da matéria de Grafos. Engorde os obstáculos com o raio do robô, para tratá-lo como um ponto. Depois, um controlador segue o caminho: mire num ponto um pouco à frente (*pure pursuit*).
+Divida o mapa em quadrados e use A*, da matéria de Grafos. Engorde os obstáculos com o raio do robô, para tratá-lo como um ponto. Depois, um controlador segue o caminho: mire num ponto um pouco à frente (*pure pursuit*).
 
 E, por cima do plano, uma camada **reativa**: se surgir algo a 10 cm, pare, qualquer que seja o plano.
 
@@ -1093,6 +1093,283 @@ Uma **máquina de estados** resolve a maioria das provas: SEGUIR LINHA, DESVIAR,
 - Um protocolo de comunicação
 - Seguir uma linha em alta velocidade
 = Simultaneous Localization and Mapping.
+
+# Internet das coisas: MQTT @11
+Cem sensores espalhados por uma fazenda, com pilha e sinal fraco. Se cada um abrir uma página web para contar a temperatura, a pilha dura uma semana. Existe uma língua feita para gente pequena: o **MQTT**.
+
+## Publicar e assinar
+
+Ninguém fala direto com ninguém. Há um **corretor** (*broker*) no meio. Quem mede **publica** em um tópico. Quem se interessa **assina** o tópico.
+
+O sensor não sabe quem está ouvindo, e o painel não sabe quantos sensores existem. Trocar um não mexe no outro.
+
+Tópicos são caminhos: `fazenda/estufa2/temperatura`. Dois curingas ajudam: `+` vale por **um** nível, e `#`, por **todos** os que vêm depois.
+
+```python rodar
+def combina(filtro, topico):
+    f, t = filtro.split("/"), topico.split("/")
+    for i, parte in enumerate(f):
+        if parte == "#": return True
+        if i >= len(t) or parte not in ("+", t[i]): return False
+    return len(f) == len(t)
+topicos = ["fazenda/estufa1/temperatura", "fazenda/estufa2/temperatura", "fazenda/estufa2/umidade", "casa/sala/temperatura"]
+for filtro in ["fazenda/+/temperatura", "fazenda/estufa2/#", "+/+/temperatura", "#"]:
+    print("%s ouve %s" % (filtro + " " * (24 - len(filtro)), [t for t in topicos if combina(filtro, t)]))
+```
+
+## Detalhes que fazem diferença
+
+```ligar O recurso e para que serve
+QoS 0 = manda e esquece
+QoS 1 = chega ao menos uma vez, talvez em dobro
+QoS 2 = chega uma vez, com mais mensagens de controle
+mensagem retida = quem assina agora recebe logo o último valor
+testamento (last will) = o corretor avisa se o aparelho sumir
+```
+
+O **testamento** é uma ideia linda. Ao conectar, o aparelho deixa uma mensagem com o corretor: "se eu desaparecer, publique `estufa2/estado: caiu`". Um sensor mudo fica diferente de um sensor sem novidade.
+
+## Mandar menos
+
+A pilha se gasta no **rádio**. Só mande quando mudar o bastante, e um sinal de vida de vez em quando:
+
+```python rodar
+import math
+leituras = [22 + 3 * math.sin(t / 90) + 0.1 * math.sin(t * 7) for t in range(720)]      # uma por minuto, meio dia
+def enviar(minimo, silencio):
+    ultimo, quando, n = None, 0, 0
+    for t, v in enumerate(leituras):
+        if ultimo is None or abs(v - ultimo) >= minimo or t - quando >= silencio:
+            ultimo, quando, n = v, t, n + 1
+    return n
+print("mandar sempre:                      ", enviar(0, 1))
+print("se mudar 0,5 grau, ou a cada 1 hora:", enviar(0.5, 60))
+```
+
+Perde-se quase nada de informação, e a pilha dura muitas vezes mais.
+
+## Qual rádio?
+
+```classificar Que rádio combina?
+Wi-Fi: câmera ligada na tomada; tela de senha do laboratório
+Bluetooth de baixa energia: pulseira que fala com o celular; etiqueta para achar chaves
+LoRa: sensor de umidade a 5 km da sede; rastreador de gado com pilha para anos
+```
+
+O LoRa manda poucos bytes, bem longe, gastando pouquíssimo. Não serve para foto.
+
+## Segurança não é opcional
+
+Aparelhos baratos com a senha de fábrica já formaram exércitos de máquinas invadidas. Em 2016, a rede Mirai usou câmeras e roteadores para derrubar grandes sites. O mínimo: senha única por aparelho, conexão cifrada (TLS), cada um só publica no **seu** tópico, e uma forma de **atualizar** o programa a distância, com assinatura.
+
+?? A bomba de irrigação liga quando recebe `ligar` pelo MQTT e desliga com `desligar`. A rede cai logo depois do primeiro. O que pode acontecer?
+== A bomba fica ligada até alagar tudo.
+== O aparelho precisa de uma regra **local**: sem ordem nova em 10 minutos, desliga. Segurança não pode depender da rede.
+
+? No MQTT, quem distribui as mensagens é
++ o corretor
+- cada sensor
+- o painel
+- o roteador de Wi-Fi
+= Os aparelhos só conhecem o corretor e os tópicos.
+? O filtro casa/+/luz corresponde a
++ casa/sala/luz
+- casa/sala/teto/luz
+- casa/luz
+- rua/sala/luz
+= O + substitui exatamente um nível.
+? O "testamento" de um aparelho serve para
++ avisar os outros quando ele desconecta sem se despedir
+- guardar a senha
+- apagar os dados antigos
+- aumentar o alcance do rádio
+= O corretor publica a mensagem combinada em caso de queda.
+
+# Dormir para durar: energia @12
+O controle remoto da TV usa as mesmas pilhas há três anos. O seu protótipo gastou uma bateria em um dia. Os dois têm um microcontrolador. A diferença é que um deles passa a vida **dormindo**.
+
+## A conta
+
+$ duração (horas) = capacidade (mAh) ÷ corrente média (mA)
+
+O que manda é a corrente **média**. Acordado, um módulo com Wi-Fi puxa perto de 100 mA. Em sono profundo, uns 0,01 mA: **dez mil vezes** menos.
+
+```python rodar
+def dura(nome, acordado_s, ciclo_s, ativo=100, sono=0.01, bateria=2000):
+    media = (acordado_s * ativo + (ciclo_s - acordado_s) * sono) / ciclo_s
+    h = bateria / media
+    print("%s média %7.3f mA -> %s" % (nome + " " * (34 - len(nome)), media, "%.0f horas" % h if h < 72 else "%.0f dias" % (h / 24)))
+dura("sempre ligado", 60, 60)
+dura("4 s a cada minuto", 4, 60)
+dura("4 s a cada 15 minutos", 4, 900)
+dura("1 s a cada 15 minutos", 1, 900)
+dura("idem, com um LED de 2 mA aceso", 1, 900, sono=2.01)
+```
+
+A última linha é a lição mais dolorida: um LEDzinho de "ligado" jogou fora quase tudo que se ganhou. Em aparelho que dorme, o que gasta é o que **esqueceram** aceso: LED, regulador de tensão, sensor alimentado à toa.
+
+## Os modos de sono
+
+```ligar O modo e o que continua funcionando
+ativo = tudo
+sono leve = memória mantida, acorda em instantes
+sono profundo = só um relógio e poucos bytes de memória
+desligado = nada; volta como se fosse a primeira vez
+```
+
+Do sono profundo, o programa **recomeça** do início. As variáveis somem, salvo as guardadas em uma memória especial. Seu código deve começar perguntando: "acabei de ser ligado ou acordei?".
+
+## Quem acorda
+
+- o **relógio** interno, depois de um tempo;
+- um **pino**, quando alguém aperta um botão ou a porta abre;
+- outro chip, menor, que vigia por ele.
+
+Acordar por **evento** é melhor que perguntar a toda hora. A porta abre três vezes por dia; não há por que conferir mil.
+
+```ordenar texto A vida de um sensor econômico
+Acordar pelo relógio
+Ligar a alimentação do sensor
+Esperar estabilizar e medir
+Desligar o sensor
+Se mudou o bastante, ligar o rádio e enviar
+Desligar o rádio e anotar o último valor
+Voltar ao sono profundo
+```
+
+## A bateria de verdade
+
+A capacidade escrita na etiqueta vale em boas condições. No frio, cai. No fim da carga, a tensão baixa, e o rádio, que pede um **pico** de corrente, derruba o circuito: ele reinicia no meio do envio, tenta de novo, e mata a pilha. Um capacitor perto do rádio segura o pico. E há a **autodescarga**: parada, uma bateria também se esvazia.
+
+Projete com folga de uns 30%.
+
+```classificar Economiza bateria?
+Ajuda muito: juntar dez medidas e mandar de uma vez; desligar o sensor entre leituras; tirar o LED de ligado
+Quase não ajuda: trocar um if por outro mais rápido; escolher uma cor de fio; medir com mais casas decimais
+```
+
+?? O sensor dura 200 dias na conta e durou 20 no campo. Por onde investigar?
+== Meça a corrente **dormindo**, com um amperímetro que leia microampères. Quase sempre algo não dorme.
+== Depois, o rádio: com sinal fraco, ele tenta várias vezes e fica muito mais tempo ligado que no laboratório.
+
+? Uma bateria de 1000 mAh alimenta um circuito de média 2 mA por cerca de
++ 500 horas
+- 2000 horas
+- 50 horas
+- 1000 horas
+= 1000 ÷ 2.
+? Ao acordar do sono profundo, o programa
++ recomeça do início, sem as variáveis comuns
+- continua na linha em que parou
+- perde a gravação
+- fica mais rápido
+= Só o que foi guardado na memória especial sobrevive.
+? Em um aparelho que dorme 99,9% do tempo, a duração é muito afetada
++ pelo consumo durante o sono
+- pela velocidade do processador
+- pelo tamanho do código
+- pela cor da caixa
+= Um pequeno consumo constante domina a média.
+
+# Limpar o sinal: filtros @13
+O sensor de distância diz 30, 31, 30, **212**, 29, 31. Tem uma parede aparecendo e sumindo? Não. Tem ruído. Antes de decidir, é preciso limpar. E todo filtro cobra um preço: **atraso**.
+
+## Três filtros que resolvem quase tudo
+
+- **Média móvel:** a média das últimas n leituras. Suaviza o tremor.
+- **Mediana:** o valor do meio das últimas n. Mata o valor absurdo **sem deixar rastro**.
+- **Exponencial:** `y += a × (novo − y)`. Usa uma variável só.
+
+```python rodar
+import random
+random.seed(5)
+real = [30.0] * 20 + [80.0] * 20
+lido = [r + random.uniform(-2, 2) for r in real]
+lido[8] = 212; lido[14] = 0; lido[31] = 212
+def media(v, n): return [sum(v[max(0, i - n + 1):i + 1]) / len(v[max(0, i - n + 1):i + 1]) for i in range(len(v))]
+def mediana(v, n): return [sorted(v[max(0, i - n + 1):i + 1])[len(v[max(0, i - n + 1):i + 1]) // 2] for i in range(len(v))]
+def exponencial(v, a):
+    y, s = v[0], []
+    for x in v:
+        y += a * (x - y)
+        s.append(y)
+    return s
+def julgar(nome, v):
+    pior = max(abs(a - b) for i, (a, b) in enumerate(zip(v, real)) if 5 <= i < 20 or i >= 28)
+    atraso = next(i for i in range(20, 40) if v[i] > 70) - 20
+    print("%s pior erro parado %6.1f   atraso na mudança %d leituras" % (nome + " " * (20 - len(nome)), pior, atraso))
+julgar("sem filtro", lido)
+julgar("média de 5", media(lido, 5))
+julgar("mediana de 5", mediana(lido, 5))
+julgar("exponencial 0,3", exponencial(lido, 0.3))
+```
+
+Contra o pico isolado, a **mediana** é imbatível: a média espalha o erro por cinco leituras, e a mediana o ignora. Todas atrasam na mudança de verdade. Um robô que filtra demais bate na parede com um gráfico lindo.
+
+## Escolher
+
+```classificar Que filtro usar?
+Mediana: ultrassom que às vezes devolve um valor maluco; contato com mau encaixe
+Média ou exponencial: temperatura com tremor pequeno; peso oscilando na balança
+Nenhum, corrija a causa: fio solto; leitura que piora quando o motor liga; sensor alimentado com tensão errada
+```
+
+A terceira linha é a mais importante. Filtro no programa não substitui um capacitor no motor nem um fio bem soldado.
+
+Uma combinação comum: mediana de 3 primeiro, exponencial depois.
+
+## Juntar sensores
+
+O **giroscópio** é preciso no instante e **escorrega** com o tempo. O **acelerômetro** treme muito e não escorrega. O **filtro complementar** pega o melhor de cada um:
+
+$ ângulo = 0,98 × (ângulo + giro × dt) + 0,02 × ângulo do acelerômetro
+
+```python rodar
+import random
+random.seed(1)
+dt, so_giro, junto = 0.01, 0.0, 0.0
+for passo in range(3000):                    # 30 segundos parado em 10 graus
+    giro = 0.5 + random.uniform(-1, 1)       # devia ser zero: tem desvio de 0,5 grau por segundo
+    acel = 10 + random.uniform(-6, 6)
+    so_giro += giro * dt
+    junto = 0.98 * (junto + giro * dt) + 0.02 * acel
+print("o robô está em 10 graus")
+print("só o giroscópio diz   %.1f (e piora a cada segundo)" % (10 + so_giro))
+print("só o acelerômetro diz %.1f agora (treme 6 para cada lado)" % acel)
+print("os dois juntos dizem  %.1f" % junto)
+```
+
+O **filtro de Kalman** é a versão completa dessa ideia: ajusta sozinho o peso de cada sensor pela confiança em cada um. Levou a Apollo à Lua e está em todo celular.
+
+```ligar O sintoma e a causa provável
+um valor absurdo de vez em quando = eco perdido ou interferência
+ruído só com os motores ligados = alimentação compartilhada
+valor que sobe devagar o dia todo = aquecimento do sensor
+tudo deslocado sempre a mesma quantia = falta de calibração
+```
+
+?? O seguidor de linha ficou estável com média de 20 leituras a cada 10 ms, mas passou a sair nas curvas fechadas. Por quê?
+== A média atrasa cerca de metade da janela: 100 ms. A 50 cm/s, o robô reage 5 cm depois.
+== Diminua a janela, leia mais rápido, ou ande mais devagar. Não há filtro sem atraso.
+
+? Para eliminar um valor absurdo isolado, o filtro mais indicado é
++ a mediana
+- a média
+- a soma
+- nenhum serve
+= A média é puxada pelo valor, e a mediana o ignora.
+? Aumentar a janela de uma média móvel
++ suaviza mais e atrasa mais a resposta
+- acelera a resposta
+- elimina o atraso
+- não muda nada
+= É o preço de todo filtro.
+? O filtro complementar combina giroscópio e acelerômetro porque
++ um é bom no curto prazo, e o outro, no longo
+- os dois têm o mesmo defeito
+- um deles é opcional
+- os dois medem temperatura
+= O defeito de um é corrigido pelo outro.
 
 # Projeto: do pedido ao robô na pista
 > Robótica, Controle, Conceitos
@@ -1204,7 +1481,7 @@ No Lab LACOR você pode montar e programar um robô, testar em pistas com ladril
 
 ? A soma das leituras de uma barra de sensores de linha está quase em zero. O que isso indica?
 + O robô não está vendo a linha
-- O robô está em um cruzamento
+- O robô está parado em um cruzamento
 - A linha está no centro
 - A bateria acabou
 = Nenhum sensor detecta preto. Pode ser uma lacuna ou a perda da pista.
@@ -1218,5 +1495,5 @@ No Lab LACOR você pode montar e programar um robô, testar em pistas com ladril
 + Para ele não ficar preso se a condição esperada nunca ocorrer
 - Para economizar memória
 - Porque o regulamento obriga
-- Para os motores terem tempo de esfriar entre os movimentos
+- Para que os motores tenham tempo de esfriar entre os movimentos
 = Um sensor que falha não pode paralisar o robô pelo resto da prova.

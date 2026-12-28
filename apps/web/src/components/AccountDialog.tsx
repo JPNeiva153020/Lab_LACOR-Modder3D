@@ -23,6 +23,7 @@ function Privacy() {
         Na área Estudos, guardamos quantas questões você respondeu e acertou por dia e matéria, as aulas, os exercícios, os simulados e os
         certificados. O professor da sua turma e quem administra o laboratório veem esses resultados.
       </li>
+      <li>Também guardamos o curso que você escolheu, seu plano de estudo, suas anotações e as questões da sua revisão. O professor não vê nada disso.</li>
       <li>Quem recebe o código de um certificado seu e tem conta no laboratório vê seu nome, o curso e a data.</li>
       <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
       <li>No duelo pela internet, o outro lado recebe seu nome, o robô com as peças e o programa compilado, nunca o código.</li>

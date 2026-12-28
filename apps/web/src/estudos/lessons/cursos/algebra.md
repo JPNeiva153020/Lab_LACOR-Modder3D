@@ -114,7 +114,7 @@ Buscadores e modelos de linguagem fazem isso com vetores de centenas ou milhares
 ? O que a semelhança pelo cosseno ignora?
 + O tamanho dos vetores
 - O ângulo entre eles
-- O sinal das posições
+- O sinal de cada posição
 - A ordem das posições
 = Ela só compara direções. (1, 2) e (10, 20) têm semelhança 1.
 
@@ -980,6 +980,249 @@ Monte uma matriz com pessoas nas linhas, filmes nas colunas e notas dentro, quas
 - uma imagem idêntica, com o dobro do tamanho
 - a imagem negativa
 = As camadas descartadas contribuem pouco para o resultado.
+
+# Retas, planos e distâncias @11
+A que distância o robô está da parede? A parede é um plano, e o robô, um ponto. Uma conta de uma linha responde, desde que você saiba o que é o vetor **normal**.
+
+## Produto vetorial
+
+O produto escalar devolve um número. O **vetorial**, só em 3D, devolve um **vetor** perpendicular aos dois:
+
+$ u × v = (u₂v₃ − u₃v₂, u₃v₁ − u₁v₃, u₁v₂ − u₂v₁)
+
+O tamanho dele é a **área** do paralelogramo formado por u e v. Se der zero, os dois estão na mesma direção. E a ordem importa: v × u aponta para o lado contrário.
+
+É com ele que um jogo sabe para onde uma face está virada: pegue dois lados do triângulo, faça o produto vetorial, e aí está a normal.
+
+## A equação do plano
+
+Um ponto do plano e a sua normal n = (a, b, c) bastam:
+
+$ ax + by + cz + d = 0
+
+Os coeficientes **são** a normal. Substituindo um ponto qualquer, o sinal diz de que lado ele está, e o valor, dividido pelo tamanho de n, é a distância:
+
+$ distância = |a·x₀ + b·y₀ + c·z₀ + d| ÷ |n|
+
+```python rodar
+def menos(p, q): return [a - b for a, b in zip(p, q)]
+def escalar(u, v): return sum(a * b for a, b in zip(u, v))
+def vetorial(u, v): return [u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]]
+A, B, C = [0, 0, 0], [4, 0, 0], [0, 3, 0]
+n = vetorial(menos(B, A), menos(C, A))
+tam = escalar(n, n) ** 0.5
+print("normal:", n, "| área do triângulo:", tam / 2)
+for p in [[1, 1, 5], [1, 1, -2], [2, 1, 0]]:
+    d = escalar(n, menos(p, A)) / tam
+    print(p, "distância", abs(d), "->", "na frente" if d > 0 else "atrás" if d < 0 else "no plano")
+```
+
+## A reta
+
+Um ponto e uma direção: P(t) = P₀ + t·v. Pense em t como o **tempo**, e a reta é um caminho. Para saber onde um laser bate na parede, ponha a reta dentro da equação do plano e ache o t:
+
+$ t = −(n·P₀ + d) ÷ (n·v)
+
+Se n·v é zero, o laser anda **paralelo** à parede e nunca bate. Se t é negativo, a parede está atrás. É esse cálculo, repetido milhões de vezes, que faz os gráficos com traçado de raios.
+
+```ligar O que cada resultado significa?
+n·v igual a zero = a reta é paralela ao plano
+t negativo = o plano ficou para trás
+produto vetorial igual a zero = os vetores têm a mesma direção
+produto escalar igual a zero = os vetores são perpendiculares
+```
+
+?? Dois triângulos da mesma parede de um jogo aparecem, um claro e outro escuro, embora a luz seja a mesma. O que pode ser?
+== Os vértices de um deles foram listados na ordem contrária. A normal saiu **virada** para dentro.
+== Basta trocar dois vértices. Por isso os programas de 3D combinam sempre a mesma ordem, a anti-horária vista de fora.
+
+? O produto vetorial de dois vetores resulta em
++ um vetor perpendicular aos dois
+- um número
+- a soma dos dois
+- um vetor paralelo ao primeiro deles
+= E o seu tamanho é a área do paralelogramo.
+? No plano 2x + 3y − z + 5 = 0, o vetor normal é
++ (2, 3, −1)
+- (2, 3, 5)
+- (5, 0, 0)
+- (−1, 3, 2)
+= São os coeficientes de x, y e z.
+? Um raio tem direção v e o plano, normal n. Se n·v = 0,
++ o raio é paralelo ao plano
+- o raio bate de frente
+- o plano não existe
+- a distância é zero
+= Ele nunca cruza o plano, a menos que já esteja nele.
+
+# Bases melhores: Gram-Schmidt @12
+Um robô mede a posição com dois sensores tortos: um aponta para o leste, e o outro, para o nordeste. Dá para usar, mas cada conta fica feia. Melhor **endireitar** os eixos primeiro.
+
+## Por que perpendicular é bom
+
+Em uma base **ortonormal**, os vetores são perpendiculares entre si e têm tamanho 1. Aí, achar a coordenada é só um produto escalar, sem sistema para resolver:
+
+$ coordenada na direção q = v · q
+
+A inversa da matriz também sai de graça: é a **transposta**. Rotação é isso, e por isso desfazer uma rotação custa nada.
+
+## A receita
+
+Do segundo vetor, tire a **sombra** que ele faz sobre o primeiro. O que sobra é perpendicular. Divida pelo tamanho.
+
+```passos Endireitar u = (3, 4) e v = (5, 0)
+q₁ = u ÷ |u| = (3, 4) ÷ 5 = (0,6; 0,8)
+> O primeiro só precisa ter tamanho 1.
+---
+sombra = v · q₁ = 5 × 0,6 = 3
+> Quanto de v anda na direção de q₁.
+---
+resto = v − 3·q₁ = (5, 0) − (1,8; 2,4) = (3,2; −2,4)
+> O que v tem de novo.
+---
+q₂ = resto ÷ 4 = (0,8; −0,6)
+> Confira: 0,6 × 0,8 + 0,8 × (−0,6) = 0.
+```
+
+```python rodar
+def escalar(u, v): return sum(a * b for a, b in zip(u, v))
+def gram_schmidt(vetores):
+    base = []
+    for v in vetores:
+        w = v[:]
+        for q in base:
+            s = escalar(w, q)
+            w = [a - s * b for a, b in zip(w, q)]
+        tam = escalar(w, w) ** 0.5
+        if tam < 1e-9:
+            print("  ", v, "não traz direção nova: descartado")
+            continue
+        base.append([a / tam for a in w])
+    return base
+for q in gram_schmidt([[1, 1, 0], [1, 0, 1], [2, 1, 1], [0, 1, 1]]):
+    print([round(x, 3) for x in q])
+```
+
+O terceiro vetor era a soma dos dois primeiros, e o método **percebeu**. De quebra, você ganhou um jeito de contar a dimensão.
+
+## QR
+
+Guardar os q em uma matriz Q e os números usados em uma matriz triangular R dá a fatoração **A = QR**. É ela que as bibliotecas usam para mínimos quadrados e para achar autovalores, porque girar não aumenta o erro de arredondamento.
+
+## Onde aparece
+
+```classificar Que propriedade está sendo usada?
+Inversa é a transposta: desfazer a rotação da câmera de um jogo; voltar do sistema do robô para o da sala
+Coordenada é um produto escalar: medir quanto do som é grave; ver quanto uma foto parece com um rosto padrão
+Vetor sem novidade é descartado: descobrir que um sensor repete a soma dos outros dois; achar colunas repetidas em uma tabela
+```
+
+A decomposição do som em graves e agudos usa a mesma ideia, com ondas no lugar das setas: elas são "perpendiculares" entre si.
+
+?? Depois de mil rotações seguidas, o objeto do jogo começou a **encolher** e entortar. O que aconteceu, e como corrigir?
+== O arredondamento acumulado fez as colunas da matriz perderem o tamanho 1 e o ângulo reto.
+== De tempos em tempos, passe Gram-Schmidt nas colunas. É o que os motores de jogo fazem, chamado de reortonormalizar.
+
+? Em uma base ortonormal, a coordenada de v na direção q é
++ o produto escalar de v com q
+- o produto vetorial
+- a soma das coordenadas
+- o tamanho de v
+= Não é preciso resolver um sistema.
+? A inversa de uma matriz de rotação é
++ a sua transposta
+- ela mesma
+- a matriz nula de mesmo tamanho
+- o dobro dela
+= Suas colunas são ortonormais.
+? No processo de Gram-Schmidt, um vetor cujo resto é zero
++ é combinação dos anteriores
+- é o mais importante
+- tem tamanho 1
+- é perpendicular a todos os demais
+= Ele não acrescenta uma direção nova.
+
+# Cadeias de Markov e o PageRank @13
+Amanhã chove? Depende de hoje. Depois de amanhã? Depende de amanhã. Empilhe essa ideia em uma matriz e você consegue prever o clima, a fila do banco e, com um pouco de ousadia, a página mais importante da internet.
+
+## Só o presente conta
+
+Em uma **cadeia de Markov**, o próximo estado depende apenas do atual, com probabilidades fixas. Se hoje faz sol, 80% de chance de sol amanhã; se chove, 40%.
+
+Escreva isso em uma matriz em que cada coluna é "de onde vim" e soma 1. Multiplicar pela matriz é **avançar um dia**. Multiplicar n vezes é avançar n dias.
+
+```python rodar
+P = [[0.8, 0.4],      # chance de sol amanhã, vindo de sol e de chuva
+     [0.2, 0.6]]
+def passo(P, v): return [sum(P[i][j] * v[j] for j in range(len(v))) for i in range(len(v))]
+for inicio, nome in [([1, 0], "hoje sol"), ([0, 1], "hoje chuva")]:
+    v = inicio
+    linha = []
+    for dia in range(1, 9):
+        v = passo(P, v)
+        linha.append("%.2f" % v[0])
+    print(nome, "-> chance de sol:", " ".join(linha))
+```
+
+Não importa como começa: os dois chegam a **0,67**. Esse é o **estado estacionário**, o vetor que a matriz não muda. Em outras palavras, é um **autovetor** com autovalor 1.
+
+## O surfista aleatório
+
+Em 1998, Larry Page e Sergey Brin imaginaram alguém clicando em links ao acaso. Onde ele passa mais tempo? As páginas apontadas por páginas **importantes** ganham mais visitas. E, de vez em quando (15% das vezes), ele se cansa e vai para uma página qualquer, o que evita ficar preso em um beco.
+
+```python rodar
+links = {"A": ["B", "C"], "B": ["C"], "C": ["A"], "D": ["C"]}
+nomes = sorted(links)
+nota = {p: 1 / 4 for p in nomes}
+for volta in range(50):
+    nova = {p: 0.15 / 4 for p in nomes}
+    for de in nomes:
+        for para in links[de]:
+            nova[para] += 0.85 * nota[de] / len(links[de])
+    nota = nova
+for p in sorted(nomes, key=lambda p: -nota[p]):
+    print(p, "%.3f" % nota[p], "#" * int(nota[p] * 60))
+```
+
+C ganha, porque três páginas apontam para ela. A fica em segundo com um link **só**, mas que link: vem de C. E D, para quem ninguém aponta, fica com o mínimo.
+
+## Outros usos
+
+```ligar Junte o uso ao que é o estado
+prever a próxima palavra = a última palavra digitada
+manutenção de uma máquina = boa, gasta ou quebrada
+jogo de tabuleiro = a casa em que o peão está
+fidelidade de clientes = a marca usada neste mês
+```
+
+O teclado do celular começou assim. Os modelos de linguagem atuais fazem muito mais, porque olham milhares de palavras para trás, e não só a última.
+
+## Cuidado com a hipótese
+
+"Só o presente conta" é uma **simplificação**. Se um cliente que já reclamou três vezes tem mais chance de sair, o estado "cliente" é pobre demais. A saída é enriquecer o estado: "cliente com três reclamações".
+
+?? Um dono de site cria mil páginas que apontam para a dele. No PageRank simples, funciona?
+== Um pouco: cada página nova recebe a nota mínima do salto ao acaso e a repassa. Por isso surgiram as "fazendas de links".
+== Os buscadores passaram a detectar esses grupos, e hoje usam centenas de outros sinais.
+
+? Em uma cadeia de Markov, o próximo estado depende
++ apenas do estado atual
+- de toda a história
+- do primeiro estado
+- do acaso, sem nenhuma relação com o atual
+= É a propriedade que define a cadeia.
+? O estado estacionário é um autovetor com autovalor
++ 1
+- 0
+- 2
+- −1
+= A matriz aplicada a ele devolve ele mesmo.
+? No PageRank, um único link pode valer muito se
++ vier de uma página importante
+- for azul
+- estiver no fim da página
+- vier de uma página sem visitas
+= Cada página reparte a própria nota entre os links que tem.
 
 # Projeto: uma cena 3D na mão
 > Transformações, Matrizes

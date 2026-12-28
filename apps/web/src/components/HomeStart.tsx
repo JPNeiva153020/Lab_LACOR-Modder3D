@@ -69,7 +69,7 @@ const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: (
   },
 ];
 /** Conferido em tests/estudos-progresso.test.ts: o laboratório não carrega nada dos estudos. */
-export const STUDIES_SIZE = { subjects: 27, lessons: 276 };
+export const STUDIES_SIZE = { subjects: 41, lessons: 501 };
 const STUDY_LINKS = [
   ['materias', 'Aulas'],
   ['simulado', 'Simulados'],

@@ -1360,3 +1360,278 @@ Explique o código em voz alta, linha por linha, para alguém ou para um pato de
 - [1000000]
 - [2, 2, 2] e [3, 3, 3]
 = Cobre o caso normal, o de um só item, os negativos e o vazio. Os outros conjuntos repetem situações parecidas e deixam passar os limites.
+
+# Laços dentro de laços @12
+Um relógio tem um laço dentro do outro: os minutos dão 60 voltas para cada volta da hora. Quando você entende o relógio, entende tabelas, desenhos, tabuleiros e imagens.
+
+## O de dentro termina primeiro
+
+Para **cada** volta do laço de fora, o de dentro roda **inteiro**. Com 3 por fora e 4 por dentro, são 12 execuções.
+
+```python rodar
+for linha in range(1, 4):
+    texto = ""
+    for coluna in range(1, 5):
+        texto += "%4d" % (linha * coluna)
+    print(texto)
+```
+
+Antes de rodar um código assim, faça o **teste de mesa**: uma tabela no papel com as variáveis em colunas, preenchida linha a linha, como se você fosse a máquina. Parece lento e é o jeito mais rápido de aprender.
+
+## O de dentro depende do de fora
+
+Quando o limite de dentro usa a variável de fora, nascem triângulos:
+
+```python rodar
+altura = 5
+for i in range(1, altura + 1):
+    print(" " * (altura - i) + "*" * (2 * i - 1))
+print()
+duplas = 0
+times = ["Lab", "Volt", "Eixo", "Giro"]
+for i in range(len(times)):
+    for j in range(i + 1, len(times)):
+        duplas += 1
+        print(times[i], "x", times[j])
+print(duplas, "partidas")
+```
+
+Olhe o `i + 1` do segundo exemplo. Ele garante que ninguém joga contra si mesmo e que cada dupla aparece **uma** vez. É um dos padrões mais usados na programação: "todos os pares".
+
+```ordenar python Conte quantos pares de números somam 10
+numeros = [1, 9, 5, 5, 3, 7]
+pares = 0
+for i in range(len(numeros)):
+    for j in range(i + 1, len(numeros)):
+        if numeros[i] + numeros[j] == 10:
+            pares += 1
+print(pares)
+```
+
+## Sair no meio
+
+`break` sai só do laço em que está. Para sair dos dois, o jeito mais limpo é pôr tudo em uma **função** e usar `return`:
+
+```python rodar
+def procurar(mapa, alvo):
+    for l in range(len(mapa)):
+        for c in range(len(mapa[l])):
+            if mapa[l][c] == alvo:
+                return l, c
+    return None
+mapa = ["#######", "#..R..#", "#....S#", "#######"]
+print("robô em", procurar(mapa, "R"))
+print("saída em", procurar(mapa, "S"))
+print("bomba em", procurar(mapa, "B"))
+```
+
+## O custo
+
+Com 10 itens, dois laços fazem 100 passos. Com 10 mil, **100 milhões**. Dois laços aninhados sobre a mesma lista são o primeiro lugar onde procurar lentidão. Às vezes um dicionário substitui o de dentro.
+
+Antes de otimizar, porém, veja o tamanho da entrada: com vinte equipes, tanto faz. Três dentro um do outro costumam ser sinal de que uma parte merece virar função com nome próprio.
+
+?? Um colega escreveu `for i in range(3):` e, dentro, `for i in range(5):`, com a mesma variável. Em Python roda. Qual é o risco?
+== O de dentro muda o valor de `i`, e qualquer conta com ele depois do laço interno sai errada.
+== Em outras linguagens, isso pode até virar um laço infinito. Use nomes que digam algo: `linha` e `coluna`.
+
+? Um laço de 4 voltas tem dentro dele um de 6 voltas. O bloco interno executa
++ 24 vezes
+- 10 vezes
+- 6 vezes
+- 4 vezes
+= 4 × 6: o de dentro roda inteiro a cada volta do de fora.
+? No padrão "todos os pares", o laço de dentro começa em i + 1 para
++ não repetir pares nem comparar um item com ele mesmo
+- pular o último item
+- deixar a lista em ordem
+- evitar números negativos
+= Cada dupla aparece uma única vez.
+? O comando break dentro do laço interno
++ sai apenas do laço interno
+- sai de todos os laços
+- termina o programa
+- volta ao começo do laço externo, na mesma volta
+= O externo segue para a próxima volta.
+
+# Textos por dentro @13
+O computador não sabe letras. Sabe números. A letra "A" é 65, e "a", 97. Quase tudo que se faz com textos, de senha a tradutor, começa aí.
+
+## Do caractere ao número
+
+A tabela **ASCII**, dos anos 1960, deu um número a 128 símbolos, sem acento. O **Unicode** ampliou para mais de 150 mil, com todos os alfabetos e os emojis. O **UTF-8** é a forma mais comum de guardar isso: de 1 a 4 bytes por símbolo.
+
+```python rodar
+for letra in ["A", "a", "0", "é", "ç"]:
+    print(letra, "código", ord(letra), "| bytes em UTF-8:", len(letra.encode()))
+print("de volta:", chr(76), chr(97), chr(98))
+print("ana" < "beto", "Zeca" < "ana", "10" < "9")
+```
+
+Leia a última linha com calma. "Zeca" vem **antes** de "ana", porque as maiúsculas têm códigos menores. E "10" vem antes de "9", porque a comparação é letra por letra. É a origem de muita lista fora de ordem.
+
+Quando aparece "Ã©" no lugar de "é", alguém gravou em UTF-8 e leu em outra tabela.
+
+## Percorrer e transformar
+
+Um texto é uma sequência que **não muda**: cada operação cria outro. Escrever `nome.upper()` sozinho em uma linha não faz nada visível, porque o resultado em maiúsculas foi criado e jogado fora. É preciso guardá-lo: `nome = nome.upper()`. Os recursos que mais ajudam:
+
+```ligar O que cada operação faz
+partir em palavras = split
+juntar com um separador = join
+tirar espaços das pontas = strip
+trocar um pedaço por outro = replace
+```
+
+```python teste Escreva: diga se a frase é um palíndromo, sem contar espaços nem maiúsculas
+def palindromo(frase):
+    limpo = "".join(c for c in frase.lower() if c != " ")
+    return limpo == limpo[::-1]
+---
+assert palindromo("Ana")
+assert palindromo("a base do teto desaba")
+assert not palindromo("robo")
+```
+
+## A cifra de César
+
+Somar 3 a cada letra foi o segredo de Júlio César. O resto da divisão por 26 faz o Z voltar ao começo:
+
+```python rodar
+def cifrar(texto, k):
+    saida = ""
+    for c in texto:
+        if "A" <= c <= "Z":
+            saida += chr((ord(c) - 65 + k) % 26 + 65)
+        else:
+            saida += c
+    return saida
+segredo = cifrar("O ROBO PARTE AS SEIS", 3)
+print(segredo)
+for k in range(1, 27):
+    if " PARTE " in cifrar(segredo, -k): print("quebrado com k =", k, "->", cifrar(segredo, -k))
+```
+
+Bastam 25 tentativas para quebrar. Serve para aprender laços, e não para guardar segredo.
+
+## Montar textos grandes
+
+Somar pedaços com `+=` dentro de um laço enorme cria um texto novo a cada volta. Junte em uma **lista** e use `"".join(lista)` no fim. Com mil pedaços, tanto faz; com um milhão, a diferença se conta em minutos.
+
+?? Um sistema recusa o nome "D'Ávila" porque aceita só letras de A a Z. Que lição fica?
+== Nomes de verdade têm apóstrofo, hífen, acento, espaço, uma só palavra ou oito.
+== Valide o que é preciso (não estar vazio, ter um tamanho máximo) e deixe a pessoa escrever o próprio nome.
+
+? Por que "10" vem antes de "9" quando se ordena textos?
++ Porque a comparação é feita caractere por caractere
+- Porque 10 é maior que 9
+- Porque textos são ordenados pelo tamanho
+- Porque é um erro da linguagem
+= O "1" tem código menor que o "9".
+? O operador % 26 na cifra de César serve para
++ voltar ao começo do alfabeto depois do Z
+- contar as letras
+- tirar os espaços
+- deixar o texto em maiúsculas
+= É o resto da divisão, que fica sempre entre 0 e 25.
+? Se um texto em UTF-8 é lido como outra codificação,
++ os acentos aparecem trocados por símbolos estranhos
+- o arquivo é apagado
+- o texto fica em inglês
+- nada muda
+= Os mesmos bytes ganham outro significado.
+
+# Do enunciado ao programa @14
+A maioria das pessoas que trava em programação sabe os comandos. O que falta é o **caminho** entre ler o problema e escrever a primeira linha. Esse caminho se aprende.
+
+## Quatro passos
+
+O matemático George Pólya descreveu, em 1945, um método que vale até hoje:
+
+```ordenar texto O método, em ordem
+Entender: o que entra, o que sai, com um exemplo feito à mão
+Planejar: como eu faria isso no papel?
+Executar: escrever um pedaço por vez e testar
+Olhar para trás: funciona nos casos estranhos? Dá para simplificar?
+```
+
+Quase todo mundo pula o primeiro. Se você não consegue resolver **um** exemplo à mão, ainda não entendeu o problema, e nenhum comando vai ajudar.
+
+## Um exemplo inteiro
+
+> Dada a lista de tempos de volta, diga em qual volta o robô melhorou mais em relação à anterior.
+
+**Entender.** Entrada: [32, 30, 31, 25, 24]. As diferenças são 2, −1, 6, 1. A resposta é a volta **4**. Contamos a partir de 1? Sim, combine isso já. E se nunca melhorar? Devolver `None`.
+
+**Planejar**, em português:
+
+```texto
+guardar a maior melhora vista, começando em zero
+para cada volta, a partir da segunda:
+    melhora = tempo anterior - tempo atual
+    se for maior que a maior vista:
+        guardar a melhora e o número da volta
+devolver o número guardado
+```
+
+**Executar:**
+
+```python teste Transforme o plano em código
+def maior_melhora(tempos):
+    melhor, volta = 0, None
+    for i in range(1, len(tempos)):
+        melhora = tempos[i - 1] - tempos[i]
+        if melhora > melhor:
+            melhor, volta = melhora, i + 1
+    return volta
+---
+assert maior_melhora([32, 30, 31, 25, 24]) == 4
+assert maior_melhora([20, 21, 22]) is None
+assert maior_melhora([30]) is None
+assert maior_melhora([]) is None
+assert maior_melhora([10, 8, 6]) == 2
+```
+
+**Olhar para trás.** Os testes trazem os casos que o enunciado não citou: nunca melhora, uma volta só, nenhuma volta, **empate**. O último mostra uma decisão: ficamos com a primeira. Está certo? Só quem pediu sabe.
+
+## Padrões que se repetem
+
+Problemas novos costumam ser velhos conhecidos disfarçados:
+
+```classificar Que padrão resolve?
+Acumular: somar os pontos do time; juntar os nomes em uma frase
+Contar com condição: quantos robôs passaram de 1 kg?; quantas vogais há no texto?
+Guardar o melhor até agora: o tempo mais rápido; a palavra mais comprida
+Filtrar: só as equipes de Aracaju; só as notas acima de 7
+```
+
+Ao ler um enunciado, pergunte primeiro: qual destes é?
+
+## Quando travar
+
+Resolva um caso **menor**. Com um item só, qual é a resposta? Com dois? Tire uma exigência e resolva o problema mais fácil. Explique em voz alta para alguém, ou para um pato de borracha: a técnica existe, tem esse nome e funciona.
+
+E escreva **pouco** por vez. Cinco linhas, roda, confere. Quem escreve oitenta antes do primeiro teste ganha oitenta suspeitas.
+
+?? Você pediu a solução a uma IA e ela funcionou. Como saber se aprendeu?
+== Feche a tela e refaça sozinho. Depois mude o enunciado: "e se eu quiser as **três** maiores melhoras?".
+== Se travar, o código era dela. Peça uma **dica** da próxima vez, e não a resposta.
+
+? O primeiro passo diante de um problema é
++ resolver um exemplo pequeno à mão
+- abrir o editor e digitar
+- procurar o código pronto
+- escolher a linguagem
+= Sem entender a entrada e a saída, não há o que programar.
+? "Encontrar o tempo mais rápido" segue o padrão
++ guardar o melhor até agora
+- acumular
+- filtrar
+- ordenar duas listas
+= Percorre-se uma vez, trocando o guardado quando aparece um melhor.
+? Escrever poucas linhas entre um teste e outro ajuda porque
++ um erro novo só pode estar no trecho recém-escrito
+- o programa fica menor
+- o computador trabalha menos
+- dispensa entender o problema
+= Diminui muito o lugar onde procurar.

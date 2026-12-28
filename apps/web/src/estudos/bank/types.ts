@@ -5,7 +5,10 @@ export type SubjectId =
   | 'digitais' | 'arquitetura' | 'so' | 'embarcados'
   | 'redes' | 'distribuidos' | 'seguranca'
   | 'banco' | 'engsoft' | 'web' | 'ihc'
-  | 'automatos' | 'compiladores' | 'ia' | 'grafica' | 'sociedade';
+  | 'automatos' | 'compiladores' | 'ia' | 'grafica' | 'sociedade'
+  | 'ingles' | 'metodologia' | 'numerico' | 'dados'
+  | 'backend' | 'mobile' | 'nuvem' | 'requisitos' | 'qualidade'
+  | 'sisinfo' | 'governanca' | 'projetos' | 'financas' | 'empreender';
 
 /** Linguagem de um trecho de código dentro de uma questão ou aula. */
 export type Lang = 'python' | 'javascript' | 'c' | 'java' | 'sql';

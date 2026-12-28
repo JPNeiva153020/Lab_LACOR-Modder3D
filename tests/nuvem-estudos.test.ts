@@ -16,7 +16,7 @@ beforeAll(async () => {
   for (const [name, id] of Object.entries(people)) {
     await db.query('insert into auth.users values ($1, $2)', [id, `${name}@x.test`]);
     await db.query('insert into private.invites (email, teacher) values ($1, $2)', [`${name}@x.test`, /prof/.test(name)]);
-    await rpc(name as Person, 'accept_terms', { p_terms_version: '6', p_adult: true, p_name: name });
+    await rpc(name as Person, 'accept_terms', { p_terms_version: '7', p_adult: true, p_name: name });
   }
   await db.query("insert into private.site_admins (email) values ('dona@x.test')");
   turma = await rpc('prof', 'create_class', { p_name: 'Turma A', p_institution: null });
@@ -88,10 +88,27 @@ it('a administração vê todas as turmas e pessoas, pode criar turma, e a consu
   expect(await rpc('dona', 'create_class', { p_name: 'Turma da dona', p_institution: null })).toBeTruthy();
 });
 
+it('cofre: a mudança mais nova vence, tem limite, e só a própria pessoa lê', async () => {
+  const now = Date.now();
+  await rpc('ana', 'save_vault', { p: { course: [now - 5000, 'si'], 'note:redes:1': [now - 5000, 'minha anotação'] } });
+  await rpc('ana', 'save_vault', { p: { course: [now - 9000, 'cc'], 'card:q:redes:3': [now, [1, '2027-01-08']] } });
+  expect(await rpc('ana', 'my_vault')).toEqual({ course: [now - 5000, 'si'], 'note:redes:1': [now - 5000, 'minha anotação'], 'card:q:redes:3': [now, [1, '2027-01-08']] });
+  // Relógio adiantado não trava a chave para sempre
+  await rpc('beto', 'save_vault', { p: { course: [now + 9e9, 'cc'] } });
+  expect((await rpc('beto', 'my_vault')).course[0]).toBeLessThan(Date.now() + 120_000);
+  await expect(rpc('ana', 'save_vault', { p: { '<x>': [now, 1] } })).rejects.toThrow('check');
+  await expect(rpc('ana', 'save_vault', { p: { 'note:a': [now, 'x'.repeat(20_001)] } })).rejects.toThrow('check');
+  await expect(rpc('ana', 'save_vault', { p: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`note:${i}`, [now, 'x'.repeat(16_000)]])) })).rejects.toThrow('too_many');
+  for (const [name, args] of [['my_vault', {}], ['save_vault', { p: {} }]] as const) await expect(rpc(null, name, args)).rejects.toThrow('permission denied');
+  // Nem o professor nem a administração recebem as anotações
+  for (const seen of [await rpc('prof', 'student_study', { p_class: turma, p_user: people.ana }), await rpc('dona', 'admin_person_study', { p_user: people.ana }), await rpc('dona', 'admin_study')]) expect(JSON.stringify(seen)).not.toContain('minha anotação');
+  expect((await rpc('ana', 'export_my_data')).studyNotes['note:redes:1'][1]).toBe('minha anotação');
+});
+
 it('o estudo sai na exportação e some com a conta', async () => {
   expect((await rpc('ana', 'export_my_data')).study.certificates).toHaveLength(2);
   await rpc('ana', 'record_use', { p_visitor: randomUUID(), p_area: 'estudos', p_device: 'computador' });
   await rpc('ana', 'delete_my_account');
-  for (const t of ['study_days', 'study_done', 'study_exams', 'study_batches', 'certificates'])
-    expect((await db.query(`select count(*)::int as n from private.${t}`)).rows[0].n).toBe(0);
+  for (const t of ['study_days', 'study_done', 'study_exams', 'study_batches', 'certificates', 'study_vault'])
+    expect((await db.query(`select count(*)::int as n from private.${t} where user_id = $1`, [people.ana])).rows[0].n).toBe(0);
 });

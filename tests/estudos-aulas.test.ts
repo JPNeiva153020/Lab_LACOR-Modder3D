@@ -20,7 +20,7 @@ const vizIds = [...readFileSync(new URL('../apps/web/src/estudos/viz/index.tsx',
 const folder = new URL('../apps/web/src/estudos/lessons/cursos/', import.meta.url);
 const courses = readdirSync(folder).map((f) => ({ id: f.replace('.md', '') as (typeof SUBJECTS)[number]['id'], ...parseCourse(readFileSync(new URL(f, folder), 'utf8')) }));
 const words = (blocks: Block[]) =>
-  blocks.flatMap((b) => ('text' in b && b.kind !== 'code' ? [b.text] : b.kind === 'list' ? b.items : b.kind === 'think' ? [b.ask, b.answer] : b.kind === 'steps' ? b.frames.map((f) => f.note) : b.kind === 'table' ? b.rows.flat() : [])).join(' ').split(/\s+/).length;
+  blocks.flatMap((b) => ('text' in b && b.kind !== 'code' ? [b.text] : b.kind === 'list' ? b.items : b.kind === 'think' ? [b.ask, b.answer] : b.kind === 'steps' ? b.frames.map((f) => f.note) : b.kind === 'table' ? b.rows.flat() : b.kind === 'order' ? b.lines : b.kind === 'match' ? b.pairs.flat() : b.kind === 'sort' ? b.groups.flat(2) : [])).join(' ').split(/\s+/).length;
 
 describe('cursos', () => {
   it('o índice e as questões estão em dia com os textos', () => {
@@ -40,9 +40,23 @@ describe('cursos', () => {
       expect.soft(words(l.blocks), l.title).toBeGreaterThan(330);
       expect(l.blocks.filter((b) => b.kind === 'title').length, l.title).toBeGreaterThanOrEqual(3);
       expect(l.blocks.some((b) => b.kind === 'think'), l.title).toBe(true);
-      expect(l.blocks.some((b) => ['code', 'steps', 'viz', 'table'].includes(b.kind)), l.title).toBe(true);
+      expect(l.blocks.some((b) => ['code', 'steps', 'viz', 'table', 'order', 'fill', 'match', 'sort'].includes(b.kind)), l.title).toBe(true);
       for (const b of l.blocks) {
         if (b.kind === 'steps') for (const f of b.frames) expect(f.note, `${l.title}: ${b.title}`).toBeTruthy();
+        if (b.kind === 'order') expect(b.lines.every((x) => x.trim()) && new Set(b.lines).size, `${l.title}: ${b.title}`).toBeGreaterThanOrEqual(4);
+        if (b.kind === 'fill') {
+          const gaps = [...b.text.matchAll(/\{\{(.+?)\}\}/g)];
+          expect(gaps.length, `${l.title}: ${b.title}`).toBeGreaterThanOrEqual(3);
+          for (const [, g] of gaps) expect(g.split('|').every((x) => x.trim() === x && x), g).toBe(true);
+        }
+        if (b.kind === 'match') {
+          expect(b.pairs.length, `${l.title}: ${b.title}`).toBeGreaterThanOrEqual(4);
+          for (const side of [0, 1]) expect(new Set(b.pairs.map((p) => p[side] ?? '')).size, `${l.title}: ${b.title}`).toBe(b.pairs.length);
+        }
+        if (b.kind === 'sort') {
+          expect(b.groups.length).toBeGreaterThanOrEqual(2);
+          expect(b.groups.flatMap((g) => g[1]).length, `${l.title}: ${b.title}`).toBeGreaterThanOrEqual(6);
+        }
         if (b.kind === 'table') for (const r of b.rows) expect(r.length, `${l.title}: ${r.join(' | ')}`).toBe(b.head.length);
       }
     }

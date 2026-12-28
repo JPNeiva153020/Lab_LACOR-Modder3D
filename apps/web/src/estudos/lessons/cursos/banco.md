@@ -88,7 +88,7 @@ A média ignorou o vazio: dividiu por 2, e não por 3. A segunda consulta não d
 
 ? O que faz uma chave estrangeira?
 + Aponta para a chave de outra tabela
-- Traduz a tabela para outro idioma
+- Traduz a tabela para um outro idioma
 - Cifra os dados
 - Impede que a tabela seja lida
 = É assim que as tabelas se relacionam sem repetir informação.
@@ -796,7 +796,7 @@ print("quem chega agora vê ", ler("saldo", 8))
 = Depois do COMMIT, já não há volta por esse caminho.
 ? Dois programas leem o estoque e gravam o valor menos 1, e uma venda some. O nome disso é
 + atualização perdida
-- leitura fantasma
+- leitura fantasma de dados
 - normalização
 - durabilidade
 = Fazer a conta no próprio UPDATE evita o problema.
@@ -1022,11 +1022,11 @@ O melhor dos dois mundos, para a parte dos dados que varia. Não transforme isso
 + Chave-valor
 - Grafo
 - Colunar
-- Planilha
+- Planilha compartilhada
 = Busca-se sempre pela mesma chave, e os dados cabem na memória.
 ? No modelo de documentos, a recomendação é organizar os dados
 + pelas consultas que serão feitas
-- sempre na terceira forma normal
+- sempre na terceira forma normal, sem exceção
 - em ordem alfabética
 - com uma tabela por atributo
 = Guarda-se junto o que é lido junto, aceitando alguma repetição.
@@ -1036,6 +1036,279 @@ O melhor dos dois mundos, para a parte dos dados que varia. Não transforme isso
 - Não usam disco
 - Dispensam consultas
 = A média de uma coluna não precisa ler as outras cinquenta.
+
+# Consultas dentro de consultas @11
+"Quais robôs pesam mais que a média?" Você precisa saber a média **antes** de comparar. São duas perguntas, e a segunda usa a resposta da primeira. O SQL deixa escrever as duas juntas.
+
+## Um valor
+
+Uma **subconsulta** entre parênteses que devolve um só valor pode ficar onde ficaria um número:
+
+```sql rodar
+CREATE TABLE robo (nome TEXT, equipe TEXT, peso INTEGER, vitorias INTEGER);
+INSERT INTO robo VALUES ('Trovão','Lab',980,7),('Pulga','Lab',420,3),('Muro','Volt',995,4),('Faísca','Volt',760,6),('Tatu','Eixo',900,2);
+SELECT nome, peso, round((SELECT avg(peso) FROM robo)) AS media
+FROM robo WHERE peso > (SELECT avg(peso) FROM robo);
+SELECT nome, equipe, vitorias FROM robo r
+WHERE vitorias = (SELECT max(vitorias) FROM robo WHERE equipe = r.equipe);
+```
+
+A segunda é **correlacionada**: a de dentro usa `r.equipe`, da linha de fora, e é refeita para cada robô. "O melhor de cada equipe" é uma das perguntas mais pedidas em entrevistas.
+
+## Uma lista
+
+`IN` testa se está na lista; `EXISTS`, se há **ao menos uma** linha:
+
+```sql rodar
+CREATE TABLE equipe (nome TEXT); CREATE TABLE inscricao (equipe TEXT, evento TEXT);
+INSERT INTO equipe VALUES ('Lab'),('Volt'),('Eixo'),('Giro');
+INSERT INTO inscricao VALUES ('Lab','sumô'),('Volt','sumô'),('Lab','linha'),(NULL,'linha');
+SELECT nome AS sem_inscricao FROM equipe e WHERE NOT EXISTS (SELECT 1 FROM inscricao i WHERE i.equipe = e.nome);
+SELECT count(*) AS com_not_in FROM equipe WHERE nome NOT IN (SELECT equipe FROM inscricao);
+```
+
+Veja a armadilha. A primeira acha Eixo e Giro. A segunda devolve **zero**! Há um `NULL` na lista, e "Eixo é diferente de NULL?" não é verdadeiro nem falso: é **desconhecido**. Prefira `NOT EXISTS`.
+
+## Dar nome às etapas
+
+Subconsulta dentro de subconsulta vira um novelo. Com `WITH`, cada etapa tem nome, e se lê de cima para baixo:
+
+```sql rodar
+CREATE TABLE luta (vencedor TEXT, dia TEXT);
+INSERT INTO luta VALUES ('Lab','01'),('Lab','02'),('Volt','02'),('Lab','03'),('Eixo','03'),('Volt','04');
+WITH placar AS (
+  SELECT vencedor, count(*) AS vitorias FROM luta GROUP BY vencedor
+), total AS (
+  SELECT sum(vitorias) AS n FROM placar
+)
+SELECT vencedor, vitorias, round(100.0 * vitorias / n) AS porcento FROM placar, total ORDER BY vitorias DESC;
+```
+
+```ordenar sql Monte: as equipes com mais vitórias que a média das equipes
+WITH placar AS (
+  SELECT vencedor, count(*) AS vitorias
+  FROM luta GROUP BY vencedor
+)
+SELECT vencedor FROM placar
+WHERE vitorias > (SELECT avg(vitorias) FROM placar);
+```
+
+## Percorrer uma hierarquia
+
+Quem é chefe do chefe do chefe? Um `WITH RECURSIVE` começa em um ponto e repete até não achar mais ninguém. Serve para categorias dentro de categorias, comentários com respostas e peças feitas de peças.
+
+```classificar Que recurso resolve melhor?
+Subconsulta de um valor: produtos acima do preço médio; quem tirou a maior nota
+NOT EXISTS: clientes que nunca compraram; salas sem reserva hoje
+WITH RECURSIVE: todos os subordinados de um diretor; as peças de uma peça
+```
+
+## E a velocidade?
+
+O otimizador costuma transformar `IN` e `EXISTS` no mesmo plano de um `JOIN`. A correlacionada é a que mais merece atenção, porque pode rodar uma vez **por linha**. Veja o plano antes de se preocupar.
+
+?? Para listar as equipes inscritas, um colega fez `JOIN` com inscrições, e o Lab apareceu duas vezes. Ele pôs `DISTINCT`. Há algo melhor?
+== `WHERE EXISTS` diz exatamente o que se quer ("tem inscrição?") e não duplica.
+== O `DISTINCT` funciona, mas esconde o motivo da duplicação, e às vezes esconde um erro.
+
+? Uma subconsulta correlacionada
++ usa valores da linha da consulta de fora
+- só pode devolver números
+- é executada uma vez só
+- precisa de duas bases de dados
+= Por isso pode ser refeita para cada linha.
+? O NOT IN pode devolver um resultado vazio inesperado quando a lista contém
++ um NULL
+- um número repetido
+- muitos valores
+- textos com acento
+= A comparação com NULL é desconhecida, e nenhuma linha passa.
+? A cláusula WITH serve principalmente para
++ dar nome a etapas e deixar a consulta legível
+- apagar tabelas temporárias
+- criar usuários
+- acelerar qualquer consulta
+= Cada etapa pode ser usada pelas seguintes.
+
+# Visões, gatilhos e regras no banco @12
+Três programas usam o mesmo banco: o site, o aplicativo e a planilha do diretor. A regra "ninguém fica com estoque negativo" está escrita no site. E nos outros dois? O banco é o **único** lugar por onde todos passam.
+
+## Regras na própria tabela
+
+A primeira linha de defesa são as **restrições**:
+
+```ligar Cada restrição e o que garante
+NOT NULL = o campo não pode faltar
+UNIQUE = não pode repetir
+CHECK = precisa obedecer a uma condição
+FOREIGN KEY = o que se cita tem de existir
+DEFAULT = valor usado quando não se informa
+```
+
+```sql rodar
+CREATE TABLE estoque (peca TEXT PRIMARY KEY, qtd INTEGER NOT NULL CHECK (qtd >= 0));
+INSERT INTO estoque VALUES ('motor', 3);
+UPDATE OR IGNORE estoque SET qtd = qtd - 5 WHERE peca = 'motor';
+SELECT * FROM estoque;
+```
+
+O estoque continua em 3. O `OR IGNORE` só foi usado para o exemplo não parar: normalmente, o banco devolve um **erro**, e é isso que se quer.
+
+## Visão: uma consulta com nome
+
+Uma **visão** (*view*) guarda a consulta, e não os dados. Serve para simplificar e para **esconder**: o estagiário enxerga a visão sem CPF, e não a tabela.
+
+```sql rodar
+CREATE TABLE aluno (id INTEGER PRIMARY KEY, nome TEXT, cpf TEXT, nota REAL);
+INSERT INTO aluno VALUES (1,'Ana','111',9.0),(2,'Beto','222',5.5),(3,'Caio','333',7.2);
+CREATE VIEW boletim AS SELECT nome, nota, CASE WHEN nota >= 6 THEN 'aprovado' ELSE 'recuperação' END AS situacao FROM aluno;
+SELECT * FROM boletim;
+UPDATE aluno SET nota = 6.5 WHERE nome = 'Beto';
+SELECT nome, situacao FROM boletim WHERE nome = 'Beto';
+```
+
+A visão está sempre atualizada, porque é refeita a cada uso. Se a consulta é pesada, a **visão materializada** guarda o resultado pronto, e alguém precisa atualizá-la.
+
+## Gatilho: quando isso, faça aquilo
+
+```sql rodar
+CREATE TABLE conta (dono TEXT PRIMARY KEY, saldo INTEGER);
+CREATE TABLE historico (n INTEGER PRIMARY KEY, dono TEXT, antes INTEGER, depois INTEGER);
+CREATE TRIGGER anotar AFTER UPDATE OF saldo ON conta BEGIN
+  INSERT INTO historico (dono, antes, depois) VALUES (old.dono, old.saldo, new.saldo);
+END;
+INSERT INTO conta VALUES ('Ana', 100), ('Beto', 50);
+UPDATE conta SET saldo = saldo - 30 WHERE dono = 'Ana';
+UPDATE conta SET saldo = saldo + 30 WHERE dono = 'Beto';
+SELECT * FROM historico;
+```
+
+Ninguém precisou lembrar de anotar. É ótimo para auditoria. É ruim para regra de negócio complicada: o efeito acontece **escondido**, e o próximo programador vai passar uma tarde procurando de onde veio aquela linha.
+
+## Procedimentos
+
+Bancos como o PostgreSQL aceitam funções guardadas dentro deles. Bom quando a conta usa muitos dados, pois evita levá-los pela rede. O preço: é código fora do seu repositório, a menos que você o ponha em **migrações**.
+
+```classificar Onde deve morar a regra?
+No banco: estoque nunca negativo; e-mail único; todo pedido tem um cliente que existe
+No programa: mandar um e-mail de boas-vindas; sugerir produtos parecidos; calcular o frete com um serviço externo
+```
+
+Uma boa divisão: o banco garante que os dados **não fiquem impossíveis**; o programa cuida do que a empresa pode mudar toda semana.
+
+?? Dois pedidos chegam juntos para a última peça. O site confere `qtd > 0` nos dois e depois desconta. O que o `CHECK` faz por você?
+== O segundo desconto daria −1, e o banco recusa. Sem ele, os dois clientes receberiam a confirmação.
+== A conferência no programa melhora a mensagem. A do banco é a que **garante**.
+
+? Uma visão comum guarda
++ a consulta, refeita a cada uso
+- uma cópia dos dados
+- as senhas
+- o histórico de mudanças
+= Por isso ela está sempre atualizada.
+? Um uso adequado para gatilhos é
++ registrar automaticamente o histórico de alterações
+- enviar mensagens de propaganda
+- desenhar gráficos
+- substituir todas as regras do programa
+= Efeitos simples, que devem acontecer sempre.
+? Pôr a restrição no banco é mais seguro porque
++ vale para todos os programas que o usam
+- deixa o site mais bonito
+- acelera a internet
+- dispensa cópias de segurança
+= Qualquer caminho até os dados passa por ela.
+
+# Quem pode o quê, e a cópia que salva @13
+Toda semana, algum banco aparece aberto na internet, sem senha, com milhões de cadastros. Não foi um gênio do crime. Foi alguém que deixou o padrão de fábrica. Vamos fechar as portas e, depois, garantir a volta se algo der errado.
+
+## Usuários e permissões
+
+O programa não deve entrar como administrador. Crie **papéis** com o mínimo necessário:
+
+```sql
+CREATE ROLE leitura;
+GRANT SELECT ON pedido, produto TO leitura;
+CREATE ROLE site LOGIN;
+GRANT SELECT, INSERT ON pedido TO site;
+GRANT UPDATE (situacao) ON pedido TO site;
+REVOKE DELETE ON pedido FROM site;
+```
+
+Se o site for invadido, o invasor não apaga pedidos. Isso é **limitar o estrago**.
+
+O PostgreSQL tem ainda a **segurança por linha** (RLS): cada pessoa só enxerga as próprias linhas, e a regra está no banco, e não em cem consultas em que alguém pode esquecer o `WHERE`.
+
+## Injeção de SQL
+
+```python rodar
+def perigoso(nome): return "SELECT * FROM aluno WHERE nome = '" + nome + "'"
+print(perigoso("Ana"))
+print(perigoso("x' OR '1'='1"))
+```
+
+A segunda consulta devolve **todos**. O texto do usuário virou comando. A cura é uma só: **parâmetros**. O comando vai por um caminho, e o dado, por outro.
+
+```completar python Complete com parâmetros no lugar da colagem
+def buscar(banco, nome, nota_minima):
+    comando = "SELECT * FROM aluno WHERE nome = {{?}} AND nota >= {{?}}"
+    return banco.execute(comando, ({{nome}}, nota_minima)).fetchall()
+```
+
+## Cópia de segurança
+
+A regra **3-2-1**: três cópias, em dois tipos de lugar, uma longe do prédio.
+
+- **Completa:** tudo. Lenta de fazer, fácil de voltar.
+- **Incremental:** só o que mudou desde a última. Rápida, e para voltar precisa da corrente inteira.
+- **Arquivo contínuo do diário:** permite voltar a **um instante**: "como estava às 14h02, antes do comando errado".
+
+```python rodar
+semana = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"]
+mudou = [0, 4, 6, 5, 7, 9, 2]                      # GB por dia
+completa = 200
+print("só completas: %d GB por semana" % (completa * 7))
+print("completa no domingo + incrementais: %d GB" % (completa + sum(mudou)))
+print("para voltar à quinta, restaurar em ordem:", ["completa dom"] + ["incr " + d for d in semana[1:5]])
+```
+
+```ordenar texto O teste que quase ninguém faz
+Escolher uma cópia qualquer, sem avisar
+Restaurar em uma máquina separada
+Contar linhas e comparar com o original
+Rodar o sistema apontando para ela
+Anotar quanto tempo levou
+Corrigir o que falhou e marcar o próximo teste
+```
+
+**Cópia nunca restaurada é uma esperança**, e não uma cópia.
+
+## O comando que gela a espinha
+
+`DELETE FROM pedido;` sem `WHERE`. Aconteceu com gente muito boa. Hábitos que protegem: escreva o `SELECT` primeiro e veja as linhas; abra uma transação (`BEGIN`), confira a contagem e só então `COMMIT`; não use a conta de administrador no dia a dia.
+
+?? A cópia roda toda noite, e o arquivo fica no mesmo servidor do banco. Contra o que ela protege?
+== Contra um `DELETE` errado. Não protege contra disco queimado, incêndio ou vírus, que levam os dois juntos.
+== Mande uma para outro lugar, com uma conta que **não** consiga apagar as antigas.
+
+? A defesa correta contra injeção de SQL é
++ usar parâmetros
+- esconder a mensagem de erro
+- proibir nomes compridos
+- trocar o banco de dados
+= O dado nunca é interpretado como comando.
+? O princípio do privilégio mínimo diz que o site deve
++ ter só as permissões de que precisa
+- entrar como administrador
+- não ter senha
+- compartilhar a conta com toda a equipe
+= Assim, uma invasão causa menos dano.
+? Uma cópia incremental guarda
++ o que mudou desde a cópia anterior
+- o banco de dados inteiro todas as vezes
+- só os nomes das tabelas
+- apenas as senhas
+= É rápida de fazer, mas a restauração depende de toda a sequência.
 
 # Projeto: o banco de um torneio
 > SQL, Junções, Modelagem, Índices

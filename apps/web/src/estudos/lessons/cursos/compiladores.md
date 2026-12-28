@@ -99,7 +99,7 @@ O compilador de C é escrito em C. Como começou? Com um pequeno, feito em outra
 + Separa a linguagem da máquina e evita um tradutor para cada par
 - Dispensa a análise léxica
 - Deixa o programa sem erros
-- É executado diretamente por qualquer processador, sem tradução
+- É executado diretamente por qualquer processador, sem nenhuma tradução
 = Cada linguagem precisa só de uma frente, e cada máquina, de um fundo.
 ? O que faz um compilador JIT?
 + Compila durante a execução as partes mais usadas
@@ -432,11 +432,11 @@ Quanto mais o compilador confere, menos defeitos chegam ao usuário. Em troca, e
 + Guardar os nomes declarados, com seus tipos e escopos
 - Guardar as senhas do sistema
 - Listar os tokens inválidos
-- Guardar o texto original do programa para consulta
+- Guardar o texto original do programa para uma consulta futura
 = É consultada cada vez que um nome aparece.
 ? Verificação estática de tipos acontece
 + antes de o programa rodar
-- somente quando dá erro
+- somente quando aparece algum erro
 - durante a execução
 - depois da entrega
 = Ela pega enganos mesmo em trechos que quase nunca são executados.
@@ -551,7 +551,7 @@ Este laboratório usa a mesma ideia: os blocos que você encaixa formam uma árv
 ? Para que a função guarda o ambiente em que nasceu?
 + Para lembrar das variáveis de fora, formando uma closure
 - Para rodar mais rápido
-- Para ser executada mais de uma vez sem gastar memória
+- Para ser executada mais de uma vez sem gastar nenhuma memória
 - Para impedir a recursão
 = Sem isso, ela procuraria os nomes no lugar errado.
 ? O que é uma DSL?
@@ -676,7 +676,7 @@ A máquina virtual conta quantas vezes cada trecho roda. Ficou **quente**? Compi
 = O compilador deixa um espaço e volta quando descobre o endereço.
 ? A principal vantagem do bytecode é
 + rodar em qualquer máquina que tenha a máquina virtual
-- ser entendido diretamente por qualquer processador
+- ser entendido diretamente por qualquer processador do mercado
 - dispensar a memória
 - ser legível para leigos
 = A portabilidade fica por conta da máquina virtual.
@@ -1040,6 +1040,289 @@ Coletor não é desculpa. Uma lista global que só cresce, um ouvinte de evento 
 - a memória é infinita
 - todo objeto deve ser copiado para o disco
 = Limpar com frequência só os novos rende muito com pouco trabalho.
+
+# De baixo para cima: análise LR @11
+O analisador descendente **adivinha** a regra e confere. Há outro jeito: ir lendo e, quando um pedaço estiver completo, trocá-lo pela regra. É assim que muitas ferramentas de verdade trabalham.
+
+## Empilhar e reduzir
+
+Duas ações bastam:
+
+- **Empilhar** (*shift*): pôr o próximo símbolo na pilha.
+- **Reduzir** (*reduce*): o topo da pilha é o lado direito de uma regra? Troque pelo esquerdo.
+
+```passos Lendo 2 + 3 × 4 com E → E + T | T e T → T × n | n
+pilha: n (2)
+> Empilhou. "n" é um T, e T é um E.
+---
+pilha: E + n (3)
+> Empilhou o + e o 3. O 3 vira T.
+---
+pilha: E + T, próximo é ×
+> Reduzir E + T agora daria (2 + 3) × 4. Mas vem um ×: melhor empilhar.
+---
+pilha: E + T × n (4)
+> T × n é um T.
+---
+pilha: E + T → E
+> Acabou a entrada: agora sim, reduz.
+```
+
+A decisão do terceiro passo é o coração do assunto: olhar **um** símbolo à frente para escolher entre empilhar e reduzir.
+
+```python rodar
+prioridade = {"+": 1, "-": 1, "*": 2, "/": 2}
+def calcular(texto):
+    valores, ops = [], []
+    def reduzir():
+        op, b, a = ops.pop(), valores.pop(), valores.pop()
+        valores.append({"+": a + b, "-": a - b, "*": a * b, "/": a / b if b else 0}[op])
+        print("   reduz  %s %s %s  -> pilha %s %s" % (a, op, b, valores, ops))
+    for s in texto.split():
+        if s == "(":
+            ops.append(s)
+        elif s == ")":
+            while ops[-1] != "(": reduzir()
+            ops.pop()
+        elif s in prioridade:
+            while ops and ops[-1] != "(" and prioridade[ops[-1]] >= prioridade[s]: reduzir()
+            ops.append(s)
+        else:
+            valores.append(int(s))
+    while ops: reduzir()
+    return valores[0]
+print("2 + 3 * 4 =", calcular("2 + 3 * 4"))
+print("( 2 + 3 ) * 4 - 5 =", calcular("( 2 + 3 ) * 4 - 5"))
+```
+
+Esse é o método de **precedência de operadores**, um parente simples da família. O `>=` faz `8 - 3 - 2` ser (8 − 3) − 2, da esquerda para a direita. Com `>`, daria 7.
+
+## A família LR
+
+```ligar Os nomes que aparecem nas provas
+LR(0) = decide sem olhar o próximo símbolo
+SLR = usa o que pode vir depois de cada regra
+LALR = o equilíbrio usado por ferramentas como o Yacc
+LR(1) = o mais forte, com tabelas maiores
+```
+
+O "L" é de ler da esquerda para a direita; o "R", de derivação mais à direita, de trás para a frente. Todos usam uma **tabela** calculada antes, a partir da gramática.
+
+A vantagem sobre o descendente: aceitam mais gramáticas, inclusive com **recursão à esquerda** (E → E + T), que faz o descendente entrar em laço.
+
+## Conflitos
+
+Quando a tabela tem duas ações para a mesma situação:
+
+- **empilhar/reduzir:** o caso famoso é o `else` pendurado. Em `if a if b x else y`, o `else` é de qual `if`? A convenção é empilhar, isto é, o mais próximo.
+- **reduzir/reduzir:** duas regras servem. Quase sempre, defeito da gramática.
+
+```classificar Descendente ou ascendente?
+Descendente: escrever à mão com uma função por regra; mensagens de erro caprichadas; entender o analisador lendo o código
+Ascendente: gramática com recursão à esquerda; gerar o analisador com o Bison; expressões com muitos níveis de prioridade
+```
+
+?? O GCC trocou o seu analisador gerado (Bison) por um escrito à mão, descendente. Se o LR é mais forte, por que voltar?
+== Mensagens de erro melhores e controle total de uma linguagem cheia de exceções, como C++.
+== Força teórica não é tudo. Para linguagens novas e médias, os geradores continuam ótimos.
+
+? Na análise ascendente, "reduzir" significa
++ trocar o lado direito de uma regra pelo esquerdo
+- apagar a entrada
+- diminuir o tamanho do arquivo
+- voltar ao começo do texto
+= O pedaço completo no topo da pilha vira um símbolo só.
+? O conflito do "else pendurado" é do tipo
++ empilhar/reduzir
+- reduzir/reduzir, sempre
+- léxico
+- de memória
+= A convenção é ligar o else ao if mais próximo.
+? Uma gramática com a regra E → E + T causa problema para analisadores
++ descendentes, que entrariam em recursão sem fim
+- ascendentes
+- léxicos
+- de qualquer tipo
+= Por isso, no descendente, a gramática é reescrita.
+
+# Descobrir os tipos sozinho @12
+Em Rust, Kotlin ou TypeScript você escreve `let x = 5` e a linguagem sabe que é um inteiro. Ninguém contou. O compilador **deduziu**, e a técnica é uma das mais bonitas da área.
+
+## Verificar e inferir
+
+- **Verificar:** você declarou, eu confiro.
+- **Inferir:** você não declarou, eu descubro.
+
+Em `let y = x + 1`, a soma pede números; logo x é número; logo y também. Cada uso é uma **pista**, e o compilador junta todas.
+
+## Como um detetive
+
+O algoritmo de Hindley-Milner, dos anos 1970, dá a cada coisa desconhecida um nome (t1, t2, ...), escreve as igualdades e resolve. Resolver se chama **unificar**:
+
+```python rodar
+troca = {}
+def achar(t):
+    while isinstance(t, str) and t in troca: t = troca[t]
+    return ("->", achar(t[1]), achar(t[2])) if isinstance(t, tuple) else t
+def unificar(a, b):
+    a, b = achar(a), achar(b)
+    if a == b: return
+    if isinstance(a, str) and a[0] == "t": troca[a] = b
+    elif isinstance(b, str) and b[0] == "t": troca[b] = a
+    elif isinstance(a, tuple) and isinstance(b, tuple):
+        unificar(a[1], b[1]); unificar(a[2], b[2])
+    else: raise TypeError("%s não combina com %s" % (a, b))
+def bonito(t):
+    t = achar(t)
+    return "(%s -> %s)" % (bonito(t[1]), bonito(t[2])) if isinstance(t, tuple) else t
+# função dobro(x) = x + x ; dobro(3)
+unificar("t1", "int")                       # x aparece em uma soma
+unificar("tdobro", ("->", "t1", "int"))     # recebe x, devolve inteiro
+unificar("tdobro", ("->", "int", "t2"))     # chamada com 3, resultado t2
+print("dobro:", bonito("tdobro"), "| resultado:", bonito("t2"))
+try:
+    unificar("tdobro", ("->", "texto", "t3"))
+except TypeError as e:
+    print("dobro('oi') é recusado:", e)
+```
+
+Nenhum tipo foi escrito pelo programador, e mesmo assim o erro foi pego **antes** de rodar.
+
+## Tipos genéricos
+
+`identidade(x) = x` não dá pista nenhuma sobre x. O tipo final é "para qualquer t, de t para t". Isso é **polimorfismo**, inferido de graça. Uma função que devolve o primeiro de uma lista ganha "de lista de t para t".
+
+```ligar A função e o tipo que se descobre
+devolve o próprio argumento = de t para t
+tamanho de uma lista = de lista de t para inteiro
+troca os dois de um par = de (a, b) para (b, a)
+diz se é par = de inteiro para booleano
+```
+
+## Até onde vai
+
+```classificar O que o compilador consegue pegar?
+Antes de rodar: somar número com texto; chamar com argumentos a menos; esquecer o caso vazio, em linguagens que exigem
+Só rodando: dividir por um zero digitado; arquivo que não existe; a conta certa no sentido errado
+```
+
+As linguagens atuais costumam pedir o tipo nas **funções públicas** e inferir por dentro. Não é limitação técnica: o tipo escrito na porta de entrada é **documentação**, e as mensagens de erro ficam perto do defeito, e não três arquivos adiante.
+
+**Tipagem gradual**, como em TypeScript e no Python com anotações, deixa pôr tipos aos poucos. O que não tem tipo passa sem conferência.
+
+?? Em TypeScript, uma variável recebeu o tipo `any`, e um erro só apareceu para o usuário. O que o `any` faz?
+== Desliga a conferência para aquele valor e para tudo que nasce dele. É um buraco na rede.
+== Prefira `unknown`, que obriga a testar antes de usar.
+
+? A inferência de tipos permite
++ descobrir o tipo sem que o programador o escreva
+- rodar programas sem compilar
+- trocar o tipo durante a execução
+- dispensar as variáveis
+= A partir das pistas de cada uso.
+? Unificar dois tipos é
++ achar a substituição que os torna iguais
+- somar os seus tamanhos
+- escolher o maior
+- convertê-los em texto
+= Se não existir, há um erro de tipos.
+? A função que devolve o próprio argumento tem tipo
++ de t para t, para qualquer t
+- de inteiro para inteiro
+- de texto para texto
+- impossível de descobrir
+= Nada no corpo dela restringe o tipo.
+
+# Compilar enquanto roda: JIT @13
+O interpretador começa na hora e roda devagar. O compilador demora a começar e roda rápido. O navegador em que você está lendo isto faz os dois, **ao mesmo tempo**.
+
+## Quente e frio
+
+Em quase todo programa, uma parte minúscula do código gasta quase todo o tempo. O **JIT** (*just in time*) conta quantas vezes cada trecho roda e só compila o que está **quente**.
+
+```python rodar
+def simular(vezes, interpretar, compilar, nativo, limite):
+    so_interpreta = vezes * interpretar
+    so_compila = compilar + vezes * nativo
+    jit = min(vezes, limite) * interpretar + (compilar + (vezes - limite) * nativo if vezes > limite else 0)
+    return so_interpreta, so_compila, jit
+print("vezes     interpreta   compila      JIT   (microssegundos)")
+for vezes in [1, 10, 100, 1000, 100000]:
+    print("%6d %12d %9d %9d" % ((vezes,) + simular(vezes, 20, 3000, 1, 150)))
+```
+
+Leia as pontas da tabela. O trecho que roda uma vez nunca paga a compilação. O que roda cem mil fica quase igual ao compilado. O JIT nunca é o melhor, e **nunca é um desastre**. Quando não se sabe o futuro, é uma ótima troca.
+
+## O que ele sabe que os outros não sabem
+
+O JIT vê o programa **rodando**. Percebe que `soma(a, b)` só recebeu inteiros até agora, embora a linguagem permita qualquer coisa. Então aposta: gera um código só para inteiros, com um **guarda** na entrada.
+
+```python rodar
+def fazer_soma():
+    vistos, compilada = {}, None
+    def soma(a, b):
+        nonlocal compilada
+        if compilada:
+            if type(a) is int and type(b) is int: return a + b, "caminho rápido"
+            compilada = None
+            return a + b, "guarda falhou: DESOTIMIZA"
+        par = (type(a).__name__, type(b).__name__)
+        vistos[par] = vistos.get(par, 0) + 1
+        if vistos.get(("int", "int"), 0) >= 3: compilada = True
+        return a + b, "interpretado"
+    return soma
+soma = fazer_soma()
+for a, b in [(1, 2), (3, 4), (5, 6), (7, 8), (9, 1), ("o", "i"), (1, 1)]:
+    print(a, b, "->", *soma(a, b))
+```
+
+Quando a aposta falha, ele **desotimiza**: joga o código rápido fora e volta a interpretar, sem o programa perceber, exceto pelo tempo. Daí um conselho para JavaScript: não mude o tipo de uma variável em laços pesados.
+
+```ordenar texto A vida de uma função quente
+Começa interpretada
+O contador percebe que ela roda muito
+Uma versão simples é compilada depressa
+Os tipos que aparecem são anotados
+Uma versão muito otimizada é feita em segundo plano
+Se um tipo inesperado surge, volta à versão segura
+```
+
+## Quem usa o quê
+
+```classificar Que estratégia usa?
+Compila antes de entregar: C e C++; Rust; Go
+JIT: JavaScript no navegador; Java na JVM; C# no .NET
+Interpreta, em geral: o shell do Linux; o CPython tradicional
+```
+
+As linhas se misturam: o Java pode ser compilado antes (GraalVM), e o CPython ganhou um JIT experimental. O **WebAssembly** é um formato já compilado e compacto, que o navegador traduz para a máquina em um instante: é o que faz rodar no navegador programas grandes escritos em C++ ou Rust.
+
+## O preço
+
+Memória para guardar o código gerado, um **aquecimento** no início e uma porta de segurança a mais, já que o programa escreve código executável enquanto roda. Por isso o iPhone restringe quem pode usar JIT.
+
+?? Um serviço em Java responde em 200 ms logo depois de ligar e em 15 ms dez minutos depois. Está quebrado?
+== É o aquecimento: no início, tudo é interpretado.
+== Antes de receber clientes, mande pedidos de treino. Em funções na nuvem, que nascem e morrem o tempo todo, prefira a compilação antecipada.
+
+? O JIT escolhe compilar
++ os trechos executados muitas vezes
+- o programa inteiro antes de começar
+- só os comentários
+- os trechos que nunca rodam
+= São os pontos quentes, onde a compilação se paga.
+? O "guarda" em um código otimizado pelo JIT serve para
++ conferir se a aposta sobre os tipos ainda vale
+- proteger a senha do usuário
+- contar as linhas
+- impedir a compilação
+= Se falhar, volta-se à versão segura.
+? Em comparação com só interpretar, o JIT tende a ser melhor quando
++ o mesmo trecho roda muitas vezes
+- o programa roda uma única vez e acaba
+- não há memória disponível
+- o programa tem uma só linha
+= O custo de compilar se dilui nas repetições.
 
 # Projeto: a linguagem Gota completa
 > Fases, Análise léxica, Análise sintática, Execução

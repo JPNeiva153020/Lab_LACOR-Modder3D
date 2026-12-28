@@ -102,7 +102,7 @@ Leia a descrição do problema. **Substantivos** costumam virar classes ou atrib
 
 ? O que é um objeto?
 + Uma instância concreta de uma classe, com seu próprio estado
-- O arquivo em que a classe é escrita, com todos os métodos
+- O arquivo em que a classe é escrita, com todos os seus métodos
 - Uma função sem parâmetros
 - O conjunto de todas as classes
 = A classe descreve. Cada objeto criado a partir dela tem seus próprios valores.
@@ -372,7 +372,7 @@ print(b.nome, "tem", b.pecas)
 = O nome é igual. Mudar só o tipo de retorno não basta, pois o compilador não saberia qual escolher.
 ? Por que objetos imutáveis são seguros de compartilhar?
 + Ninguém consegue alterá-los, então não há efeito surpresa
-- Cada método que os recebe trabalha com uma cópia nova
+- Cada método que os recebe trabalha com uma cópia toda nova
 - Eles ficam sempre na pilha
 - Só um método pode acessá-los
 = Quem recebe a referência só pode ler. Qualquer mudança produz outro objeto.
@@ -1094,7 +1094,7 @@ Desenhe para pensar, para explicar e para decidir em grupo. Evite manter diagram
 + o aluno pode ter um orientador ou nenhum
 - o aluno tem pelo menos um orientador
 - o orientador tem no máximo um aluno
-- há exatamente um orientador no sistema
+- há exatamente um orientador em todo o sistema
 = O número junto a uma classe diz quantos dela se ligam a cada objeto do outro lado.
 ? Qual diagrama mostra a ordem das mensagens entre objetos?
 + De sequência
@@ -1102,6 +1102,346 @@ Desenhe para pensar, para explicar e para decidir em grupo. Evite manter diagram
 - De casos de uso
 - De implantação
 = O tempo corre de cima para baixo, e cada seta é uma mensagem.
+
+# Interfaces: o contrato antes da peça @11
+A tomada da sua casa não sabe se vai receber um abajur ou um secador. Ela promete um formato. Quem respeita o formato, funciona. Uma **interface** é a tomada do programa.
+
+## Só a promessa
+
+Uma interface diz **o que** se pode pedir, e não **como** é feito:
+
+```java
+interface Sensor {
+    double ler();
+    String unidade();
+}
+class Ultrassom implements Sensor {
+    public double ler() { return medirEco() / 58.0; }
+    public String unidade() { return "cm"; }
+}
+```
+
+Quem recebe um `Sensor` funciona com qualquer um, inclusive com os que serão inventados no ano que vem.
+
+Em Python não é preciso declarar: se tem o método, serve. É a **tipagem do pato**: se anda como pato e grasna como pato, é um pato.
+
+```python rodar
+class Ultrassom:
+    unidade = "cm"
+    def ler(self): return 23.4
+class Temperatura:
+    unidade = "graus"
+    def ler(self): return 31.0
+class DeMentira:
+    unidade = "cm"
+    def __init__(self, valores): self.valores = list(valores)
+    def ler(self): return self.valores.pop(0)
+def relatorio(sensores): return ["%.1f %s" % (s.ler(), s.unidade) for s in sensores]
+print(relatorio([Ultrassom(), Temperatura()]))
+def distancia_segura(sensor): return all(sensor.ler() > 10 for _ in range(3))
+print("três leituras boas:", distancia_segura(DeMentira([50, 40, 30])))
+print("uma leitura curta: ", distancia_segura(DeMentira([50, 4, 30])))
+```
+
+O `DeMentira` testou a regra de segurança **sem robô**. Esse é um dos maiores ganhos.
+
+## Interface, classe abstrata ou classe?
+
+```ligar O recurso e o que ele traz
+interface = só promessas, e se pode cumprir várias
+classe abstrata = promessas e um pedaço já pronto
+classe comum = tudo pronto, dá para criar objetos
+herança múltipla = juntar pedaços prontos, com risco de conflito
+```
+
+Use a abstrata quando os filhos dividem **código**. Use a interface quando dividem só o **papel**.
+
+## Pequenas e do ponto de vista de quem usa
+
+Uma interface com vinte métodos obriga todos a cumprir coisas que não fazem. Quebre: `Leitor`, `Gravador`, `Fechavel`. E escreva a interface pensando em quem **chama**: a tela de reservas precisa de "sala livre?" e "reservar", e não de tudo o que o banco sabe fazer.
+
+```classificar Boa ou má interface?
+Boa: Notificador com enviar(pessoa, texto); Ordenavel com comparar(outro); Pagamento com cobrar e estornar
+Má: Gerenciador com 25 métodos; Ave com voar(), e o pinguim lança um erro; ServicoMySQL, com o nome do produto no contrato
+```
+
+## Injeção de dependência
+
+O nome assusta, e a ideia é simples: não **crie** dentro da classe aquilo de que ela depende. **Receba** pronto.
+
+```completar python Deixe a classe independente do tipo de aviso
+class Inscricao:
+    def __init__(self, {{avisador}}):
+        self.avisador = {{avisador}}
+    def confirmar(self, equipe):
+        self.{{avisador}}.enviar(equipe, "inscrição confirmada")
+```
+
+Hoje passa-se um que manda e-mail. No teste, um que só anota. Amanhã, um de WhatsApp. A classe não muda.
+
+?? Só existe **uma** implementação e ninguém pensa em outra. Vale criar a interface mesmo assim?
+== Geralmente não: é um arquivo a mais para abrir. Criar depois é fácil.
+== Vale quando a implementação fala com o mundo (rede, banco, relógio), porque o **teste** já é a segunda implementação.
+
+? Uma interface define
++ o que um objeto sabe fazer, sem dizer como
+- o código completo de uma classe
+- a cor da tela
+- os valores das variáveis
+= Quem a implementa decide o como.
+? Receber a dependência pronta, no lugar de criá-la dentro da classe,
++ permite trocá-la, inclusive por uma de mentira nos testes
+- deixa o programa mais lento
+- impede o uso de interfaces
+- obriga a usar herança
+= É a injeção de dependência.
+? Se o Pinguim precisa lançar um erro em voar(), o problema é que
++ a interface promete algo que nem todos cumprem
+- o pinguim não é uma ave
+- falta herança múltipla
+- o método deveria ser privado
+= Separe em papéis menores.
+
+# Objetos iguais, cópias e imutáveis @12
+`Ponto(2, 3) == Ponto(2, 3)` é falso. Você jura que são iguais. O computador olhou para os **endereços**. Igualdade, cópia e mutação causam defeitos silenciosos, que passam por todos os testes e aparecem na sexta à noite.
+
+## Mesmo objeto ou mesmo valor?
+
+- **Identidade:** são a mesma coisa na memória? (`is` no Python, `==` entre objetos no Java)
+- **Igualdade:** valem o mesmo? (`==` no Python, `equals` no Java)
+
+Você define o que é "valer o mesmo":
+
+```python rodar
+class Ponto:
+    def __init__(self, x, y): self.x, self.y = x, y
+class PontoBom:
+    def __init__(self, x, y): self.x, self.y = x, y
+    def __eq__(self, o): return isinstance(o, PontoBom) and (self.x, self.y) == (o.x, o.y)
+    def __hash__(self): return hash((self.x, self.y))
+print("sem __eq__:", Ponto(2, 3) == Ponto(2, 3))
+print("com __eq__:", PontoBom(2, 3) == PontoBom(2, 3))
+visitados = {PontoBom(2, 3), PontoBom(2, 3), PontoBom(5, 1)}
+print("pontos diferentes no conjunto:", len(visitados))
+```
+
+**Regra inseparável:** quem define a igualdade define o **hash**, com os mesmos campos. Se dois iguais têm hashes diferentes, o conjunto e o dicionário não os reconhecem.
+
+## Entidade ou valor?
+
+```classificar Compara-se pelo quê?
+Valor (pelo conteúdo): uma quantia de 50 reais; uma data; uma cor; uma coordenada
+Entidade (pela identidade): um aluno; um pedido; um robô com número de série
+```
+
+Dois alunos chamados Ana Souza, nascidos no mesmo dia, são **duas** pessoas. Já duas notas de 50 valem o mesmo.
+
+## A cópia que não copia
+
+```python rodar
+turma = {"nome": "Robótica", "alunos": ["Ana", "Beto"]}
+apelido = turma
+rasa = dict(turma)
+funda = {"nome": turma["nome"], "alunos": list(turma["alunos"])}
+turma["nome"] = "Robótica 2"
+turma["alunos"].append("Caio")
+for nome, t in [("apelido", apelido), ("rasa   ", rasa), ("funda  ", funda)]:
+    print(nome, t["nome"], t["alunos"])
+```
+
+A cópia **rasa** copiou a casca: o nome ficou, e a lista por dentro é a mesma. A **funda** copia tudo.
+
+O parente mais famoso desse defeito no Python:
+
+```python rodar
+def inscrever(nome, lista=[]):       # a lista é criada UMA vez, na definição
+    lista.append(nome)
+    return lista
+print(inscrever("Ana"))
+print(inscrever("Beto"), "<- a Ana não devia estar aqui")
+```
+
+## Imutável: o problema some
+
+Um objeto que **não muda** pode ser compartilhado sem medo, serve de chave e não precisa de trava entre threads. "Mudar" é criar outro:
+
+```ordenar python Um dinheiro que não muda
+class Dinheiro:
+    def __init__(self, centavos):
+        self._centavos = centavos
+    def mais(self, outro):
+        return Dinheiro(self._centavos + outro._centavos)
+    def __str__(self):
+        return "R$ %d,%02d" % (self._centavos // 100, self._centavos % 100)
+```
+
+`@dataclass(frozen=True)` no Python e `record` no Java fazem tudo isso, com igualdade e hash, em uma linha.
+
+## Não entregue as chaves
+
+Se `equipe.integrantes()` devolve a lista **interna**, qualquer um pode apagar gente sem passar pelas suas regras. Devolva uma cópia ou uma visão só de leitura.
+
+```ligar O sintoma e a causa
+some do dicionário depois de alterado = mudou um campo usado no hash
+dois iguais no mesmo conjunto = igualdade sem hash
+mexi na cópia e mudou o original = cópia rasa
+a lista já começa cheia = valor padrão mutável
+```
+
+?? Um objeto foi posto em um conjunto e depois teve um campo alterado. `obj in conjunto` diz falso. Ele sumiu?
+== Está lá, na gaveta do hash **antigo**. A busca olha a gaveta nova e não acha.
+== Por isso, chaves devem ser imutáveis.
+
+? Ao definir a igualdade de uma classe por seus campos, é preciso também definir
++ o hash, com os mesmos campos
+- a ordem alfabética
+- o construtor vazio
+- um método de impressão
+= Senão, conjuntos e dicionários se comportam errado.
+? Uma cópia rasa de um objeto que contém uma lista
++ compartilha a mesma lista com o original
+- copia também a lista
+- apaga a lista
+- transforma a lista em texto
+= Só a casca é duplicada.
+? Objetos imutáveis facilitam a vida porque
++ podem ser compartilhados sem que ninguém os altere
+- ocupam zero memória
+- não precisam de construtor
+- só guardam números
+= Quem precisa de outro valor cria outro objeto.
+
+# Genéricos e coleções @13
+Uma caixa que aceita qualquer coisa também entrega qualquer coisa. Você guardou um robô, e alguém pôs uma pizza. O erro só aparece quando o programa manda a pizza andar. **Genéricos** põem uma etiqueta na caixa, e o compilador passa a conferir tudo o que entra e sai.
+
+## Antes e depois
+
+```java
+List caixa = new ArrayList();          // antes: aceita tudo
+caixa.add("pizza");
+Robo r = (Robo) caixa.get(0);          // explode ao rodar
+
+List<Robo> robos = new ArrayList<>();  // depois
+robos.add("pizza");                    // nem compila
+Robo r2 = robos.get(0);                // sem conversão
+```
+
+O erro andou do **cliente** para o **programador**. É a melhor viagem que um erro pode fazer.
+
+## Escrever um genérico
+
+`T` é um tipo que será escolhido depois:
+
+```java
+class Par<A, B> {
+    private final A primeiro; private final B segundo;
+    Par(A a, B b) { primeiro = a; segundo = b; }
+    A primeiro() { return primeiro; }
+}
+static <T extends Comparable<T>> T maior(List<T> itens) { ... }
+```
+
+O `extends Comparable` é um **limite**: aceito qualquer tipo, **desde que** saiba se comparar. Sem ele, não haveria como achar o maior.
+
+Podemos imitar a conferência em Python, para ver a ideia funcionando:
+
+```python rodar
+class Caixa:
+    def __init__(self, tipo): self.tipo, self.itens = tipo, []
+    def por(self, item):
+        if not isinstance(item, self.tipo):
+            raise TypeError("esta caixa é de %s, e veio %s" % (self.tipo.__name__, type(item).__name__))
+        self.itens.append(item)
+        return self
+pesos = Caixa(int)
+pesos.por(980).por(420)
+try: pesos.por("pizza")
+except TypeError as e: print("recusado:", e)
+print("maior:", max(pesos.itens))
+```
+
+## A pegadinha
+
+Um Gato é um Animal. Uma `List<Gato>` é uma `List<Animal>`? **Não**. Se fosse, alguém poria um cachorro na lista de gatos.
+
+- Se você só **lê**, aceite `? extends Animal`.
+- Se só **põe**, aceite `? super Gato`.
+
+Kotlin e C# dizem isso com `out` e `in`, que são mais fáceis de lembrar.
+
+## Escolher a coleção
+
+```ligar A necessidade e a coleção
+ordem de chegada, com acesso pela posição = lista
+sem repetidos = conjunto
+achar pelo nome = mapa
+sempre o mais urgente = fila de prioridade
+atender na ordem, entrando e saindo pelas pontas = fila dupla
+```
+
+```python rodar
+nomes = ["Ana", "Beto", "Ana", "Caio", "Beto", "Ana"]
+print("sem repetidos:", sorted(set(nomes)))
+vezes = {}
+for n in nomes: vezes[n] = vezes.get(n, 0) + 1
+print("contagem:", sorted(vezes.items()))
+grupos = {}
+for n in sorted(set(nomes)): grupos.setdefault(len(n), []).append(n)
+print("por tamanho do nome:", sorted(grupos.items()))
+```
+
+Contar e agrupar são os dois usos de mapa que você mais vai escrever na vida.
+
+```classificar Que coleção?
+Lista: as voltas de um robô, em ordem; os passos de uma receita
+Conjunto: quem já votou; as cores que apareceram
+Mapa: o telefone de cada aluno; quantos pontos tem cada equipe
+```
+
+## Percorrer sem saber como é por dentro
+
+O **iterador** deixa o mesmo `for` andar por lista, conjunto, árvore ou arquivo. Implemente-o, e a sua classe entra no clube:
+
+```python teste Uma contagem regressiva que funciona no for
+class Contagem:
+    def __init__(self, inicio): self.inicio = inicio
+    def __iter__(self):
+        n = self.inicio
+        while n > 0:
+            yield n
+            n -= 1
+---
+assert list(Contagem(3)) == [3, 2, 1]
+assert sum(Contagem(4)) == 10
+assert list(Contagem(0)) == []
+c = Contagem(2)
+assert list(c) == list(c)
+```
+
+Nunca **remova** itens da lista que está percorrendo: o laço pula elementos, ou, no Java, lança um erro. Monte outra.
+
+?? Um método recebe `ArrayList<Aluno>`. Um colega sugere trocar para `List<Aluno>`, ou até `Iterable<Aluno>`. Por quê?
+== Peça **o mínimo** de que precisa. Se só vai percorrer, qualquer coisa percorrível serve.
+== Quem chama fica livre para usar outra coleção, e a sua função serve em mais lugares.
+
+? A principal vantagem dos genéricos é
++ descobrir erros de tipo antes de rodar o programa
+- diminuir o número de classes
+- acelerar a internet
+- dispensar os testes
+= A caixa etiquetada recusa o tipo errado já na compilação.
+? Uma lista de Gato não pode ser usada como lista de Animal porque
++ alguém poderia acrescentar um animal que não é gato
+- Gato não é Animal
+- listas não aceitam objetos
+- os nomes são diferentes
+= A leitura seria segura, mas a escrita, não.
+? Para contar quantas vezes cada nome aparece, a coleção mais adequada é
++ o mapa, com o nome como chave
+- a fila
+- o conjunto
+- a pilha
+= Cada chave guarda a sua contagem.
 
 # Projeto guiado: controle de um torneio
 > Classes, Encapsulamento, Polimorfismo

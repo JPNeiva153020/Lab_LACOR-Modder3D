@@ -1,4 +1,6 @@
-import { AREAS, SUBJECTS } from '../bank/subjects.js';
+import { useMemo } from 'react';
+import { DEGREES, periodOf, subjectsOf, type CourseId } from '../bank/grades.js';
+import { AREAS, SUBJECT } from '../bank/subjects.js';
 import type { SubjectId } from '../bank/types.js';
 import { Scene3D, THREE, box3, label3, token, type Stage } from './Scene3D.js';
 
@@ -11,33 +13,43 @@ const SHORT: Record<SubjectId, string> = {
   algoritmos: 'Algoritmos', discreta: 'Discreta', calculo: 'Cálculo', algebra: 'Álgebra', digitais: 'Digitais', web: 'Web',
   estruturas: 'Estruturas', poo: 'Objetos', estatistica: 'Estatística', arquitetura: 'Arquitetura', banco: 'Banco de dados', grafos: 'Grafos', complexidade: 'Análise',
   so: 'Sistemas op.', redes: 'Redes', engsoft: 'Engenharia', paradigmas: 'Paradigmas', linguagens: 'Linguagens', automatos: 'Teoria', embarcados: 'Robótica', ihc: 'Interação',
-  seguranca: 'Segurança', distribuidos: 'Nuvem', compiladores: 'Compiladores', ia: 'IA', grafica: 'Gráfica', sociedade: 'Sociedade',
+  ingles: 'Inglês', metodologia: 'Metodologia', numerico: 'Numérico', dados: 'Dados', backend: 'Back-end', mobile: 'Celular', nuvem: 'Nuvem', requisitos: 'Modelagem', qualidade: 'Testes',
+  sisinfo: 'Empresas', governanca: 'Governança', projetos: 'Projetos', financas: 'Finanças', empreender: 'Negócio',
+  seguranca: 'Segurança', distribuidos: 'Distribuídos', compiladores: 'Compiladores', ia: 'IA', grafica: 'Gráfica', sociedade: 'Sociedade',
 };
 const ORDER = Object.keys(AREAS);
-const STEP = 0.7;
+/** Uma coluna por período do curso; sem curso escolhido, uma por ano. */
+function columns(course: CourseId | null): Array<{ title: string; ids: SubjectId[] }> {
+  const list = subjectsOf(course);
+  const at = (id: SubjectId) => (course ? periodOf(course, id) : SUBJECT[id].year);
+  return Array.from({ length: course ? DEGREES[course].periods.length : 4 }, (_, i) => ({
+    title: course ? `${i + 1}º` : `${i + 1}º ano`,
+    ids: list.filter((id) => at(id) === i + 1).sort((a, b) => ORDER.indexOf(SUBJECT[a].area) - ORDER.indexOf(SUBJECT[b].area)),
+  }));
+}
 
-export const PLACES = (() => {
-  const out = {} as Record<SubjectId, [number, number, number]>;
-  for (const year of [1, 2, 3, 4]) {
-    const list = SUBJECTS.filter((s) => s.year === year).sort((a, b) => ORDER.indexOf(a.area) - ORDER.indexOf(b.area));
-    list.forEach((s, i) => (out[s.id] = [(year - 2.5) * 4.4 + (i % 2 ? 0.95 : -0.95), (year - 1) * STEP, (i - (list.length - 1) / 2) * 1.35]));
-  }
-  return out;
-})();
-
-function build({ scene, camera, canvas, draw }: Stage) {
-  const floors = [1, 2, 3, 4].map((year) => {
-    const y = (year - 1) * STEP;
-    const floor = box3(4.3, y + 0.2, 11, '#222');
-    floor.position.set((year - 2.5) * 4.4, (y + 0.2) / 2 - 0.2, 0);
+const build = (course: CourseId | null) => ({ scene, camera, canvas, draw }: Stage) => {
+  const COLS = columns(course);
+  const GAP = 17.6 / COLS.length;
+  const STEP = 2.1 / (COLS.length - 1);
+  const DEEP = Math.max(...COLS.map((c) => c.ids.length));
+  const ROW = Math.min(1.5, 11 / DEEP);
+  const X = (i: number) => (i - (COLS.length - 1) / 2) * GAP;
+  const PLACES = {} as Record<SubjectId, [number, number, number]>;
+  COLS.forEach(({ ids }, c) => ids.forEach((id, i) => (PLACES[id] = [X(c) + (GAP > 3 ? (i % 2 ? 0.95 : -0.95) : 0), c * STEP, (i - (ids.length - 1) / 2) * ROW])));
+  const floors = COLS.map((_, i) => {
+    const y = i * STEP;
+    const floor = box3(GAP - 0.1, y + 0.2, 11.4, '#222');
+    floor.position.set(X(i), (y + 0.2) / 2 - 0.2, 0);
     scene.add(floor);
     return floor;
   });
   let titles: THREE.Sprite[] = [];
   const links = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.45 }));
   const points: number[] = [];
-  for (const s of SUBJECTS)
+  for (const s of Object.keys(PLACES).map((id) => SUBJECT[id as SubjectId]))
     for (const n of s.needs) {
+      if (!PLACES[n]) continue;
       const a = new THREE.Vector3(...PLACES[n]);
       const b = new THREE.Vector3(...PLACES[s.id]);
       const mid = a.clone().lerp(b, 0.5);
@@ -50,7 +62,8 @@ function build({ scene, camera, canvas, draw }: Stage) {
 
   const base = new THREE.CylinderGeometry(0.56, 0.62, 0.16, 6);
   const tower = new THREE.CylinderGeometry(0.46, 0.46, 1, 6).translate(0, 0.5, 0);
-  const nodes = SUBJECTS.map((s) => {
+  const nodes = Object.keys(PLACES).map((key) => {
+    const s = SUBJECT[key as SubjectId];
     const group = new THREE.Group();
     group.position.set(...PLACES[s.id]);
     group.userData.id = s.id;
@@ -100,9 +113,9 @@ function build({ scene, camera, canvas, draw }: Stage) {
     floors.forEach((f, i) => (f.material as THREE.MeshStandardMaterial).color.copy(token(i % 2 ? 'raised' : 'input')));
     (links.material as THREE.LineBasicMaterial).color.copy(token('ink-3'));
     titles.forEach(drop);
-    titles = [1, 2, 3, 4].map((year) => {
-      const t = label3(`${year}º ano`, 0.62, ink);
-      t.position.set((year - 2.5) * 4.4, (year - 1) * STEP + 0.3, 6);
+    titles = COLS.map(({ title }, i) => {
+      const t = label3(title, 0.62, ink);
+      t.position.set(X(i), i * STEP + 0.3, 6.2);
       scene.add(t);
       return t;
     });
@@ -119,8 +132,9 @@ function build({ scene, camera, canvas, draw }: Stage) {
     }
     draw();
   };
-}
+};
 
-export default function CourseMap(state: MapState) {
-  return <Scene3D build={build} state={state} label="Mapa do curso em 3D, com uma torre por matéria. A lista abaixo tem as mesmas matérias." eye={[-2.4, 12.8, 14.8]} look={[-0.3, 0.2, 1.1]} wide={1.9} className="h-[300px] md:h-[460px]" />;
+export default function CourseMap({ course, ...state }: MapState & { course: CourseId | null }) {
+  const make = useMemo(() => build(course), [course]);
+  return <Scene3D key={course ?? 'todas'} build={make} state={state} label="Mapa do curso em 3D, com uma torre por matéria. A lista abaixo tem as mesmas matérias." eye={[-2.4, 12.8, 14.8]} look={[-0.3, 0.2, 1.1]} wide={1.9} className="h-[300px] md:h-[460px]" />;
 }

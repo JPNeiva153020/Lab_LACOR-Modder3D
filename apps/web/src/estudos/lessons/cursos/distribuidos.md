@@ -99,7 +99,7 @@ Uma chamada de função leva nanossegundos. Pela rede, meio milissegundo no mesm
 + Uma parte do sistema falha enquanto o resto continua funcionando
 - Um erro que dura pouco tempo
 - Uma falha que só atinge o usuário
-- O desligamento de todas as máquinas por alguns poucos segundos
+- O desligamento de todas as máquinas por apenas alguns poucos segundos
 = É a marca dos sistemas distribuídos, e o que torna difícil saber o que aconteceu.
 ? Uma operação idempotente é aquela que
 + pode ser repetida sem mudar o resultado
@@ -212,13 +212,13 @@ Particionar por usuário parece ótimo, até uma celebridade com cem milhões de
 + não guardar estado localmente
 - ter o mesmo endereço IP
 - ficar na mesma sala
-- atender uma pessoa por vez
+- atender uma única pessoa por vez
 = Sessões e arquivos vão para um lugar compartilhado.
 ? Qual a vantagem do hash consistente?
 + Poucas chaves mudam de lugar ao acrescentar ou remover um servidor
 - Ele cifra os dados
 - Ele elimina a necessidade de réplicas
-- Todas as chaves são redistribuídas por igual a cada servidor novo
+- Todas as chaves são redistribuídas por igual a cada novo servidor que entra
 = Com o resto da divisão, quase tudo mudaria.
 ? Um teste de saúde que falha quando o banco está lento pode
 + tirar todos os servidores do ar ao mesmo tempo
@@ -333,7 +333,7 @@ Um `DELETE` errado se replica em milissegundos. Backup é uma cópia **parada no
 = Como 2 + 2 > 3, os conjuntos sempre têm uma máquina em comum.
 ? O que é consistência eventual?
 + As cópias ficam iguais depois de algum tempo, se não houver novas gravações
-- Toda leitura devolve a gravação mais recente, em qualquer uma das cópias
+- Toda leitura devolve a gravação mais recente, em qualquer uma das cópias do dado
 - Toda leitura traz o valor mais novo
 - Os dados só são conferidos em eventos
 = Serve bem para curtidas e contadores, e mal para saldos.
@@ -427,7 +427,7 @@ A melhor pergunta para quem encomenda o sistema não é "quer consistência ou d
 
 ? O teorema CAP obriga a escolher quando
 + a rede entre as cópias se parte
-- o sistema tem muitos usuários
+- o sistema tem muitos usuários ativos
 - o disco enche
 - há apenas um servidor
 = Com a rede boa, é possível ter consistência e disponibilidade.
@@ -654,7 +654,7 @@ O **commit em duas fases** pergunta a todos "pode?" e depois manda "faça". Se o
 ? O que é split brain?
 + Dois lados do sistema agindo como líderes ao mesmo tempo
 - Um servidor com dois processadores
-- A divisão das tarefas de um líder entre vários serviços
+- A divisão das tarefas de um líder entre os vários serviços
 - A perda de todos os dados
 = Exigir maioria impede que isso ocorra: só um lado pode tê-la.
 
@@ -743,7 +743,7 @@ Se chegam 100 por segundo e se processam 80, a fila cresce para sempre. Monitore
 
 ? Uma fila com entrega "pelo menos uma vez" exige que o consumidor
 + seja capaz de receber a mesma mensagem duas vezes sem causar dano
-- processe todas as mensagens em ordem e em menos de um segundo
+- processe todas as mensagens em ordem e em menos de um segundo cada
 - tenha apenas um trabalhador
 - apague a fila todo dia
 = Se a confirmação se perde, a mensagem volta. Daí a idempotência.
@@ -755,7 +755,7 @@ Se chegam 100 por segundo e se processam 80, a fila cresce para sempre. Monitore
 = Ela impede que uma mensagem defeituosa trave as outras.
 ? O que diferencia o Kafka de uma fila tradicional?
 + Os eventos ficam guardados e podem ser relidos por vários consumidores
-- Cada evento é apagado assim que o primeiro consumidor termina de ler
+- Cada evento é apagado assim que o primeiro consumidor termina de lê-lo
 - Ele não guarda nada em disco
 - Ele dispensa rede
 = Cada consumidor controla a posição em que está na leitura.
@@ -979,7 +979,7 @@ Escreva uma análise **sem culpados**: linha do tempo, impacto, causas, o que mu
 = 0,99 × 0,99 = 0,9801.
 ? Por que somar um sorteio à espera entre tentativas?
 + Para os clientes não voltarem todos no mesmo instante
-- Para que o servidor não descubra quem está tentando
+- Para que o servidor não descubra quem é que está tentando
 - Para gastar menos memória
 - Para medir a latência
 = Sem ele, todos esperam o mesmo tempo e batem juntos de novo.
@@ -989,6 +989,292 @@ Escreva uma análise **sem culpados**: linha do tempo, impacto, causas, o que mu
 - Cifra as mensagens
 - Aumenta o número de tentativas
 = Protege quem chama e dá espaço para o outro se recuperar.
+
+# Repartir os dados: partições @11
+Um banco com 40 terabytes não cabe em uma máquina. Você tem dez. Onde fica o cadastro da Ana? A resposta parece simples até o dia em que chega a décima primeira.
+
+## Replicar não é particionar
+
+- **Replicar:** a **mesma** coisa em várias máquinas. Para não perder e ler mais rápido.
+- **Particionar** (*sharding*): coisas **diferentes** em cada uma. Para caber e escrever mais rápido.
+
+Sistemas grandes fazem os dois: cada partição tem três cópias.
+
+## Por faixa ou por hash
+
+- **Por faixa:** A a F na máquina 1, G a M na 2. Bom para buscar intervalos ("pedidos de março"). Ruim quando todos caem na mesma: se a chave é a data, **hoje** vai inteiro para uma só.
+- **Por hash:** embaralha e reparte por igual. Perde a busca por intervalo.
+
+```classificar Faixa ou hash?
+Faixa: buscar as medições entre 14h e 15h; listar clientes em ordem alfabética; somar os pedidos de uma semana
+Hash: carrinhos de compra por usuário; sessões de quem está conectado; perfis buscados pelo identificador
+```
+
+## O problema do resto
+
+A ideia óbvia é `hash(chave) % número_de_máquinas`. Veja o que acontece ao passar de 10 para 11:
+
+```python rodar
+def h(t):
+    x = 2166136261
+    for c in t: x = ((x ^ ord(c)) * 16777619) & 0xFFFFFFFF
+    x ^= x >> 15
+    return (x * 2654435761) & 0xFFFFFFFF
+chaves = ["cliente%d" % i for i in range(3000)]
+mudou = sum(h(c) % 10 != h(c) % 11 for c in chaves)
+print("com resto: %.0f%% das chaves trocam de máquina" % (100 * mudou / len(chaves)))
+def anel(maquinas, pontos=80):
+    return sorted((h("m%d-%d" % (m, p)), m) for m in range(maquinas) for p in range(pontos))
+def dono(a, chave):
+    x, i, j = h(chave), 0, len(a)
+    while i < j:
+        m = (i + j) // 2
+        if a[m][0] < x: i = m + 1
+        else: j = m
+    return a[i % len(a)][1]
+a10, a11 = anel(10), anel(11)
+mudou = sum(dono(a10, c) != dono(a11, c) for c in chaves)
+print("com o anel: %.0f%%" % (100 * mudou / len(chaves)))
+carga = [0] * 10
+for c in chaves: carga[dono(a10, c)] += 1
+print("carga por máquina (ideal 300):", carga)
+```
+
+Com o resto, quase **tudo** muda de lugar: dias movendo terabytes. O **hash consistente** põe máquinas e chaves em um círculo, e cada chave pertence à próxima máquina no sentido horário. A nova só rouba um pedacinho das vizinhas, perto de 1/11.
+
+Os 80 **pontos virtuais** por máquina equilibram a carga. Mude para 1 e veja a diferença.
+
+## A partição quente
+
+Um cantor famoso tem 100 milhões de seguidores. O hash reparte **chaves**, e não acessos. A máquina que guarda o cantor derrete. Remédios: um cache na frente, ou quebrar aquela chave em dez pedaços e juntar na leitura.
+
+```ordenar texto Acrescentar uma máquina sem parar o sistema
+Pôr a máquina nova no anel, ainda sem atender
+Copiar para ela os dados do trecho que será seu
+Mandar as escritas novas para a velha e para a nova
+Conferir se as duas concordam
+Passar as leituras para a nova
+Apagar o trecho da máquina antiga
+```
+
+## O que fica difícil
+
+Juntar tabelas que estão em máquinas diferentes, ou gravar em duas de uma vez. Por isso a **chave de partição** é a decisão mais importante: ponha junto o que se consulta junto. Em uma loja, o cliente e os pedidos **dele** na mesma máquina.
+
+?? Um sistema de escolas foi particionado por `escola_id`. Uma escola tem 200 mil alunos, e as outras, 500. O que acontece?
+== Uma partição fica enorme e quente, por mais máquinas que se acrescentem.
+== Dá para dar uma partição própria a ela, ou usar uma chave composta: escola **e** série.
+
+? Particionar os dados significa
++ guardar pedaços diferentes em máquinas diferentes
+- copiar tudo em todas as máquinas
+- apagar os dados antigos
+- compactar o banco
+= A cópia da mesma coisa é a replicação.
+? O hash consistente é preferido ao resto da divisão porque, ao acrescentar uma máquina,
++ só uma pequena parte das chaves muda de lugar
+- nenhuma chave precisa existir
+- as chaves ficam em ordem alfabética
+- as máquinas ficam mais rápidas
+= Com o resto, quase todas mudariam.
+? Uma "partição quente" é aquela que
++ recebe muito mais acessos que as outras
+- está perto do servidor
+- foi criada hoje
+- guarda dados apagados
+= Repartir as chaves não garante repartir os acessos.
+
+# Chamar uma função em outra máquina @12
+`total = calcular_frete(cep)`. Se a função está no mesmo programa, leva um microssegundo e sempre responde. Se está em outra máquina, leva mil vezes mais e pode **nunca** responder. A linha de código é igual. E aí mora o perigo.
+
+## RPC
+
+A **chamada remota de procedimento** (RPC) esconde a rede: um pedaço de código no cliente empacota os argumentos, manda, espera e desempacota. O **gRPC**, criado no Google, é o mais usado hoje entre serviços internos.
+
+Primeiro se escreve o **contrato**:
+
+```texto
+service Frete {
+  rpc Calcular (Pedido) returns (Resposta);
+}
+message Pedido   { string cep = 1; int32 gramas = 2; }
+message Resposta { int32 centavos = 1; int32 dias = 2; }
+```
+
+E ferramentas geram o código para cada linguagem.
+
+## Empacotar
+
+JSON é texto: fácil de ler, repetitivo. **Protocol Buffers** é binário: manda o **número** do campo, e não o nome. Costuma ficar bem menor e mais rápido de abrir.
+
+```python rodar
+import json
+pedido = {"cep": "49000000", "gramas": 1500}
+texto = json.dumps(pedido).encode()
+def varint(n):
+    b = bytearray()
+    while n > 127: b.append(n & 127 | 128); n >>= 7
+    b.append(n)
+    return bytes(b)
+cep = pedido["cep"].encode()
+binario = bytes([1 << 3 | 2, len(cep)]) + cep + bytes([2 << 3]) + varint(pedido["gramas"])
+print(len(texto), "bytes em JSON:", texto.decode())
+print(len(binario), "bytes no estilo Protobuf:", " ".join("%02x" % b for b in binario))
+```
+
+Como o que viaja é o número, dá para **renomear** um campo sem quebrar ninguém. O que nunca se pode fazer é **reaproveitar** um número antigo com outro sentido.
+
+## As falácias
+
+Nos anos 1990, engenheiros da Sun listaram o que todo iniciante supõe, e é falso:
+
+```classificar Verdade ou falácia?
+Falácia: a rede é confiável; o tempo de resposta é zero; a rede é segura; há um só administrador
+Verdade: uma mensagem pode chegar duas vezes; a resposta pode se perder depois de o trabalho ter sido feito; a rota pode mudar no meio do dia
+```
+
+## Não respondeu. E agora?
+
+Quando o tempo esgota, você **não sabe** se o outro lado fez. Três contratos possíveis:
+
+- **No máximo uma vez:** não repete. Pode não acontecer.
+- **Ao menos uma vez:** repete até confirmar. Pode acontecer em dobro.
+- **Exatamente uma vez:** não existe na rede. Imita-se com "ao menos uma" mais uma **chave de idempotência**, que faz o servidor reconhecer a repetição.
+
+```ligar A operação e o que fazer em caso de silêncio
+consultar o saldo = repetir sem medo
+cobrar no cartão = repetir com a mesma chave de idempotência
+registrar uma visita na página = deixar para lá
+definir a temperatura em 22 graus = repetir, pois dá no mesmo
+```
+
+## Prazo que viaja junto
+
+O usuário espera 2 segundos. O site chama o pedido, que chama o estoque, que chama o banco. Se cada um esperar 2, o último ainda trabalha quando o usuário já foi embora. Passe o **prazo que resta** em cada chamada: "tenho 1,4 segundo". Quem recebe com prazo vencido nem começa.
+
+?? Para montar uma tela, o programa busca o nome de cada um dos 50 alunos com uma chamada remota por aluno, a 20 ms cada. Quanto demora, e como melhorar?
+== Um segundo inteiro, só de rede.
+== Uma chamada que receba os 50 identificadores leva quase o mesmo que uma. Chamada remota deve ser **grossa**: pedir muito de uma vez.
+
+? A principal diferença entre uma chamada local e uma remota é que a remota
++ pode falhar ou atrasar sem que se saiba o que aconteceu
+- usa outra sintaxe
+- não aceita argumentos
+- é sempre mais segura
+= O silêncio não diz se o trabalho foi feito.
+? No Protocol Buffers, renomear um campo não quebra os outros programas porque
++ na mensagem viaja o número do campo
+- os nomes são secretos
+- todos usam a mesma linguagem
+- o servidor corrige os nomes
+= O nome só existe no contrato e no código gerado.
+? "Ao menos uma vez" com chave de idempotência equivale, na prática, a
++ o efeito acontecer uma só vez
+- a mensagem nunca se perder na rede
+- não precisar de servidor
+- processar tudo em dobro
+= As repetições são reconhecidas e ignoradas.
+
+# Desfazer em vários lugares: sagas @13
+Comprar uma viagem: passagem, hotel e carro, em três empresas. A passagem foi, o hotel foi, e o carro acabou. Em um banco só, seria um `ROLLBACK`. Aqui, cada empresa tem o **seu** banco.
+
+## A promessa coletiva: 2PC
+
+O **commit em duas fases** tenta estender a transação. Um coordenador pergunta a todos "podem confirmar?". Se todos dizem sim, manda confirmar.
+
+```passos O commit em duas fases
+coordenador -> todos: "preparem"
+> Cada um grava o que faria, trava os dados e responde sim ou não.
+---
+todos -> coordenador: "sim"
+> A partir daqui, quem disse sim NÃO pode voltar atrás sozinho.
+---
+coordenador -> todos: "confirmem"
+> E se o coordenador cair bem agora?
+---
+participantes: esperando, com tudo travado
+> Não podem confirmar nem desistir. O sistema inteiro para.
+```
+
+Garante o tudo ou nada, e o preço é essa **espera travada**. Funciona dentro de um mesmo banco distribuído, onde o coordenador é replicado. Entre empresas, ninguém aceita ficar travado pelo outro.
+
+## Saga: passos e desfeitos
+
+Uma **saga** é uma sequência de transações pequenas, cada uma com a sua **compensação**. Se a terceira falha, desfazem-se a segunda e a primeira, na ordem contrária:
+
+```python rodar
+def saga(passos, falha_em):
+    feitos = []
+    for nome, desfazer in passos:
+        if nome == falha_em:
+            print("  %s: FALHOU" % nome)
+            for n, d in reversed(feitos): print("     compensar: %s" % d)
+            return "cancelada, nada ficou pela metade"
+        print("  %s: ok" % nome)
+        feitos.append((nome, desfazer))
+    return "completa"
+viagem = [("reservar passagem", "cancelar passagem"), ("reservar hotel", "cancelar hotel"), ("reservar carro", "cancelar carro"), ("cobrar cartão", "estornar cartão")]
+print(saga(viagem, None))
+print(saga(viagem, "reservar carro"))
+```
+
+Compensar **não** é apagar. O estorno aparece na fatura. Entre um passo e outro, alguém pode ver a passagem reservada sem hotel. A saga abre mão do **isolamento**, e o sistema precisa mostrar isso com honestidade: "reserva em andamento".
+
+## A ordem importa
+
+Ponha **por último** o que não tem volta:
+
+```classificar Dá para compensar?
+Fácil de desfazer: reservar um assento; separar um item no estoque; bloquear um valor no cartão
+Difícil ou impossível: enviar um e-mail; despachar o caminhão; abrir a tranca da porta
+```
+
+Por isso a loja **reserva** o valor no cartão, separa o produto e só cobra de fato quando despacha.
+
+## Quem rege
+
+- **Orquestração:** um serviço central chama cada passo. Fácil de acompanhar e de depurar.
+- **Coreografia:** cada um escuta eventos e reage. "Pedido criado" faz o estoque separar, que avisa "estoque separado", que faz o pagamento cobrar. Desacoplado, e ninguém tem o desenho inteiro.
+
+Com três passos, tanto faz. Com oito, prefira o maestro.
+
+## O elo que falta
+
+Gravar no banco e avisar a fila são **duas** ações. Se cair entre elas, o pedido existe, e ninguém fica sabendo. O padrão **caixa de saída** (*outbox*) grava o aviso em uma tabela, na **mesma transação** do pedido, e outro processo lê a tabela e envia.
+
+```ordenar texto O padrão caixa de saída
+Abrir a transação no banco do pedido
+Gravar o pedido
+Gravar o aviso na tabela de saída
+Confirmar a transação
+Um processo lê a tabela e envia o aviso à fila
+Marcar o aviso como enviado
+```
+
+O aviso pode sair duas vezes, se cair antes do último passo. De novo, quem recebe precisa ser idempotente.
+
+?? A compensação "estornar cartão" também falhou, porque a operadora está fora do ar. E agora?
+== Repetir, com esperas crescentes, até conseguir. Compensações precisam ser **repetíveis**.
+== Depois de um limite, avisar uma pessoa. Todo sistema de sagas precisa de uma tela com as que ficaram paradas.
+
+? O principal defeito do commit em duas fases é
++ deixar os participantes travados se o coordenador falhar
+- permitir que só metade confirme
+- não usar mensagens
+- funcionar só com um banco
+= Quem disse sim precisa esperar a decisão.
+? Em uma saga, quando um passo falha,
++ executam-se as compensações dos anteriores, na ordem contrária
+- o banco faz um rollback geral
+- recomeça-se do primeiro passo
+- os anteriores são ignorados
+= Cada transação pequena já foi confirmada, então precisa ser compensada.
+? O padrão caixa de saída resolve o problema de
++ gravar no banco e avisar os outros sem perder nenhum dos dois
+- enviar e-mails em massa
+- diminuir o tamanho do banco
+- escolher o líder
+= Pedido e aviso são gravados na mesma transação.
 
 # Projeto: desenhar um sistema grande
 > Escala, Cache, Balanceamento, Conceitos
@@ -1099,5 +1385,5 @@ Com o mesmo roteiro, desenhe: um chat, um ranking ao vivo, um serviço de notifi
 + Muitos pedidos vão juntos ao banco quando uma chave popular expira
 - O cache guarda dados demais
 - Usuários demais se cadastram
-- O cache apaga primeiro as chaves mais usadas para liberar espaço
+- O cache apaga primeiro as chaves mais usadas, para liberar mais espaço
 = Deixar só um pedido buscar o valor, ou renovar antes do prazo, resolve.

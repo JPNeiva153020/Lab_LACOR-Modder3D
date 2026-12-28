@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock, Copy, Flag, Heart } from 'lucide-react';
 import { ESSAYS } from '../bank/discursivas.js';
+import { DEGREES, DEGREE_IDS, subjectsOf, type CourseId } from '../bank/grades.js';
 import { AREAS, SUBJECT, SUBJECTS, isSubject, type AreaId } from '../bank/subjects.js';
 import type { Lang, Level, SubjectId } from '../bank/types.js';
 import { percent, type ExamKind } from '../data.js';
-import { ALL_LANGS, ALL_SUBJECTS, FULL, LANGS, LIVES, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, examTag, examTitle, fromCode, modelOf, newSeed, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../exam.js';
+import { ALL_LANGS, ALL_SUBJECTS, DAILY, ENADE, FULL, ofPeriod, LANGS, LIVES, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, examTag, examTitle, fromCode, modelOf, newSeed, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../exam.js';
 import { weakList } from '../progress.js';
-import { answer, recordExam, user, useStudyStore } from '../store.js';
+import { answer, recordExam, today, useDegree, user, useStudyStore } from '../store.js';
 import { Bar, CARD, FIELD, PLAIN, PRIMARY, Title, go, useRoute } from '../ui.js';
 import { EssayAnswer, EssayReview } from './Essay.js';
 import { ProblemPanel } from './ProblemPanel.js';
@@ -93,7 +94,9 @@ const GRID = 'mt-3 grid sm:grid-cols-2 xl:grid-cols-3 gap-4';
 function Ways() {
   const study = useStudyStore((s) => s.study);
   const wrong = useStudyStore((s) => s.wrong);
-  const weak = weakList(study).slice(0, 5);
+  const course = useDegree();
+  const mine = subjectsOf(course);
+  const weak = weakList(study, mine).slice(0, 5);
   return (
     <>
       <section className="mt-8" aria-labelledby="reais">
@@ -101,7 +104,7 @@ function Ways() {
           No formato das provas nacionais
         </h2>
         <ul className={GRID}>
-          <Way id="enade" name="ENADE" text="A parte específica de Computação: questões de marcar e uma para escrever, que você corrige com a resposta modelo." size="30 de marcar e 1 discursiva, 2 h 40 min" make={() => ofModel('enade')} />
+          <Way key={course} id="enade" name="ENADE" text="A parte específica do seu curso, com o conteúdo que o Inep publicou para 2026: questões de marcar e uma para escrever, que você corrige com a resposta modelo." size="30 de marcar e 1 discursiva, 2 h 40 min" make={(c) => ENADE(c as CourseId)} options={{ label: 'Curso', list: [...DEGREE_IDS].sort((a, b) => Number(b === course) - Number(a === course)).map((id) => [id, DEGREES[id].name]) }} />
           <Way id="poscomp" name="POSCOMP" text={`O exame de entrada no mestrado: ${POSCOMP.map(([name, n]) => `${n} de ${name.toLowerCase()}`).join(', ').replace(/, (?=[^,]*$)/, ' e ')}.`} size="70 questões, 4 horas" make={() => ofModel('poscomp')} />
           <Way id="escrita" name="Prova discursiva" text={`Escreva, compare com a resposta modelo e marque os pontos que acertou. São ${ESSAYS.length} questões no banco.`} size="3 questões, 1 hora" make={() => ofModel('escrita', undefined, { count: 3, minutes: 60 })} />
         </ul>
@@ -112,7 +115,11 @@ function Ways() {
         </h2>
         <ul className={GRID}>
           <Way id="area" name="De uma área" text="Todas as matérias da área, misturadas." size="20 questões, 50 min" make={(a) => ofArea(a as AreaId)} options={{ label: 'Área', list: Object.entries(AREAS).map(([id, a]) => [id, a.name]) }} />
-          <Way id="ano" name="De um ano do curso" text="As matérias daquele ano do curso, misturadas." size="20 questões, 50 min" make={(y) => ofYear(Number(y))} options={{ label: 'Ano', list: [1, 2, 3, 4].map((y) => [String(y), `${y}º ano`]) }} />
+          {course ? (
+            <Way key={course} id="periodo" name="De um período" text={`As matérias daquele período de ${DEGREES[course].name}, misturadas.`} size="20 questões, 50 min" make={(p) => ofPeriod(course, Number(p))} options={{ label: 'Período', list: DEGREES[course].periods.map((_, i) => [String(i + 1), `${i + 1}º período`]) }} />
+          ) : (
+            <Way id="ano" name="De um ano do curso" text="As matérias daquele ano do curso, misturadas." size="20 questões, 50 min" make={(y) => ofYear(Number(y))} options={{ label: 'Ano', list: [1, 2, 3, 4].map((y) => [String(y), `${y}º ano`]) }} />
+          )}
           <Way id="leitura" name="Leitura de código" text="Leia o programa e diga o que ele mostra, sem rodar." size="10 questões, 20 min" make={(l) => ofModel('leitura', undefined, { count: 10, minutes: 20, langs: [l as Lang] })} options={{ label: 'Linguagem', list: Object.entries(LANGS) }} />
         </ul>
       </section>
@@ -124,9 +131,10 @@ function Ways() {
           <Way id="fracos" name="Meus pontos fracos" text={weak.length ? `Onde você mais errou até aqui: ${weak.map((s) => s.name).join(', ')}.` : 'As matérias em que você mais erra, escolhidas pelo seu histórico.'} size="20 questões, 50 min" make={() => preset({ count: 20, minutes: 50, subjects: weak.map((s) => s.id) })} off={weak.length ? undefined : 'Abre quando houver uma matéria com 5 respostas e menos de 80% de acerto.'} />
           <Way id="erros" name="Revisão dos meus erros" text="As últimas questões que você errou, em forma de prova. As certas saem da lista." size={wrong.length ? `${Math.min(20, wrong.length)} ${wrong.length === 1 ? 'questão' : 'questões'}, sem limite de tempo` : 'Até 20 questões, sem limite de tempo'} make={() => ofModel('erros', undefined, { minutes: 0, ids: wrong.slice(0, 20) })} off={wrong.length ? undefined : 'Nenhum erro guardado neste navegador.'} />
           <Way id="vidas" name="Três vidas" text="Uma questão por vez, cada vez mais difícil. A prova acaba no terceiro erro." size="Até 60 questões, sem limite de tempo" make={() => ofModel('vidas')} />
-          <Way id="relampago" name="Relâmpago" text="Para o intervalo: menos de um minuto por questão." size="10 questões, 8 min" make={() => preset({ count: 10, minutes: 8 })} />
-          <Way id="dificeis" name="Só as difíceis" text="Questões de análise, com afirmações para julgar e contas." size="20 questões, 1 hora" make={() => preset({ count: 20, minutes: 60, levels: [3] })} />
-          <Way id="maratona" name="Maratona" text="Todas as matérias e todos os níveis, para treinar o fôlego." size="100 questões, 5 horas" make={() => preset({ count: 100, minutes: 300 })} />
+          <Way id="desafio" name="Desafio do dia" text="As mesmas cinco questões para todo mundo do seu curso. Combine com a turma e compare." size="5 questões, 10 min" make={() => DAILY(today(), course)} />
+          <Way id="relampago" name="Relâmpago" text="Para o intervalo: menos de um minuto por questão." size="10 questões, 8 min" make={() => preset({ count: 10, minutes: 8, subjects: mine })} />
+          <Way id="dificeis" name="Só as difíceis" text="Questões de análise, com afirmações para julgar e contas." size="20 questões, 1 hora" make={() => preset({ count: 20, minutes: 60, levels: [3], subjects: mine })} />
+          <Way id="maratona" name="Maratona" text="Todas as matérias do curso e todos os níveis, para treinar o fôlego." size="100 questões, 5 horas" make={() => preset({ count: 100, minutes: 300, subjects: mine })} />
         </ul>
       </section>
     </>
@@ -135,8 +143,9 @@ function Ways() {
 
 function Setup() {
   const exams = useStudyStore((s) => s.study.exams);
+  const course = useDegree();
   const [practical, setPractical] = useState(false);
-  const [subjects, setSubjects] = useState<SubjectId[]>(ALL_SUBJECTS);
+  const [subjects, setSubjects] = useState<SubjectId[]>(() => subjectsOf(course));
   const [levels, setLevels] = useState<Level[]>([1, 2, 3]);
   const [langs, setLangs] = useState<Lang[]>(ALL_LANGS);
   const [count, setCount] = useState(20);
@@ -162,8 +171,8 @@ function Setup() {
       <div className="grid lg:grid-cols-2 gap-5">
         <section className={CARD}>
           <h2 className="text-[18px] font-medium">Simulado completo</h2>
-          <p className="mt-1.5 text-[15px] text-ink-2">35 questões de todas as matérias da grade, em 2 horas e meia. Com 70% de acerto, vale certificado.</p>
-          <button type="button" className={`${PRIMARY} mt-4`} data-testid="exam-full" onClick={() => open(FULL())}>
+          <p className="mt-1.5 text-[15px] text-ink-2">40 questões de {course ? DEGREES[course].name : 'todas as matérias'}, em 3 horas. Com 70% de acerto, vale certificado.</p>
+          <button type="button" className={`${PRIMARY} mt-4`} data-testid="exam-full" onClick={() => open(FULL(undefined, course))}>
             Começar o completo
           </button>
         </section>

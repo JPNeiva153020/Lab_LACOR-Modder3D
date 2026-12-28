@@ -309,7 +309,7 @@ Ligue dois switches com **dois** cabos, e um aviso para todos gira para sempre, 
 = Cada quadro recebido ensina: "este MAC está nesta porta".
 ? Para que serve o ARP?
 + Descobrir o MAC correspondente a um IP da rede local
-- Traduzir o nome de um site para o endereço IP dele
+- Traduzir o nome de um site para o endereço IP do servidor
 - Dar endereços aos aparelhos
 - Cifrar a conexão
 = Nomes são com o DNS; a distribuição de endereços, com o DHCP.
@@ -981,6 +981,314 @@ A quinta pergunta resolve metade dos casos.
 - O endereço IP mudou
 - O cabo se partiu
 = Os pacotes esperam atrás do envio. Chama-se bufferbloat.
+
+# Compartilhar um endereço: NAT, DHCP e IPv6 @11
+Sua casa tem oito aparelhos ligados e **um** endereço na internet. Como a resposta do vídeo volta para a TV e a da conversa para o celular? Um truque dos anos 1990, feito para ser provisório, segura a internet até hoje.
+
+## Ganhar um endereço: DHCP
+
+O celular entra no Wi-Fi e não sabe nada. Ele grita para todos, e o roteador responde:
+
+```ordenar texto A conversa do DHCP
+Descobrir: "tem alguém que dá endereço?"
+Oferta: "que tal 192.168.0.23?"
+Pedido: "quero esse mesmo"
+Confirmação: "é seu por 24 horas, e a saída é 192.168.0.1"
+```
+
+Vem emprestado, com prazo. E, junto, a máscara, a porta de saída e o servidor DNS. Aparelho com endereço `169.254.x.x` é sinal de que **ninguém respondeu**.
+
+## NAT: a recepção do prédio
+
+Endereços como 192.168.x.x e 10.x.x.x são **privados**: não circulam na internet. O roteador troca o endereço interno pelo público e **anota** em uma tabela, usando a porta para lembrar:
+
+```python rodar
+publico, tabela, proxima = "177.20.5.9", {}, 40001
+def sair(ip, porta, destino):
+    global proxima
+    for p, dono in tabela.items():
+        if dono == (ip, porta): return p
+    tabela[proxima] = (ip, porta)
+    proxima += 1
+    return proxima - 1
+def voltar(porta): return tabela.get(porta, "descarta: ninguém pediu isso")
+for ip, porta, destino in [("192.168.0.10", 5000, "vídeo"), ("192.168.0.23", 5000, "conversa"), ("192.168.0.10", 5001, "jogo")]:
+    print("%s:%d -> %s sai como %s:%d" % (ip, porta, destino, publico, sair(ip, porta, destino)))
+print("resposta em 40002 vai para", voltar(40002))
+print("visita em 55555:", voltar(55555))
+```
+
+Dois aparelhos usaram a mesma porta 5000, e não houve confusão. E a última linha mostra um efeito colateral: quem vem de fora **sem ser chamado** não entra. Para um servidor em casa, é preciso abrir a porta à mão (redirecionamento).
+
+Não confunda com segurança completa: quem você **chama** consegue responder o que quiser.
+
+## Dois NATs
+
+Muitos provedores põem **outro** NAT na rua inteira (CGNAT). Aí, nem abrindo a porta do seu roteador alguém chega. É a causa de muito "não consigo hospedar o jogo".
+
+## IPv6: endereço para todos
+
+O IPv4 tem 32 bits: 4,3 bilhões, já esgotados. O IPv6 tem **128**:
+
+```python rodar
+print("IPv4:", 2 ** 32)
+print("IPv6:", 2 ** 128)
+def encurtar(ip):
+    partes = [p.lstrip("0") or "0" for p in ip.split(":")]
+    melhor, ini = 0, -1
+    for i in range(8):
+        n = 0
+        while i + n < 8 and partes[i + n] == "0": n += 1
+        if n > melhor: melhor, ini = n, i
+    if melhor < 2: return ":".join(partes)
+    return ":".join(partes[:ini]) + "::" + ":".join(partes[ini + melhor:])
+for ip in ["2001:0db8:0000:0000:0000:0000:0000:0001", "fe80:0000:0000:0000:02aa:00ff:fe28:9c5a", "0000:0000:0000:0000:0000:0000:0000:0001"]:
+    print(ip, "=", encurtar(ip))
+```
+
+O `::` esconde uma sequência de zeros e só pode aparecer **uma** vez.
+
+Com IPv6, cada aparelho tem o seu endereço público, e o NAT some. Quem protege passa a ser o **firewall**, de propósito, e não por acaso.
+
+```ligar O endereço e o que ele é
+192.168.0.23 = privado, da rede de casa
+127.0.0.1 = eu mesmo
+169.254.10.4 = não consegui um endereço
+fe80::1 = IPv6 que só vale no enlace local
+8.8.8.8 = público
+```
+
+```classificar O endereço circula na internet?
+Público: 8.8.8.8; 200.17.40.5; 2001:4860:4860::8888
+Só local: 10.0.0.7; 172.16.5.1; 192.168.1.1
+```
+
+?? Dois computadores na mesma rede têm o IP 192.168.0.50. O que acontece, e como apareceu isso?
+== Os dois brigam: ora um funciona, ora outro.
+== Alguém pôs o endereço à mão, dentro da faixa que o DHCP distribui. Reserve o endereço no roteador ou use um fora da faixa.
+
+? O NAT distingue os aparelhos da casa usando
++ a porta anotada em uma tabela
+- o nome do aparelho
+- a cor do cabo
+- a velocidade
+= Cada conversa sai por uma porta pública diferente.
+? Um endereço 169.254.x.x indica que
++ o aparelho não recebeu endereço do DHCP
+- a internet está rápida
+- o aparelho é um servidor
+- o IPv6 está ligado
+= Ele se deu um endereço por conta própria.
+? No IPv6, o "::" representa
++ uma sequência de grupos de zeros
+- um erro de digitação
+- o fim do endereço
+- a porta
+= Só pode ser usado uma vez, para não haver dúvida.
+
+# Muralhas e túneis: firewall, VPN e TLS @12
+O café tem Wi-Fi grátis. Quem mais está ouvindo? Que portas do seu computador estão abertas? A segurança de redes tem três ferramentas principais, e cada uma protege de uma coisa **diferente**.
+
+## Firewall: a lista da portaria
+
+Regras lidas **de cima para baixo**, e vale a primeira que combina. A última deve ser "negar o resto":
+
+```python rodar
+regras = [("negar",    "10.0.9.",  None, "visitantes não acessam nada interno"),
+          ("permitir", "10.0.",    443,  "site interno"),
+          ("permitir", "10.0.5.",  22,   "só a equipe técnica entra nos servidores"),
+          ("negar",    "",         None, "o que não está escrito é proibido")]
+def decidir(origem, porta):
+    for acao, rede, p, motivo in regras:
+        if origem.startswith(rede) and p in (None, porta): return acao + " (" + motivo + ")"
+for origem, porta in [("10.0.3.7", 443), ("10.0.5.2", 22), ("10.0.3.7", 22), ("10.0.9.8", 443), ("200.1.2.3", 443)]:
+    print("%s porta %3d: %s" % (origem + " " * (10 - len(origem)), porta, decidir(origem, porta)))
+```
+
+Troque a ordem das duas primeiras, e os visitantes entram. É o erro número um.
+
+Firewalls com **estado** lembram quem começou a conversa: a resposta ao que você pediu entra; uma visita, não.
+
+## TLS: o envelope lacrado
+
+O cadeado do navegador garante três coisas: ninguém **lê**, ninguém **altera**, e o servidor é **quem diz ser**.
+
+```passos O aperto de mão do TLS 1.3
+navegador -> servidor: "olá; falo estas cifras; aqui está minha metade da chave"
+> Já manda a parte da troca de chaves, para ganhar tempo.
+---
+servidor -> navegador: "olá; minha metade; meu certificado; assinado"
+> Com as duas metades, os dois calculam a mesma chave, que nunca viajou.
+---
+navegador confere o certificado
+> É deste endereço? Está no prazo? Quem assinou é de confiança?
+---
+os dois: conversa cifrada
+> Uma ida e volta só. Na versão anterior, eram duas.
+```
+
+O cadeado **não** diz que o site é honesto. Um golpista também consegue certificado para `banco-seguro-atualiza.com`.
+
+## VPN: um túnel
+
+A VPN cria um caminho cifrado até outra rede, e o seu computador passa a agir como se estivesse **lá**. Serve para acessar a rede da empresa de casa e para não confiar no Wi-Fi do café. Não deixa ninguém anônimo: só troca quem enxerga, do dono do café para o dono da VPN.
+
+```classificar Quem resolve?
+Firewall: impedir que a internet acesse a impressora; separar a rede dos visitantes
+TLS: a senha não ser lida no caminho; ter certeza de que o site é o do banco
+VPN: usar o sistema interno da faculdade em casa; ligar duas filiais pela internet
+```
+
+## Separar em pedaços
+
+A câmera barata e o servidor de notas não deveriam estar na mesma rede. **VLANs** dividem um mesmo switch em redes isoladas. Se um lado for invadido, o outro continua inteiro.
+
+A ideia atual, **confiança zero**, vai além: estar "dentro" não dá direito a nada. Cada acesso é conferido, pela pessoa, pelo aparelho e pelo pedido.
+
+```ligar O ataque e a defesa
+escutar o Wi-Fi do café = TLS
+site falso com o endereço parecido = conferir o endereço e o certificado
+varrer portas abertas = firewall que nega por padrão
+aparelho invadido que ataca os vizinhos = separar em redes
+enxurrada de pedidos = filtragem no provedor ou em uma rede de distribuição
+```
+
+?? O navegador avisa "certificado inválido" no site da sua escola, no Wi-Fi do aeroporto. Você continua?
+== Não. Pode ser alguém no meio, com um certificado falso. Tente pelos dados do celular.
+== Se lá o aviso some, era a rede. Se continua, o certificado da escola venceu: avise-os.
+
+? Em uma lista de regras de firewall, vale
++ a primeira regra que combina
+- a última sempre
+- a mais curta
+- a média delas
+= Por isso a ordem importa.
+? Um site golpista também pode mostrar o cadeado do HTTPS, porque o cadeado
++ só garante a cifra e o endereço, e não a honestidade do dono
+- é um desenho que qualquer página pode copiar para o seu texto
+- só aparece nos sites que ainda não foram denunciados
+- confere os preços, mas não confere as entregas
+= Um certificado prova que o endereço é aquele. Leia o endereço com atenção.
+? Uma VPN
++ leva o tráfego por um túnel cifrado até outra rede
+- deixa a pessoa completamente anônima
+- acelera qualquer internet
+- substitui o antivírus
+= Quem opera a outra ponta passa a ver o tráfego.
+
+# Falar pela rede com o seu programa: sockets @13
+Todo aplicativo que "se conecta" faz, no fundo, as mesmas seis chamadas. São as de 1983, e o jogo de celular de ontem ainda as usa. Entender os **sockets** tira o mistério de metade dos erros de rede.
+
+## As duas pontas
+
+Um socket é um ponto de conversa: endereço **e** porta.
+
+```python
+import socket
+servidor = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+servidor.bind(("0.0.0.0", 5000))
+servidor.listen()
+while True:
+    cliente, endereco = servidor.accept()
+    pedido = cliente.recv(1024)
+    cliente.sendall(b"ola, " + pedido)
+    cliente.close()
+```
+
+```ordenar texto A vida de um servidor TCP
+Criar o socket
+Prender a um endereço e porta (bind)
+Começar a escutar (listen)
+Aceitar uma conexão (accept)
+Receber e responder
+Fechar a conexão e aceitar a próxima
+```
+
+`0.0.0.0` quer dizer "por qualquer placa de rede". Se usar `127.0.0.1`, só o próprio computador entra: é a resposta para "funciona aqui e não no celular".
+
+## TCP é um cano, e não um correio
+
+Você envia "OLA" e depois "MUNDO". O outro lado pode receber "OLAMU" e depois "NDO". O TCP garante os **bytes** em ordem, e não onde cada mensagem começa. É o erro de rede mais comum de quem começa.
+
+A solução é combinar um **formato**: o tamanho na frente, ou um separador no fim:
+
+```python rodar
+import random
+random.seed(5)
+def empacotar(texto):
+    b = texto.encode()
+    return bytes([len(b) >> 8, len(b) & 255]) + b
+class Leitor:
+    def __init__(self): self.sobra = b""
+    def chegou(self, pedaco):
+        self.sobra += pedaco
+        prontas = []
+        while len(self.sobra) >= 2:
+            n = self.sobra[0] << 8 | self.sobra[1]
+            if len(self.sobra) < 2 + n: break
+            prontas.append(self.sobra[2:2 + n].decode())
+            self.sobra = self.sobra[2 + n:]
+        return prontas
+fluxo = empacotar("andar 30") + empacotar("girar 90 à direita") + empacotar("parar")
+leitor, i = Leitor(), 0
+while i < len(fluxo):
+    n = random.randint(1, 12)
+    print("chegaram %2d bytes -> mensagens: %s" % (len(fluxo[i:i + n]), leitor.chegou(fluxo[i:i + n])))
+    i += n
+```
+
+Não importa como a rede corte: as mensagens saem inteiras.
+
+## UDP: cartões-postais
+
+No UDP, cada envio é uma mensagem inteira, que pode se perder ou chegar fora de ordem. Bom para a posição de um jogador: se uma se perde, a próxima já é mais nova.
+
+```classificar TCP ou UDP?
+TCP: enviar um arquivo; mensagens de bate-papo; comandos que não podem sumir
+UDP: posição do robô 50 vezes por segundo; voz ao vivo; descobrir aparelhos na rede local
+```
+
+## Muitos ao mesmo tempo
+
+O exemplo atende **um** por vez. Três saídas: uma thread por cliente; um laço que vigia todos (`select`, ou `asyncio`); ou vários processos. A segunda aguenta milhares, porque quase todos estão apenas esperando.
+
+## Mensagens de erro, traduzidas
+
+```ligar O erro e o que costuma ser
+conexão recusada = a máquina existe, e ninguém escuta nessa porta
+tempo esgotado = firewall no caminho, ou endereço errado
+endereço já em uso = outro programa, ou o anterior, ainda segura a porta
+conexão encerrada pelo outro lado = o servidor caiu ou desistiu
+```
+
+Repare na diferença entre as duas primeiras: **recusada** é uma resposta rápida e boa notícia. **Tempo esgotado** é silêncio.
+
+## WebSocket
+
+Páginas não abrem sockets comuns, por segurança. O **WebSocket** começa como um pedido HTTP e vira um canal de duas mãos. É o que placares ao vivo e jogos no navegador usam, e ele já entrega **mensagens** inteiras.
+
+?? O robô obedece por Wi-Fi, mas às vezes executa dois comandos grudados: "andar 30parar". Onde está o erro?
+== Quem recebe supôs que cada `recv` é um comando. O TCP juntou dois.
+== Ponha um fim de linha em cada comando e só processe linhas completas.
+
+? O TCP garante que
++ os bytes chegam em ordem, sem dizer onde cada mensagem termina
+- cada envio chega em um recebimento separado
+- a conexão nunca cai
+- a mensagem é secreta
+= É preciso combinar um formato para separá-las.
+? O erro "conexão recusada" normalmente quer dizer que
++ a máquina respondeu, mas nenhum programa escuta naquela porta
+- a internet acabou
+- a senha está errada
+- o arquivo é grande demais
+= Se fosse bloqueio silencioso, o tempo se esgotaria.
+? Um servidor preso a 127.0.0.1
++ só aceita conexões do próprio computador
+- aceita conexões de qualquer lugar
+- funciona só com UDP
+- não pode ser iniciado
+= Para a rede, usa-se 0.0.0.0 ou o IP da placa.
 
 # Projeto: planejar a rede de uma escola
 > Endereçamento, Equipamentos, Roteamento

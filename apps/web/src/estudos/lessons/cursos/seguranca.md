@@ -195,7 +195,7 @@ O GCM exige um número (*nonce*) que **nunca se repete** com a mesma chave. Repe
 = São 26! chaves, mas o padrão da língua entrega a resposta.
 ? Qual destas é uma boa prática?
 + Usar uma biblioteca conhecida com AES em modo GCM
-- Criar um algoritmo próprio e mantê-lo em segredo
+- Criar um algoritmo próprio e mantê-lo em segredo absoluto
 - Usar AES em modo ECB
 - Reutilizar o mesmo nonce para simplificar
 = Algoritmos caseiros e nonces repetidos estão entre as causas mais comuns de falhas.
@@ -413,7 +413,7 @@ Ao comparar resumos secretos, use a comparação de tempo constante da bibliotec
 + É lento de propósito, o que encarece testar bilhões de tentativas
 - É mais rápido
 - Gera resumos menores
-- É mais rápido, o que permite atender mais logins ao mesmo tempo
+- É mais rápido, o que permite atender mais logins ao mesmo tempo no servidor
 = Rapidez é qualidade para conferir arquivos e defeito para proteger senhas.
 ? Qual senha resiste mais a tentativas automáticas?
 + Seis palavras sorteadas ao acaso
@@ -988,6 +988,317 @@ O dado que você não coleta não vaza. Precisa mesmo da data de nascimento, ou 
 - Um programa só pode usar um número limitado de bibliotecas de cada vez
 = Quanto mais peças, mais lugares por onde algo malicioso pode entrar.
 
+# Pensar como quem ataca: modelo de ameaças @11
+Trancar a porta da frente com três cadeados e deixar a janela aberta. Acontece em casa e em software. Antes de escolher defesas, desenhe o sistema e pergunte: **quem** quer **o quê**, e **por onde** entraria?
+
+## Quatro perguntas
+
+O **modelo de ameaças** cabe em uma folha:
+
+1. O que estamos construindo?
+2. O que pode dar errado?
+3. O que vamos fazer a respeito?
+4. Ficou bom o bastante?
+
+Faça **antes** de programar. Mudar um desenho custa uma borracha.
+
+## Desenhar os limites de confiança
+
+Marque no desenho cada lugar em que um dado passa de um lado **menos** confiável para um mais confiável: do navegador para o servidor, do servidor para o banco, de um serviço de fora para dentro. É ali que se confere tudo.
+
+O erro mais comum: confiar no navegador. O botão está escondido, o campo está bloqueado, o preço veio da página. Tudo isso o usuário pode mudar com duas teclas.
+
+## STRIDE: uma lista para não esquecer
+
+A Microsoft organizou as ameaças em seis letras:
+
+```ligar A ameaça e a defesa principal
+fingir ser outro (S) = autenticação
+alterar dados (T) = assinatura e controle de acesso
+negar que fez (R) = registro confiável
+vazar informação (I) = cifra e permissões
+derrubar o serviço (D) = limites e folga
+ganhar poderes (E) = autorização no servidor
+```
+
+Passe cada seta do desenho por essas seis perguntas. É chato e funciona.
+
+## O que tratar primeiro
+
+$ risco ≈ chance × estrago
+
+```python rodar
+ameacas = [("senha fraca de um administrador", 4, 5), ("aluno vê a nota de outro trocando o número no endereço", 5, 4),
+           ("incêndio no servidor", 1, 5), ("alguém adivinha a cor favorita", 5, 1), ("biblioteca com falha conhecida", 4, 4)]
+for nome, chance, dano in sorted(ameacas, key=lambda a: -a[1] * a[2]):
+    r = chance * dano
+    print("%2d %s %s" % (r, "TRATAR JÁ " if r >= 16 else "planejar  " if r >= 5 else "aceitar   ", nome))
+```
+
+A segunda linha tem nome: **referência direta insegura**. O endereço `/notas/1041` vira `/notas/1042`, e aparece a nota do colega. O servidor conferiu quem você é e **esqueceu** de conferir se aquilo é seu. É a falha mais comum da web, e nenhum firewall a percebe.
+
+## Respostas possíveis
+
+```classificar O que fizemos com o risco?
+Reduzir: exigir dois fatores dos administradores; limitar tentativas de senha
+Eliminar: parar de guardar o CPF, que ninguém usava; apagar a função de envio de arquivos que ninguém pede
+Transferir: contratar um serviço de pagamento; fazer um seguro
+Aceitar: registrar que o risco é pequeno e quem decidiu; rever no ano que vem
+```
+
+O segundo é o melhor de todos. Dado que você **não tem** não vaza.
+
+## Camadas
+
+Nenhuma defesa é perfeita. A **defesa em profundidade** supõe que a primeira vai falhar: senha forte, **e** segundo fator, **e** permissões mínimas, **e** registro, **e** alguém que olha o registro.
+
+```ordenar texto Uma sessão de uma hora com a equipe
+Desenhar o sistema em um quadro
+Marcar os limites de confiança
+Passar cada seta pelas seis letras
+Dar nota de chance e estrago
+Escolher as cinco maiores e um responsável para cada
+Marcar a data para rever
+```
+
+?? Um sistema de provas on-line: o cronômetro roda no navegador, e o servidor aceita a hora que ele manda. Que ameaça é essa, e qual é a cura?
+== Alterar dados: basta mudar o relógio ou o valor enviado.
+== O servidor guarda a hora de **início** e compara com a sua hora ao receber. O cronômetro da tela é só um enfeite útil.
+
+? Um limite de confiança é o ponto em que
++ um dado passa de uma parte menos confiável para outra mais confiável
+- a senha expira
+- o sistema é desligado
+- termina o contrato
+= É onde a conferência não pode faltar.
+? Trocar o número no endereço e ver dados de outra pessoa mostra que faltou
++ conferir no servidor se a pessoa pode ver aquele item
+- criptografar o disco
+- uma senha mais longa
+- um antivírus
+= Autenticar não basta: é preciso autorizar cada acesso.
+? A forma mais completa de tratar um risco com dados pessoais é
++ não coletar o que não é necessário
+- escondê-los em outra pasta
+- cobrar mais caro
+- avisar no rodapé
+= O que não existe não pode vazar.
+
+# Investigar um incidente @12
+São 3h, e o servidor está mandando dados para um endereço desconhecido. O instinto manda desligar tudo. Isso pode apagar as provas e avisar o invasor. Existe um roteiro para a pior noite do ano, e ele se escreve **antes** dela.
+
+## As fases
+
+```ordenar texto Resposta a incidentes
+Preparar: contatos, cópias, registros e treino
+Detectar: um alerta, uma reclamação, algo estranho
+Conter: impedir que se espalhe
+Erradicar: tirar o invasor e a porta por onde entrou
+Recuperar: voltar ao normal, vigiando de perto
+Aprender: uma reunião sem culpados
+```
+
+**Conter** não é formatar. É isolar a máquina da rede, trocar as senhas e chaves, e guardar uma **cópia** do disco e da memória para estudo.
+
+## Ler os rastros
+
+O registro (*log*) conta a história, se alguém o guardou fora da máquina invadida:
+
+```python rodar
+log = """02:11 187.4.2.9 login falhou ana
+02:11 187.4.2.9 login falhou bruno
+02:11 187.4.2.9 login falhou carla
+02:12 187.4.2.9 login falhou davi
+02:12 187.4.2.9 login ok elisa
+02:14 187.4.2.9 baixou relatorio_alunos.csv
+08:03 10.0.0.5 login falhou ana
+08:03 10.0.0.5 login ok ana""".split("\n")
+falhas, alvos = {}, {}
+for l in log:
+    hora, ip, acao, resto = l.split(" ", 3)
+    if resto.startswith("falhou"):
+        falhas[ip] = falhas.get(ip, 0) + 1
+        alvos.setdefault(ip, set()).add(resto.split()[1])
+    if resto.startswith("ok") and len(alvos.get(ip, ())) >= 3:
+        print("ALERTA %s: %s tentou %d contas e entrou em '%s'" % (hora, ip, len(alvos[ip]), resto.split()[1]))
+print("falhas por endereço:", sorted(falhas.items()))
+```
+
+Uma senha em **muitas** contas: isso é *password spraying*. Bloquear a conta depois de cinco erros não pega, porque cada conta errou uma vez só. É preciso olhar o conjunto.
+
+A Ana, às 8h, só errou a digitação. Bons alertas distinguem os dois casos. Um que toca toda hora é desligado, e aí o próximo é o de verdade.
+
+## Provas que valem
+
+Se o caso for à polícia ou à justiça:
+
+- trabalhe em uma **cópia**, nunca no original;
+- calcule o **hash** do disco na hora e anote;
+- registre quem pegou, quando e o que fez (cadeia de custódia).
+
+```python rodar
+import hashlib
+def resumo(b):
+    h = hashlib.sha256(b).digest()
+    return "".join("%02x" % x for x in h)[:20]
+original = b"conteudo do disco apreendido"
+print("na apreensão:     ", resumo(original))
+print("na perícia, igual:", resumo(b"conteudo do disco apreendido") == resumo(original))
+print("mexeram em 1 byte:", resumo(b"conteudo do disco apreendidO"))
+```
+
+## Contar
+
+Se vazaram dados pessoais com risco, a LGPD manda **comunicar** a autoridade (ANPD) e as pessoas, em prazo curto. Um bom aviso diz o que houve, que dados, o que você está fazendo e o que a pessoa deve fazer. Esconder custa mais: a notícia chega de qualquer jeito, e chega pior.
+
+```classificar Fazer na hora ou evitar?
+Fazer: isolar a máquina da rede; anotar cada ação com o horário; trocar as chaves de acesso
+Evitar: formatar antes de copiar; discutir o caso no e-mail que pode estar invadido; pagar o resgate sem falar com ninguém
+```
+
+## Sequestro de dados
+
+O **ransomware** cifra tudo e pede resgate. Pagar não garante a chave e financia o próximo golpe. Quem tem uma cópia **fora do alcance** da rede, testada, perde um dia. Quem não tem perde a empresa.
+
+## Aprender sem caçar culpados
+
+"O estagiário clicou no link" não é causa, é onde a história começa. Por que um clique bastou? Por que aquela conta tinha tanto poder? Por que demoramos seis horas para perceber? As respostas viram tarefas com dono e prazo.
+
+```ligar O que se mede e o que revela
+tempo até detectar = se alguém está olhando
+tempo até conter = se há plano e contatos
+quantas máquinas foram alcançadas = se a rede está dividida
+mesmo erro duas vezes = se a reunião serviu para algo
+```
+
+?? A equipe achou o invasor, tirou o programa malicioso e voltou ao ar. Dois dias depois, ele estava lá de novo. O que faltou?
+== Fechar a **porta**: a falha de entrada, ou uma senha roubada que continuou valendo.
+== Procure também contas novas, tarefas agendadas e chaves deixadas para voltar.
+
+? Conter um incidente significa, em primeiro lugar,
++ impedir que ele se espalhe, preservando as provas
+- formatar todas as máquinas
+- publicar nas redes sociais
+- demitir o responsável
+= A erradicação vem depois.
+? Uma mesma origem que erra uma vez em centenas de contas diferentes sugere
++ tentativa de uma senha comum em muitas contas
+- um usuário distraído
+- um defeito no teclado
+- uma cópia de segurança
+= O bloqueio por conta não percebe; é preciso olhar por origem.
+? O hash calculado na apreensão do disco serve para
++ provar que ele não foi alterado depois
+- acelerar a leitura
+- recuperar arquivos apagados
+- descobrir a senha
+= Qualquer mudança produz outro resumo.
+
+# Privacidade por dentro da técnica @13
+Uma empresa publicou dados "anônimos" de saúde, sem nomes. Uma pesquisadora, Latanya Sweeney, cruzou com a lista de eleitores e achou o prontuário do **governador** do estado. Bastaram três coisas: CEP, data de nascimento e sexo. Tirar o nome não é anonimizar.
+
+## Quem é único
+
+Sweeney estimou que esses três dados identificam a maioria da população dos Estados Unidos. Veja como a combinação estreita:
+
+```python rodar
+pessoas = [("49000", 1990, "F"), ("49000", 1990, "F"), ("49000", 1984, "M"), ("49010", 1984, "M"), ("49010", 1984, "M"),
+           ("49010", 1971, "F"), ("49000", 1992, "F"), ("49020", 1988, "M"), ("49020", 1981, "M"), ("49010", 1975, "F")]
+def menor_grupo(chave):
+    c = {}
+    for p in pessoas: c[chave(p)] = c.get(chave(p), 0) + 1
+    return min(c.values()), sum(1 for v in c.values() if v == 1)
+def mostrar(nome, chave): print("%s menor grupo %d, pessoas únicas %d" % ((nome + " " * (34 - len(nome)),) + menor_grupo(chave)))
+mostrar("só o sexo", lambda p: p[2])
+mostrar("CEP e sexo", lambda p: (p[0], p[2]))
+mostrar("CEP, ano e sexo", lambda p: p)
+mostrar("região, década e sexo", lambda p: (p[0][:3], p[1] // 10 if p[1] >= 1980 else "antes", p[2]))
+```
+
+A última linha **generaliza**: CEP vira região, ano vira década. Uma tabela é **k-anônima** se cada pessoa se confunde com ao menos outras k − 1. Mesmo assim, se todos do grupo têm a mesma doença, o segredo vazou.
+
+## Os nomes certos
+
+```ligar O termo e o que significa
+anonimizar = não há mais como voltar à pessoa
+pseudonimizar = trocar o nome por um código, com a chave guardada
+generalizar = trocar 37 anos por "30 a 39"
+suprimir = apagar as linhas raras demais
+minimizar = nem coletar
+```
+
+Para a LGPD, o pseudônimo **ainda é** dado pessoal. E o hash do CPF também: são só 100 bilhões de possibilidades, e uma placa de vídeo testa todas em pouco tempo.
+
+## Privacidade diferencial
+
+A ideia mais forte: somar um **ruído** calculado, de forma que a presença ou a ausência de **uma** pessoa quase não mude o resultado. É usada no censo dos Estados Unidos e em celulares.
+
+Uma versão que dá para fazer com uma moeda. Pergunta delicada: "você já colou em prova?".
+
+```passos A resposta com moeda
+jogue a moeda em segredo: deu cara? Diga a verdade.
+> Metade das respostas é sincera.
+---
+deu coroa? Jogue de novo: cara diz SIM, coroa diz NÃO.
+> A outra metade é puro acaso.
+---
+alguém respondeu SIM
+> Pode ter sido a moeda. Ninguém pode acusá-lo.
+---
+total de SIM = metade da verdade + um quarto
+> Com muita gente, a conta desfaz o ruído.
+```
+
+```python rodar
+import random
+random.seed(10)
+def pesquisa(n, verdade=0.30):
+    sim = 0
+    for _ in range(n):
+        colou = random.random() < verdade
+        sim += colou if random.random() < 0.5 else random.random() < 0.5
+    return 2 * (sim / n - 0.25)
+for n in [50, 1000, 20000]: print("com %5d pessoas, estimo %.0f%% (a verdade é 30%%)" % (n, 100 * pesquisa(n)))
+```
+
+Cada resposta é inútil sozinha, e o **conjunto** é preciso. Com 50 pessoas, não funciona: privacidade custa quantidade.
+
+## Rastros que ninguém vê
+
+A foto leva o local e o aparelho. O navegador tem uma combinação de tela, fontes e versão que costuma ser única. Um arquivo do Word guarda o autor.
+
+```classificar É dado pessoal?
+Sim: o endereço IP ligado a uma conta; a placa do carro; a gravação da voz; o código que substitui o nome
+Não: a média de idade da cidade; quantas pessoas visitaram o site no mês; a temperatura da sala
+```
+
+## Projetar com privacidade
+
+Padrão de fábrica **fechado**; prazo para apagar; cada pessoa pode ver, corrigir, levar e excluir o que é seu; quem acessa fica registrado. E a pergunta que poupa trabalho: **para que** precisamos disto?
+
+?? A escola quer publicar as notas por número de matrícula, "para proteger os nomes". Protege?
+== Não. Os colegas conhecem as matrículas, e a ordem costuma ser alfabética.
+== Cada aluno deve ver só a sua, entrando com a própria conta. Para o público, a média e a distribuição da turma.
+
+? Trocar os nomes por códigos, guardando a tabela de correspondência, é
++ pseudonimizar, e os dados continuam pessoais
+- anonimizar
+- criptografar a internet
+- apagar os dados
+= Quem tem a tabela volta à pessoa.
+? Uma tabela k-anônima com k = 5 garante que
++ cada pessoa se confunde com pelo menos outras quatro
+- há cinco colunas
+- só cinco pessoas foram ouvidas
+- ninguém sabe a senha
+= Considerando as colunas que poderiam identificá-la.
+? A privacidade diferencial protege as pessoas
++ acrescentando um ruído controlado aos resultados
+- escondendo o banco de dados
+- proibindo estatísticas
+- usando senhas maiores
+= A participação de uma pessoa quase não altera o que se publica.
+
 # Desafio final: uma investigação
 > Ataques, Hash, Criptografia, Conceitos
 Hora de juntar tudo num caso fictício. Você é chamado porque "algo estranho aconteceu" no sistema de uma escola. Resolva por etapas, tentando responder antes de ler.
@@ -1110,7 +1421,7 @@ Faça o OWASP Juice Shop no seu computador, participe de um CTF (há vários par
 = Comparando com uma cópia guardada fora, vê-se onde a cadeia quebra.
 ? Antes de corrigir o sistema invadido, deve-se
 + preservar cópias dos registros e dos dados
-- apagar os registros para liberar espaço
+- apagar os registros antigos para liberar espaço
 - publicar os nomes dos suspeitos
 - reiniciar tudo imediatamente
 = Sem evidências, não se descobre a causa, e ela pode se repetir.

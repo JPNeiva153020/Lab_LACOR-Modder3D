@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { Award, BookOpen, Briefcase, ChartColumn, Check, CloudOff, Code2, FlaskConical, House, ListChecks, LoaderCircle, Moon, Sun, Timer, Users, type LucideIcon } from 'lucide-react';
+import { Award, BookOpen, Briefcase, CalendarDays, ChartColumn, Check, CloudOff, Code2, FlaskConical, House, ListChecks, LoaderCircle, Moon, NotebookPen, Repeat, Search, Sun, Timer, Users, type LucideIcon } from 'lucide-react';
 import { Logo } from '../components/Logo.js';
 import { cloudAvailable } from '../cloud/config.js';
 import { device, visitorOf } from '../cloud/visitor.js';
@@ -12,9 +12,13 @@ const page = <K extends string>(load: () => Promise<Record<K, () => React.ReactN
 const PAGES: Record<string, { label: string; icon: LucideIcon; view: React.LazyExoticComponent<() => React.ReactNode> }> = {
   '': { label: 'Painel', icon: House, view: page(() => import('./pages/HomePage.js'), 'HomePage') },
   materias: { label: 'Matérias', icon: BookOpen, view: page(() => import('./pages/SubjectPage.js'), 'SubjectPage') },
+  revisao: { label: 'Revisão do dia', icon: Repeat, view: page(() => import('./pages/ReviewPage.js'), 'ReviewPage') },
+  plano: { label: 'Plano de estudo', icon: CalendarDays, view: page(() => import('./pages/PlanPage.js'), 'PlanPage') },
   treino: { label: 'Treinar questões', icon: ListChecks, view: page(() => import('./pages/Train.js'), 'Train') },
   codigo: { label: 'Treinar código', icon: Code2, view: page(() => import('./pages/CodePage.js'), 'CodePage') },
   simulado: { label: 'Simulados', icon: Timer, view: page(() => import('./pages/ExamPage.js'), 'ExamPage') },
+  caderno: { label: 'Caderno', icon: NotebookPen, view: page(() => import('./pages/NotebookPage.js'), 'NotebookPage') },
+  busca: { label: 'Buscar', icon: Search, view: page(() => import('./pages/SearchPage.js'), 'SearchPage') },
   medalhas: { label: 'Medalhas', icon: Award, view: page(() => import('./pages/MedalsPage.js'), 'MedalsPage') },
   mercado: { label: 'Mercado', icon: Briefcase, view: page(() => import('./pages/CareerPage.js'), 'CareerPage') },
   professor: { label: 'Professor', icon: Users, view: page(() => import('./pages/TeacherPage.js'), 'TeacherPage') },

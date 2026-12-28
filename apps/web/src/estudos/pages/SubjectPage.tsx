@@ -11,7 +11,7 @@ import type { Course } from '../lessons/parse.js';
 import { lessonsDone } from '../progress.js';
 import { useStudyStore } from '../store.js';
 import { Bar, CARD, PLAIN, PRIMARY, Title, go, useRoute } from '../ui.js';
-import { SubjectGrid } from './HomePage.js';
+import { DegreeSelect, SubjectGrid } from './Degree.js';
 import { Inline, LessonPage } from './LessonPage.js';
 
 const Back = ({ to, children }: { to: string; children: string }) => (
@@ -41,10 +41,10 @@ function Overview({ id, course }: { id: SubjectId; course: Course | null }) {
               {done} de {lessons.length} aulas terminadas. O curso todo leva cerca de {Math.max(1, Math.round(minutes / 60))} horas.
             </p>
             <ol className="rounded-lg bg-panel divide-y divide-line overflow-hidden">
-              {lessons.map(({ title, minutes: m }, i) => (
+              {lessons.map(({ id: n, title, minutes: m }, i) => (
                 <li key={title}>
-                  <a href={`#/materias/${id}/${i + 1}`} data-testid={`lesson-${i + 1}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-raised">
-                    {isDone(study, 'aula', `${id}:${i + 1}`) ? <Check aria-label="Terminada" className="w-5 h-5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-5 h-5 text-ink-3 shrink-0" />}
+                  <a href={`#/materias/${id}/${n}`} data-testid={`lesson-${n}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-raised">
+                    {isDone(study, 'aula', `${id}:${n}`) ? <Check aria-label="Terminada" className="w-5 h-5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-5 h-5 text-ink-3 shrink-0" />}
                     <span className="w-5 text-right text-[14px] text-ink-2 tabular-nums">{i + 1}</span>
                     <span className="flex-1 text-[16px] font-medium">{title}</span>
                     <span className="text-[13px] text-ink-2 tabular-nums whitespace-nowrap">{m} min</span>
@@ -167,7 +167,7 @@ function useCourse(id: SubjectId): { course: Course | null; failed: boolean; ret
 
 function Subject({ id, n }: { id: SubjectId; n: number }) {
   const { course, failed, retry } = useCourse(id);
-  if (!(Number.isInteger(n) && n >= 1 && n <= OUTLINE[id].length)) return <Overview id={id} course={course} />;
+  if (!OUTLINE[id].some((l) => l.id === n)) return <Overview id={id} course={course} />;
   if (course) return <LessonPage key={`${id}:${n}`} id={id} n={n} course={course} />;
   if (!failed) return <p className="text-[15px] text-ink-2">Abrindo a aula…</p>;
   return (
@@ -186,7 +186,7 @@ export function SubjectPage() {
   if (!isSubject(id))
     return (
       <>
-        <Title lead={`${SUBJECTS.length} matérias e ${SUBJECTS.reduce((sum, s) => sum + OUTLINE[s.id].length, 0)} aulas, com questões e uma prova no fim de cada matéria.`}>Matérias</Title>
+        <Title lead={`${SUBJECTS.length} matérias e ${SUBJECTS.reduce((sum, s) => sum + OUTLINE[s.id].length, 0)} aulas, com questões e uma prova no fim de cada matéria.`} side={<DegreeSelect />}>Matérias</Title>
         <SubjectGrid />
       </>
     );

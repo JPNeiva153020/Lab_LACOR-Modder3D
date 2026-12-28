@@ -5,6 +5,8 @@ import { RemoteError } from '../cloud/remoteError.js';
 import { loadUser } from '../cloud/session.js';
 import type { Question } from './bank/types.js';
 import { EMPTY, NOTHING, hasPending, isDone, merge, today, withAnswer, type Certificate, type Day, type DoneKind, type Exam, type Pending, type Study } from './data.js';
+import { isDegree, type CourseId } from './bank/grades.js';
+import { schedule, type Card } from './review.js';
 
 interface Saved {
   device: string;
@@ -17,19 +19,28 @@ interface Saved {
   seen: string[];
   /** Códigos escritos, por exercício e linguagem. */
   code: Record<string, string>;
-  /** Anotações de cada aula, por matéria:número. */
-  notes: Record<string, string>;
+  /** Curso, plano, anotações e cartões: chave -> [instante, valor]. Vai para a conta. */
+  vault: Vault;
+  /** Chaves do cofre que ainda não subiram. */
+  dirty: string[];
+  /** Formato antigo das anotações, antes do cofre. */
+  notes?: Record<string, string>;
 }
+export type Vault = Record<string, [at: number, value: unknown]>;
 
 export const user = loadUser();
 const KEY = `lacor_estudos_${user?.id ?? 'local'}`;
-const fresh = (): Saved => ({ device: crypto.randomUUID(), study: EMPTY, queue: NOTHING, sent: null, wrong: [], seen: [], code: {}, notes: {} });
+const fresh = (): Saved => ({ device: crypto.randomUUID(), study: EMPTY, queue: NOTHING, sent: null, wrong: [], seen: [], code: {}, vault: {}, dirty: [] });
 let memory: Saved | null = null;
+function upgrade({ notes, ...s }: Saved): Saved {
+  const old = Object.entries(notes ?? {}).filter(([item, text]) => text && !s.vault[`note:${item}`]);
+  return { ...s, vault: { ...s.vault, ...Object.fromEntries(old.map(([item, text]) => [`note:${item}`, [Date.now(), text]])) }, dirty: [...s.dirty, ...old.map(([item]) => `note:${item}`)] };
+}
 
 function read(): Saved {
   try {
     const text = localStorage.getItem(KEY);
-    if (text) return { ...fresh(), ...(JSON.parse(text) as Partial<Saved>) };
+    if (text) return upgrade({ ...fresh(), ...(JSON.parse(text) as Partial<Saved>) });
   } catch {
     // Armazenamento bloqueado ou estragado: usa o que está na memória
   }
@@ -54,12 +65,12 @@ interface State {
   wrong: string[];
   seen: string[];
   code: Record<string, string>;
-  notes: Record<string, string>;
+  vault: Vault;
   sync: Sync;
   ready: boolean;
   profile: CloudProfile | null;
 }
-const show = (s: Saved) => ({ study: merge(s.study, s.sent, s.queue), wrong: s.wrong, seen: s.seen, code: s.code, notes: s.notes });
+const show = (s: Saved) => ({ study: merge(s.study, s.sent, s.queue), wrong: s.wrong, seen: s.seen, code: s.code, vault: s.vault });
 
 export const useStudyStore = create<State>(() => ({ ...show(read()), sync: cloudAvailable ? 'saving' : 'local', ready: false, profile: null }));
 
@@ -73,10 +84,25 @@ const later = (ms: number) => {
   timer = setTimeout(() => void push(), ms);
 };
 
+async function sendVault(): Promise<void> {
+  for (let keys = read().dirty.slice(0, 200); keys.length; keys = read().dirty.slice(0, 200)) {
+    const { vault } = read();
+    const p = Object.fromEntries(keys.filter((k) => vault[k]).map((k) => [k, vault[k]]));
+    const settle = () => change((s) => ({ dirty: s.dirty.filter((k) => !keys.includes(k) || s.vault[k]?.[0] !== vault[k]?.[0]) }));
+    try {
+      await api().call('save_vault', { p });
+      settle();
+    } catch (e) {
+      if (e instanceof RemoteError && e.kind === 'other') settle();
+      throw e;
+    }
+  }
+}
+
 async function sendAll(): Promise<void> {
   while (true) {
     const { sent, device } = change((s) => (!s.sent && hasPending(s.queue) ? { sent: { ...s.queue, batch: crypto.randomUUID() }, queue: NOTHING } : {}));
-    if (!sent) return;
+    if (!sent) return sendVault();
     try {
       const study = await api().call<Study>('save_study', { p: { device, ...sent } });
       useStudyStore.setState(show(change(() => ({ study, sent: null }))));
@@ -109,7 +135,28 @@ function enqueue(edit: (q: Pending) => Pending, extra: (s: Saved) => Partial<Sav
   if (cloudAvailable) later(3000);
 }
 
-export function answer(q: Question, hit: boolean): void {
+/** Guarda no cofre. Texto digitado espera um pouco mais, para não subir a cada letra. */
+export function keep(key: string, value: unknown, ms = 3000): void {
+  useStudyStore.setState(show(change((s) => ({ vault: { ...s.vault, [key]: [Date.now(), value] }, dirty: s.dirty.includes(key) ? s.dirty : [...s.dirty, key] }))));
+  if (cloudAvailable) later(ms);
+}
+export const kept = <T,>(vault: Vault, key: string): T | null => (vault[key]?.[1] as T | undefined) ?? null;
+
+/** O curso que a pessoa escolheu; null para quem quer ver tudo. */
+export const courseOf = (vault: Vault): CourseId | null => {
+  const id = kept(vault, 'course');
+  return isDegree(id) ? id : null;
+};
+export const useDegree = () => useStudyStore((s) => courseOf(s.vault));
+
+/** `learn`: a questão passa a voltar na revisão diária. As erradas voltam sempre. */
+export function answer(q: Question, hit: boolean, learn = false): void {
+  const key = `card:${q.id}`;
+  const card = kept<Card>(useStudyStore.getState().vault, key);
+  if (q.id.startsWith('q:') && (learn || card || !hit)) {
+    const next = schedule(card, hit, today());
+    if (next !== card) keep(key, next);
+  }
   enqueue(
     (p) => withAnswer(p, q.subject, q.level, hit),
     (s) => ({
@@ -124,7 +171,7 @@ export function finish(kind: DoneKind, item: string, score?: number): void {
 }
 export const recordExam = (exam: Omit<Exam, 'at'>) => enqueue((p) => ({ ...p, exams: [...p.exams, exam] }));
 export const saveCode = (key: string, text: string) => useStudyStore.setState({ code: change((s) => ({ code: { ...s.code, [key]: text } })).code });
-export const saveNote = (item: string, text: string) => useStudyStore.setState({ notes: change((s) => ({ notes: { ...s.notes, [item]: text } })).notes });
+export const saveNote = (item: string, text: string) => keep(`note:${item}`, text, 5000);
 
 export async function issue(track: string): Promise<Certificate> {
   await push();
@@ -175,7 +222,7 @@ export async function start(): Promise<void> {
   if (started) return;
   started = true;
   addEventListener('storage', (e: StorageEvent) => e.key === KEY && useStudyStore.setState(show(read())));
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && hasPending(read().queue) && void push());
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && (hasPending(read().queue) || read().dirty.length > 0) && void push());
   addEventListener('online', () => void push());
   importLab();
   if (!cloudAvailable || !user) {
@@ -183,7 +230,9 @@ export async function start(): Promise<void> {
     return;
   }
   await push();
-  const [study, profile] = await Promise.allSettled([api().call<Study>('my_study'), api().profile()]);
+  const [study, profile, vault] = await Promise.allSettled([api().call<Study>('my_study'), api().profile(), api().call<Vault>('my_vault')]);
+  // Em cada chave, vale a mudança mais nova
+  if (vault.status === 'fulfilled') useStudyStore.setState(show(change((s) => ({ vault: { ...vault.value, ...Object.fromEntries(Object.entries(s.vault).filter(([k, [at]]) => at >= (vault.value[k]?.[0] ?? 0))) } }))));
   if (study.status === 'fulfilled') useStudyStore.setState(show(change(() => ({ study: study.value }))));
   else useStudyStore.setState({ sync: study.reason instanceof RemoteError && study.reason.kind !== 'offline' ? 'auth' : 'offline' });
   useStudyStore.setState({ ready: true, ...(profile.status === 'fulfilled' && { profile: profile.value }) });
