@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-/** Foto de um projeto da casa. Só é desenhada quando chega perto da tela. */
+/** Foto de um projeto de cenário. Só é desenhada quando chega perto da tela. */
 export function HousePhoto({ id, className }: { id: string; className: string }) {
   const [src, setSrc] = useState<string>();
   const box = useRef<HTMLSpanElement | null>(null);

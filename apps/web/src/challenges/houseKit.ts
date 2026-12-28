@@ -10,6 +10,13 @@ export const mat = (color: string, roughness = 0.85, metalness = 0): THREE.MeshS
 };
 export const live = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
 
+/** Cor do céu e força da luz em cada tempo. */
+export const SKIES = {
+  dia: { color: '#a9d3ee', sun: 1.9, ambient: 0.62 },
+  chuva: { color: '#6d7f8e', sun: 0.6, ambient: 0.45 },
+  noite: { color: '#111a30', sun: 0.18, ambient: 0.17 },
+};
+
 export type V3 = [number, number, number];
 export const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, at: V3, shadow = true): THREE.Mesh => {
   const m = new THREE.Mesh(geometry, material);

@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG_BY_ID } from '@lacor/catalog';
-import { HOUSE_CHALLENGES } from '../apps/web/src/challenges/house.js';
+import { ALL_CHALLENGES, nextChallenge, SCENE_IDS, SCENES, sceneOf } from '../apps/web/src/challenges/scenes.js';
+import { BUILD_SCENE } from '../apps/web/src/challenges/sceneBuild.js';
 import { isPartKey, useOf } from '../apps/web/src/challenges/parts.js';
 import { benchFor, isLinked, toWires } from '../apps/web/src/challenges/bench.js';
 import { startTrial } from '../apps/web/src/challenges/trial.js';
 import { runErc } from '@lacor/circuit-core';
-import { HOUSE_SPOTS } from '../apps/web/src/challenges/places.js';
+import { spotsIn } from '../apps/web/src/challenges/places.js';
 
-describe('projetos da Casa', () => {
+describe('projetos dos cenários', () => {
   it('são de níveis variados e usam peças e lugares que existem', () => {
-    expect(new Set(HOUSE_CHALLENGES.map((c) => c.id)).size).toBe(HOUSE_CHALLENGES.length);
-    expect(new Set(HOUSE_CHALLENGES.map((c) => c.level)).size).toBe(3);
-    for (const c of HOUSE_CHALLENGES) {
+    expect(new Set(ALL_CHALLENGES.map((c) => c.id)).size).toBe(ALL_CHALLENGES.length);
+    expect(new Set(ALL_CHALLENGES.map((c) => c.level)).size).toBe(3);
+    for (const c of ALL_CHALLENGES) {
       for (const s of c.sensors) {
         expect(s.options, c.id).toContain(s.part);
         expect(new Set(s.options).size, c.id).toBe(3);
-        for (const spot of s.spots) expect(HOUSE_SPOTS[spot], c.id).toBeDefined();
+        for (const spot of s.spots) expect(spotsIn(sceneOf(c)), c.id).toContain(spot);
       }
       for (const p of c.phases) {
         expect(p.read.length, `${c.id}: ${p.say}`).toBe(c.sensors.length);
@@ -33,7 +34,7 @@ describe('projetos da Casa', () => {
   });
 
   it('confere fio por fio e recusa curto-circuito', () => {
-    const c = HOUSE_CHALLENGES[0];
+    const c = ALL_CHALLENGES[0];
     const picks = c.sensors.map((r) => ({ part: r.part, spot: r.spots[0] }));
     const { parts, links } = benchFor(c, picks);
     const wires = toWires(links);
@@ -44,5 +45,55 @@ describe('projetos da Casa', () => {
     const short = { ...wires[0], id: 'curto', from: { partId: 'uno', pinId: '5V' }, to: { partId: 'uno', pinId: 'GND_1' } };
     const start = startTrial(c, picks, { parts, wires: [...wires, short] }, c.solution.cpp);
     expect(start.ok ? '' : start.where).toBe('bench');
+  });
+
+  it('cada cenário tem projetos nos três níveis, em ordem, e lugares só dele', () => {
+    const spots = SCENE_IDS.flatMap(spotsIn);
+    expect(new Set(spots).size).toBe(spots.length);
+    for (const id of SCENE_IDS) {
+      const { challenges, goals } = SCENES[id];
+      const order = ['inicial', 'medio', 'dificil'];
+      expect(new Set(challenges.map((c) => c.level)).size, id).toBe(3);
+      expect(challenges.map((c) => order.indexOf(c.level)), id).toEqual(challenges.map((c) => order.indexOf(c.level)).sort());
+      expect(Object.keys(goals).sort()).toEqual([...order].sort());
+      expect(challenges.every((c) => sceneOf(c) === id)).toBe(true);
+      expect(nextChallenge(challenges[0])).toBe(challenges[1]);
+      expect(nextChallenge(challenges[challenges.length - 1])).toBeUndefined();
+    }
+  });
+
+  it('a cena em 3D reage a cada acontecimento e a cada aparelho dos projetos', () => {
+    for (const id of SCENE_IDS.filter((s) => s !== 'casa')) {
+      const world = BUILD_SCENE[id]();
+      const look = () => {
+        const seen: string[] = [];
+        world.root.traverse((o) => {
+          const m = (o as { material?: { emissiveIntensity?: number; opacity?: number } }).material;
+          seen.push([o.visible, ...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z, o.scale.y, m?.emissiveIntensity, m?.opacity].join());
+        });
+        return seen.join(';');
+      };
+      for (const c of SCENES[id].challenges) {
+        for (const { device } of c.outputs) {
+          const { house } = c.phases[0];
+          world.update(house, {}, 1, 1000);
+          const before = look();
+          world.update(house, { [device]: device.startsWith('cancela') || ['portinhola', 'janelaEstufa', 'espantalho', 'portaIsolamento', 'desvio'].includes(device) ? 90 : 1 }, 1, 1000);
+          expect(look() !== before, `${c.id}: ${device}`).toBe(true);
+        }
+        const on = Object.fromEntries(c.outputs.map(({ device }) => [device, 1]));
+        for (const { house, say } of c.phases) {
+          for (const [key, value] of Object.entries(house.fx ?? {})) {
+            if (!value) continue;
+            // Quem só aparece ou some não tem meio-termo: sem a chave, a pessoa não está ali
+            const without = { ...house.fx, [key]: key === 'operador' || key === 'enfermeira' ? undefined : 0 };
+            world.update({ ...house, fx: without }, on, 1, 1000);
+            const before = look();
+            world.update(house, on, 1, 1000);
+            expect(look() !== before, `${c.id}: ${say} ${key}`).toBe(true);
+          }
+        }
+      }
+    }
   });
 });

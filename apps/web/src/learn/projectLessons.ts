@@ -1,4 +1,6 @@
-/** A aula de cada projeto da casa. */
+import { SCENE_LESSONS } from './sceneLessons.js';
+
+/** A aula de cada projeto de cenário. */
 export interface ProjectLesson {
   /** Nome da ideia que o projeto ensina. */
   idea: string;
@@ -12,6 +14,7 @@ export interface ProjectLesson {
 const l = (idea: string, text: string, real: string, tryIt: string): ProjectLesson => ({ idea, text, real, tryIt });
 
 export const PROJECT_LESSONS: Record<string, ProjectLesson> = {
+  ...SCENE_LESSONS,
   // Inicial
   'casa-chuva-varal': l(
     'Água conduz, e isso vira número',

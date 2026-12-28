@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATALOG_COMPONENTS } from '@lacor/catalog';
 import { compileArduinoSubsetToAvr, pythonToArduino } from '@lacor/sim-kernel';
-import { HOUSE_CHALLENGES } from '../apps/web/src/challenges/house.js';
+import { ALL_CHALLENGES, SCENES } from '../apps/web/src/challenges/scenes.js';
 import { STUDY_MODULES, findModule } from '../apps/web/src/learn/modules.js';
 import { PROJECT_LESSONS } from '../apps/web/src/learn/projectLessons.js';
 import { PART_GUIDE } from '../apps/web/src/learn/partGuide.js';
@@ -39,21 +39,22 @@ describe('área de aprender', () => {
     }
   });
 
-  it('são cem projetos na casa, nos três níveis, e cada um tem a sua aula', () => {
-    expect(HOUSE_CHALLENGES).toHaveLength(100);
-    expect(new Set(HOUSE_CHALLENGES.map((c) => c.id)).size).toBe(100);
-    expect(new Set(HOUSE_CHALLENGES.map((c) => c.title)).size).toBe(100);
-    for (const level of ['inicial', 'medio', 'dificil']) expect(HOUSE_CHALLENGES.filter((c) => c.level === level).length, level).toBeGreaterThan(30);
-    expect(Object.keys(PROJECT_LESSONS).sort()).toEqual(HOUSE_CHALLENGES.map((c) => c.id).sort());
+  it('são cem projetos na casa e seis em cada cenário novo, e cada um tem a sua aula', () => {
+    expect(SCENES.casa.challenges).toHaveLength(100);
+    expect(ALL_CHALLENGES).toHaveLength(124);
+    expect(new Set(ALL_CHALLENGES.map((c) => c.id)).size).toBe(124);
+    expect(new Set(ALL_CHALLENGES.map((c) => c.title)).size).toBe(124);
+    for (const level of ['inicial', 'medio', 'dificil']) expect(ALL_CHALLENGES.filter((c) => c.level === level).length, level).toBeGreaterThan(30);
+    expect(Object.keys(PROJECT_LESSONS).sort()).toEqual(ALL_CHALLENGES.map((c) => c.id).sort());
     const lessons = Object.values(PROJECT_LESSONS);
     for (const { idea, text, real, tryIt } of lessons) for (const part of [idea, text, real, tryIt]) expect(part.length, idea).toBeGreaterThan(12);
-    expect(new Set(lessons.map((x) => x.idea)).size).toBe(100);
+    expect(new Set(lessons.map((x) => x.idea)).size).toBe(124);
   });
 
-  it('a prática e os projetos da casa apontam para coisas que existem', () => {
-    const ids = [...HOUSE_CHALLENGES, ...PROJECT_TEMPLATES, ...MISSIONS].map((x) => x.id);
+  it('a prática e os projetos de cenário apontam para coisas que existem', () => {
+    const ids = [...ALL_CHALLENGES, ...PROJECT_TEMPLATES, ...MISSIONS].map((x) => x.id);
     for (const m of STUDY_MODULES) for (const id of m.practice) expect(ids, m.id).toContain(id);
-    for (const c of HOUSE_CHALLENGES) expect(findModule(c.study), c.id).toBeDefined();
+    for (const c of ALL_CHALLENGES) expect(findModule(c.study), c.id).toBeDefined();
     for (const m of STUDY_MODULES) for (const l of m.links) expect(l.url).toMatch(/^https:\/\//);
   });
 });

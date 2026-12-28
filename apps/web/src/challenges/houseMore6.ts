@@ -1,7 +1,7 @@
 import type { Challenge } from './types.js';
 
 /** Uma pergunta, dois caminhos: a forma de todo projeto inicial. */
-function simple(when: { analog: string } | { digital: 'HIGH' | 'LOW' }, out: { pin: number } | { tone: number }): Challenge['solution'] {
+export function simple(when: { analog: string } | { digital: 'HIGH' | 'LOW' }, out: { pin: number } | { tone: number }): Challenge['solution'] {
   const digital = 'digital' in when;
   const ask = digital ? `digitalRead(2) == ${when.digital}` : `analogRead(A0) ${when.analog}`;
   const pin = 'pin' in out ? out.pin : 8;

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CATALOG_BY_ID } from '@lacor/catalog';
-import { buildHouse, type House } from '../challenges/houseScene.js';
+import type { House } from '../challenges/houseScene.js';
 import { useOf } from '../challenges/parts.js';
-import { HOUSE_SPOTS, spotOf, type Device, type HouseState, type SpotId } from '../challenges/places.js';
+import { spotOf, spotsIn, type Device, type HouseState, type SceneId, type SpotId } from '../challenges/places.js';
+import { BUILD_SCENE } from '../challenges/sceneBuild.js';
 import type { Pick } from '../challenges/types.js';
 import { buildComponentMesh } from '../scene/componentBuilders.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
@@ -12,17 +13,17 @@ import { createFrameLoop, type FrameLoop } from '../scene/frameLoop.js';
 import { mergePart } from '../scene/mergeStatic.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 
-const SPOT_IDS = Object.keys(HOUSE_SPOTS) as SpotId[];
-/** Peças reais têm poucos centímetros: na casa elas aparecem maiores, para dar para ver. */
+/** Peças reais têm poucos centímetros: no cenário elas aparecem maiores, para dar para ver. */
 const SENSOR_SIZE_M = 0.36;
 
 interface HouseViewProps {
+  scene: SceneId;
   /** Sensores no lugar escolhido. */
   placed: Array<Partial<Pick>>;
-  /** Lugares clicáveis; sem isto, a casa só mostra. */
+  /** Lugares clicáveis; sem isto, o cenário só mostra. */
   onSpot?: (spot: SpotId) => void;
   chosen?: SpotId;
-  /** Chamado a cada quadro: devolve como a casa está agora. */
+  /** Chamado a cada quadro: devolve como o cenário está agora. */
   live: (dt: number) => { house: HouseState; devices: Partial<Record<Device, number>>; moving: boolean };
 }
 
@@ -32,14 +33,15 @@ interface View {
   loop: FrameLoop;
 }
 
-/** A casa em 3D: arrastar gira, a roda aproxima, e os pontos são botões de verdade. */
-export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
+/** Um cenário em 3D: arrastar gira, a roda aproxima, e os pontos são botões de verdade. */
+export function HouseView({ scene: sceneId, placed, onSpot, chosen, live }: HouseViewProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const pins = useRef<Partial<Record<SpotId, HTMLButtonElement | null>>>({});
   const view = useRef<View | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
   const [failed, setFailed] = useState(false);
+  const spots = useMemo(() => spotsIn(sceneId), [sceneId]);
 
   useEffect(() => {
     const el = host.current;
@@ -56,7 +58,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
     const sun = applyStudioLight(scene, renderer, { extent: 8.4, exposure: 0.95 });
-    const house = buildHouse();
+    const house = BUILD_SCENE[sceneId]();
     scene.add(house.root);
     scene.background = house.sky.color;
     const sensors = new THREE.Group();
@@ -70,9 +72,9 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     controls.minPolarAngle = 0.75;
     controls.maxPolarAngle = 1.48;
     const base = new THREE.Vector3(2.2, 3.4, 11.5).normalize();
-    /** Tela estreita precisa de mais distância para a casa inteira caber. */
+    /** Tela estreita precisa de mais distância para o cenário inteiro caber. */
     const place = (aspect: number) => {
-      const distance = Math.max(13.5, 25.5 / Math.max(aspect, 0.55));
+      const distance = Math.max(13.5, (sceneId === 'casa' ? 25.5 : 28.5) / Math.max(aspect, 0.55));
       controls.target.set(0, 1.1, -0.2);
       camera.position.copy(controls.target).addScaledVector(base, distance);
       controls.minDistance = 3.5;
@@ -83,7 +85,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     const at = new THREE.Vector3();
     const placePins = () => {
       const { clientWidth: w, clientHeight: h } = el;
-      for (const id of SPOT_IDS) {
+      for (const id of spots) {
         const pin = pins.current[id];
         if (!pin) continue;
         at.set(...spotOf(id).at).project(camera);
@@ -127,7 +129,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
       renderer.domElement.remove();
       view.current = null;
     };
-  }, []);
+  }, [sceneId, spots]);
 
   const key = placed.map((p) => `${p.part}@${p.spot}`).join();
   useEffect(() => {
@@ -159,7 +161,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     }
     v.loop.wake(3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, sceneId]);
 
   useEffect(() => view.current?.loop.wake(2));
 
@@ -167,7 +169,7 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
     <div ref={host} className="relative w-full h-full min-h-0 overflow-hidden select-none" data-testid="house-view">
       {failed && <p className="absolute inset-0 grid place-items-center px-6 text-center text-[13px] text-ink-2">Este navegador não abriu a cena 3D. Você ainda pode escolher os lugares na lista.</p>}
       {onSpot &&
-        SPOT_IDS.map((id) => {
+        spots.map((id) => {
           const active = chosen === id;
           return (
             <button
@@ -176,14 +178,14 @@ export function HouseView({ placed, onSpot, chosen, live }: HouseViewProps) {
               type="button"
               data-testid={`spot-${id}`}
               aria-pressed={active}
-              aria-label={HOUSE_SPOTS[id].name}
-              title={HOUSE_SPOTS[id].name}
+              aria-label={spotOf(id).name}
+              title={spotOf(id).name}
               onClick={() => onSpot(id)}
               className="group absolute left-0 top-0 w-10 h-10 grid place-items-center"
             >
               <span className={`rounded-full border-2 border-white shadow-lg ${active ? 'w-11 h-11 border-[3px] border-accent-solid! bg-transparent' : 'w-4 h-4 bg-black/50 group-hover:bg-accent-solid group-hover:w-5 group-hover:h-5'}`} />
               <span className={`pointer-events-none absolute top-9 whitespace-nowrap px-1.5 py-0.5 rounded bg-black/75 text-white text-[12px] ${active ? '' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
-                {HOUSE_SPOTS[id].name}
+                {spotOf(id).name}
               </span>
             </button>
           );

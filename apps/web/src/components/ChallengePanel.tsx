@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronUp, House, Lightbulb, MapPin } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronUp, Lightbulb, MapPin, Play } from 'lucide-react';
 import { benchFor, isLinked } from '../challenges/bench.js';
-import { findChallenge } from '../challenges/house.js';
 import { useOf } from '../challenges/parts.js';
 import { spotOf } from '../challenges/places.js';
 import { useChallengeProgress } from '../challenges/progress.js';
+import { findChallenge, sceneOf, SCENES } from '../challenges/scenes.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
@@ -39,8 +39,8 @@ export function ChallengePanel() {
         <div className="px-3 pb-3">
           <p className="leading-snug text-ink-2">{challenge.goal}</p>
           <button type="button" data-testid="challenge-try" onClick={() => setStage({ challengeId: challenge.id, mode: 'test' })} className="mt-3 w-full min-h-10 px-3 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white text-[13px] font-medium flex items-center justify-center gap-2">
-            <House className="w-4 h-4" />
-            Testar na casa
+            <Play className="w-4 h-4" />
+            Testar {SCENES[sceneOf(challenge)].at}
           </button>
 
           <ul className="mt-3 space-y-1">

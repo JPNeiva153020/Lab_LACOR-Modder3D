@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, X } from 'lucide-react';
 import type { ComponentManifest } from '@lacor/schema';
 import { CATALOG_BY_ID, CATALOG_COMPONENTS } from '@lacor/catalog';
-import { HOUSE_CHALLENGES } from '../challenges/house.js';
 import { useChallengeProgress } from '../challenges/progress.js';
+import { ALL_CHALLENGES, SCENE_IDS, SCENES, sceneOf } from '../challenges/scenes.js';
+import type { SceneId } from '../challenges/places.js';
 import { LEVELS, type Level } from '../challenges/types.js';
 import { STUDY_MODULES, findModule } from '../learn/modules.js';
 import { PART_GUIDE } from '../learn/partGuide.js';
@@ -278,7 +279,7 @@ function Practice({ ids }: { ids: string[] }) {
   return (
     <ul className="mt-2 grid sm:grid-cols-2 gap-2">
       {ids.map((id) => {
-        const challenge = HOUSE_CHALLENGES.find((c) => c.id === id);
+        const challenge = ALL_CHALLENGES.find((c) => c.id === id);
         const template = [...PROJECT_TEMPLATES, ...MISSIONS].find((t) => t.id === id);
         const item = challenge ? { name: challenge.title, text: challenge.summary } : { name: template!.name, text: template!.summary };
         return (
@@ -400,13 +401,15 @@ function Modules() {
 function ProjectLessons() {
   const done = useChallengeProgress((s) => s.done);
   const [level, setLevel] = useState<Level | null>(null);
+  const [scene, setScene] = useState<SceneId | null>(null);
   const [search, setSearch] = useState('');
   const words = plain(search).split(/\s+/).filter(Boolean);
   const groups = (Object.keys(LEVELS) as Level[])
     .filter((id) => !level || level === id)
     .map((id) => ({
       id,
-      lessons: HOUSE_CHALLENGES.filter((c) => {
+      lessons: ALL_CHALLENGES.filter((c) => {
+        if (scene && sceneOf(c) !== scene) return false;
         const { idea, text, real } = PROJECT_LESSONS[c.id];
         const all = plain([c.title, c.summary, idea, text, real].join(' '));
         return c.level === id && words.every((w) => all.includes(w));
@@ -416,7 +419,7 @@ function ProjectLessons() {
   return (
     <div className="mt-6 text-[14px]">
       <p className="max-w-[68ch] leading-relaxed">
-        Cada projeto da casa tem uma aula. Ela explica as peças, a ideia por trás e onde isso existe de verdade. Leia antes de entrar na casa, ou volte aqui quando travar.
+        Cada projeto de cenário tem uma aula. Ela explica as peças, a ideia por trás e onde isso existe de verdade. Leia antes de entrar no cenário, ou volte aqui quando travar.
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {([null, 'inicial', 'medio', 'dificil'] as const).map((id) => (
@@ -424,6 +427,14 @@ function ProjectLessons() {
             {id ? LEVELS[id] : 'Todas'}
           </button>
         ))}
+        <select aria-label="Cenário" data-testid="lessons-scene" value={scene ?? ''} onChange={(e) => setScene(SCENE_IDS.find((id) => id === e.target.value) ?? null)} className="h-9 px-2.5 rounded-md bg-input border border-line text-[13px]">
+          <option value="">Todos os cenários</option>
+          {SCENE_IDS.map((id) => (
+            <option key={id} value={id}>
+              {SCENES[id].name}
+            </option>
+          ))}
+        </select>
         <input type="search" data-testid="lessons-search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Procurar aula" placeholder="Procurar: histerese, contar, ímã…" className="h-9 w-full sm:w-64 sm:ml-auto px-3 rounded-md bg-input border border-line text-[13px]" />
       </div>
       {groups.map((g) => (
@@ -438,6 +449,7 @@ function ProjectLessons() {
                   <span className="flex-1 min-w-0 sm:grid sm:grid-cols-2 sm:gap-6">
                     <span className="block font-medium">
                       {c.title}
+                      {!scene && sceneOf(c) !== 'casa' && <span className="ml-2 font-normal text-[12px] text-ink-2">{SCENES[sceneOf(c)].name}</span>}
                       {done.includes(c.id) && <Check aria-label="Concluído" className="inline ml-1.5 w-4 h-4 text-ok-ink" />}
                     </span>
                     <span className="block text-ink-2 leading-snug">{PROJECT_LESSONS[c.id].idea}</span>
@@ -460,7 +472,7 @@ const TABS = [
   { id: 'projetos', label: 'Projetos' },
 ] as const;
 
-/** Curso em módulos, guia de peças e uma aula por projeto da casa. */
+/** Curso em módulos, guia de peças e uma aula por projeto de cenário. */
 export function LearnArea() {
   const lesson = useUiStore((s) => s.lesson);
   useEffect(() => {
@@ -470,7 +482,7 @@ export function LearnArea() {
   if (study) return <ModulePage study={study} />;
   const part = lesson?.startsWith('peca:') ? CATALOG_BY_ID[lesson.slice(5)] : undefined;
   if (part && PART_GUIDE[part.id]) return <PartPage key={part.id} part={part} />;
-  const project = lesson?.startsWith('projeto:') ? HOUSE_CHALLENGES.find((c) => c.id === lesson.slice(8)) : undefined;
+  const project = lesson?.startsWith('projeto:') ? ALL_CHALLENGES.find((c) => c.id === lesson.slice(8)) : undefined;
   if (project)
     return (
       <>

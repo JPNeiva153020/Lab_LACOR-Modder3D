@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateLacorCpp, type BlockLike } from '../apps/web/src/blocks/generateCpp.js';
 import { benchFor, toWires } from '../apps/web/src/challenges/bench.js';
-import { HOUSE_CHALLENGES } from '../apps/web/src/challenges/house.js';
+import { ALL_CHALLENGES } from '../apps/web/src/challenges/scenes.js';
 import { startTrial } from '../apps/web/src/challenges/trial.js';
 
 /** Bloco como o Blockly entrega ao gerador. */
@@ -53,11 +53,19 @@ const SOLVED: Record<string, BlockLike> = {
   'casa-tonel-cheio': when(analog('>', 614), pin('12', 'HIGH'), pin('12', 'LOW')),
   'casa-ventania': when(digital, tone('ON'), tone('OFF')),
   'casa-chamar-ajuda': when(digital, tone('OFF'), tone('ON')),
+  'fazenda-cocho': when(analog('<', 332), pin('12', 'HIGH'), pin('12', 'LOW')),
+  'fazenda-raposa': when(digital, tone('ON'), tone('OFF')),
+  'hospital-soro': when(analog('<', 297), tone('ON'), tone('OFF')),
+  'hospital-gel': when(analog('>', 273), pin('7', 'LOW'), pin('7', 'HIGH')),
+  'cidade-alagamento': when(analog('>', 364), pin('11', 'HIGH'), pin('11', 'LOW')),
+  'cidade-trem': when(digital, tone('ON'), tone('OFF')),
+  'fabrica-prensa': when(digital, pin('7', 'HIGH'), pin('7', 'LOW')),
+  'fabrica-etiqueta': when(analog('<', 400), pin('11', 'HIGH'), pin('11', 'LOW')),
   'casa-terra-encharcada': when(analog('<', 325), pin('11', 'HIGH'), pin('11', 'LOW')),
 };
 
 describe('projetos iniciais em Blocos', () => {
-  for (const c of HOUSE_CHALLENGES.filter((x) => x.level === 'inicial')) {
+  for (const c of ALL_CHALLENGES.filter((x) => x.level === 'inicial')) {
     it(c.title, { timeout: 20_000 }, () => {
       const picks = c.sensors.map((s) => ({ part: s.part, spot: s.spots[0] }));
       const { parts, links } = benchFor(c, picks);
