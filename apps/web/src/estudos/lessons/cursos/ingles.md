@@ -331,7 +331,7 @@ tentar("variável que não existe", lambda: xpto)
 
 ## Pesquisar o erro
 
-Copie a parte **geral** da mensagem e tire o que é só seu: nomes de arquivo, caminhos, números. Em vez de `C:\Users\ana\projeto\main.py TypeError...`, procure `TypeError unsupported operand int and str python`. Entre aspas, a busca exige a frase exata.
+Copie a parte **geral** da mensagem e tire o que é só seu: nomes de arquivo, caminhos, números. Em vez de `D:\projeto\main.py TypeError...`, procure `TypeError unsupported operand int and str python`. Entre aspas, a busca exige a frase exata.
 
 E pesquise em inglês: há muito mais respostas.
 

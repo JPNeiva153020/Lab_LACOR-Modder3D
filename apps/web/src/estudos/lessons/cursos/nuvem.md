@@ -4,7 +4,7 @@ referencias:
 - Google. [Site Reliability Engineering](https://sre.google/books/). Livro completo e gratuito na internet, em inglês.
 - Gene Kim, Jez Humble, Patrick Debois e John Willis. **Manual de DevOps**.
 - [Documentação do Docker](https://docs.docker.com/). Guias passo a passo, em inglês.
-- [Documentação do Kubernetes](https://kubernetes.io/pt-br/docs/home/). Boa parte em português.
+- [Documentação do Kubernetes](https://kubernetes.io/pt-br/docs/). Boa parte em português.
 
 # Alugar em vez de comprar
 Sua equipe vai lançar um site de inscrições. Na maior parte do ano, dez pessoas por dia. Na semana da competição, dez mil por hora. Que computador você compra: o de dez ou o de dez mil?
