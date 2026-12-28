@@ -98,12 +98,6 @@ function buildRooms(root: THREE.Group): void {
   root.add(box([0.62, 0.38, 0.035], [-0.62, 0.68, -1.3], mat('#15181d', 0.15), 0.015));
   root.add(box([0.2, 0.05, 0.12], [-0.62, 0.475, -1.3], mat('#15181d')));
   root.add(tube(0.09, 0.2, [0.12, 0.2, -1.28], mat('#e2dfd8'), 0.12));
-  for (let i = 0; i < 7; i++) {
-    const leaf = mesh(new THREE.SphereGeometry(0.1, 8, 6), mat('#3f8a4c'), [0.12 + Math.cos(i * 2.4) * 0.08, 0.42 + (i % 3) * 0.08, -1.28 + Math.sin(i * 2.4) * 0.07]);
-    leaf.scale.set(0.7, 1.5, 0.5);
-    leaf.rotation.set(0, i * 2.4, 0.5);
-    root.add(leaf);
-  }
   // Quarto
   root.add(box([0.95, 0.24, 1.75], [2.35, 0.24, -0.5], mat(WOOD, 0.6), 0.03));
   root.add(box([0.92, 0.18, 1.68], [2.35, 0.44, -0.5], mat('#f4f1ea', 0.95), 0.07));
@@ -446,10 +440,11 @@ export function buildHouse(): House {
     level.awning = ease(level.awning, Math.min(1, (devices.toldo ?? 0) / 90), dt, 4);
     awning.scale.x = 0.05 + level.awning * 0.95;
 
-    visitor.visible = state.person === 'porta' || state.person === 'garagem' || state.person === 'correio' || state.person === 'piscina';
+    visitor.visible = state.person === 'porta' || state.person === 'garagem' || state.person === 'correio' || state.person === 'piscina' || state.person === 'lixeira';
     if (state.person === 'garagem') visitor.position.set(-4.5, 0.02, 1.85);
     else if (state.person === 'correio') visitor.position.set(-1.45, 0, 2.6);
     else if (state.person === 'piscina') visitor.position.set(5.85, 0, -0.1);
+    else if (state.person === 'lixeira') visitor.position.set(2.15, 0, 2.45);
     else visitor.position.set(level.door > 0.5 ? 0.68 : 0.66, 0, level.door > 0.5 ? -1.05 : -2.05);
     resident.visible = state.person === 'sala' || state.person === 'quarto' || state.person === 'cozinha';
     if (state.person === 'cozinha') {
@@ -494,7 +489,7 @@ export function buildHouse(): House {
     soil.color.copy(wet).lerp(dry, level.dry);
     plantMat.color.copy(green).lerp(pale, level.dry * 0.8);
     for (const p of plants) p.scale.set(1, 1 - level.dry * 0.45, 1);
-    clothes.children.forEach((c, i) => (c.rotation.x = Math.sin(t * 1.7 + i) * (state.sky === 'chuva' ? 0.22 : 0.07)));
+    clothes.children.forEach((c, i) => (c.rotation.x = Math.sin(t * (state.wind ? 6 : 1.7) + i) * (state.wind ? 0.55 : state.sky === 'chuva' ? 0.22 : 0.07)));
 
     rain.visible = state.sky === 'chuva';
     if (rain.visible) {
@@ -614,7 +609,7 @@ export function buildHouse(): House {
     heatGlow.intensity = level.heat * 3 + (devices.luzCama ?? 0) * 4;
 
     const busy = extras(state, devices, dt, t);
-    const running = busy || level.siren > 0.01 || rain.visible || spray.visible || (devices.ventilador ?? 0) > 0.05 || (devices.exaustor ?? 0) > 0.05 || level.gas > 0.01 || level.hot > 0.01 || spill.visible || inflow.visible || level.wash > 0.01 || level.flame > 0.01 || level.cry > 0.01;
+    const running = busy || state.wind || level.siren > 0.01 || rain.visible || spray.visible || (devices.ventilador ?? 0) > 0.05 || (devices.exaustor ?? 0) > 0.05 || level.gas > 0.01 || level.hot > 0.01 || spill.visible || inflow.visible || level.wash > 0.01 || level.flame > 0.01 || level.cry > 0.01;
     return running || before !== JSON.stringify(level) + sky.sun || Math.abs(sky.color.r - target.r) > 0.004;
   };
   return { root, update, sky };

@@ -21,7 +21,7 @@ export interface Stage {
 interface UiState {
   stage: Stage | null;
   setStage: (stage: Stage | null) => void;
-  /** Módulo ou peça aberta na área de aprender. */
+  /** Módulo, peça ou projeto aberto na área de aprender. */
   lesson: string | null;
   openLesson: (id: string | null) => void;
   homeArea: HomePage;

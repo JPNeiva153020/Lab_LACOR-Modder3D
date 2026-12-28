@@ -4,9 +4,10 @@ import type { ComponentManifest } from '@lacor/schema';
 import { CATALOG_BY_ID, CATALOG_COMPONENTS } from '@lacor/catalog';
 import { HOUSE_CHALLENGES } from '../challenges/house.js';
 import { useChallengeProgress } from '../challenges/progress.js';
-import { LEVELS } from '../challenges/types.js';
+import { LEVELS, type Level } from '../challenges/types.js';
 import { STUDY_MODULES, findModule } from '../learn/modules.js';
 import { PART_GUIDE } from '../learn/partGuide.js';
+import { PROJECT_LESSONS } from '../learn/projectLessons.js';
 import { PASS, useStudy } from '../learn/progress.js';
 import type { Lesson, StudyModule } from '../learn/types.js';
 import { MISSIONS } from '../project/missions.js';
@@ -15,6 +16,7 @@ import { useProjectStore } from '../project/useProjectStore.js';
 import { NOT_SIMULATED } from '../sim/simulated.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
+import { ProjectLessonPage } from './ProjectLessonPage.js';
 import { Thumb } from './Thumb.js';
 
 const PRIMARY = 'min-h-10 px-4 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white text-[14px] font-medium disabled:opacity-60';
@@ -284,7 +286,7 @@ function Practice({ ids }: { ids: string[] }) {
             <button
               type="button"
               disabled={busy}
-              onClick={() => (challenge ? useUiStore.getState().setStage({ challengeId: id, mode: 'plan' }) : void useProjectStore.getState().createFromTemplate(template!))}
+              onClick={() => (challenge ? open(`projeto:${id}`) : void useProjectStore.getState().createFromTemplate(template!))}
               className="w-full h-full p-3 rounded-md bg-panel hover:bg-raised text-left text-[13px] flex items-center gap-3 disabled:opacity-60"
             >
               <span className="flex-1">
@@ -395,37 +397,59 @@ function Modules() {
   );
 }
 
-function Scenarios() {
+function ProjectLessons() {
   const done = useChallengeProgress((s) => s.done);
+  const [level, setLevel] = useState<Level | null>(null);
+  const [search, setSearch] = useState('');
+  const words = plain(search).split(/\s+/).filter(Boolean);
+  const groups = (Object.keys(LEVELS) as Level[])
+    .filter((id) => !level || level === id)
+    .map((id) => ({
+      id,
+      lessons: HOUSE_CHALLENGES.filter((c) => {
+        const { idea, text, real } = PROJECT_LESSONS[c.id];
+        const all = plain([c.title, c.summary, idea, text, real].join(' '));
+        return c.level === id && words.every((w) => all.includes(w));
+      }),
+    }))
+    .filter((g) => g.lessons.length > 0);
   return (
     <div className="mt-6 text-[14px]">
-      <ol className="max-w-[68ch] list-decimal pl-5 space-y-1.5 leading-relaxed">
-        <li>Leia o que o morador contou e veja o que precisa acontecer.</li>
-        <li>Escolha a peça e o lugar. O sensor só percebe o que chega até ele.</li>
-        <li>Na bancada, ligue os fios e escreva o código em Blocos, Python ou C++.</li>
-        <li>Teste na casa. Cada situação mostra o que deu certo e o que falhou.</li>
-      </ol>
-      <ul className="mt-6 border-t border-line">
-        {HOUSE_CHALLENGES.map((c) => (
-          <li key={c.id} className="py-3 border-b border-line flex flex-wrap items-center gap-x-5 gap-y-2">
-            <span className="flex-1 min-w-[250px]">
-              <span className="block font-medium">
-                {c.title}
-                {done.includes(c.id) && <Check aria-label="Concluído" className="inline ml-1.5 w-4 h-4 text-ok-ink" />}
-              </span>
-              <span className="block text-[13px] text-ink-2 leading-snug">
-                {LEVELS[c.level]}. {c.summary}
-              </span>
-            </span>
-            <button type="button" onClick={() => open(c.study)} className="h-9 px-3 rounded-md text-[13px] text-accent-ink hover:bg-raised">
-              Estudar: {findModule(c.study)?.title}
-            </button>
-            <button type="button" onClick={() => useUiStore.getState().setStage({ challengeId: c.id, mode: 'plan' })} className="h-9 px-3 rounded-md text-[13px] bg-raised hover:bg-raised/70">
-              Entrar na casa
-            </button>
-          </li>
+      <p className="max-w-[68ch] leading-relaxed">
+        Cada projeto da casa tem uma aula. Ela explica as peças, a ideia por trás e onde isso existe de verdade. Leia antes de entrar na casa, ou volte aqui quando travar.
+      </p>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        {([null, 'inicial', 'medio', 'dificil'] as const).map((id) => (
+          <button key={id ?? 'todos'} type="button" data-testid={`lessons-${id ?? 'todos'}`} aria-pressed={level === id} onClick={() => setLevel(id)} className={`h-9 px-3.5 rounded-full text-[13px] ${level === id ? 'bg-accent-solid text-white' : 'bg-panel text-ink-2 hover:bg-raised hover:text-ink'}`}>
+            {id ? LEVELS[id] : 'Todas'}
+          </button>
         ))}
-      </ul>
+        <input type="search" data-testid="lessons-search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Procurar aula" placeholder="Procurar: histerese, contar, ímã…" className="h-9 w-full sm:w-64 sm:ml-auto px-3 rounded-md bg-input border border-line text-[13px]" />
+      </div>
+      {groups.map((g) => (
+        <section key={g.id} aria-label={LEVELS[g.id]} className="mt-7">
+          <h2 className="text-[15px] font-medium">
+            {LEVELS[g.id]} <span className="font-normal text-ink-2 tabular-nums">({g.lessons.length})</span>
+          </h2>
+          <ul className="mt-2 border-t border-line">
+            {g.lessons.map((c) => (
+              <li key={c.id} className="border-b border-line">
+                <button type="button" data-testid={`lesson-${c.id}`} onClick={() => open(`projeto:${c.id}`)} className="w-full py-3 px-2 flex items-center gap-4 text-left hover:bg-panel">
+                  <span className="flex-1 min-w-0 sm:grid sm:grid-cols-2 sm:gap-6">
+                    <span className="block font-medium">
+                      {c.title}
+                      {done.includes(c.id) && <Check aria-label="Concluído" className="inline ml-1.5 w-4 h-4 text-ok-ink" />}
+                    </span>
+                    <span className="block text-ink-2 leading-snug">{PROJECT_LESSONS[c.id].idea}</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-ink-2" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {groups.length === 0 && <p className="mt-5 text-[13px] text-ink-2">Nenhuma aula com essa busca.</p>}
     </div>
   );
 }
@@ -433,10 +457,10 @@ function Scenarios() {
 const TABS = [
   { id: null, label: 'Módulos' },
   { id: 'pecas', label: 'Peças' },
-  { id: 'cenarios', label: 'Cenários' },
+  { id: 'projetos', label: 'Projetos' },
 ] as const;
 
-/** Curso em módulos, guia de peças e explicação dos cenários. */
+/** Curso em módulos, guia de peças e uma aula por projeto da casa. */
 export function LearnArea() {
   const lesson = useUiStore((s) => s.lesson);
   useEffect(() => {
@@ -446,7 +470,15 @@ export function LearnArea() {
   if (study) return <ModulePage study={study} />;
   const part = lesson?.startsWith('peca:') ? CATALOG_BY_ID[lesson.slice(5)] : undefined;
   if (part && PART_GUIDE[part.id]) return <PartPage key={part.id} part={part} />;
-  const tab = lesson === 'pecas' || lesson === 'cenarios' ? lesson : null;
+  const project = lesson?.startsWith('projeto:') ? HOUSE_CHALLENGES.find((c) => c.id === lesson.slice(8)) : undefined;
+  if (project)
+    return (
+      <>
+        <Back to="projetos">Aulas dos projetos</Back>
+        <ProjectLessonPage challenge={project} />
+      </>
+    );
+  const tab = lesson === 'pecas' || lesson === 'projetos' ? lesson : null;
   return (
     <>
       <h1 className="text-[22px] font-semibold tracking-tight">Aprender</h1>
@@ -458,7 +490,7 @@ export function LearnArea() {
           </button>
         ))}
       </div>
-      {tab === null ? <Modules /> : tab === 'pecas' ? <PartsGuide /> : <Scenarios />}
+      {tab === null ? <Modules /> : tab === 'pecas' ? <PartsGuide /> : <ProjectLessons />}
     </>
   );
 }

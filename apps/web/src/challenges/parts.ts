@@ -39,6 +39,10 @@ export const PART_USES = {
   monoxido: { componentId: 'sensor.gas.mq7', label: 'Sensor de monóxido MQ-7', does: 'sente o gás sem cheiro que sai do escapamento', attr: 'gasPct', shows: 'Monóxido no ar', unit: '%', signal: 'AO', kind: 'analog', ...VG },
   feixe: { componentId: 'sensor.optical', label: 'Sensor de fenda óptica', does: 'percebe quando algo corta um feixe de luz', attr: 'active', shows: 'Feixe cortado', signal: 'S', kind: 'digital', ...VG },
   dial: { componentId: 'input.potentiometer.slide', label: 'Controle deslizante', does: 'diz em que posição uma pessoa o deixou', attr: 'valuePct', shows: 'Posição', unit: '%', signal: 'SIG', kind: 'analog', ...VG },
+  inclina: { componentId: 'sensor.tilt', label: 'Sensor de inclinação', does: 'percebe quando aquilo em que está preso tomba', attr: 'active', shows: 'Tombado', signal: 'S', kind: 'digital', ...VG },
+  hall: { componentId: 'sensor.hall', label: 'Sensor Hall', does: 'percebe um ímã que chega perto, sem encostar', attr: 'active', shows: 'Ímã por perto', signal: 'S', kind: 'digital', ...VG },
+  corrente: { componentId: 'sensor.current', label: 'Sensor de corrente', does: 'mede quanta corrente um aparelho está puxando', attr: 'currentA', shows: 'Corrente', unit: ' A', signal: 'OUT', kind: 'analog', ...VG },
+  tensao: { componentId: 'sensor.voltage', label: 'Sensor de tensão', does: 'mede os volts de uma bateria ou de um painel solar', attr: 'inputV', shows: 'Tensão', unit: ' V', signal: 'S', kind: 'analog', power: '+', ground: '-' },
 
   buzzer: { componentId: 'indicator.buzzer.piezo', label: 'Alarme sonoro', does: 'apita', signal: 'POS', kind: 'digital', pin: 'D8', ground: 'NEG' },
   vermelho: { componentId: 'indicator.led.5mm', label: 'LED vermelho', does: 'acende', attrs: { color: 'red' }, signal: 'ANODE', kind: 'digital', pin: 'D11', ground: 'CATHODE' },

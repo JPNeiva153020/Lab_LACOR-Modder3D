@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergePart } from '../scene/mergeStatic.js';
 import { ball, box, DARK, ease, live, mat, mesh, tube, WOOD, type V3 } from './houseKit.js';
 import type { Device, HouseState } from './places.js';
@@ -118,9 +119,100 @@ function rings(add: Add, color: string, at: V3, radius: number) {
     });
 }
 
+/** O que chegou com a quarta leva: pia, vaso, TV, bicicleta, lixeira e painel solar. */
+function buildFourth(root: THREE.Group, add: Add): Update {
+  const steel = mat('#c8ced3', 0.3, 0.8);
+  // Pia com torneira, cano e registro
+  root.add(box([0.2, 0.02, 0.3], [-1.84, 0.975, -1.17], mat('#6f7a83', 0.3, 0.7), 0.008), tube(0.012, 0.18, [-1.84, 1.06, -1.38], steel), box([0.02, 0.02, 0.14], [-1.84, 1.15, -1.32], steel, 0.006));
+  root.add(tube(0.02, 0.34, [-2.12, 0.3, -0.86], steel));
+  const tap = add(new THREE.Group());
+  tap.position.set(-2.12, 0.42, -0.83);
+  const tapMat = live('#35b45c');
+  tap.add(box([0.15, 0.035, 0.03], [0, 0, 0], tapMat, 0.01));
+  const leak = add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.008, 30), new THREE.MeshStandardMaterial({ color: '#5cb6ea', transparent: true, opacity: 0.7, roughness: 0.05 }), [-2.2, 0.118, -0.5], false));
+
+  // Planta da sala
+  const leafMat = live('#3f8a4c', { roughness: 0.85 });
+  const plant = add(new THREE.Group());
+  plant.position.set(0.12, 0.3, -1.28);
+  const leaves = Array.from({ length: 7 }, (_, i) =>
+    new THREE.SphereGeometry(0.1, 10, 8).scale(0.7, 1.5, 0.5).rotateZ(0.5).rotateY(i * 2.4).translate(Math.cos(i * 2.4) * 0.08, 0.12 + (i % 3) * 0.08, Math.sin(i * 2.4) * 0.07),
+  );
+  plant.add(mesh(mergeGeometries(leaves), leafMat, [0, 0, 0]));
+  const green = new THREE.Color('#3f8a4c');
+  const dry = new THREE.Color('#a8904e');
+
+  // Tela da TV e tomada
+  const screen = live('#15181d', { emissive: '#5db4ff', emissiveIntensity: 0, roughness: 0.2 });
+  add(mesh(new THREE.PlaneGeometry(0.57, 0.33), screen, [-0.62, 0.68, -1.278], false));
+  root.add(box([0.09, 0.13, 0.02], [-0.18, 0.62, -1.49], mat('#fbf8f1', 0.5), 0.008));
+
+  // Bicicleta
+  const bike = add(new THREE.Group());
+  bike.position.set(-4.36, 0.07, 0.3);
+  const rubber = mat('#1d2024', 0.9);
+  const frame = mat('#2f8f83', 0.35, 0.3);
+  for (const z of [-0.42, 0.42]) bike.add(mesh(new THREE.TorusGeometry(0.24, 0.022, 8, 28).rotateY(Math.PI / 2), rubber, [0, 0.26, z]), mesh(new THREE.TorusGeometry(0.03, 0.02, 6, 12).rotateY(Math.PI / 2), steel, [0, 0.26, z]));
+  const bar = (a: V3, b: V3) => {
+    const [p, q] = [new THREE.Vector3(...a), new THREE.Vector3(...b)];
+    const m = mesh(new THREE.CylinderGeometry(0.018, 0.018, p.distanceTo(q), 8), frame, [0, 0, 0]);
+    m.position.copy(p).add(q).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.sub(p).normalize());
+    bike.add(m);
+  };
+  bar([0, 0.26, -0.42], [0, 0.6, -0.16]);
+  bar([0, 0.26, -0.42], [0, 0.26, -0.04]);
+  bar([0, 0.26, -0.04], [0, 0.66, -0.2]);
+  bar([0, 0.26, -0.04], [0, 0.6, 0.28]);
+  bar([0, 0.6, -0.16], [0, 0.62, 0.28]);
+  bar([0, 0.26, 0.42], [0, 0.76, 0.26]);
+  bike.add(box([0.1, 0.04, 0.2], [0, 0.69, -0.22], rubber, 0.015), box([0.42, 0.03, 0.03], [0, 0.77, 0.26], rubber, 0.01));
+  mergePart(bike);
+
+  // Lixeira com tampa
+  root.add(tube(0.17, 0.52, [1.6, 0.26, 2.35], mat('#4f7a86', 0.5), 0.21));
+  const lid = add(new THREE.Group());
+  lid.position.set(1.6, 0.54, 2.14);
+  lid.add(tube(0.225, 0.035, [0, 0, 0.21], mat(DARK, 0.45), 0.215));
+  const bag = add(ball(0.18, [1.6, 0.4, 2.35], mat('#23262b', 0.55)));
+
+  // Painel solar deitado no telhado
+  const panel = new THREE.Group();
+  panel.position.set(1.75, 2.86, -1.15);
+  panel.rotation.x = 0.27;
+  panel.add(box([1.7, 0.035, 1.05], [0, 0.17, 0.1], steel, 0.01));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) panel.add(box([0.255, 0.012, 0.23], [-0.675 + i * 0.27, 0.192, -0.265 + j * 0.245], mat('#1f3f78', 0.12, 0.35)));
+  root.add(panel);
+
+  const level = { leak: 0, tap: 0, dry: 0, tv: 0, bike: 0, lid: 0, trash: 0.3 };
+  return (state, devices, dt, t) => {
+    const before = JSON.stringify(level);
+    level.leak = ease(level.leak, state.leak ?? 0, dt, 2);
+    leak.visible = level.leak > 0.03;
+    leak.scale.set(0.3 + level.leak * 0.7, 1, (0.3 + level.leak * 0.7) * 0.75);
+    level.tap = ease(level.tap, (devices.registro ?? 0) > 0.5 ? 1 : 0, dt, 6);
+    tap.rotation.z = level.tap * (Math.PI / 2);
+    tapMat.color.set(level.tap > 0.5 ? '#e0483c' : '#35b45c');
+    level.dry = ease(level.dry, state.dryPlant ? 1 : 0, dt, 2);
+    leafMat.color.copy(green).lerp(dry, level.dry);
+    plant.scale.set(1 + level.dry * 0.15, 1 - level.dry * 0.4, 1 + level.dry * 0.15);
+    level.tv = ease(level.tv, state.tv && (devices.tomada === undefined || devices.tomada > 0.5) ? 1 : 0, dt, 10);
+    screen.emissiveIntensity = level.tv * (0.9 + Math.sin(t * 5) * 0.12 + Math.sin(t * 13) * 0.06);
+    level.bike = ease(level.bike, state.bikeDown ? 1 : 0, dt, 6);
+    bike.rotation.z = -0.06 + level.bike * 0.5;
+    level.trash = ease(level.trash, state.trash ?? 0.3, dt, 3);
+    bag.position.y = 0.12 + level.trash * 0.36;
+    const open = Math.min(1, (devices.lixeira ?? 0) / 90);
+    level.lid = ease(level.lid, Math.max(open, level.trash > 0.85 ? 0.2 : 0), dt, 7);
+    lid.rotation.x = -level.lid * 1.5;
+    return level.tv > 0.01 || before !== JSON.stringify(level);
+  };
+}
+
 /** Quintal, garagem e aparelhos que chegaram com a terceira leva de projetos. */
 export function buildExtras(root: THREE.Group, add: Add, led: Led): Update {
   buildStill(root);
+  const fourth = buildFourth(root, add);
 
   const car = add(buildCar());
   car.position.x = -5.45;
@@ -180,6 +272,7 @@ export function buildExtras(root: THREE.Group, add: Add, led: Led): Update {
   const level = { car: 0, barrel: 0.5, flap: 0, bowl: 0.8, chute: 0, food: 0, cabinet: 0, bed: 0, shake: 0, coffee: 0, smoke: 0, exhaust: 0, stuffy: 0, soggy: 0, bark: 0, knock: 0, up: 0 };
 
   return (state, devices, dt, t) => {
+    const busy = fourth(state, devices, dt, t);
     const before = JSON.stringify(level);
     const on = (device: Device) => ((devices[device] ?? 0) > 0.5 ? 1 : 0);
     level.car = ease(level.car, state.car ?? 0, dt, 2.5);
@@ -245,6 +338,6 @@ export function buildExtras(root: THREE.Group, add: Add, led: Led): Update {
     puddle.scale.set(level.soggy, 1, level.soggy * 0.6);
 
     const moves = level.bark + level.shake + level.coffee + level.knock + level.smoke + level.exhaust + level.stuffy + level.up > 0.01 || stream.visible;
-    return moves || before !== JSON.stringify(level);
+    return busy || moves || before !== JSON.stringify(level);
   };
 }

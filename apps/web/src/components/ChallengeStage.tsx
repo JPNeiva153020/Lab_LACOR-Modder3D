@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, CircleDashed, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, CircleDashed, Play, RotateCcw, X } from 'lucide-react';
 import type { FirmwareLanguage } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { findChallenge, HOUSE_CHALLENGES } from '../challenges/house.js';
@@ -43,6 +43,14 @@ export function PartThumb({ part, size = 56 }: { part: PartKey; size?: number })
   );
 }
 
+function showLesson(id: string): void {
+  const ui = useUiStore.getState();
+  ui.openLesson(`projeto:${id}`);
+  ui.setHomeArea('learn');
+  ui.setStage(null);
+  if (!useProjectStore.getState().homeOpen) void useProjectStore.getState().openHome();
+}
+
 function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null }) {
   const busy = useProjectStore((s) => s.busy);
   const [draft, setDraft] = useState<Array<Partial<Pick>>>(() => saved ?? challenge.sensors.map(() => ({})));
@@ -71,6 +79,10 @@ function Plan({ challenge, saved }: { challenge: Challenge; saved: Pick[] | null
           <span className="text-ink font-medium">O que precisa acontecer: </span>
           {challenge.goal}
         </p>
+        <button type="button" data-testid="stage-lesson" onClick={() => showLesson(challenge.id)} className="mt-2 min-h-9 -ml-1.5 px-1.5 rounded flex items-center gap-1.5 text-accent-ink hover:bg-raised">
+          <BookOpen className="w-4 h-4" />
+          Ver a aula deste projeto
+        </button>
 
         {challenge.sensors.length > 1 && (
           <div role="tablist" aria-label="Sensores do projeto" className="mt-5 flex gap-1">

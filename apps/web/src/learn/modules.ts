@@ -360,6 +360,222 @@ export const STUDY_MODULES: StudyModule[] = [
     ],
   },
   {
+    id: 'memoria',
+    title: 'Programas com memória',
+    summary: 'Lembrar o que aconteceu, contar o tempo e saber em que situação a casa está.',
+    lessons: [
+      {
+        title: 'Variável é memória',
+        text: [
+          'Um programa que só olha para o agora esquece tudo a cada volta do loop. Para lembrar que o portão está aberto ou que já passaram três cartas, guarde isso em uma variável criada fora do loop.',
+          'Em Python, para mudar dentro de uma função uma variável criada fora dela, escreva global e o nome. Sem isso ele cria outra, que some no fim da volta.',
+          'Essa memória vive enquanto há energia. Se a luz cair, o programa recomeça com os valores do início.',
+        ],
+      },
+      {
+        title: 'Acontecimento não é estado',
+        text: [
+          '“O botão está apertado” é um estado e dura muitas voltas. “O botão foi apertado” é um acontecimento e vale uma vez. Para pegar o acontecimento, compare a leitura de agora com a da volta anterior.',
+          'No exemplo, cada aperto troca a luz. Sem a variável antes, ela trocaria dezenas de vezes por segundo.',
+        ],
+        code: {
+          cpp: `bool aceso = false;
+int antes = HIGH;
+
+void setup() {
+  pinMode(2, INPUT);
+  pinMode(11, OUTPUT);
+}
+
+void loop() {
+  int botao = digitalRead(2);
+  if (botao == LOW && antes == HIGH) aceso = !aceso;
+  antes = botao;
+  digitalWrite(11, aceso ? HIGH : LOW);
+  delay(20);
+}`,
+          python: `aceso = False
+antes = HIGH
+
+def setup():
+    pinMode(2, INPUT)
+    pinMode(11, OUTPUT)
+
+def loop():
+    global aceso, antes
+    botao = digitalRead(2)
+    if botao == LOW and antes == HIGH:
+        aceso = not aceso
+    antes = botao
+    digitalWrite(11, HIGH if aceso else LOW)
+    delay(20)`,
+        },
+      },
+      {
+        title: 'O relógio da placa',
+        text: [
+          'millis() diz há quantos milissegundos a placa está ligada. Guarde esse número quando algo acontece e depois subtraia: agora menos guardado é o tempo que passou.',
+          'Com isso você faz três coisas diferentes. Prolongar: a luz fica acesa mais um pouco. Exigir: o alarme só toca se o sinal durar. Limitar: a cafeteira desliga sozinha.',
+          'O programa não para, como pararia com um delay longo. Ele continua ouvindo os sensores enquanto conta.',
+        ],
+        code: {
+          cpp: `long ultimo = -2000;
+
+void setup() {
+  pinMode(2, INPUT);
+  pinMode(6, OUTPUT);
+}
+
+void loop() {
+  long agora = millis();
+  if (digitalRead(2) == HIGH) ultimo = agora;
+  digitalWrite(6, agora - ultimo < 2000 ? HIGH : LOW);
+  delay(20);
+}`,
+          python: `ultimo = -2000
+
+def setup():
+    pinMode(2, INPUT)
+    pinMode(6, OUTPUT)
+
+def loop():
+    global ultimo
+    agora = millis()
+    if digitalRead(2) == HIGH:
+        ultimo = agora
+    digitalWrite(6, HIGH if agora - ultimo < 2000 else LOW)
+    delay(20)`,
+        },
+      },
+      {
+        title: 'Histerese: dois limites',
+        text: [
+          'Perto de um limite, a leitura sobe e desce um pouquinho, e a saída fica ligando e desligando. Use um limite para ligar e outro para desligar. No meio, não mande nada: fica como estava.',
+          'Repare que são dois “se” separados. Um “senão” estragaria a memória, porque daria uma ordem também no meio.',
+        ],
+        code: {
+          cpp: `void setup() {
+  pinMode(5, OUTPUT);
+}
+
+void loop() {
+  int calor = analogRead(A0);
+  if (calor > 57) digitalWrite(5, HIGH);
+  if (calor < 51) digitalWrite(5, LOW);
+  delay(50);
+}`,
+          python: `def setup():
+    pinMode(5, OUTPUT)
+
+def loop():
+    calor = analogRead(A0)
+    if calor > 57:
+        digitalWrite(5, HIGH)
+    if calor < 51:
+        digitalWrite(5, LOW)
+    delay(50)`,
+        },
+      },
+      {
+        title: 'Máquina de estados',
+        text: [
+          'Um alarme pode estar desligado, vigiando ou disparado. O mesmo movimento vale coisas diferentes em cada situação. Guarde a situação em uma variável e pergunte primeiro por ela.',
+          'Antes de programar, desenhe um círculo para cada estado e uma seta para cada mudança, com o que a provoca. Se uma seta não tem motivo, falta alguma coisa. Se um círculo não tem saída, o programa vai travar ali.',
+        ],
+      },
+    ],
+    practice: ['casa-portao-botao', 'casa-bomba-sol', 'casa-bicicleta-esbarrao', 'casa-batida-secreta', 'casa-contar-pessoas', 'casa-hora-tela'],
+    links: [
+      { label: 'Arduino: exemplo de piscar sem delay (inglês)', url: 'https://docs.arduino.cc/built-in-examples/digital/BlinkWithoutDelay/' },
+      { label: 'Arduino: perceber a mudança de um botão (inglês)', url: 'https://docs.arduino.cc/built-in-examples/digital/StateChangeDetection/' },
+    ],
+    quiz: [
+      { ask: 'Onde criar a variável que lembra se o portão está aberto?', options: ['Dentro do loop', 'Fora do loop', 'Tanto faz'], right: 1, why: 'Criada dentro, ela recomeça do zero a cada volta.' },
+      { ask: 'Você segura o botão e a luz troca sem parar. O que falta?', options: ['Um delay maior', 'Outro botão', 'Comparar com a leitura anterior'], right: 2, why: 'Só a passagem de solto para apertado deve trocar a luz.' },
+      { ask: 'ultimo guarda 4000 e millis() dá 5500. Quanto tempo passou?', options: ['1,5 segundo', '5,5 segundos', '9,5 segundos'], right: 0, why: '5500 − 4000 = 1500 ms.' },
+      { ask: 'A bomba liga abaixo de 30% e desliga acima de 85%. O que ela faz em 50%?', options: ['Sempre liga', 'Continua como estava', 'Sempre desliga'], right: 1, why: 'Entre os dois limites o programa não manda nada.' },
+      { ask: 'Um cano estourou, e o piso secou. Quem deve reabrir a água?', options: ['Uma pessoa, depois do conserto', 'O próprio sensor', 'Um temporizador'], right: 0, why: 'O sensor só sabe que secou, e não que o cano foi consertado.' },
+    ],
+  },
+  {
+    id: 'casa',
+    title: 'Casa inteligente',
+    summary: 'Como sensores, placa e aparelhos trabalham juntos, com energia e segurança.',
+    lessons: [
+      {
+        title: 'Sentir, decidir, agir',
+        text: [
+          'Todo projeto da casa tem três partes. O sensor transforma algo do mundo em tensão. A placa lê essa tensão e decide. A saída devolve a decisão ao mundo, com luz, som, movimento ou um aparelho ligado.',
+          'E há a quarta parte: o próprio mundo. A bomba enche a caixa, e o sensor vê a água subir. Quando o que a saída faz volta para o sensor, o sistema se corrige sozinho.',
+          'Se algo falha, siga o caminho nessa ordem. O sensor mudou o número? A placa entendeu? A saída recebeu a ordem?',
+        ],
+      },
+      {
+        title: 'Escolher a peça e o lugar',
+        text: [
+          'Pergunte o que muda quando a coisa acontece. Porta aberta: o ímã se afasta. TV ligada: passa corrente. Vento forte: o poste treme. Às vezes não existe peça para a coisa, mas existe para o efeito.',
+          'Depois pense no lugar. O sensor só conhece o que chega até ele. Um termômetro na sala não sabe da casinha do cachorro, e um sensor de luz ao lado da lâmpada vai enganar a si mesmo.',
+        ],
+      },
+      {
+        title: 'Corrente, tensão e consumo',
+        text: [
+          'Tensão, em volts, é a força que empurra. Corrente, em ampères, é o quanto passa. A potência é uma vezes a outra: 127 V × 2 A = 254 W. Potência vezes tempo é o que aparece na conta de luz.',
+          'O sensor de corrente entra no caminho do fio e lê perto de 512 sem corrente. O de tensão divide por 5 para caber na entrada de 5 V da placa.',
+          'O pino do Arduino entrega no máximo 40 mA, e o ideal é ficar em 20. Para uma lâmpada, uma bomba ou uma TV, ele aciona um relé, e o relé aguenta o aparelho.',
+        ],
+      },
+      {
+        title: 'Uma regra pede, outra permite',
+        text: [
+          'A horta precisa de água: isso é um pedido. Há água no tonel e não está sol: isso é uma permissão. Escreva cada uma em sua variável e junte no fim. O programa fica fácil de ler e de consertar.',
+          'Quando duas regras brigam, decida antes qual manda. Quase sempre deve ganhar a que evita machucar alguém ou quebrar algo.',
+        ],
+        code: {
+          cpp: `void setup() {
+  pinMode(7, OUTPUT);
+  digitalWrite(7, HIGH);
+}
+
+void loop() {
+  bool precisa = analogRead(A0) > 465;
+  bool pode = analogRead(A1) > 298;
+  digitalWrite(7, precisa && pode ? LOW : HIGH);
+  delay(50);
+}`,
+          python: `def setup():
+    pinMode(7, OUTPUT)
+    digitalWrite(7, HIGH)
+
+def loop():
+    precisa = analogRead(A0) > 465
+    pode = analogRead(A1) > 298
+    digitalWrite(7, LOW if precisa and pode else HIGH)
+    delay(50)`,
+        },
+      },
+      {
+        title: 'E se falhar?',
+        text: [
+          'Um fio solta, a energia cai, o sensor molha. Pergunte como a casa fica em cada caso e escolha o jeito menos perigoso: o portão não fecha em cima de ninguém, e a água fica cortada.',
+          'Aqui a casa é simulada, e você pode errar à vontade. Na de verdade, fogo, gás, rede elétrica e portão pedem equipamento certificado e um profissional. O Arduino serve para aprender e para avisar, e não para ser a única proteção.',
+        ],
+      },
+    ],
+    practice: ['casa-tv-esquecida', 'casa-painel', 'casa-tomada-economica', 'casa-rega-tonel', 'casa-toldo-vento', 'casa-horta-completa'],
+    links: [
+      { label: 'Khan Academy: circuitos elétricos em português', url: 'https://pt.khanacademy.org/science/physics/circuits-topic' },
+      { label: 'PhET: monte circuitos no navegador, em português', url: 'https://phet.colorado.edu/pt_BR/simulations/circuit-construction-kit-dc' },
+    ],
+    quiz: [
+      { ask: 'O alarme não toca. O que conferir primeiro?', options: ['A cor do fio', 'Se o número do sensor muda', 'O nome do projeto'], right: 1, why: 'Siga o caminho: sensor, placa, saída.' },
+      { ask: 'Um aparelho de 127 V puxa 2 A. Qual a potência?', options: ['64 W', '129 W', '254 W'], right: 2, why: 'Potência é tensão vezes corrente: 127 × 2 = 254.' },
+      { ask: 'Sem corrente nenhuma, o que o sensor de corrente lê?', options: ['Perto de 512', '0', '1023'], right: 0, why: 'O zero dele fica no meio da escala, porque a corrente pode ir para os dois lados.' },
+      { ask: 'Por que usar um relé para ligar uma bomba?', options: ['Para ela girar mais devagar', 'Porque o pino não aguenta a corrente dela', 'Para medir a água'], right: 1, why: 'O pino só move o contato. A corrente grande passa pelo relé.' },
+      { ask: 'Chove e venta forte. O toldo abre ou recolhe?', options: ['Abre, por causa da roupa', 'Fica trocando', 'Recolhe, para não quebrar'], right: 2, why: 'Ganha a regra que evita o estrago maior.' },
+    ],
+  },
+  {
     id: 'comunicacao',
     title: 'Telas, módulos e comunicação',
     summary: 'Serial, I²C, SPI e módulos que já entregam o dado pronto.',

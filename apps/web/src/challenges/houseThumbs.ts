@@ -30,6 +30,10 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   bebedouro: [5.4, 0.7, 2],
   calha: [3.5, 1.1, -1],
   vagaVermelha: [-5.4, 1.3, 0],
+  vagaVerde: [-5.6, 1.1, 0.6],
+  lixeira: [1.7, 0.8, 1.2],
+  registro: [-1.8, 0.9, -0.6],
+  tomada: [-0.5, 0.9, -0.8],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
@@ -59,6 +63,29 @@ const ANGLE: Record<string, [number, number, number]> = {
   'casa-terra-encharcada': [4.5, 0.8, 0.8],
   'casa-luz-bebe': [1.6, 0.9, 0.1],
   'casa-religador': [-2.3, 1.5, 0],
+  'casa-goteira': [-2, 0.8, -0.5],
+  'casa-vaso': [0.2, 1, -1],
+  'casa-tv-esquecida': [-0.3, 1, -0.9],
+  'casa-bicicleta': [-4.7, 1, 0.4],
+  'casa-bicicleta-esbarrao': [-4.6, 1.1, 0.8],
+  'casa-lixeira-cheia': [1.6, 0.9, 1],
+  'casa-painel': [1.4, 2.4, -0.8],
+  'casa-bomba-sol': [-4, 2.4, -0.6],
+  'casa-som-alto': [0, 1.2, -0.6],
+  'casa-quarto-frio': [1.7, 1.2, -0.5],
+  'casa-sol-forte': [3.8, 1.4, -0.6],
+  'casa-casinha-quente': [6, 0.8, 1.6],
+  'casa-luz-garagem': [-4.4, 1.3, 1],
+  'casa-poste': [-4.2, 1.4, 1.1],
+  'casa-tonel-cheio': [3.4, 1.1, -0.8],
+  'casa-ventania': [4.4, 1.3, -0.4],
+  'casa-estender': [4, 1.3, -0.5],
+  'casa-chamar-ajuda': [1.6, 1.2, -0.6],
+  'casa-rega-tonel': [4, 1, 0.3],
+  'casa-hora-remedio': [2, 1.4, -1],
+  'casa-disjuntor': [-2.2, 1.5, 0.1],
+  'casa-toldo-vento': [4.5, 1.3, -0.3],
+  'casa-vazamento-escondido': [-4.6, 2.3, -0.4],
 };
 
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
@@ -85,8 +112,13 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
     renderer.setSize(640, 320, false);
     const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     await studioReady(renderer);
-    for (const c of HOUSE_CHALLENGES) {
+    const left = new Map(HOUSE_CHALLENGES.map((c) => [c.id, c]));
+    while (left.size) {
       await whenCalm();
+      // Quem já está na tela passa na frente
+      const asked = [...waiting.keys()].find((id) => left.has(id));
+      const c = left.get(asked ?? left.keys().next().value!)!;
+      left.delete(c.id);
       const { house: state, devices } = highlight(c);
       house.update(state, devices, 1, 1400);
       sun.intensity = house.sky.sun;
@@ -109,7 +141,7 @@ const ready = new Map<string, string>();
 const waiting = new Map<string, Array<(url: string) => void>>();
 let started = false;
 
-/** Foto da casa com o projeto funcionando. Todas saem de uma casa só, uma por quadro. */
+/** Foto da casa com o projeto funcionando. Todas saem de uma casa só, uma por quadro, a começar pelas pedidas. */
 export function houseThumb(id: string): Promise<string> {
   const url = ready.get(id);
   if (url) return Promise.resolve(url);
