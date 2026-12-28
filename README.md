@@ -26,6 +26,8 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
 
 ---
 
+> **Só para convidados.** Com a nuvem configurada no build, o site abre numa tela de entrada, e só passa quem tem convite (Administração, Convidar uma pessoa). Sem nuvem, como no desenvolvimento, não há essa tela. O controle de sumô no celular abre sem conta, porque só envia a alavanca para o duelo do código.
+
 > **Só abre no endereço do laboratório.** O build publicado confere o endereço e, fora da lista `HOMES` de `apps/web/vite.config.ts`, mostra um aviso no lugar do sistema. Domínio novo entra nessa lista antes de publicar. `node scripts/check-mark.mjs <site ou pasta>` procura a marca invisível que prova a origem de uma cópia.
 
 ## Execução Local (Node.js 22+)

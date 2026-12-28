@@ -47,6 +47,7 @@ const HEADERS = `/*
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
   Strict-Transport-Security: max-age=31536000
+  X-Robots-Tag: noindex, nofollow
 `;
 const protection: Plugin = {
   name: 'lacor-protection',

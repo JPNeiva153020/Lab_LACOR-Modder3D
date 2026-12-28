@@ -152,6 +152,27 @@ function Shares({ rows, names }: { rows: Array<{ id: string; minutes: number }>;
   );
 }
 
+const inviteText = (email: string) =>
+  `Você foi convidado para o Lab LACOR Modder3D.\n\n1. Abra ${location.origin}\n2. Escreva este e-mail: ${email}\n3. Digite o código que vai chegar nele.\n\nO acesso vale só para esse e-mail.`;
+
+function CopyInvite({ email }: { email: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={PLAIN}
+      onClick={() =>
+        void navigator.clipboard.writeText(inviteText(email)).then(
+          () => setCopied(true),
+          () => window.prompt('Copie o convite:', inviteText(email)),
+        )
+      }
+    >
+      {copied ? 'Copiado' : 'Copiar convite'}
+    </button>
+  );
+}
+
 type Act = (task: () => Promise<unknown>, done: string) => Promise<boolean>;
 
 function Invites({ act }: { act: Act }) {
@@ -159,6 +180,7 @@ function Invites({ act }: { act: Act }) {
   const [teacher, setTeacher] = useState(false);
   const [school, setSchool] = useState('');
   const [owner, setOwner] = useState('');
+  const [invited, setInvited] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submit = async (task: () => Promise<unknown>, done: string, clear: () => void) => {
     setBusy(true);
@@ -167,12 +189,15 @@ function Invites({ act }: { act: Act }) {
   };
   return (
     <div className="grid md:grid-cols-2 gap-3">
-      <Panel title="Convidar uma pessoa" note="Para quem tem 17 anos ou mais. O sistema não manda e-mail: avise a pessoa.">
+      <Panel title="Convidar uma pessoa" note="Para quem tem 17 anos ou mais. O site só abre para quem está convidado. O sistema não manda e-mail: copie o convite e envie.">
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit(() => admin.invite(email, teacher), 'Convite feito. Avise que já pode entrar com esse e-mail.', () => setEmail(''));
+            void submit(() => admin.invite(email, teacher), 'Convite feito.', () => {
+              setInvited(email.trim().toLowerCase());
+              setEmail('');
+            });
           }}
         >
           <input type="email" required aria-label="E-mail da pessoa" placeholder="pessoa@email.com" value={email} onChange={(e) => setEmail(e.target.value)} className={`${FIELD} flex-1 basis-48`} />
@@ -184,6 +209,15 @@ function Invites({ act }: { act: Act }) {
             Convidar
           </button>
         </form>
+        {invited && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="flex-1 basis-40 break-all text-ink-2">{invited} já pode entrar.</span>
+            <CopyInvite key={invited} email={invited} />
+            <a href={`mailto:${encodeURIComponent(invited)}?subject=${encodeURIComponent('Convite para o Lab LACOR')}&body=${encodeURIComponent(inviteText(invited))}`} className={`${PLAIN} inline-flex items-center`}>
+              Abrir no e-mail
+            </a>
+          </div>
+        )}
       </Panel>
       <Panel title="Criar uma instituição" note="Quem cuida dela inclui professores, alunos e responsáveis pelo site.">
         <form
@@ -258,7 +292,10 @@ function People({ people, act }: { people: AdminPerson[]; act: Act }) {
                 <td className="pr-3">{p.projects}</td>
                 <td className="text-right">
                   {p.state === 'invited' && (
-                    <ConfirmButton label="Cancelar convite" confirm="Cancelar mesmo" onConfirm={() => void act(() => admin.cancelInvite(p.email), 'Convite cancelado.')} />
+                    <span className="inline-flex gap-2">
+                      <CopyInvite email={p.email} />
+                      <ConfirmButton label="Cancelar convite" confirm="Cancelar mesmo" onConfirm={() => void act(() => admin.cancelInvite(p.email), 'Convite cancelado.')} />
+                    </span>
                   )}
                 </td>
               </tr>

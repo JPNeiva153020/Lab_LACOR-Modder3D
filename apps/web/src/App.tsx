@@ -20,7 +20,6 @@ import { findMission } from './project/missions.js';
 import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
 import { useUiStore } from './store/useUiStore.js';
-import { atHome, closeCopy } from './seal/seal.js';
 
 // Fora do primeiro carregamento: a tela inicial abre sem o 3D e sem os editores
 const WorkbenchViewport = lazy(() => import('./components/WorkbenchViewport.js').then((m) => ({ default: m.WorkbenchViewport })));
@@ -84,10 +83,11 @@ export function App() {
   }, [workspaceTab, cadMounted, assemblyMounted, arenaMounted, legoMounted]);
 
   useEffect(() => {
-    void useCloudStore.getState().start();
     startUsage();
-    const check = setTimeout(() => atHome() || closeCopy(), 20_000);
-    return () => clearTimeout(check);
+    // Guarda o laboratório para abrir sem internet; sem service worker tudo funciona igual.
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => undefined);
+    }
   }, []);
   const accountOpen = useCloudStore((s) => s.dialogOpen);
 

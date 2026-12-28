@@ -46,7 +46,7 @@ function SignIn() {
       }}
     >
       <p className="text-ink-2">
-        Com a conta, seus projetos abrem em qualquer computador. Por enquanto só entra quem recebeu convite.
+        Entre com o e-mail que recebeu o convite. Mandamos um código para ele, sem senha para lembrar.
       </p>
       <label className="block space-y-1">
         <span>E-mail do convite</span>
@@ -209,7 +209,6 @@ function Waiting() {
         Peça ao seu responsável{profile?.guardian && <> ({profile.guardian})</>} para entrar neste site com o e-mail dele e abrir
         Minha conta. O convite dele já foi feito.
       </p>
-      <p className="text-ink-2">Enquanto isso você pode criar projetos. Eles ficam salvos só neste computador.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={() => void recheck()} className={PRIMARY}>
           Verificar de novo
@@ -304,9 +303,35 @@ function Account() {
 const TITLES = { signed_out: 'Entrar', code: 'Confira seu e-mail', terms: 'Antes de começar', waiting: 'Falta a autorização', ready: 'Minha conta' };
 const BODIES: Record<keyof typeof TITLES, () => ReactNode> = { signed_out: SignIn, code: Code, terms: Terms, waiting: Waiting, ready: Account };
 
-export function AccountDialog() {
+function Step() {
   const phase = useCloudStore((s) => s.phase);
   const message = useCloudStore((s) => s.message);
+  const Body = BODIES[phase];
+  return (
+    <>
+      {message && (
+        <p role="alert" className="text-warn-ink">
+          {message}
+        </p>
+      )}
+      <Body />
+    </>
+  );
+}
+
+/** Os passos da entrada na própria página, para quem ainda está do lado de fora. */
+export function AccountSteps() {
+  const phase = useCloudStore((s) => s.phase);
+  return (
+    <section aria-label={TITLES[phase]} className="space-y-3">
+      <h2 className="text-[16px] font-medium">{TITLES[phase]}</h2>
+      <Step />
+    </section>
+  );
+}
+
+export function AccountDialog() {
+  const phase = useCloudStore((s) => s.phase);
   const close = () => useCloudStore.getState().setDialogOpen(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -314,7 +339,6 @@ export function AccountDialog() {
     rootRef.current?.focus();
     return () => (before instanceof HTMLElement ? before.focus() : undefined);
   }, []);
-  const Body = BODIES[phase];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -338,12 +362,7 @@ export function AccountDialog() {
           </button>
         </div>
         <div className="p-4 space-y-3">
-          {message && (
-            <p role="alert" className="text-warn-ink">
-              {message}
-            </p>
-          )}
-          <Body />
+          <Step />
         </div>
       </div>
     </div>
