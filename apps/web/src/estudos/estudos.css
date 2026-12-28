@@ -1,0 +1,62 @@
+/* Certificado: a folha mede o mesmo na tela e no papel (A4 deitado). */
+.certificate {
+  container-type: inline-size;
+  aspect-ratio: 297 / 210;
+  background: #ffffff;
+  color: #131a24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+  border-top: 14px solid #00b0f0;
+  --logo-ink: #0b0f1a;
+}
+.certificate-logo {
+  width: 24cqw;
+  margin-bottom: 3cqw;
+}
+.certificate-kind {
+  font-size: 3.6cqw;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 3cqw;
+}
+.certificate-text {
+  font-size: 1.7cqw;
+  color: #475569;
+}
+.certificate-name {
+  font-size: 4.4cqw;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 0.8cqw 6cqw 1.4cqw;
+}
+.certificate-track {
+  font-size: 2.7cqw;
+  font-weight: 500;
+  margin: 0.6cqw 6cqw 4cqw;
+}
+.certificate-foot {
+  display: flex;
+  gap: 4cqw;
+  font-size: 1.6cqw;
+  font-variant-numeric: tabular-nums;
+}
+.certificate-note {
+  margin-top: 2.4cqw;
+  max-width: 70cqw;
+  font-size: 1.25cqw;
+  color: #566376;
+}
+@media print {
+  .certificate {
+    width: 297mm;
+    height: 209mm;
+    aspect-ratio: auto;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

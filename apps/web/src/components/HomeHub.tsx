@@ -12,6 +12,7 @@ import {
   GraduationCap,
   House,
   Lightbulb,
+  LibraryBig,
   MapPinHouse,
   Palette,
   Users,
@@ -225,6 +226,10 @@ export function HomeHub() {
               {label}
             </button>
           ))}
+          <a href="/estudos/" data-testid="area-studies" className={`${ITEM} text-ink-2 hover:bg-raised hover:text-ink lg:mt-2 lg:border-t lg:border-line lg:rounded-t-none lg:h-12`}>
+            <LibraryBig className="w-[18px] h-[18px] shrink-0" />
+            Estudos de computação
+          </a>
         </nav>
         <div className="flex lg:flex-col lg:mt-auto lg:pt-6 gap-1">
           {tools.map(({ id, label, icon: Icon, run }) => (

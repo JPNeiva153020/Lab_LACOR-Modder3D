@@ -1,14 +1,9 @@
 import { LacorProjectV2Schema, type LacorProjectV2 } from '@lacor/schema';
 import type { CloudLink, ProjectRepository, TeamRole } from '../project/projectDb.js';
 import { fingerprint, mergeProjects } from './mergeProjects.js';
+import { RemoteError, type RemoteErrorKind } from './remoteError.js';
 
-export type RemoteErrorKind = 'offline' | 'auth' | 'no_profile' | 'guardian_pending' | 'too_large' | 'full' | 'other';
-
-export class RemoteError extends Error {
-  constructor(readonly kind: RemoteErrorKind, message: string = kind) {
-    super(message);
-  }
-}
+export { RemoteError, type RemoteErrorKind };
 
 /** A nuvem vista pelo sincronizador. `put` com revisão 0 cria; null = outro aparelho gravou antes. */
 export interface RemoteProjects {

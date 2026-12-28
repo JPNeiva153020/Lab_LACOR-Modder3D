@@ -18,6 +18,7 @@ const AREA: Record<string, string> = {
   arena: 'Arena 3D',
   lego: 'EV3 e SPIKE',
   sumo: 'Sumô',
+  estudos: 'Estudos',
 };
 const DEVICE: Record<string, string> = { computador: 'Computador', tablet: 'Tablet', celular: 'Celular' };
 const STATE: Record<AdminPerson['state'], string> = {
@@ -31,6 +32,7 @@ const ACTION: Record<string, string> = {
   invite_teacher: 'convidou como professor',
   cancel_invite: 'cancelou o convite de',
   institution: 'criou a instituição',
+  study: 'abriu os estudos de',
 };
 
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
