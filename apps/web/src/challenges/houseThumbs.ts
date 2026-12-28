@@ -22,6 +22,14 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   aquecedor: [0.7, 1.0, 0],
   portao: [-5.2, 1.3, 0.8],
   fechadura: [0.5, 1.3, -1.1],
+  luzAviso: [0.2, 1.5, -1.2],
+  luzCama: [1.7, 0.9, -1],
+  tremor: [2.4, 0.8, -0.8],
+  cafeteira: [-1.7, 1.2, -1],
+  comedouro: [5.2, 0.7, 2],
+  bebedouro: [5.4, 0.7, 2],
+  calha: [3.5, 1.1, -1],
+  vagaVermelha: [-5.4, 1.3, 0],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
@@ -34,6 +42,23 @@ const ANGLE: Record<string, [number, number, number]> = {
   'casa-lavadora': [-2.2, 0.9, 0.9],
   'casa-luz-quintal': [-4.1, 1.4, 1.2],
   'casa-fogao-esquecido': [-1.8, 1.4, -0.8],
+  'casa-correio': [-0.8, 1.1, 0.6],
+  'casa-correio-cheio': [-0.5, 1, 1.4],
+  'casa-pote-vazio': [5.3, 0.6, 2],
+  'casa-latido': [5.9, 0.7, 2],
+  'casa-remedios': [2.4, 1.2, -1],
+  'casa-fogo-aceso': [-1.6, 1.3, -1],
+  'casa-fumaca': [-1.9, 1.6, -0.8],
+  'casa-geladeira-quente': [-2.3, 1.2, -0.6],
+  'casa-geladeira-paciente': [-2.4, 1.1, -0.4],
+  'casa-ar-parado': [2, 1.4, -0.6],
+  'casa-escapamento': [-5, 1.2, 0],
+  'casa-vaga': [-5.7, 1.1, 1.2],
+  'casa-piscina': [5.9, 0.9, 0.2],
+  'casa-piscina-pausa': [5.4, 1, 0.4],
+  'casa-terra-encharcada': [4.5, 0.8, 0.8],
+  'casa-luz-bebe': [1.6, 0.9, 0.1],
+  'casa-religador': [-2.3, 1.5, 0],
 };
 
 /** A situação mais movimentada do projeto: a que liga mais coisas. */

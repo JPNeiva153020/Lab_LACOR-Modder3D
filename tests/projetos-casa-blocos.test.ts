@@ -27,6 +27,18 @@ const SOLVED: Record<string, BlockLike> = {
   'casa-caixa-cheia': when(analog('>', 600), tone('ON'), tone('OFF')),
   'casa-choro-bebe': when(analog('>', 750), pin('11', 'HIGH'), pin('11', 'LOW')),
   'casa-geladeira': when(analog('<', 600), tone('ON'), tone('OFF')),
+  'casa-correio': when(digital, pin('12', 'HIGH'), pin('12', 'LOW')),
+  'casa-pote-vazio': when(analog('<', 360), pin('12', 'HIGH'), pin('12', 'LOW')),
+  'casa-remedios': when(digital, tone('ON'), tone('OFF')),
+  'casa-fogo-aceso': when(analog('<', 600), pin('11', 'HIGH'), pin('11', 'LOW')),
+  'casa-fumaca': when(analog('>', 512), tone('ON'), tone('OFF')),
+  'casa-vidro': when(digital, tone('ON'), tone('OFF')),
+  'casa-geladeira-quente': when(analog('>', 20), pin('11', 'HIGH'), pin('11', 'LOW')),
+  'casa-travesseiro': when(digital, pin('13', 'LOW'), pin('13', 'HIGH')),
+  'casa-ar-parado': when(analog('>', 425), pin('5', 'HIGH'), pin('5', 'LOW')),
+  'casa-escapamento': when(analog('>', 425), tone('ON'), tone('OFF')),
+  'casa-piscina': when(digital, tone('ON'), tone('OFF')),
+  'casa-terra-encharcada': when(analog('<', 325), pin('11', 'HIGH'), pin('11', 'LOW')),
 };
 
 describe('projetos iniciais em Blocos', () => {

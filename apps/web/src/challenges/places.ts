@@ -28,6 +28,13 @@ export const HOUSE_SPOTS = {
   aquario: s('Água do aquário', [0.86, 0.86, 0.36], 'fica mergulhado na água dos peixes'),
   caixa: s('Dentro da caixa d’água', [-5.7, 3.0, -0.35], 'fica mergulhado na água da caixa'),
   garagem: s('Moldura do portão da garagem', [-4.02, 1.7, 1.55], 'fica virado para a entrada, onde passam as pessoas e o carro'),
+  vaga: s('Fundo da garagem', [-5.45, 0.95, -1.42], 'fica no fundo da vaga, coberto, na altura do para-choque e do escapamento'),
+  correio: s('Boca da caixa de correio', [-1.0, 0.92, 2.88], 'fica dentro da caixa de correio, por onde a carta entra'),
+  remedios: s('Armário de remédios', [2.72, 1.3, -1.24], 'fica na borda do armário, onde a portinha encosta'),
+  cisterna: s('Tonel de água da chuva', [3.62, 0.8, -1.3], 'fica mergulhado na água que desce da calha'),
+  piscina: s('Beira da piscina', [6.5, 0.45, 1.2], 'fica virado para a borda da piscina, a céu aberto'),
+  casinha: s('Casinha do cachorro', [6.45, 0.86, 2.55], 'fica no canto do cachorro, longe dos quartos'),
+  pote: s('Pote de água do cachorro', [5.45, 0.16, 2.72], 'fica mergulhado na água do cachorro'),
 } satisfies Record<string, Spot>;
 
 export type SpotId = keyof typeof HOUSE_SPOTS;
@@ -35,13 +42,13 @@ export const spotOf = (id: SpotId): Spot => HOUSE_SPOTS[id];
 export const isSpotId = (id: string): id is SpotId => Object.hasOwn(HOUSE_SPOTS, id);
 
 /** O que na casa cada saída do projeto comanda. */
-export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula' | 'bomba' | 'aquecedor' | 'portao' | 'fechadura';
+export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjuntor' | 'ventilador' | 'irrigador' | 'lampada' | 'toldo' | 'persiana' | 'exaustor' | 'valvula' | 'bomba' | 'aquecedor' | 'portao' | 'fechadura' | 'luzAviso' | 'luzCama' | 'tremor' | 'cafeteira' | 'comedouro' | 'bebedouro' | 'calha' | 'vagaVerde' | 'vagaAmarela' | 'vagaVermelha';
 
 /** Como a casa está em um momento do teste. */
 export interface HouseState {
   sky: 'dia' | 'noite' | 'chuva';
   /** Onde há uma pessoa. */
-  person?: 'porta' | 'sala' | 'quarto' | 'cozinha' | 'garagem';
+  person?: 'porta' | 'sala' | 'quarto' | 'cozinha' | 'garagem' | 'correio' | 'piscina';
   doorOpen?: boolean;
   /** Vazamento, de 0 a 1. */
   gas?: number;
@@ -57,4 +64,24 @@ export interface HouseState {
   /** Fogo aceso no fogão. */
   flame?: boolean;
   baby?: 'dorme' | 'chora';
+  /** Cartas na caixa de correio. */
+  mail?: number;
+  /** Carro: 0 na vaga, 1 na rua. Sem valor, está parado com o portão fechado. */
+  car?: number;
+  /** Fumaça na cozinha, de 0 a 1. */
+  smoke?: number;
+  /** Fumaça do escapamento na garagem, de 0 a 1. */
+  exhaust?: number;
+  /** Ar pesado no quarto, de 0 a 1. */
+  stuffy?: number;
+  /** Alguém bate no vidro da janela. */
+  knock?: boolean;
+  medicineOpen?: boolean;
+  /** Água no tonel da chuva, de 0 a 1. */
+  barrel?: number;
+  /** Água no pote do cachorro, de 0 a 1. */
+  bowl?: number;
+  dog?: 'dorme' | 'acordado' | 'late';
+  /** Terra encharcada, com poça. */
+  soggy?: boolean;
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeStatic } from '../scene/mergeStatic.js';
+import { buildExtras } from './houseExtras.js';
+import { ball, box, DARK, ease, live, mat, mesh, person, tube, WALL, WOOD, type V3 } from './houseKit.js';
 import type { Device, HouseState } from './places.js';
 
 /** Medidas em metros. A frente (z positivo) é aberta, como casa de boneca, para ver os cômodos. */
@@ -11,32 +12,6 @@ export interface House {
   /** Cor do céu e força da luz do sol agora. */
   sky: { color: THREE.Color; sun: number; ambient: number };
 }
-
-const mats = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (color: string, roughness = 0.85, metalness = 0): THREE.MeshStandardMaterial => {
-  const key = `${color}|${roughness}|${metalness}`;
-  let m = mats.get(key);
-  if (!m) mats.set(key, (m = new THREE.MeshStandardMaterial({ color, roughness, metalness })));
-  return m;
-};
-const live = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
-
-type V3 = [number, number, number];
-const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, at: V3, shadow = true): THREE.Mesh => {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(...at);
-  m.castShadow = shadow;
-  m.receiveShadow = true;
-  return m;
-};
-const box = (size: V3, at: V3, material: THREE.Material, round = 0) =>
-  mesh(round ? new RoundedBoxGeometry(...size, 2, round) : new THREE.BoxGeometry(...size), material, at);
-const tube = (r: number, h: number, at: V3, material: THREE.Material, top = r) => mesh(new THREE.CylinderGeometry(top, r, h, 20), material, at);
-const ball = (r: number, at: V3, material: THREE.Material) => mesh(new THREE.SphereGeometry(r, 18, 12), material, at);
-
-const WALL = '#ece6da';
-const WOOD = '#a9744a';
-const DARK = '#3b4048';
 
 function buildShell(root: THREE.Group): void {
   root.add(box([14.3, 0.5, 6.4], [0.15, -0.35, -0.1], mat('#7a5a3f'), 0.12));
@@ -137,7 +112,6 @@ function buildRooms(root: THREE.Group): void {
   root.add(box([0.6, 0.13, 0.32], [2.35, 0.57, -1.15], mat('#ffffff', 0.95), 0.06));
   root.add(box([0.42, 0.48, 0.38], [1.5, 0.33, -1.25], mat('#c79b6e', 0.6), 0.02));
   root.add(tube(0.07, 0.16, [1.6, 0.65, -1.3], mat('#e6e2d8')));
-  root.add(tube(0.13, 0.16, [1.6, 0.82, -1.3], mat('#f2dfb4', 0.9), 0.08));
   root.add(box([0.7, 0.5, 0.03], [2.35, 1.75, -1.48], mat('#35507a')));
   root.add(mesh(new THREE.ConeGeometry(0.2, 0.32, 3), mat('#8fb6d8'), [2.25, 1.68, -1.46], false));
 }
@@ -181,16 +155,6 @@ function buildGarage(root: THREE.Group): void {
   // Moldura do portão
   for (const x of [-6.72, -3.98]) root.add(box([0.12, 2.1, 0.12], [x, 1.1, 1.5], mat(WOOD, 0.6)));
   root.add(box([2.86, 0.14, 0.14], [-5.35, 2.18, 1.5], mat(WOOD, 0.6)));
-  // Carro
-  const paint = mat('#c4473c', 0.3, 0.25);
-  root.add(box([1.15, 0.36, 2.1], [-5.45, 0.42, -0.2], paint, 0.12), box([0.98, 0.34, 1.15], [-5.45, 0.74, -0.35], mat('#2a333d', 0.12), 0.12), box([0.94, 0.05, 0.9], [-5.45, 0.92, -0.38], paint, 0.02));
-  for (const x of [-6.0, -4.9]) for (const z of [-0.85, 0.45]) {
-    const wheel = tube(0.2, 0.14, [x, 0.27, z], mat('#1d2024', 0.9));
-    wheel.rotation.z = Math.PI / 2;
-    root.add(wheel);
-  }
-  for (const x of [-5.85, -5.05]) root.add(box([0.2, 0.1, 0.03], [x, 0.48, 0.86], mat('#fff4d0', 0.2), 0.01));
-  root.add(box([0.36, 0.09, 0.02], [-5.45, 0.36, 0.86], mat('#f3f4f5')));
   // Prateleira com caixas
   root.add(box([0.9, 0.04, 0.3], [-4.6, 1.45, -1.33], mat(WOOD, 0.6)));
   root.add(box([0.28, 0.24, 0.22], [-4.8, 1.59, -1.33], mat('#c79b6e')), box([0.22, 0.17, 0.2], [-4.42, 1.56, -1.33], mat('#5a8fc0')));
@@ -220,23 +184,6 @@ function buildMoreRooms(root: THREE.Group): void {
     for (let i = 0; i < 5; i++) root.add(box([0.02, 0.44, 0.02], [x, 0.61, 0.44 + i * 0.14], crib));
   }
 }
-
-function person(shirt: string): THREE.Group {
-  const g = new THREE.Group();
-  const skin = mat('#b97f5a', 0.8);
-  for (const x of [-0.09, 0.09]) g.add(box([0.13, 0.75, 0.15], [x, 0.4, 0], mat('#39435a'), 0.05));
-  g.add(box([0.4, 0.62, 0.24], [0, 1.05, 0], mat(shirt), 0.09));
-  for (const x of [-0.25, 0.25]) g.add(box([0.1, 0.55, 0.12], [x, 1.05, 0.02], skin, 0.045));
-  g.add(tube(0.055, 0.1, [0, 1.38, 0], skin));
-  g.add(ball(0.155, [0, 1.55, 0], skin));
-  const hair = ball(0.165, [0, 1.59, -0.02], mat('#3a2a22'));
-  hair.scale.y = 0.85;
-  g.add(hair);
-  return g;
-}
-
-/** Aproxima um valor do alvo em um passo de tempo. */
-const ease = (from: number, to: number, dt: number, speed = 4): number => (Math.abs(to - from) < 0.002 ? to : from + (to - from) * Math.min(1, dt * speed));
 
 const SKIES: Record<HouseState['sky'], { color: string; sun: number; ambient: number }> = {
   dia: { color: '#a9d3ee', sun: 1.9, ambient: 0.62 },
@@ -471,6 +418,8 @@ export function buildHouse(): House {
   heatGlow.position.set(2.2, 1.2, 0.4);
   add(heatGlow);
 
+  const extras = buildExtras(root, add, led);
+
   mergeStatic(root, moving);
 
   const level = { door: 0, blind: 0, awning: 0, siren: 0, varanda: 0, lampada: 0, dry: 0, gas: 0, hot: 0, heat: 0, valve: 0, tank: 0.6, gate: 0, fridge: 0, wash: 0, flame: 0, cry: 0, heater: 0, pump: 0 };
@@ -497,8 +446,10 @@ export function buildHouse(): House {
     level.awning = ease(level.awning, Math.min(1, (devices.toldo ?? 0) / 90), dt, 4);
     awning.scale.x = 0.05 + level.awning * 0.95;
 
-    visitor.visible = state.person === 'porta' || state.person === 'garagem';
+    visitor.visible = state.person === 'porta' || state.person === 'garagem' || state.person === 'correio' || state.person === 'piscina';
     if (state.person === 'garagem') visitor.position.set(-4.5, 0.02, 1.85);
+    else if (state.person === 'correio') visitor.position.set(-1.45, 0, 2.6);
+    else if (state.person === 'piscina') visitor.position.set(5.85, 0, -0.1);
     else visitor.position.set(level.door > 0.5 ? 0.68 : 0.66, 0, level.door > 0.5 ? -1.05 : -2.05);
     resident.visible = state.person === 'sala' || state.person === 'quarto' || state.person === 'cozinha';
     if (state.person === 'cozinha') {
@@ -625,7 +576,9 @@ export function buildHouse(): House {
       }
       at.needsUpdate = true;
     }
-    level.gate = ease(level.gate, Math.min(1, (devices.portao ?? 0) / 90), dt, 4);
+    level.gate = ease(level.gate, Math.min(1, (devices.portao ?? (state.car === undefined ? 0 : 90)) / 90), dt, 4);
+    // Com fumaça lá dentro e sem portão no projeto, a frente fica aberta para dar para ver
+    gate.visible = devices.portao !== undefined || state.exhaust === undefined;
     gate.rotation.x = level.gate * (Math.PI / 2 - 0.06);
     level.fridge = ease(level.fridge, state.fridgeOpen ? 1 : 0, dt, 5);
     fridge.rotation.y = -level.fridge * 1.9;
@@ -657,9 +610,11 @@ export function buildHouse(): House {
       (w.material as THREE.MeshBasicMaterial).opacity = level.cry * (1 - p) * 0.9;
     });
     level.heat = ease(level.heat, state.heat ? 1 : 0, dt, 3);
-    heatGlow.intensity = level.heat * 3;
+    heatGlow.color.set(devices.luzCama ? '#ffcf94' : '#ff7a3c');
+    heatGlow.intensity = level.heat * 3 + (devices.luzCama ?? 0) * 4;
 
-    const running = level.siren > 0.01 || rain.visible || spray.visible || (devices.ventilador ?? 0) > 0.05 || (devices.exaustor ?? 0) > 0.05 || level.gas > 0.01 || level.hot > 0.01 || spill.visible || inflow.visible || level.wash > 0.01 || level.flame > 0.01 || level.cry > 0.01;
+    const busy = extras(state, devices, dt, t);
+    const running = busy || level.siren > 0.01 || rain.visible || spray.visible || (devices.ventilador ?? 0) > 0.05 || (devices.exaustor ?? 0) > 0.05 || level.gas > 0.01 || level.hot > 0.01 || spill.visible || inflow.visible || level.wash > 0.01 || level.flame > 0.01 || level.cry > 0.01;
     return running || before !== JSON.stringify(level) + sky.sun || Math.abs(sky.color.r - target.r) > 0.004;
   };
   return { root, update, sky };

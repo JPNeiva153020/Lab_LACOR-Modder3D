@@ -128,6 +128,10 @@ export interface AvrRuntimeSnapshot {
   servos: Record<string, number>;
 }
 
+/** Laço de espera do delay: subi r26,1 · sbci r27,0 · brne volta. Cada volta leva 4 ciclos. */
+const WAIT_LOOP = [0x50a1, 0x40b0, 0xf7e9] as const;
+const WAIT_CYCLES = 4;
+
 const UCSR0A = 0xc0;
 const RX_COMPLETE = 0x80;
 const SERIAL_QUEUE = 256;
@@ -431,7 +435,11 @@ export class AvrSimulationRunner {
     const { cpu } = this;
     const queue = cpu as unknown as { nextClockEvent: { cycles: number } | null; nextInterrupt: number };
     const execute = avrInstruction;
+    const code = this.flashWords;
     while (cpu.cycles < target && !stop?.()) {
+      if (code[cpu.pc] === WAIT_LOOP[0] && code[cpu.pc + 1] === WAIT_LOOP[1] && code[cpu.pc + 2] === WAIT_LOOP[2] && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
+        this.skipWait(Math.min(target, queue.nextClockEvent?.cycles ?? target));
+      }
       execute(cpu);
       if (queue.nextInterrupt >= 0 || (queue.nextClockEvent !== null && queue.nextClockEvent.cycles <= cpu.cycles)) cpu.tick();
       if (this.serialQueue.length > 0) this.feedSerial();
@@ -449,6 +457,17 @@ export class AvrSimulationRunner {
     } else if (this.servoSlots.length === 0 && this.cpu.data[DATA_GPIOR2] === 0xa5) {
       this.servoAngleD9 = Math.max(0, Math.min(180, this.cpu.data[DATA_GPIOR1]));
     }
+  }
+
+  /** Dá de uma vez as voltas do delay em que nada acontece, sem passar do próximo evento do relógio. */
+  private skipWait(limit: number): void {
+    const { cpu } = this;
+    const left = cpu.data[26] | (cpu.data[27] << 8);
+    const turns = Math.min(left - 1, Math.floor((limit - cpu.cycles) / WAIT_CYCLES) - 1);
+    if (turns <= 0) return;
+    cpu.data[26] = (left - turns) & 0xff;
+    cpu.data[27] = (left - turns) >> 8;
+    cpu.cycles += turns * WAIT_CYCLES;
   }
 
   private readServos(): Record<string, number> {

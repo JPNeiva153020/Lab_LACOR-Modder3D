@@ -1,4 +1,7 @@
 import { HOUSE_CHALLENGES_2 } from './houseMore.js';
+import { HOUSE_CHALLENGES_3 } from './houseMore3.js';
+import { HOUSE_CHALLENGES_4 } from './houseMore4.js';
+import { HOUSE_CHALLENGES_5 } from './houseMore5.js';
 import type { Challenge } from './types.js';
 
 /** Os projetos da Casa. Cada solução é testada em C++ e em Python em tests/projetos-casa.test.ts. */
@@ -695,6 +698,6 @@ def loop():
 
 const LEVEL_ORDER = ['inicial', 'medio', 'dificil'];
 /** Todos, do mais fácil ao mais difícil. */
-export const HOUSE_CHALLENGES: Challenge[] = [...FIRST, ...HOUSE_CHALLENGES_2].sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
+export const HOUSE_CHALLENGES: Challenge[] = [...FIRST, ...HOUSE_CHALLENGES_2, ...HOUSE_CHALLENGES_3, ...HOUSE_CHALLENGES_4, ...HOUSE_CHALLENGES_5].sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
 
 export const findChallenge = (id: string | null | undefined): Challenge | undefined => HOUSE_CHALLENGES.find((c) => c.id === id);

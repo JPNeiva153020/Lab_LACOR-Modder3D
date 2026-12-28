@@ -60,7 +60,9 @@ const describe = (key: PartKey, want: Want, value: number | undefined): string =
   if (value === undefined) return `${label}: não está ligado, ou falta um fio.`;
   if (want === 'on') return `${label}: deveria estar ligado e ficou desligado.`;
   if (want === 'off') return `${label}: deveria estar desligado e ficou ligado.`;
-  return `${label}: ficou em ${Math.round(value)}° e o esperado era de ${want[0]}° a ${want[1]}°.`;
+  // Só o servo responde em graus. O resto tem força, de 0 a 100%.
+  const show = (v: number) => (key === 'servo' ? `${Math.round(v)}°` : `${Math.round(v * 100)}%`);
+  return `${label}: ficou em ${show(value)} e o esperado era de ${show(want[0])} a ${show(want[1])}.`;
 };
 
 /** Quanto uma peça de saída está fazendo; undefined quando ela não está ligada à placa. */
