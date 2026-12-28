@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Blocks, Box, Check, BookOpen, CircuitBoard, Circle, MapPinHouse, Route, Swords, X, type LucideIcon } from 'lucide-react';
+import { Blocks, Box, Check, BookOpen, CircuitBoard, Circle, LibraryBig, MapPinHouse, Route, Swords, X, type LucideIcon } from 'lucide-react';
 import { readCompletedMissions } from '../project/missions.js';
 import { PROJECT_TEMPLATES } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
@@ -66,6 +66,13 @@ const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: (
     title: 'Programar EV3 ou SPIKE',
     text: 'Monte o caminho do robô com blocos ou Python.',
     run: () => void openIn('lego-spike', 'lego'),
+  },
+  {
+    id: 'studies',
+    icon: LibraryBig,
+    title: 'Estudar computação',
+    text: 'Aulas, questões, código e simulados das matérias da faculdade.',
+    run: () => location.assign('/estudos/'),
   },
 ];
 

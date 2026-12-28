@@ -102,6 +102,37 @@ const seal: Plugin = {
 /** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
 const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
 
+/**
+ * Os estudos (/estudos/) são outra página do mesmo site. O que só ela usa fica fora do pacote sem
+ * internet: quem abre o laboratório não baixa nada a mais por causa dela.
+ */
+function onlyInStudies(bundle: Record<string, { type: string } & Partial<Chunk>>): (name: string) => boolean {
+  const reach = (start: string[]) => {
+    const seen = new Set<string>();
+    const walk = (name: string) => {
+      const file = bundle[name];
+      if (!file || seen.has(name)) return;
+      seen.add(name);
+      for (const next of [...(file.imports ?? []), ...(file.dynamicImports ?? []), ...(file.viteMetadata?.importedCss ?? []), ...(file.viteMetadata?.importedAssets ?? [])]) walk(next);
+    };
+    start.forEach(walk);
+    return seen;
+  };
+  const entry = (studies: boolean) => Object.keys(bundle).filter((n) => bundle[n].isEntry && bundle[n].facadeModuleId?.replaceAll('\\', '/').endsWith('/estudos/index.html') === studies);
+  const lab = reach(entry(false));
+  const studies = reach(entry(true));
+  // O executor de código e os motores das linguagens não aparecem na lista de importações: são reconhecidos pelo nome
+  return (name) => name.startsWith('estudos/') || (studies.has(name) && !lab.has(name)) || STUDY_FILES.test(name);
+}
+interface Chunk {
+  isEntry: boolean;
+  facadeModuleId: string | null;
+  imports: string[];
+  dynamicImports: string[];
+  viteMetadata?: { importedCss: Set<string>; importedAssets: Set<string> };
+}
+const STUDY_FILES = /^assets\/(estudos-|micropython-|sql-wasm|emscripten-module)/;
+
 /** Monta o sw.js com a lista exata de arquivos deste build. */
 const offline: Plugin = {
   name: 'lacor-offline',
@@ -112,8 +143,9 @@ const offline: Plugin = {
     const publicFiles = readdirSync(publicDir, { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile())
       .map((f) => join(f.parentPath, f.name));
+    const studies = onlyInStudies(bundle);
     const hash = createHash('sha256');
-    const names = Object.keys(bundle).filter((name) => !SKIP_OFFLINE.test(name)).sort();
+    const names = Object.keys(bundle).filter((name) => !SKIP_OFFLINE.test(name) && !studies(name)).sort();
     for (const name of names) {
       const file = bundle[name];
       hash.update(name).update(file.type === 'chunk' ? file.code : file.source);
@@ -140,6 +172,8 @@ const offline: Plugin = {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), contentSecurityPolicy(cloudOriginOf(loadEnv(mode, import.meta.dirname))), protection, seal, offline],
+  // Só o Python dos estudos usa; ele é carregado à parte, quando alguém roda um código
+  esbuild: { supported: { 'top-level-await': true } },
   optimizeDeps: {
     exclude: ['manifold-3d'],
   },
@@ -147,11 +181,16 @@ export default defineConfig(({ mode }) => ({
     format: 'es',
     // O mesmo nome e conteúdo do pedaço da página: a física não é baixada duas vezes
     rollupOptions: {
-      output: { manualChunks: (id) => (id.includes('node_modules/@dimforge/rapier3d-compat/') ? 'vendor-rapier' : undefined) },
+      output: {
+        manualChunks: (id) => (id.includes('node_modules/@dimforge/rapier3d-compat/') ? 'vendor-rapier' : undefined),
+        entryFileNames: ({ facadeModuleId }) => `assets/${facadeModuleId?.includes('/estudos/') ? 'estudos-' : ''}[name]-[hash].js`,
+        chunkFileNames: ({ moduleIds }) => `assets/${moduleIds.some((id) => /quickjs|@jitl|sql\.js|micropython|browser-external/.test(id)) ? 'estudos-' : ''}[name]-[hash].js`,
+      },
     },
   },
   build: {
     rollupOptions: {
+      input: { index: join(import.meta.dirname, 'index.html'), estudos: join(import.meta.dirname, 'estudos/index.html') },
       output: {
         manualChunks(id) {
           // Peças pequenas que todos usam: sem isto o Rollup as guarda dentro do Blockly, e a tela inicial o baixa inteiro
@@ -159,6 +198,8 @@ export default defineConfig(({ mode }) => ({
           if (id.includes('node_modules/three/')) return 'vendor-three';
           if (id.includes('node_modules/blockly/')) return 'vendor-blockly';
           if (id.includes('node_modules/@dimforge/rapier3d-compat/')) return 'vendor-rapier';
+          // Só os estudos usam estas linguagens no editor
+          if (/node_modules\/(@codemirror\/lang-(java|python|sql)|@lezer\/(java|python))\//.test(id)) return 'estudos-linguagens';
           if (id.includes('node_modules/@codemirror/') || id.includes('node_modules/codemirror/')) {
             return 'vendor-codemirror';
           }

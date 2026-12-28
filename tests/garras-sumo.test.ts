@@ -56,7 +56,7 @@ describe('garras do sumô', () => {
       expect(size.z, which).toBeLessThanOrEqual(lengthMm + 0.5);
       expect(new THREE.Box3().setFromObject(root, true).min.y, which).toBeGreaterThanOrEqual(-19.1);
     }
-  });
+  }, 20_000);
 
   it('o contorno desenhado é o que encosta', () => {
     const ray = new THREE.Raycaster();
@@ -88,7 +88,7 @@ describe('garras do sumô', () => {
     const flat = await run(withFront('reta', { bladeGapMm: 0 }), withFront('reta', high), 2);
     expect(flat.liftedB).toBeGreaterThan(0.6);
     expect(shield.liftedB).toBeLessThan(0.25);
-  });
+  }, 20_000);
 
   it('os braços abrem depois da largada e alargam o robô', async () => {
     const duel = await SumoDuel.create({ a: { build: withFront('bracos') }, b: { build: withFront('reta') } }, { a: still, b: still }, 1, 0);

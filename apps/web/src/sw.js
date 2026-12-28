@@ -22,6 +22,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
+    // Os estudos precisam de internet para abrir; a tela do laboratório no lugar deles confundiria.
+    if (new URL(request.url).pathname.startsWith('/estudos')) return;
     // Com internet, sempre a versão mais nova; sem ela, a guardada.
     event.respondWith(fetch(request).catch(() => caches.match('./', MATCH)));
     return;

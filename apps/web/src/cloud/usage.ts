@@ -4,9 +4,9 @@ import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { cloudAvailable } from './config.js';
 import { cloud, useCloudStore } from './useCloudStore.js';
+import { device, visitorOf } from './visitor.js';
 
 const CHOICE_KEY = 'lacor_usage';
-const VISITOR_KEY = 'lacor_usage_visitor';
 const EVERY_MS = 60_000;
 /** Aba aberta sem ninguém mexendo não conta como uso. */
 const IDLE_MS = 3 * 60_000;
@@ -38,24 +38,12 @@ export const useUsage = create<{ choice: 'yes' | 'no' | null; choose: (choice: '
   },
 }));
 
-/** Número sorteado que troca todo dia: não dá para seguir alguém sem conta de um dia para o outro. */
-export function visitorOf(day: string): string {
-  const [savedDay, saved] = (read(VISITOR_KEY) ?? '').split(' ');
-  if (savedDay === day && saved) return saved;
-  const id = crypto.randomUUID();
-  write(VISITOR_KEY, `${day} ${id}`);
-  return id;
-}
+export { visitorOf };
 
 export function currentArea(): Area {
   if (useUiStore.getState().duelOpen) return 'sumo';
   const { homeOpen, currentId } = useProjectStore.getState();
   return homeOpen || !currentId ? 'inicio' : AREAS[useLabStore.getState().workspaceTab];
-}
-
-function device(): 'computador' | 'tablet' | 'celular' {
-  if (!matchMedia('(pointer: coarse)').matches) return 'computador';
-  return Math.min(screen.width, screen.height) < 600 ? 'celular' : 'tablet';
 }
 
 /** Quem tem conta soube pela tela de aceite; sem conta, só depois do "Entendi". */

@@ -19,6 +19,11 @@ function Privacy() {
       <li>Quem tem menos de 17 anos só usa a conta com autorização do responsável, que pode ver, baixar, pausar ou apagar tudo.</li>
       <li>Quem cuida da sua instituição vê seu e-mail, seu nome, suas turmas e, se houver, o e-mail do responsável. Não vê seus projetos, e só vê suas entregas se assumir a sua turma.</li>
       <li>O professor da turma vê seu nome e o que você entregar. Os colegas de turma não veem.</li>
+      <li>
+        Na área Estudos, guardamos quantas questões você respondeu e acertou por dia e matéria, as aulas, os exercícios, os simulados e os
+        certificados. O professor da sua turma e quem administra o laboratório veem esses resultados.
+      </li>
+      <li>Quem recebe o código de um certificado seu e tem conta no laboratório vê seu nome, o curso e a data.</li>
       <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
       <li>No duelo pela internet, o outro lado recebe seu nome, o robô com as peças e o programa compilado, nunca o código.</li>
       <li>

@@ -1,6 +1,7 @@
 import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 import { SESSION_KEY, sessionStore } from './session.js';
-import { RemoteError, type RemoteErrorKind, type RemoteProjects } from './syncEngine.js';
+import { RemoteError, type RemoteErrorKind } from './remoteError.js';
+import type { RemoteProjects } from './syncEngine.js';
 import type { RemoteRobots } from './syncGarage.js';
 
 const TIMEOUT_MS = 20_000;
