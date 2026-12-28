@@ -682,6 +682,15 @@ def loop():
           'A regra mais importante do código é a borda. Fugir dela vem antes de atacar.',
         ],
       },
+      {
+        title: 'A garra do robô de sumô',
+        text: [
+          'A garra é a parte da frente, onde um robô bate no outro. A mais comum é a lâmina reta: rente ao chão, ela entra por baixo e tira o peso das rodas do rival.',
+          'O formato muda a luta. A quilha em V desvia quem vem de frente. A boca e a pinça seguram, para o rival não escapar de lado. Dentes finos entram rápido e aproveitam os vãos do outro. Dobradiça e mola mantêm a ponta colada no chão. O escudo quase não deixa ninguém entrar por baixo, mas também levanta pouco.',
+          'Não existe a melhor de todas. Na oficina, troque só a garra, treine contra os robôs da casa e compare os resultados. Mudar uma coisa por vez mostra o que de fato ajudou.',
+          'Braços e bandeiras abrem depois da largada. Antes de montar um robô real, confira se o regulamento da sua prova permite.',
+        ],
+      },
     ],
     practice: ['obr-tiles', 'obr-green', 'mini-sumo'],
     links: [

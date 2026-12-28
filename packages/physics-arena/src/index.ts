@@ -9,6 +9,7 @@ export * from './arenaConfigGuard.js';
 export * from './sumoRival.js';
 export { HULL_SPLIT_MM, MINI_SUMO_MM, defaultSumoHull, type HullSlice } from './sumoBody.js';
 export * from './sumoBuild.js';
+export * from './sumoFronts.js';
 export * from './sumoDuel.js';
 export * from './sumoMounts.js';
 export * from './trackTiles.js';

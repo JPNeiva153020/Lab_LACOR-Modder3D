@@ -20,7 +20,7 @@ import { CONTROL_TEXT, KEYS, humanInput, type HumanInput, type SumoControl } fro
 import { DUEL_COLORS } from '../sumo/colors.js';
 import { tellPhones, usePhone } from '../sumo/phone.js';
 import { buildDohyo } from '../sumo/dohyo.js';
-import { buildSumoRobot, tiltRobot, type SumoMesh } from '../sumo/robotMesh.js';
+import { buildSumoRobot, openFront, tiltRobot, type SumoMesh } from '../sumo/robotMesh.js';
 import { Joystick } from './Joystick.js';
 
 const SIDES = ['a', 'b'] as const;
@@ -237,6 +237,7 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
         for (const w of v.left) w.rotation.x -= pose.wheels[0] * dt;
         for (const w of v.right) w.rotation.x -= pose.wheels[1] * dt;
         tiltRobot(v, robots[side].build, lifted, from);
+        openFront(v, pose.open);
       }
     };
     const panel = (d: SumoDuel, now: number, force = false) => {

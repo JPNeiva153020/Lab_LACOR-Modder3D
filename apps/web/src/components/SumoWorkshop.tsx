@@ -10,6 +10,7 @@ import {
   SUMO_SHELLS,
   SUMO_TIRES,
   sumoAdvice,
+  sumoFrontId,
   sumoProblems,
   sumoSpec,
   type SumoBuild,
@@ -19,6 +20,7 @@ import { compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import type { SumoRobot } from '../sumo/robots.js';
 import { STRATEGY_TEXT, strategyCode, type SumoStrategy } from '../sumo/strategy.js';
 import { SumoAssembly } from './SumoAssembly.js';
+import { SumoFronts } from './SumoFronts.js';
 import { SumoPreview } from './SumoPreview.js';
 
 const SumoCode = lazy(() => import('./SumoCode.js'));
@@ -29,7 +31,7 @@ const TABS = [
   { id: 'assembly', label: 'Montar' },
   { id: 'body', label: 'Chassi e peso' },
   { id: 'drive', label: 'Motores e rodas' },
-  { id: 'blade', label: 'Rampa' },
+  { id: 'blade', label: 'Garra' },
   { id: 'sensors', label: 'Sensores' },
   { id: 'look', label: 'Visual' },
   { id: 'program', label: 'Programa' },
@@ -143,7 +145,7 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
     { label: 'Força dos motores', value: `${dec(spec.motorN, 1)} N` },
     { label: 'Força que o pneu segura', value: `${dec(spec.gripN, 1)} N` },
     { label: 'Peso sobre as rodas', value: `${dec(spec.wheelShare * 100)}%` },
-    { label: 'Ponta da rampa', value: build.blade === 'nenhuma' ? 'sem rampa' : `${dec(spec.frontMm, 1)} mm do chão` },
+    { label: 'Ponta da garra', value: build.blade === 'nenhuma' ? 'sem garra' : `${dec(spec.frontMm, 1)} mm do chão` },
   ];
 
   return (
@@ -248,7 +250,7 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
               <Choice label="Pneu" options={SUMO_TIRES} value={build.tire} onChange={(tire) => set({ tire })} />
               <Toggle
                 label="Quatro motores e quatro rodas"
-                hint="Todo o peso fica nas rodas, mas a rampa sobe um pouco e o robô vira com mais dificuldade."
+                hint="Todo o peso fica nas rodas, mas a garra sobe um pouco e o robô vira com mais dificuldade."
                 checked={build.motorCount === 4}
                 onChange={(four) => set({ motorCount: four ? 4 : 2 })}
               />
@@ -263,10 +265,11 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
           {tab === 'blade' && (
             <>
               <p className="text-ink-2">
-                Quando a rampa entra por baixo do adversário, ele perde peso nas rodas e não consegue mais empurrar. De frente, ganha a ponta mais baixa. De lado
-                ou por trás, quase sempre entra.
+                A garra é onde os dois robôs se encontram. Quando ela entra por baixo, o outro perde peso nas rodas e não consegue mais empurrar. O formato
+                muda a luta: uns levantam, outros seguram, desviam ou protegem.
               </p>
-              <Choice label="Rampa da frente" options={SUMO_BLADES} value={build.blade} onChange={(blade) => set({ blade })} />
+              <SumoFronts value={build.blade === 'nenhuma' ? null : sumoFrontId(build)} onChange={(front) => set({ front, ...(build.blade === 'nenhuma' ? { blade: 'aco' as const } : {}) })} />
+              <Choice label="Material" options={SUMO_BLADES} value={build.blade} onChange={(blade) => set({ blade })} />
               {build.blade !== 'nenhuma' && (
                 <div className="grid sm:grid-cols-2 gap-4">
                   <Range label="Ângulo" value={build.bladeDeg} limits={SUMO_LIMITS.bladeDeg} unit="°" hint="Quanto mais deitada, mais ela levanta." onChange={(bladeDeg) => set({ bladeDeg })} />
@@ -335,7 +338,7 @@ export function SumoWorkshop({ start, color, onSave, onCancel }: Props) {
                   </div>
                 </fieldset>
               )}
-              <p className="text-ink-2">A cor da rampa mostra o lado na luta: azul ou vermelho. A carenagem entra no peso.</p>
+              <p className="text-ink-2">A cor mostra o lado na luta: azul ou vermelho. A carenagem entra no peso.</p>
             </>
           )}
           {tab === 'program' && (

@@ -52,6 +52,6 @@ export function trainingTip(results: MatchResult[]): string | null {
   if (losses.length === 0) return null;
   const alone = losses.filter((l) => l === 'alone').length;
   if (alone * 2 >= losses.length) return 'Seu robô sai sozinho do dojô. Diminua a potência na procura ou aumente a ré na borda.';
-  if (losses.includes('pushed')) return 'Seu robô é empurrado para fora. Baixe a rampa, use pneu de silicone ou ponha mais lastro perto do eixo.';
+  if (losses.includes('pushed')) return 'Seu robô é empurrado para fora. Baixe a garra ou troque o formato, use pneu de silicone ou ponha mais lastro perto do eixo.';
   return 'O juiz decidiu contra você. Aumente a potência no ataque ou ligue "Mudar de lado quando travar".';
 }

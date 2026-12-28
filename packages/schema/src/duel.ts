@@ -20,6 +20,14 @@ export const SumoBuildSchema = z.object({
   tire: z.enum(['plastico', 'borracha', 'espuma', 'poliuretano', 'silicone']),
   axleMm: between(-10, 30),
   blade: z.enum(['aco', 'estilete', 'aluminio', 'impressa', 'nenhuma']),
+  /** Formato da garra. */
+  front: z
+    .enum([
+      'reta', 'chanfrada', 'diagonal', 'quilha', 'proa', 'boca', 'concha', 'garra', 'cacamba', 'dupla', 'tripla',
+      'garfo', 'tridente', 'pente', 'articulada', 'mola', 'degrau', 'escudo', 'parachoque', 'rolete', 'bracos', 'bandeiras',
+    ])
+    .nullable()
+    .optional(),
   bladeDeg: between(15, 60),
   bladeGapMm: between(0, 3),
   rearBlade: z.boolean(),
@@ -52,7 +60,8 @@ export const SumoBuildSchema = z.object({
  * circuito e o projeto não saem do computador de quem fez. Vem da internet, por isso é conferido.
  */
 export const DuelRobotSchema = z.object({
-  v: z.literal(2),
+  /** Muda quando a física muda: uma aba antiga chegaria a outro resultado. */
+  v: z.literal(3),
   name: z.string().min(1).max(120),
   /** Os 32 kB de memória do Uno em base64. */
   flash: z.string().max(43_692).regex(/^[A-Za-z0-9+/]+={0,2}$/),

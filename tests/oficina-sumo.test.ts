@@ -104,7 +104,8 @@ describe('oficina de sumô', () => {
 
 describe('a luta tem empurrão de verdade', () => {
   const push: DuelDriver = () => ({ left: 1, right: 1 });
-  const { build } = house('navalha');
+  // Garra reta: nela a folga até o chão aparece por inteiro
+  const build: SumoBuild = { ...house('navalha').build, front: 'reta' };
 
   it('quem tem mais aderência empurra o outro para fora', async () => {
     const slippery: SumoBuild = { ...build, tire: 'plastico' };

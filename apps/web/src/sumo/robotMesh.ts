@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeStatic } from '../scene/mergeStatic.js';
 import { sumoPieces, type SumoBuild } from '@lacor/physics-arena';
+import { buildSumoFront, type FrontMesh } from './frontMesh.js';
 import { rbox } from '../scene/partShapes.js';
 import { buildMiniUltrasonicMesh, getMcuTopTexture } from '../scene/robotArenaBuilder.js';
 import { buildSpokedWheel } from '../scene/wheelBuilder.js';
@@ -23,6 +24,8 @@ export interface SumoMesh {
   tilt: THREE.Group;
   left: THREE.Group[];
   right: THREE.Group[];
+  /** Braços e bandeiras da garra. */
+  wings: FrontMesh['wings'];
 }
 
 /** O robô com as peças escolhidas, no tamanho da física. Frente no Z negativo, centro na origem. */
@@ -49,24 +52,25 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
   const slope = Math.tan((b.bladeDeg * Math.PI) / 180);
   const run = b.blade === 'nenhuma' ? 0 : Math.min(26 / slope, b.lengthMm * 0.36);
   const rise = run * slope;
-  const wedge = (sign: 1 | -1) => {
+  const bladeMaterial = b.blade === 'impressa' ? paint : b.blade === 'aluminio' ? plateBright : steel;
+  const wedge = () => {
     const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(run, 0), new THREE.Vector2(run, rise)]);
     const mesh = add(
       new THREE.ExtrudeGeometry(shape, { depth: b.widthMm, bevelEnabled: false }),
-      b.blade === 'impressa' ? paint : b.blade === 'aluminio' ? plateBright : steel,
-      sign * halfX,
+      bladeMaterial,
+      -halfX,
       FLOOR + 0.4 + b.bladeGapMm,
-      -sign * halfZ,
+      halfZ,
     );
-    mesh.rotation.y = (-sign * Math.PI) / 2;
+    mesh.rotation.y = Math.PI / 2;
   };
-  if (run > 0) wedge(1);
-  else add(rbox(b.widthMm, 18, 4), paint, 0, FLOOR + 13, -halfZ + 2);
+  const front = run > 0 ? buildSumoFront(tilt, b, FLOOR, run, rise, { blade: bladeMaterial, steel, dark, paint }) : null;
+  if (!front) add(rbox(b.widthMm, 18, 4), paint, 0, FLOOR + 13, -halfZ + 2);
   const rearRun = b.rearBlade ? run : 0;
-  if (rearRun > 0) wedge(-1);
+  if (rearRun > 0) wedge();
   else add(rbox(b.widthMm, 20, 5), paint, 0, FLOOR + 15, halfZ - 2.5);
 
-  const bodyFrom = -halfZ + run;
+  const bodyFrom = -halfZ + (front?.runMm ?? 0);
   const bodyTo = halfZ - rearRun;
   const bodyMid = (bodyFrom + bodyTo) / 2;
   add(rbox(inner, 3, bodyTo - bodyFrom), plate, 0, FLOOR + 6, bodyMid);
@@ -172,11 +176,19 @@ export function buildSumoRobot(b: SumoBuild, color: string, sonar = false): Sumo
   root.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = true;
   });
-  mergeStatic(root, [tilt, ...left, ...right]);
-  return { root, tilt, left, right };
+  const wings = front?.wings ?? [];
+  mergeStatic(root, [tilt, ...left, ...right, ...wings.map((w) => w.pivot)]);
+  const mesh = { root, tilt, left, right, wings };
+  openFront(mesh, 0);
+  return mesh;
 }
 
 const paintedTt = () => new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.55 });
+
+/** Abre os braços ou as bandeiras: 0 fechado, 1 aberto. */
+export function openFront(mesh: SumoMesh, open: number): void {
+  for (const { pivot, axis, closed } of mesh.wings) pivot.rotation[axis] = closed * (1 - open);
+}
 
 const MAX_TILT = 0.16;
 /** Mostra o robô erguido pelo lado em que a rampa entrou, apoiado na borda de lá. */
