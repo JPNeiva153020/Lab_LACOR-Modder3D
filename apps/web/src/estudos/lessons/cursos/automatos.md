@@ -182,14 +182,14 @@ Portões, elevadores, semáforos, máquinas de refrigerante, a conexão TCP, o r
 ? Um autômato finito aceita uma palavra quando
 + termina de lê-la em um estado final
 - passa por algum estado final
-- lê todos os símbolos do alfabeto
+- lê todos os símbolos que há no alfabeto
 - volta ao estado inicial
 = Só importa o estado no fim da leitura.
 ? Que memória tem um autômato finito?
 + Apenas o estado em que está
 - Uma pilha sem limite
 - Uma fita infinita
-- Todos os símbolos já lidos
+- Todos os símbolos que já leu
 = Por isso ele não consegue contar sem limite.
 ? Para reconhecer palavras com número par de "a", bastam
 + 2 estados
@@ -282,7 +282,7 @@ for n in range(1, 7):
 
 ? Um AFN aceita uma palavra se
 + pelo menos um caminho termina em estado final
-- todos os caminhos terminam em estado final
+- todos os caminhos terminam em algum estado final
 - não houver mais de um caminho
 - o caminho sorteado der certo
 = Basta existir uma sequência de escolhas que leve à aceitação.
@@ -497,7 +497,7 @@ Se já sabemos que aⁿbⁿ não é regular, dá para reaproveitar. Suponha que 
 
 ? O lema do bombeamento é usado para
 + provar que uma linguagem não é regular
-- provar que uma linguagem é regular
+- provar que uma dada linguagem é regular
 - acelerar um autômato
 - criar expressões regulares
 = Passar no teste não garante nada. Falhar prova que não é regular.
@@ -620,7 +620,7 @@ Na **forma normal de Chomsky**, toda regra é A → BC ou A → a. Toda gramáti
 ? Uma gramática é ambígua quando
 + alguma palavra tem duas árvores de derivação diferentes
 - tem mais de uma regra
-- gera infinitas palavras a partir de uma única variável
+- gera infinitas palavras a partir de uma única variável inicial
 - usa letras minúsculas
 = Duas árvores significam duas interpretações possíveis.
 ? Como a gramática faz a multiplicação vir antes da soma?
@@ -716,7 +716,7 @@ A cada chamada de função, o computador empilha o endereço de volta. Uma funç
 
 ? O que o autômato de pilha tem a mais que o finito?
 + Uma memória sem limite, com acesso só ao topo
-- Uma fita que lê e escreve em qualquer lugar
+- Uma fita que lê e escreve em qualquer lugar dela
 - Mais símbolos no alfabeto
 - Dois estados iniciais
 = A pilha permite casar aberturas e fechamentos em qualquer profundidade.
@@ -934,7 +934,7 @@ Quatro linhas, e **ninguém no mundo** sabe provar se isso termina para todo nú
 = É o caso da parada: rodar e esperar confirma apenas quem para.
 ? Como as ferramentas lidam com a indecidibilidade?
 + Usam aproximações seguras, limites de tempo ou restrições
-- Resolvem o problema testando todas as entradas possíveis
+- Resolvem o problema testando todas as entradas possíveis do programa
 - Ignoram o usuário
 - Usam computadores quânticos
 = O impossível em geral ainda admite boas soluções para a maioria dos casos práticos.
@@ -1057,3 +1057,264 @@ Regular ⊂ livre de contexto ⊂ P ⊆ NP ⊂ decidível ⊂ reconhecível. Voc
 - testar todas as possibilidades sempre
 - comprar um computador duas vezes mais rápido
 = Uma boa solução em segundos costuma valer mais que a perfeita em séculos.
+
+# O menor autômato possível @11
+Dois alunos desenharam autômatos para a mesma linguagem: um com 4 estados e o outro com 9. Os dois acertam sempre. Existe um **menor de todos**, e ele é único. Dá para calculá-lo.
+
+## Estados que fazem a mesma coisa
+
+Dois estados são **equivalentes** se, a partir deles, exatamente as mesmas palavras são aceitas. Do ponto de vista de quem olha de fora, não há como saber em qual dos dois se está. Então, junte-os.
+
+Como descobrir? Pelo contrário: ache os que **diferem**.
+
+```ordenar texto O algoritmo da minimização
+Tirar os estados que nunca são alcançados a partir do início
+Separar os estados em dois grupos: finais e não finais
+Para cada grupo, ver para que grupos cada símbolo leva
+Separar os que levam a grupos diferentes
+Repetir até nenhum grupo se dividir
+Cada grupo vira um estado do autômato mínimo
+```
+
+A primeira divisão é óbvia: um estado final aceita a palavra vazia, e um não final, não.
+
+## Em código
+
+```python rodar
+# aceita palavras de a e b que terminam em "b", desenhado com estados demais
+delta = {0: (1, 2), 1: (1, 3), 2: (4, 2), 3: (1, 3), 4: (4, 2), 5: (0, 5)}
+inicio, finais = 0, {2, 3}
+vivos, fila = {inicio}, [inicio]
+while fila:
+    for d in delta[fila.pop()]:
+        if d not in vivos: vivos.add(d); fila.append(d)
+print("nunca alcançados:", sorted(set(delta) - vivos))
+grupo = {e: int(e in finais) for e in vivos}
+while True:
+    assinatura = {e: (grupo[e], grupo[delta[e][0]], grupo[delta[e][1]]) for e in vivos}
+    nomes = {a: i for i, a in enumerate(sorted(set(assinatura.values())))}
+    novo = {e: nomes[assinatura[e]] for e in vivos}
+    acabou = len(set(novo.values())) == len(set(grupo.values()))
+    grupo = novo
+    if acabou: break
+for g in sorted(set(grupo.values())):
+    print("estado", g, "junta", sorted(e for e in vivos if grupo[e] == g))
+```
+
+Seis estados viraram **dois**. Faz sentido: para saber se termina em b, basta lembrar da última letra.
+
+## O que os estados lembram
+
+Aí está a ideia profunda. Cada estado do autômato mínimo é uma **lembrança necessária**. O teorema de Myhill-Nerode diz: o número de estados do mínimo é o número de "situações" que precisam ser distinguidas. Se são infinitas, como em "tantos a quantos b", nenhum autômato finito serve. É outra forma, mais elegante, de provar que uma linguagem não é regular.
+
+```classificar O que é preciso lembrar?
+Um número fixo de situações (regular): a quantidade de zeros é par?; o número em binário é múltiplo de 3?; aparece "ab" em algum lugar?
+Sem limite (não regular): há tantos a quantos b?; os parênteses estão casados?; a palavra é um palíndromo?
+```
+
+## Para que serve
+
+- **Comparar:** duas expressões regulares são iguais? Minimize os dois autômatos e veja se são o mesmo desenho.
+- **Economizar:** o analisador léxico de um compilador fica com tabelas menores.
+- **Circuitos:** menos estados, menos flip-flops.
+
+?? Minimizando, os grupos foram: {A, B}, {C}, {D, E, F}. Se A fosse o inicial e C o final, quantos estados tem o mínimo, e qual é o inicial?
+== Três. O inicial é o grupo que contém A.
+== E os finais são os grupos com estados finais. Nenhum grupo mistura final com não final, por causa da primeira divisão.
+
+? Dois estados são equivalentes quando
++ aceitam as mesmas palavras a partir deles
+- têm o mesmo número de setas chegando
+- estão lado a lado no desenho
+- são os dois iniciais
+= Por isso podem ser unidos sem mudar a linguagem.
+? A primeira divisão no algoritmo de minimização separa
++ finais de não finais
+- pares de ímpares
+- o inicial dos outros
+- os mais antigos dos mais novos
+= A palavra vazia já distingue os dois grupos.
+? O autômato determinístico mínimo de uma linguagem regular é
++ único, a menos dos nomes dos estados
+- impossível de calcular
+- sempre de dois estados
+- diferente para cada aluno
+= Isso permite comparar linguagens comparando os mínimos.
+
+# Máquinas que respondem: Mealy e Moore @12
+O autômato que vimos só diz "sim" ou "não" no fim. Um elevador, um semáforo e um tradutor precisam **fazer** algo a cada passo. Bastam duas pequenas mudanças.
+
+## Duas formas de dar saída
+
+- **Moore:** a saída está no **estado**. Enquanto está em "verde", a luz é verde.
+- **Mealy:** a saída está na **seta**: depende do estado e do que acabou de chegar.
+
+```texto
+Moore                      Mealy
+(verde / luz=V)            (esperando) --moeda / libera café--> (servindo)
+```
+
+A Mealy costuma ter menos estados e responde no mesmo instante. A Moore é mais estável, porque a saída só muda quando o estado muda. As duas têm o **mesmo poder**: dá para converter uma na outra.
+
+## Uma máquina que traduz
+
+Trocar vírgula decimal por ponto, mas só entre números, é trabalho de uma máquina de Mealy:
+
+```python rodar
+def traduzir(texto):
+    estado, saida = "fora", ""
+    for c in texto + " ":
+        digito = "0" <= c <= "9"
+        if estado == "fora":
+            saida += c
+            if digito: estado = "numero"
+        elif estado == "numero":
+            if c == ",": estado = "virgula"          # segura a vírgula até ver o próximo
+            else:
+                saida += c
+                if not digito: estado = "fora"
+        elif estado == "virgula":
+            saida += ("." if digito else ",") + c
+            estado = "numero" if digito else "fora"
+    return saida[:-1]
+print(traduzir("mede 3,5 cm, pesa 12,75 g e custa 8, no máximo"))
+```
+
+Ela **atrasa** a decisão da vírgula por um símbolo. O estado "virgula" é a memória de que ficou algo pendente.
+
+## Detectar uma sequência
+
+A máquina avisa cada vez que vê `1011` em uma fita de bits, inclusive quando as aparições se **sobrepõem**:
+
+```python rodar
+proximo = {0: (0, 1), 1: (2, 1), 2: (0, 3), 3: (2, 1)}       # quantos símbolos do padrão já casaram
+estado, avisos = 0, ""
+fita = "0101101101011"
+for bit in fita:
+    achou = estado == 3 and bit == "1"
+    estado = proximo[estado][int(bit)]
+    avisos += "^" if achou else " "
+print(fita)
+print(avisos)
+```
+
+Quando falha no meio, ela não volta ao começo: volta ao maior pedaço que ainda pode servir. Essa é a mesma ideia do algoritmo KMP de busca em textos.
+
+## No mundo real
+
+Quase todo aparelho com botões, e boa parte das telas de aplicativo, é uma máquina dessas. Desenhar os estados **antes** de programar evita o emaranhado de variáveis `ligado`, `pausado`, `carregando`, em que metade das combinações não faz sentido.
+
+```ligar O sistema e um estado que costuma ser esquecido
+elevador = porta bloqueada por alguém
+tocador de música = carregando com a rede lenta
+pedido em uma loja = pagamento recusado
+robô seguidor = perdeu a linha
+```
+
+```classificar Mealy ou Moore?
+Moore (saída no estado): a cor do semáforo; a tela de "pausado"; o motor ligado enquanto sobe
+Mealy (saída na seta): liberar o café quando cai a moeda; o bip ao apertar o botão; escrever o caractere traduzido
+```
+
+?? Um formulário tem três variáveis: `enviando`, `erro` e `sucesso`, cada uma verdadeira ou falsa. Quantas combinações existem, e quantas fazem sentido?
+== Oito, e só quatro fazem sentido: parado, enviando, deu erro, deu certo.
+== Uma única variável de **estado**, com quatro valores, torna as outras quatro impossíveis de acontecer.
+
+? Em uma máquina de Moore, a saída depende
++ apenas do estado atual
+- só do símbolo lido
+- do tamanho da palavra lida
+- do acaso
+= Na de Mealy, depende do estado e do símbolo.
+? Para decidir se troca a vírgula por ponto, a máquina precisa
++ esperar o próximo símbolo
+- ler o texto de trás para a frente
+- contar todas as letras
+- ter memória infinita
+= Um estado guarda que há uma vírgula pendente.
+? Máquinas de Mealy e de Moore
++ têm o mesmo poder, e uma pode ser convertida na outra
+- resolvem problemas diferentes
+- só servem para hardware
+- precisam de uma pilha
+= A escolha é de conveniência.
+
+# Provar que é impossível: reduções @13
+Você sabe que ninguém decide se um programa qualquer para. E se o chefe pedir um verificador que diga se um programa **alguma vez** escreve "olá"? Também é impossível? Há um jeito padrão de provar, sem começar do zero.
+
+## A ideia
+
+Uma **redução** mostra que, se eu soubesse resolver B, saberia resolver A. Se A é sabidamente impossível, B **também** é.
+
+É o raciocínio do dia a dia: "se eu tivesse dinheiro para o carro, teria para a bicicleta. Não tenho para a bicicleta. Logo..."
+
+A direção importa, e é onde quase todos erram: transforma-se o problema **difícil conhecido** no problema novo. Nunca o contrário.
+
+## Um exemplo completo
+
+Suponha que exista `escreve_ola(programa)`, sempre certo. Então eu resolvo a parada assim:
+
+```python rodar
+modelo = '''def novo():
+    executar(PROGRAMA, ENTRADA)    # sem deixar escrever nada
+    print("olá")'''
+def transformar(programa, entrada):
+    return modelo.replace("PROGRAMA", programa).replace("ENTRADA", entrada)
+print(transformar("conta_ate_dez", "'10'"))
+```
+
+O programa novo escreve "olá" **se, e somente se**, o original para. Se `escreve_ola` existisse, bastaria perguntar sobre o programa novo, e a parada estaria decidida. Turing provou que não dá. Logo, `escreve_ola` não existe.
+
+```ordenar texto O esqueleto de uma prova por redução
+Supor que existe um decisor para o problema novo
+Receber um caso qualquer do problema impossível
+Construir, com uma receita fixa, um caso do problema novo
+Mostrar que as respostas dos dois coincidem
+Concluir que o problema impossível estaria decidido
+Contradição: o decisor do começo não existe
+```
+
+## O teorema de Rice
+
+Henry Rice generalizou: **toda** pergunta interessante sobre **o que um programa calcula** é indecidível. "Interessante" quer dizer que uns programas têm a propriedade, e outros, não.
+
+```classificar Decidível ou não?
+Dá para decidir: o programa tem mais de 100 linhas?; ele usa a palavra while?; ele para em até mil passos?
+Não dá para decidir: ele calcula sempre a resposta certa?; ele faz o mesmo que este outro?; ele alguma vez divide por zero?
+```
+
+Repare na primeira linha. Perguntas sobre o **texto** do programa, ou com limite de passos, são tranquilas. O problema é o **comportamento**, sem limite.
+
+## Então as ferramentas mentem?
+
+Verificadores de código existem e ajudam muito. Eles escapam aceitando uma destas concessões:
+
+- às vezes respondem **"não sei"**;
+- avisam de erros que **não existem** (falso alarme);
+- deixam passar alguns;
+- só aceitam programas de um **tipo restrito**, que sempre param.
+
+O verificador de tipos de Java recusa programas que funcionariam. É o preço de nunca deixar passar certos erros.
+
+?? Um colega quer provar que o problema X é indecidível. Ele mostra como usar um decisor da **parada** para resolver X. A prova vale?
+== Não. Ele mostrou que X não é mais difícil que a parada, e até problemas fáceis têm essa propriedade.
+== Precisava do contrário: usar um decisor de X para resolver a parada.
+
+? Para provar que B é indecidível, mostra-se que
++ um decisor de B resolveria um problema já sabido indecidível
+- B é parecido com um problema fácil
+- ninguém resolveu B até hoje
+- B demora muito tempo
+= É a redução do problema conhecido para B.
+? Pelo teorema de Rice, é indecidível saber se um programa
++ calcula sempre o dobro da entrada
+- tem mais de 50 linhas
+- usa a variável x
+- para em até cem passos
+= É uma propriedade do que ele calcula, e não do texto.
+? Ferramentas que procuram defeitos em programas são possíveis porque
++ aceitam errar às vezes ou responder que não sabem
+- resolveram o problema da parada
+- só funcionam em inglês
+- usam computadores mais rápidos
+= A impossibilidade vale para um decisor sempre certo em todos os casos.

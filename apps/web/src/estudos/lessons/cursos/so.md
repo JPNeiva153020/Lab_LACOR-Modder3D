@@ -88,13 +88,13 @@ print(syscall("root", "ler", "senhas.txt"))
 
 ? O que é uma chamada de sistema?
 + O pedido de um programa para o núcleo fazer algo por ele
-- Uma ligação entre dois computadores feita pelo sistema
+- Uma ligação entre dois computadores feita pelo próprio sistema
 - Um erro grave do sistema
 - Uma função comum da linguagem C
 = É a única passagem controlada do modo usuário para o modo núcleo.
 ? Por que existe o modo usuário?
 + Para impedir que programas comuns executem operações perigosas
-- Para que os programas comuns rodem mais rápido que o núcleo
+- Para que os programas comuns rodem bem mais rápido que o núcleo
 - Para economizar energia
 - Para separar as contas de cada pessoa
 = Quem garante a restrição é o próprio processador.
@@ -727,7 +727,7 @@ Num freio ABS, atrasado é o mesmo que errado. Os sistemas de tempo real garante
 
 ? Qual algoritmo minimiza a espera média, se as durações forem conhecidas?
 + O mais curto primeiro (SJF)
-- Primeiro a chegar (FCFS)
+- Primeiro a chegar, primeiro a sair (FCFS)
 - Round-robin
 - Por sorteio
 = Terminar logo os curtos tira muita gente da fila cedo.
@@ -959,7 +959,7 @@ No Unix, dispositivos e conexões também se leem e escrevem com `read` e `write
 + dono lê e escreve, grupo lê, outros nada
 - todos leem
 - dono executa, grupo escreve
-- dono lê, grupo escreve, outros executam
+- dono lê, grupo escreve, outros só executam
 = 6 = 4 + 2 (ler e escrever), 4 = ler, 0 = nada.
 
 # Máquinas virtuais e contêineres
@@ -1214,3 +1214,279 @@ echo "cópia feita: $destino"
 - Lê o arquivo como entrada
 - Grava só os erros
 = Um único > substituiria o que havia antes.
+
+# Como o computador liga @11
+Você aperta o botão. A memória está **vazia**. Para ler o sistema do disco, é preciso um programa que saiba ler o disco. Mas os programas estão no disco. Como se sai disso?
+
+## A corrente
+
+Cada etapa é um pouco mais esperta e carrega a próxima. Em inglês, *bootstrap*: levantar-se puxando os próprios cadarços.
+
+```ordenar texto Do botão à tela de entrada
+O processador acorda e executa um endereço fixo
+O firmware (UEFI) testa a memória e os aparelhos
+O firmware acha o carregador no disco
+O carregador põe o núcleo na memória
+O núcleo monta a memória virtual e carrega os drivers
+O núcleo inicia o primeiro processo
+Os serviços sobem, e a tela de entrada aparece
+```
+
+O **firmware** fica em um chip na placa, e por isso existe antes do disco. O antigo chamava-se BIOS; o atual é o **UEFI**, que entende discos grandes e confere assinaturas.
+
+## Inicialização segura
+
+Se um programa malicioso se instala **antes** do sistema, nenhum antivírus o vê. No *Secure Boot*, cada etapa confere a **assinatura** da próxima:
+
+```python rodar
+import hashlib
+def resumo(t): return "".join("%02x" % b for b in hashlib.sha256(t.encode()).digest())[:12]
+pecas = {"carregador": "carrega o núcleo v5", "núcleo": "linux 6", "primeiro processo": "systemd"}
+esperado = {nome: resumo(c) for nome, c in pecas.items()}
+ordem = ["carregador", "núcleo", "primeiro processo"]
+def ligar(disco):
+    for nome in ordem:
+        if resumo(disco[nome]) != esperado[nome]: return "PAROU: %s foi alterado" % nome
+        print("  ok:", nome)
+    return "sistema no ar"
+print(ligar(pecas))
+adulterado = dict(pecas); adulterado["núcleo"] = "linux 6 com espião"
+print(ligar(adulterado))
+```
+
+O sistema real usa assinaturas com chave pública, e não uma lista de resumos, para poder atualizar as peças.
+
+## O processo número 1
+
+No Linux, o núcleo inicia um só programa: o **systemd**, com o PID 1. Ele é o avô de todos. Lê uma lista de serviços com dependências ("o banco precisa da rede") e sobe em **paralelo** o que não depende de ninguém. É uma ordenação topológica.
+
+```python rodar
+servico = {"disco": ([], 2), "rede": ([], 4), "registro": (["disco"], 1), "banco": (["disco", "rede"], 3), "site": (["banco"], 1), "tela": (["disco"], 2)}
+fim = {}
+while len(fim) < len(servico):
+    for s in sorted(servico):
+        dep, t = servico[s]
+        if s not in fim and all(d in fim for d in dep):
+            inicio = max([fim[d] for d in dep] or [0])
+            fim[s] = inicio + t
+            print("%s %s%s" % (s + " " * (9 - len(s)), " " * (3 * inicio), "###" * t))
+print("em paralelo: %d s | um por um: %d s" % (max(fim.values()), sum(t for _, t in servico.values())))
+```
+
+A tela de entrada nem espera o banco. Por isso o computador "liga" rápido e continua trabalhando por alguns segundos.
+
+## Desligar também é trabalho
+
+Avisar os programas, esperar gravarem, descarregar o que está em memória, desmontar os discos. Puxar da tomada pula tudo isso. O **diário** do sistema de arquivos conserta a estrutura, e não o seu texto não salvo.
+
+```ligar A mensagem na tela e onde a corrente quebrou
+nada aparece, só bipes = teste da memória ou da placa
+"nenhum dispositivo inicializável" = carregador não encontrado
+pânico do núcleo ao montar a raiz = driver ou disco
+tela preta depois do logotipo = parte gráfica
+```
+
+```classificar De quem é a responsabilidade?
+Firmware: testar a memória; escolher de que disco iniciar
+Carregador: mostrar o menu com dois sistemas; pôr o núcleo na memória
+Núcleo: detectar o teclado; criar o primeiro processo
+```
+
+?? Depois de instalar o segundo sistema, o computador só inicia por ele. O primeiro foi apagado?
+== Quase nunca. O novo carregador tomou o lugar do antigo e não o colocou no menu.
+== Os dados estão lá. Um disco de recuperação refaz o carregador. **Não** formate.
+
+? O firmware é necessário porque, ao ligar,
++ a memória está vazia e alguém precisa saber ler o disco
+- o processador está quebrado
+- a internet está desligada
+- o disco apaga os dados
+= Ele fica gravado em um chip da placa.
+? No Secure Boot, cada etapa
++ confere a assinatura da próxima antes de executá-la
+- pede a senha do usuário
+- apaga o disco
+- baixa uma nova versão
+= Assim, um carregador adulterado é barrado.
+? No Linux, o processo de PID 1
++ é iniciado pelo núcleo e inicia todos os demais serviços
+- é o último a rodar
+- é sempre o navegador
+- só existe em servidores
+= Costuma ser o systemd.
+
+# Conversas entre processos @12
+O sistema isola os processos para que um não estrague o outro. Mas o navegador precisa falar com o antivírus, e o `|` do terminal liga dois programas. Como conversar **através** do muro?
+
+## As formas
+
+```ligar O mecanismo e a comparação
+cano (pipe) = uma mangueira de mão única entre dois programas
+fila de mensagens = uma caixa de recados
+memória compartilhada = uma lousa que os dois enxergam
+socket = uma ligação telefônica, até para outra máquina
+sinal = um tapinha no ombro
+```
+
+A **memória compartilhada** é a mais rápida, porque nada é copiado, e a mais perigosa: precisa de travas, como entre threads. As outras copiam os dados, e em troca o sistema cuida da ordem.
+
+## O cano tem tamanho
+
+Um cano guarda uns 64 KB. Se quem lê é lento, quem escreve **para** e espera. Se está vazio, quem lê espera. Essa regulagem automática chama-se **contrapressão**:
+
+```python rodar
+capacidade, cano = 3, []
+produzir, consumir, feitos, linha = 0, 0, 0, []
+for t in range(1, 25):
+    if t % 1 == 0 and produzir < 8:
+        if len(cano) < capacidade: produzir += 1; cano.append(produzir); a = "escreve %d" % produzir
+        else: a = "ESPERA (cheio)"
+    else: a = "terminou"
+    b = "-"
+    if t % 3 == 0:
+        if cano: b = "lê %d" % cano.pop(0); feitos += 1
+    print("t=%2d  %s  %s  no cano: %d" % (t, a + " " * (15 - len(a)), b + " " * (5 - len(b)), len(cano)))
+    if feitos == 8: break
+```
+
+Sem a contrapressão, o rápido encheria a memória até derrubar o computador. A mesma ideia vale para filas entre servidores.
+
+## Sinais
+
+Um sinal é só um número, sem dados. Os famosos:
+
+- **SIGINT:** o Ctrl+C. "Pare, por favor."
+- **SIGTERM:** "termine com calma": salvar, fechar, sair.
+- **SIGKILL:** o núcleo mata na hora. O programa **não** fica sabendo e não salva nada.
+- **SIGSEGV:** você mexeu em memória que não é sua.
+
+```ordenar texto Encerrar um serviço com educação
+Mandar SIGTERM
+O serviço para de aceitar pedidos novos
+Termina os que estavam em andamento
+Fecha arquivos e conexões
+Sai com código zero
+Se passar de 30 segundos, SIGKILL
+```
+
+É o que o sistema faz ao desligar, e o que os contêineres fazem ao atualizar. Um programa que ignora o SIGTERM perde pedidos a cada nova versão.
+
+## Pais e filhos
+
+No Unix, um processo nasce de outro: o `fork` **clona** o pai, e o `exec` troca o programa do clone. Parece desperdício copiar tudo para jogar fora. A cópia é preguiçosa: as páginas só são duplicadas quando alguém **escreve** nelas (*copy-on-write*).
+
+Quando o filho termina, ele deixa um recado com o código de saída. Enquanto o pai não lê, o filho é um **zumbi**: não gasta memória, só ocupa uma linha na tabela. Se o pai morre antes, o filho é adotado pelo processo 1.
+
+```classificar Que mecanismo usar?
+Cano: a saída de um comando alimenta o outro; mandar o registro para um programa que filtra
+Memória compartilhada: quadros de vídeo 4K entre dois programas; tabela enorme lida por dez processos
+Socket: o aplicativo fala com o banco; dois programas em máquinas diferentes
+```
+
+?? Dois processos escrevem no mesmo arquivo de registro, e as linhas saem misturadas no meio. Como evitar?
+== Abra em modo de **acréscimo** e escreva cada linha em uma única chamada curta. O sistema não mistura.
+== Ou deixe um só processo dono do arquivo, e os outros mandam por um cano ou socket.
+
+? Quando um cano está cheio, o processo que escreve
++ fica parado até haver espaço
+- perde os dados
+- é encerrado
+- passa a escrever direto no disco
+= É a contrapressão, que equilibra as velocidades.
+? A diferença entre SIGTERM e SIGKILL é que o segundo
++ não pode ser tratado: o programa morre sem salvar
+- é um pedido educado
+- reinicia o computador
+- só funciona no Windows
+= Por isso tenta-se primeiro o SIGTERM.
+? A memória compartilhada é a forma mais rápida de comunicação porque
++ os dados não precisam ser copiados entre os processos
+- usa a internet
+- não precisa de cuidado com concorrência
+- é feita em hardware especial
+= Em troca, exige travas.
+
+# Quem pode mexer em quê: permissões e isolamento @13
+Um aplicativo de lanterna pede acesso aos contatos. Por que o sistema precisa perguntar? Porque ele é o **único** capaz de dizer não. Um programa comum não abre arquivo, não liga a câmera, não acessa a rede. Ele **pede** ao núcleo.
+
+## Dois mundos
+
+O processador tem um **modo núcleo**, que pode tudo, e um **modo usuário**, que não pode quase nada. A passagem é a **chamada de sistema**. Cada uma é um balcão em que o núcleo confere: quem é você? tem permissão?
+
+## rwx
+
+No Unix, cada arquivo tem dono, grupo e três trios de letras:
+
+```python rodar
+def ler(octal):
+    return "".join("".join(l if int(d) & b else "-" for l, b in (("r", 4), ("w", 2), ("x", 1))) for d in octal)
+for modo, uso in [("755", "programa: todos rodam, só o dono muda"), ("644", "texto comum"), ("600", "chave secreta"), ("777", "convite para confusão")]:
+    print(modo, ler(modo), uso)
+def pode(quem, acao, dono, grupo, modo, grupos):
+    d = modo[0] if quem == dono else modo[1] if grupo in grupos.get(quem, []) else modo[2]
+    return bool(int(d) & {"ler": 4, "escrever": 2, "executar": 1}[acao])
+grupos = {"ana": ["alunos"], "prof": ["professores"], "beto": ["alunos"]}
+for quem, acao in [("prof", "escrever"), ("ana", "ler"), ("ana", "escrever")]:
+    print(quem, acao, "->", pode(quem, acao, "prof", "alunos", "640", grupos))
+```
+
+Vale o **primeiro** trio que se aplica: se você é o dono, os outros não contam. Em uma **pasta**, o x significa "pode entrar", e o w, "pode criar e apagar". Por isso alguém consegue apagar um arquivo que nem consegue ler, se a pasta deixar.
+
+Além disso, há listas mais finas (**ACL**), como no Windows: "Ana pode ler, Beto pode alterar".
+
+## O superusuário
+
+O **root** ignora tudo isso. Trabalhar como root o dia inteiro é dirigir sem freio: um `rm` errado leva o sistema. O `sudo` empresta o poder para **um** comando e deixa anotado.
+
+O Linux ainda parte o poder em **capacidades**: um programa pode usar a porta 80 sem poder ler todos os arquivos.
+
+## Caixas de areia
+
+As permissões clássicas protegem um **usuário** do outro. Mas o joguinho que você baixou roda como **você**, e pode ler tudo o que é seu. Daí o isolamento por **aplicativo**:
+
+```ligar A técnica e o que ela limita
+um usuário por aplicativo, no Android = cada um só vê a própria pasta
+espaços de nomes = o que o processo consegue enxergar
+grupos de controle (cgroups) = quanto de memória e processador gasta
+filtro de chamadas (seccomp) = que pedidos pode fazer ao núcleo
+aba do navegador isolada = um site não alcança o outro
+```
+
+Juntando os três do meio, tem-se um **contêiner**.
+
+```ordenar texto Do pedido à câmera ligada
+O aplicativo faz uma chamada de sistema
+O processador passa ao modo núcleo
+O núcleo vê quem está pedindo
+Se nunca foi autorizado, pergunta à pessoa
+A pessoa permite só enquanto usa
+O núcleo liga a câmera e acende o indicador
+```
+
+```classificar Segue o privilégio mínimo?
+Sim: o servidor web roda com um usuário próprio, sem senha; a chave tem permissão 600; a lanterna só usa a luz
+Não: chmod 777 para "resolver"; todos usam a conta do administrador; o aplicativo de notas pede a localização
+```
+
+?? "Dava permissão negada, aí pus 777 e funcionou." O que você diz ao colega?
+== Funcionou para ele e para qualquer programa ou invasor daquela máquina.
+== Veja **quem** precisa e **do quê**: mudar o dono, ou pôr o usuário no grupo. O erro estava certo, e era o aviso.
+
+? A permissão 640 significa que
++ o dono lê e escreve, o grupo só lê, e os outros nada
+- todos podem ler
+- o grupo pode escrever
+- só o root pode ler
+= 6 = rw-, 4 = r--, 0 = ---.
+? Um programa comum acessa um arquivo
++ pedindo ao núcleo por uma chamada de sistema
+- falando direto com o disco
+- mudando para o modo núcleo sozinho
+- pela internet
+= O núcleo confere a permissão antes de atender.
+? O isolamento por aplicativo é necessário porque
++ um programa roda com os poderes da pessoa que o abriu
+- os usuários não têm senha
+- o disco é compartilhado por todos no mundo
+- o root não existe mais
+= As permissões por usuário não separam os seus próprios programas.

@@ -53,7 +53,7 @@ export function medals(study: Study): Medal[] {
     ['v13', 'Curioso', 'Matérias', 'bronze', 'Responda questões de 13 matérias', areasSeen, 13],
     ['m1', 'Matéria dominada', 'Matérias', 'bronze', '80% de acerto em 20 questões de uma matéria', full, 1],
     ['m8', 'Oito matérias dominadas', 'Matérias', 'prata', '80% de acerto em 8 matérias', full, 8],
-    ['m26', 'Grade completa', 'Matérias', 'ouro', '80% de acerto nas 26 matérias', full, 26],
+    ['m26', 'Grade completa', 'Matérias', 'ouro', '80% de acerto em 26 matérias', full, 26],
     ['c1', 'Funcionou', 'Código', 'bronze', 'Resolva 1 exercício de código', solvedIn(study), 1],
     ['c20', 'Mão na massa', 'Código', 'prata', 'Resolva 20 exercícios de código', solvedIn(study), 20],
     ['c60', 'Fluente', 'Código', 'ouro', 'Resolva 60 exercícios de código', solvedIn(study), 60],
@@ -104,7 +104,7 @@ export function tracks(study: Study): Track[] {
   const modules = study.done.filter((d) => d.kind === 'modulo' && (d.score ?? 0) >= 4).length;
   const passed = (kind: string, min: number, subject?: string) => Number(study.exams.some((e) => e.kind === kind && e.total >= min && e.hits * 10 >= e.total * 7 && (!subject || e.subject === subject)));
   return [
-    make('computacao', 'Prova com 35 questões de todas as matérias', [['Fazer 70% no simulado completo', passed('completo', 35), 1]]),
+    make('computacao', 'Prova com 40 questões das matérias do seu curso', [['Fazer 70% no simulado completo', passed('completo', 35), 1]]),
     ...Object.keys(CODE_TRACKS).map((l) => make(`codigo:${l}`, 'Exercícios que passam em todos os testes', [['Exercícios resolvidos', solvedIn(study, l), l === 'sql' ? 10 : 15]])),
     make('robotica', 'Módulos da aba Aprender do laboratório', [['Módulos com 4 acertos ou mais no quiz', modules, 14]]),
     ...[25, 60, 100].map((n) => make(`projetos-${n}`, 'Projetos reais do laboratório funcionando', [['Projetos feitos', count(study, 'projeto'), n]])),

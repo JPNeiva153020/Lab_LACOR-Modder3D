@@ -646,7 +646,7 @@ As últimas linhas contam uma história bonita. Em 1960, acreditava-se que multi
 = log₂ 4 = 2, maior que d = 1. As folhas dominam: n².
 ? Na árvore do merge sort, por que cada nível soma n?
 + O número de partes dobra e o tamanho de cada uma cai pela metade
-- Cada nível tem uma única chamada, que percorre o vetor inteiro
+- Cada nível tem uma única chamada, que percorre o vetor inteiro sozinha
 - O trabalho dobra a cada nível
 - As folhas não custam nada
 = 2 × n/2, 4 × n/4, 8 × n/8: o produto é sempre n.
@@ -1075,7 +1075,7 @@ Reconhecer o problema difícil poupa meses procurando o algoritmo perfeito que p
 
 ? O que caracteriza os problemas em NP?
 + Uma resposta proposta pode ser conferida em tempo polinomial
-- Não podem ser resolvidos por nenhum computador existente
+- Não podem ser resolvidos por nenhum computador que já exista
 - Exigem sempre tempo exponencial
 - Não têm resposta exata
 = Eles têm solução. O que não se sabe é se todos podem ser resolvidos rapidamente.
@@ -1091,3 +1091,290 @@ Reconhecer o problema difícil poupa meses procurando o algoritmo perfeito que p
 - Esperar computadores mais rápidos
 - Desistir, pois o problema é impossível
 = A rota ótima não é necessária. Uma boa rota calculada rápido resolve o problema real.
+
+# O preço médio: análise amortizada @11
+Você põe moedas em um cofrinho todo dia e, uma vez por ano, compra algo caro. Seu gasto diário é alto ou baixo? Depende: olhar só o dia da compra engana. Com estruturas de dados é igual.
+
+## A lista que cresce
+
+A lista do Python guarda os itens lado a lado em um bloco de memória. Quando o bloco enche, é preciso reservar outro maior e **copiar tudo**. Esse `append` custa n. Então acrescentar é O(n)? No pior caso de **uma** operação, sim. Mas quantas vezes isso acontece?
+
+```python rodar
+def copias(n, crescer):
+    espaco, copiados = 1, 0
+    for tamanho in range(n):
+        if tamanho == espaco:
+            copiados += tamanho
+            espaco = crescer(espaco)
+    return copiados
+print("     n   de 10 em 10   dobrando   cópias por item")
+for n in [100, 1000, 10000, 50000]:
+    a, b = copias(n, lambda e: e + 10), copias(n, lambda e: e * 2)
+    print("%6d %13d %10d   %7.1f contra %.2f" % (n, a, b, a / n, b / n))
+```
+
+Crescendo de 10 em 10, o custo por item sobe sem parar, e o total é quadrático. **Dobrando**, fica sempre abaixo de 2 por item, qualquer que seja o n. Diz-se que o custo **amortizado** é O(1).
+
+A conta por trás: as cópias somam 1 + 2 + 4 + … + n/2, que dá menos que n.
+
+## Três formas de contar
+
+```ligar Os métodos de análise amortizada
+agregado = somar o custo de n operações e dividir por n
+contábil = cobrar a mais nas baratas e guardar crédito para as caras
+potencial = medir a energia acumulada na estrutura
+pior caso simples = multiplicar n pela operação mais cara, o que exagera
+```
+
+No **contábil**, cobre 3 moedas por `append`: uma paga a gravação, e duas ficam guardadas. Quando o bloco enche, há crédito para copiar todo mundo. Nunca se fica devendo, logo 3 moedas por operação bastam.
+
+## Não é a média
+
+Cuidado para não confundir:
+
+- **Caso médio:** depende de **sorte** na entrada. "Em geral, o quicksort é rápido."
+- **Amortizado:** é uma **garantia** sobre a sequência. Mesmo no pior caso, n operações custam no máximo tanto.
+
+```classificar Amortizado ou caso médio?
+Amortizado (garantia): mil acréscimos em uma lista que dobra; a fila feita com duas pilhas; o contador binário que soma um
+Caso médio (depende da entrada): quicksort com pivô fixo; busca em tabela hash com chaves quaisquer; busca linear que acha no meio
+```
+
+O contador binário é um belo exemplo: somar 1 a 0111 mexe em quatro bits. Mas o último bit muda sempre, o seguinte muda metade das vezes, o outro, um quarto... A soma nunca passa de **2** por operação.
+
+```python rodar
+def viradas(n):
+    total = 0
+    for k in range(1, n + 1):
+        total += bin(k ^ (k - 1)).count("1")
+    return total
+for n in [8, 100, 1000, 20000]:
+    print("contar até %5d vira %5d bits: %.3f por passo" % (n, viradas(n), viradas(n) / n))
+```
+
+## Quando não serve
+
+Em um sistema de freio, saber que a média é ótima não consola: é aquele acréscimo caro, no pior instante, que preocupa. Sistemas de **tempo real** olham o pior caso de **cada** operação, e por isso reservam a memória toda no início.
+
+?? Uma lista encolhe pela metade assim que fica com metade do espaço livre, e dobra quando enche. Alguém acrescenta e retira um item, sem parar, bem no limite. O que acontece?
+== Cada operação provoca uma cópia inteira: o custo volta a ser O(n).
+== Por isso só se encolhe quando a ocupação cai para **um quarto**. Sobra folga dos dois lados.
+
+? Em uma lista que dobra de tamanho quando enche, n acréscimos custam ao todo
++ O(n)
+- O(n²)
+- O(n log n)
+- O(1)
+= As cópias somam menos que 2n.
+? A diferença entre custo amortizado e caso médio é que o amortizado
++ vale para qualquer entrada, sem depender de sorte
+- só vale para listas
+- é sempre maior
+- usa probabilidade
+= Ele limita o total de uma sequência de operações.
+? Em um sistema de tempo real crítico, o que importa é
++ o pior caso de cada operação
+- o custo amortizado
+- o caso médio
+- o melhor caso
+= Um único atraso pode ser grave, mesmo que raro.
+
+# Ordenar sem comparar @12
+Está provado que nenhuma ordenação por comparação é mais rápida que n log n. Mesmo assim, dá para ordenar um milhão de idades em tempo **linear**. Onde está o truque?
+
+## O limite, em uma imagem
+
+Cada comparação responde "sim" ou "não". Com c comparações, distinguem-se no máximo 2ᶜ situações. As ordens possíveis de n itens são n!. Então 2ᶜ ≥ n!, e c ≥ log₂(n!), que é da ordem de **n log n**. O limite vale para quem só **compara**.
+
+E se a gente não comparar?
+
+## Contar
+
+Idades vão de 0 a 120. Conte quantas há de cada e escreva de volta:
+
+```python rodar
+import random
+random.seed(3)
+def contar_ordenar(v, maior):
+    caixas = [0] * (maior + 1)
+    for x in v: caixas[x] += 1
+    saida = []
+    for x, quantos in enumerate(caixas): saida += [x] * quantos
+    return saida
+idades = [random.randint(15, 24) for _ in range(20)]
+print("antes: ", idades)
+print("depois:", contar_ordenar(idades, 24))
+```
+
+Custa O(n + k), em que k é o tamanho da faixa. Ótimo com faixa pequena. Para CPFs, k é cem bilhões, e a ideia morre.
+
+## Dígito por dígito
+
+O **radix sort** ordena pelo último dígito, depois pelo penúltimo, e assim até o primeiro. Só funciona porque cada passada é **estável**: quem empata mantém a ordem de antes.
+
+```passos Ordenar 329, 457, 657, 839, 436, 720, 355
+pelas unidades: 720, 355, 436, 457, 657, 329, 839
+> 457 vem antes de 657 porque já vinha.
+---
+pelas dezenas: 720, 329, 436, 839, 355, 457, 657
+> 329 continua antes de 436: foi a ordem das unidades.
+---
+pelas centenas: 329, 355, 436, 457, 657, 720, 839
+> Pronto, e nenhum par foi comparado.
+```
+
+```ordenar python Monte o radix sort
+def radix(v):
+    casa = 1
+    while casa <= max(v):
+        baldes = [[] for _ in range(10)]
+        for x in v:
+            baldes[x // casa % 10].append(x)
+        v = [x for balde in baldes for x in balde]
+        casa *= 10
+    return v
+```
+
+Custa O(d × n), com d dígitos. Foi inventado para máquinas de cartões perfurados, no século XIX, muito antes do computador.
+
+## Baldes
+
+O **bucket sort** reparte valores espalhados por igual em n baldes, ordena cada um e junta. Se a distribuição é uniforme, cada balde tem poucos itens, e o total é linear em média.
+
+```classificar Qual usar?
+Contagem: notas de 0 a 10 de cem mil alunos; ordenar pessoas por mês de nascimento
+Radix: um milhão de CEPs; números de série com 8 dígitos
+Comparação (a da linguagem): nomes de clientes; pedidos por data e depois por valor; duzentos itens quaisquer
+```
+
+## Na prática
+
+A ordenação da sua linguagem (Timsort no Python e no Java) é por comparação, estável, e aproveita trechos já ordenados. Ela ganha em quase tudo no dia a dia. As lineares brilham em volumes enormes de **inteiros**, como em bancos de dados e placas de vídeo.
+
+?? Para ordenar por turma e, dentro da turma, por nota, um colega ordenou por turma e depois por nota. Saiu errado. Por quê?
+== A última ordenação é a que manda. Ele devia ordenar **primeiro** pela nota e **depois** pela turma, com um método estável.
+== É o mesmo princípio do radix: do critério menos importante para o mais importante.
+
+? O limite n log n vale para algoritmos que ordenam
++ apenas comparando elementos
+- qualquer tipo de dado, sempre
+- listas pequenas
+- números inteiros pequenos
+= Contagem e radix escapam porque usam o valor do dado.
+? A ordenação por contagem é inadequada quando
++ a faixa de valores é muito maior que a quantidade de itens
+- há muitos repetidos
+- os números são pequenos
+- a lista já está em ordem
+= O custo O(n + k) passa a ser dominado por k.
+? No radix sort, cada passada precisa ser estável para
++ não desfazer a ordem obtida nos dígitos anteriores
+- gastar menos memória
+- aceitar números negativos
+- terminar mais cedo
+= Os empates devem manter a posição relativa.
+
+# Procurar um texto dentro de outro @13
+Você aperta Ctrl+F em um livro de 800 páginas, e a resposta sai antes do dedo levantar. O jeito óbvio de procurar funciona. O jeito esperto lê **menos letras** do que o texto tem.
+
+## O jeito óbvio
+
+Encoste o padrão em cada posição e compare. No pior caso, n × m comparações. Em português, quase sempre falha na primeira letra, e por isso é bem melhor na prática. O caso ruim é o repetitivo: procurar "aaaab" em uma sequência de DNA cheia de "a".
+
+## KMP: não voltar
+
+Quando a comparação falha no meio, você **já sabe** que letras acabou de ver. O algoritmo de Knuth, Morris e Pratt calcula antes, para cada pedaço do padrão, o maior começo que também é fim. Assim, escorrega o padrão sem reler o texto. Total: O(n + m), sempre.
+
+```python rodar
+def tabela(p):
+    t, k = [0] * len(p), 0
+    for i in range(1, len(p)):
+        while k and p[i] != p[k]: k = t[k - 1]
+        if p[i] == p[k]: k += 1
+        t[i] = k
+    return t
+def kmp(texto, p):
+    t, k, achou, comp = tabela(p), 0, [], 0
+    for i, c in enumerate(texto):
+        while k and c != p[k]: k = t[k - 1]; comp += 1
+        comp += 1
+        if c == p[k]: k += 1
+        if k == len(p): achou.append(i - k + 1); k = t[k - 1]
+    return achou, comp
+def obvio(texto, p):
+    achou, comp = [], 0
+    for i in range(len(texto) - len(p) + 1):
+        j = 0
+        while j < len(p):
+            comp += 1
+            if texto[i + j] != p[j]: break
+            j += 1
+        if j == len(p): achou.append(i)
+    return achou, comp
+print("tabela de 'ababaca':", tabela("ababaca"))
+ruim = "a" * 2000 + "b"
+print("óbvio:", obvio(ruim, "a" * 50 + "b"))
+print("KMP:  ", kmp(ruim, "a" * 50 + "b"))
+```
+
+## Boyer-Moore: começar pelo fim
+
+Compare de **trás para a frente**. Se a letra do texto nem existe no padrão, pule o padrão **inteiro**. Procurando "robô" e topando com um "x", avança-se quatro de uma vez. Quanto **maior** o padrão, mais rápida a busca. É a base do comando `grep`.
+
+## Rabin-Karp: comparar números
+
+Transforme cada janela do texto em um número (um *hash*) e compare números. O truque é a **janela deslizante**: ao andar uma letra, tira-se a que saiu e soma-se a que entrou, sem refazer tudo. É ótimo para procurar **muitos** padrões ao mesmo tempo, como em detectores de plágio.
+
+```ligar O algoritmo e a sua ideia
+força bruta = tentar em cada posição
+KMP = nunca reler o texto
+Boyer-Moore = olhar do fim e dar saltos
+Rabin-Karp = comparar resumos numéricos
+Aho-Corasick = um autômato para muitas palavras de uma vez
+```
+
+## Parecido também vale
+
+E se a pessoa digitou "servdor"? A **distância de edição** conta quantas letras é preciso trocar, pôr ou tirar. É programação dinâmica, e está nos corretores e na comparação de genes:
+
+```python rodar
+def distancia(a, b):
+    antes = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        linha = [i]
+        for j, y in enumerate(b, 1):
+            linha.append(min(antes[j] + 1, linha[-1] + 1, antes[j - 1] + (x != y)))
+        antes = linha
+    return antes[-1]
+palavras = ["servidor", "sensor", "serviço", "sabor"]
+print("você quis dizer:", sorted(palavras, key=lambda p: distancia("servdor", p))[:2], "| distâncias", [distancia("servdor", p) for p in palavras])
+```
+
+```classificar Que ferramenta combina?
+Busca exata: achar um número de pedido no registro; localizar uma sequência em um genoma
+Busca por semelhança: corrigir o que a pessoa digitou; juntar cadastros "José" e "Joze"
+Muitos padrões juntos: filtrar mensagens com uma lista de mil palavras; antivírus procurando assinaturas
+```
+
+?? Para buscar em um milhão de documentos, percorrer todos com Boyer-Moore ainda é lento. O que os buscadores fazem?
+== Preparam antes um **índice invertido**: para cada palavra, a lista dos documentos em que ela aparece.
+== A busca vira um cruzamento de listas. Paga-se uma vez, ao indexar.
+
+? A vantagem do KMP sobre a força bruta é
++ nunca voltar atrás no texto
+- não precisar do padrão
+- funcionar só com números
+- usar menos letras do alfabeto
+= A tabela do padrão diz de onde continuar.
+? No Boyer-Moore, padrões maiores tendem a ser encontrados mais rápido porque
++ os saltos podem ser maiores
+- a memória é maior
+- o texto é menor
+- há mais acertos
+= Uma letra ausente do padrão permite pular o seu comprimento inteiro.
+? A distância de edição entre "gato" e "gatos" é
++ 1
+- 0
+- 4
+- 5
+= Basta acrescentar uma letra.

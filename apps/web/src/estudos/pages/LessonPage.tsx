@@ -7,16 +7,17 @@ import { isDone } from '../data.js';
 import { OF_SUBJECT, newSeed, toCode } from '../exam.js';
 import type { Course, Block } from '../lessons/parse.js';
 import { OUTLINE } from '../lessons/outline.js';
-import { answer, finish, saveNote, useStudyStore } from '../store.js';
+import { answer, finish, kept, saveNote, useStudyStore } from '../store.js';
 import { CARD, Code, PLAIN, PRIMARY, Runnable, Title, go } from '../ui.js';
 import { Say, useSteps } from '../viz/parts.js';
 import { Viz } from '../viz/index.js';
+import { Activity } from './Activity.js';
 import { QuestionCard } from './QuestionCard.js';
 import { lessonQuiz, passMark } from '../lessons/quiz.js';
 
-/** `código`, **termo** e [nome](endereço) dentro de uma linha. */
+/** `código`, **termo**, *outra língua* e [nome](endereço) dentro de uma linha. */
 export function Inline({ text }: { text: string }) {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^)\s]+\))/).map((part, i): ReactNode => {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https:\/\/[^)\s]+\)|\*(?=[^\s*])(?:`[^`]+`|[^*`])*[^\s*]\*(?![\w*]))/).map((part, i): ReactNode => {
     if (i % 2 === 0) return part;
     if (part.startsWith('`'))
       return (
@@ -29,6 +30,12 @@ export function Inline({ text }: { text: string }) {
         <strong key={i} className="font-semibold">
           {part.slice(2, -2)}
         </strong>
+      );
+    if (part.startsWith('*'))
+      return (
+        <em key={i}>
+          <Inline text={part.slice(1, -1)} />
+        </em>
       );
     const [, name, url] = /^\[(.+)\]\((.+)\)$/.exec(part)!;
     return (
@@ -141,6 +148,11 @@ function Piece({ b, id }: { b: Block; id?: string }) {
       );
     case 'steps':
       return <Steps {...b} />;
+    case 'order':
+    case 'fill':
+    case 'match':
+    case 'sort':
+      return <Activity b={b} />;
     case 'viz':
       return <Viz id={b.id} />;
     case 'code':
@@ -149,7 +161,7 @@ function Piece({ b, id }: { b: Block; id?: string }) {
   }
 }
 
-function Quiz({ id, n }: { id: SubjectId; n: number }) {
+function Quiz({ id, n, next: after }: { id: SubjectId; n: number; next: number | null }) {
   const done = useStudyStore((s) => isDone(s.study, 'aula', `${id}:${n}`));
   const [list, setList] = useState(() => lessonQuiz(id, n, newSeed()));
   const [shown, setShown] = useState<string[]>([]);
@@ -160,7 +172,7 @@ function Quiz({ id, n }: { id: SubjectId; n: number }) {
   const pick = (i: number) => {
     const q = list[picked.length];
     const next = [...picked, i];
-    answer(q, i === q.right);
+    answer(q, i === q.right, true);
     setPicked(next);
     if (next.length === list.length && next.filter((p, k) => p === list[k].right).length >= pass) finish('aula', `${id}:${n}`);
   };
@@ -181,8 +193,8 @@ function Quiz({ id, n }: { id: SubjectId; n: number }) {
         <div className="mt-5 flex flex-wrap items-center gap-3" role="status">
           <p className="text-[16px] w-full">{hits >= pass ? `Você acertou ${hits} de ${list.length}. Aula terminada.` : `Você acertou ${hits} de ${list.length}. Releia a parte que ficou difícil e tente de novo.`}</p>
           {hits >= pass &&
-            (n < OUTLINE[id].length ? (
-              <a href={`#/materias/${id}/${n + 1}`} className={PRIMARY} data-testid="next-lesson">
+            (after ? (
+              <a href={`#/materias/${id}/${after}`} className={PRIMARY} data-testid="next-lesson">
                 Próxima aula
                 <ArrowRight className="w-4 h-4" />
               </a>
@@ -210,7 +222,7 @@ function Quiz({ id, n }: { id: SubjectId; n: number }) {
 }
 
 function Notes({ item }: { item: string }) {
-  const [text, setText] = useState(() => useStudyStore.getState().notes[item] ?? '');
+  const [text, setText] = useState(() => kept<string>(useStudyStore.getState().vault, `note:${item}`) ?? '');
   return (
     <label className="block text-[14px]">
       <span className="font-medium">Minhas anotações</span>
@@ -225,7 +237,7 @@ function Notes({ item }: { item: string }) {
         placeholder="Escreva com as suas palavras o que entendeu"
         className="mt-2 w-full p-3 rounded-md bg-input border border-line text-[14px] leading-relaxed resize-y"
       />
-      <span className="block mt-1 text-[12px] text-ink-2">Fica só neste navegador.</span>
+      <span className="block mt-1 text-[12px] text-ink-2">Só você vê. Todas ficam no <a href="#/caderno" className="text-accent-ink hover:underline">caderno</a>.</span>
     </label>
   );
 }
@@ -252,8 +264,10 @@ function ReadBar() {
 
 export function LessonPage({ id, n, course }: { id: SubjectId; n: number; course: Course }) {
   const study = useStudyStore((s) => s.study);
-  const { title, blocks } = course.lessons[n - 1];
   const list = OUTLINE[id];
+  const at = list.findIndex((l) => l.id === n);
+  const [before, after] = [list[at - 1], list[at + 1]];
+  const { title, blocks } = course.lessons[at];
   const titles = blocks.flatMap((b, i) => (b.kind === 'title' ? [{ text: b.text, id: `parte-${i}` }] : []));
   return (
     <div className="grid xl:grid-cols-[minmax(0,1fr)_280px] gap-x-12 gap-y-10 items-start">
@@ -263,25 +277,25 @@ export function LessonPage({ id, n, course }: { id: SubjectId; n: number; course
           <ArrowLeft className="w-4 h-4" />
           {SUBJECT[id].name}
         </a>
-        <Title lead={`Aula ${n} de ${list.length}, cerca de ${list[n - 1].minutes} minutos`}>{title}</Title>
+        <Title lead={`Aula ${at + 1} de ${list.length}, cerca de ${list[at].minutes} minutos`}>{title}</Title>
         <div className="space-y-5">
           {blocks.map((b, i) => (
             <Piece key={i} b={b} id={`parte-${i}`} />
           ))}
         </div>
-        <Quiz id={id} n={n} />
+        <Quiz id={id} n={n} next={after?.id ?? null} />
         <nav aria-label="Outras aulas" className="mt-12 pt-5 border-t border-line flex flex-wrap justify-between gap-4 text-[15px]">
-          {n > 1 ? (
-            <a href={`#/materias/${id}/${n - 1}`} className="inline-flex items-center gap-2 text-accent-ink hover:underline">
+          {before ? (
+            <a href={`#/materias/${id}/${before.id}`} className="inline-flex items-center gap-2 text-accent-ink hover:underline">
               <ArrowLeft className="w-4 h-4" />
-              {list[n - 2].title}
+              {before.title}
             </a>
           ) : (
             <span />
           )}
-          {n < list.length && (
-            <a href={`#/materias/${id}/${n + 1}`} className="inline-flex items-center gap-2 text-accent-ink hover:underline">
-              {list[n].title}
+          {after && (
+            <a href={`#/materias/${id}/${after.id}`} className="inline-flex items-center gap-2 text-accent-ink hover:underline">
+              {after.title}
               <ArrowRight className="w-4 h-4" />
             </a>
           )}
@@ -310,10 +324,10 @@ export function LessonPage({ id, n, course }: { id: SubjectId; n: number; course
             Todas as aulas
           </h2>
           <ol className="text-[14px]">
-            {list.map((l, i) => (
+            {list.map((l) => (
               <li key={l.title}>
-                <a href={`#/materias/${id}/${i + 1}`} aria-current={i + 1 === n ? 'page' : undefined} className={`flex gap-2 py-1.5 hover:text-ink ${i + 1 === n ? 'text-ink font-medium' : 'text-ink-2'}`}>
-                  {isDone(study, 'aula', `${id}:${i + 1}`) ? <Check aria-label="Terminada" className="w-4 h-4 mt-0.5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-4 h-4 mt-0.5 text-ink-3 shrink-0" />}
+                <a href={`#/materias/${id}/${l.id}`} aria-current={l.id === n ? 'page' : undefined} className={`flex gap-2 py-1.5 hover:text-ink ${l.id === n ? 'text-ink font-medium' : 'text-ink-2'}`}>
+                  {isDone(study, 'aula', `${id}:${l.id}`) ? <Check aria-label="Terminada" className="w-4 h-4 mt-0.5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-4 h-4 mt-0.5 text-ink-3 shrink-0" />}
                   {l.title}
                 </a>
               </li>

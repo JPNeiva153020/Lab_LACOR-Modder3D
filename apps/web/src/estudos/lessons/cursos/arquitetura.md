@@ -851,7 +851,7 @@ Quando a tarefa é sempre a mesma, um circuito sob medida ganha por muito: menos
 
 ? Que tipo de tarefa a GPU faz melhor?
 + A mesma conta sobre milhões de dados independentes
-- Um cálculo em que cada passo depende do anterior
+- Um cálculo em que cada passo depende do resultado anterior
 - Muitos desvios imprevisíveis
 - Abrir arquivos pequenos
 = Ela tem milhares de núcleos simples, que rendem quando todos fazem o mesmo.
@@ -1065,12 +1065,12 @@ Um **qubit** pode estar numa combinação de 0 e 1. Com n deles, o estado envolv
 ? Qual foi a grande contribuição do IBM System/360?
 + Uma mesma arquitetura para máquinas de preços diferentes
 - O primeiro transistor
-- O primeiro chip com vários núcleos na mesma pastilha
+- O primeiro chip com vários núcleos juntos na mesma pastilha
 - A criação da internet
 = Separou o contrato (ISA) da implementação, e os programas passaram a sobreviver às máquinas.
 ? O que se chama de muro da memória?
 + A diferença crescente entre a velocidade do processador e a da memória
-- O limite de endereços que um processador de 32 bits consegue alcançar
+- O limite de endereços que um processador de 32 bits consegue alcançar sozinho
 - A proteção entre processos
 - O fim do espaço em disco
 = Caches e execução fora de ordem existem em grande parte para contorná-lo.
@@ -1080,3 +1080,242 @@ Um **qubit** pode estar numa combinação de 0 e 1. Com n deles, o estado envolv
 - já substituíram os processadores comuns
 - resolvem qualquer problema NP-completo rapidamente
 = O ganho depende de algoritmos especiais, conhecidos só para certos problemas.
+
+# Adivinhar o futuro: superescalares @11
+Seu processador executa instruções **fora de ordem**, aposta para que lado o `if` vai e desfaz tudo quando erra. Ele faz isso bilhões de vezes por segundo, e você nunca percebeu.
+
+## Mais de uma por vez
+
+O pipeline termina, no melhor caso, uma instrução por ciclo. Um processador **superescalar** tem várias unidades de conta e começa quatro, seis, até oito por ciclo. Isso só funciona se elas não dependerem umas das outras:
+
+```classificar Podem executar ao mesmo tempo?
+Sim: a = b + c e d = e × f; ler x da memória e somar y com z
+Não: a = b + c e d = a × 2; gravar em x e depois ler x; achar o endereço e só então buscar o que está nele; decidir o desvio e executar o que vem dele, sem apostar
+```
+
+## Fora de ordem
+
+Se a segunda instrução espera um dado da memória, por que parar a terceira, que não tem nada com isso? O processador olha uma janela de centenas de instruções, executa o que já pode e **entrega os resultados na ordem original**. Para o programa, parece tudo em fila.
+
+## Prever desvios
+
+A cada `if`, ele não sabe para onde ir. Em vez de esperar, **aposta**. Um previsor simples guarda dois bits por desvio: precisa errar duas vezes seguidas para mudar de ideia.
+
+```python rodar
+def prever(historia):
+    estado, acertos = 1, 0                 # 0 e 1: aposta "não"; 2 e 3: aposta "sim"
+    for foi in historia:
+        acertos += (estado >= 2) == foi
+        estado = min(3, estado + 1) if foi else max(0, estado - 1)
+    return 100 * acertos / len(historia)
+laco = ([True] * 9 + [False]) * 100
+alterna = [True, False] * 500
+import random
+random.seed(1)
+acaso = [random.random() < 0.5 for _ in range(1000)]
+for nome, h in [("laço de 10 voltas", laco), ("alterna sempre", alterna), ("ao acaso", acaso)]:
+    print("%s acerta %.0f%%" % (nome + " " * (20 - len(nome)), prever(h)))
+```
+
+Os previsores reais guardam o **padrão** recente e acertam mais de 95%, inclusive o que alterna. Contra o puro acaso, ninguém ganha.
+
+Errar custa caro: joga-se fora o trabalho de 15 a 20 ciclos. Daí um resultado famoso: somar só os valores grandes de uma lista **ordenada** pode ser várias vezes mais rápido que na mesma lista embaralhada. As contas são iguais. A diferença é a previsão.
+
+$ custo médio = ciclos base + (fração de desvios × taxa de erro × penalidade)
+
+Com 20% de desvios, 5% de erro e 20 ciclos de penalidade, são 0,2 ciclo a mais por instrução. Parece pouco. Em um processador que faz 4 por ciclo, é quase dobrar o tempo.
+
+## O preço da aposta
+
+Em 2018, pesquisadores divulgaram o **Spectre** e o **Meltdown**. O processador desfazia a aposta errada, mas deixava **rastros no cache**. Medindo o tempo de acesso, um programa conseguia ler dados de outro. Todo mundo teve de atualizar o sistema, com perda de desempenho.
+
+Foi uma lição para a área: um detalhe que "não aparece para o programa" pode aparecer no **relógio**.
+
+?? Um programador troca o `if` de dentro do laço por uma conta sem desvio, como `soma += valor * (valor > 100)`. Quando isso ajuda?
+== Quando a condição é imprevisível, porque não há aposta para errar.
+== Se o desvio é previsível, a versão com `if` pode até ganhar, pois pula a conta. Meça antes.
+
+? Um processador superescalar é aquele que
++ inicia várias instruções no mesmo ciclo
+- tem mais memória
+- funciona sem relógio
+- executa só uma instrução por vez
+= Ele aproveita instruções independentes entre si.
+? Quando a previsão de desvio erra, o processador
++ descarta o trabalho adiantado e recomeça no caminho certo
+- desliga
+- mostra uma mensagem de erro
+- continua no caminho errado
+= Esse descarte custa vários ciclos.
+? O Spectre explorou
++ os rastros que a execução especulativa deixava no cache
+- senhas fracas
+- um defeito do teclado
+- a falta de antivírus
+= O resultado era desfeito, mas o tempo de acesso o denunciava.
+
+# Muitos núcleos, uma memória @12
+Dois cozinheiros, uma só lista de compras colada na geladeira. Cada um tirou uma **foto** da lista para não ir até lá toda hora. Um riscou o leite. O outro comprou leite. É o problema da **coerência de cache**.
+
+## Por que mais núcleos
+
+Até perto de 2005, esperava-se o relógio dobrar. Aí o calor venceu: a potência sobe com a frequência e com o quadrado da tensão. A saída foi pôr **mais** processadores no mesmo chip, em vez de um mais rápido.
+
+Cada núcleo tem os seus caches L1 e L2. O L3 costuma ser de todos.
+
+## O protocolo MESI
+
+Cada linha de cache tem um estado, e os núcleos se avisam:
+
+```ligar Os quatro estados do MESI
+Modificado = só eu tenho, e está diferente da memória
+Exclusivo = só eu tenho, igual à memória
+Compartilhado = outros também têm, igual à memória
+Inválido = minha cópia não vale mais
+```
+
+Quando um núcleo escreve, os outros são obrigados a marcar as suas cópias como **inválidas**. Vamos acompanhar:
+
+```python rodar
+estado = {"A": "I", "B": "I"}
+trocas = 0
+def outro(n): return "B" if n == "A" else "A"
+def ler(n):
+    global trocas
+    if estado[n] == "I":
+        trocas += 1
+        if estado[outro(n)] == "I": estado[n] = "E"
+        else: estado[n] = estado[outro(n)] = "S"
+def escrever(n):
+    global trocas
+    if estado[n] in ("I", "S"): trocas += 1
+    estado[outro(n)] = "I"
+    estado[n] = "M"
+for acao, n in [("lê", "A"), ("escreve", "A"), ("lê", "B"), ("escreve", "B"), ("escreve", "A"), ("escreve", "B"), ("escreve", "B")]:
+    (ler if acao == "lê" else escrever)(n)
+    print("%s %s -> A:%s B:%s, mensagens %d" % (n, acao, estado["A"], estado["B"], trocas))
+```
+
+A última escrita foi de graça, porque B já era o dono. As anteriores ficaram jogando a linha de um lado para o outro. É o **pingue-pongue** de cache.
+
+## Compartilhamento falso
+
+O cache trabalha com **linhas** de 64 bytes. Se a variável do núcleo A e a do núcleo B são **vizinhas**, elas caem na mesma linha, e cada escrita de um invalida o outro, embora ninguém compartilhe nada de verdade. O programa com oito threads fica mais lento que com uma. A cura é afastar as variáveis, para cada uma ter a sua linha.
+
+## A lei de Amdahl
+
+$ ganho = 1 ÷ ((1 − p) + p ÷ n)
+
+```python rodar
+for p in [0.5, 0.9, 0.99]:
+    print("%2.0f%% paralelo:" % (p * 100), "  ".join("%d núcleos %.1fx" % (n, 1 / ((1 - p) + p / n)) for n in [2, 8, 64]), " máximo %.0fx" % (1 / (1 - p)))
+```
+
+Se só metade do trabalho se divide, **mil** núcleos não chegam a dobrar a velocidade. A parte que não se divide manda.
+
+## Núcleos diferentes
+
+Celulares e notebooks misturam núcleos **grandes** (rápidos) e **pequenos** (econômicos). O sistema manda a música tocar no pequeno e o jogo rodar no grande. Por isso contar núcleos na propaganda diz pouco.
+
+?? Um programa com 8 threads somando em um contador único ficou mais lento que com 1. O que fazer?
+== Cada thread soma em um contador **próprio**, em linhas de cache separadas. No fim, juntam-se os oito.
+== O contador único obriga a linha a viajar entre os núcleos a cada soma.
+
+? No protocolo MESI, quando um núcleo escreve em uma linha compartilhada, as cópias dos outros
++ ficam inválidas
+- são atualizadas sem aviso
+- continuam valendo
+- vão para o disco
+= Eles terão de buscar o valor novo.
+? Pela lei de Amdahl, um programa 90% paralelo pode ficar, no máximo,
++ 10 vezes mais rápido
+- 90 vezes mais rápido
+- 2 vezes mais rápido
+- infinitamente mais rápido
+= 1 ÷ (1 − 0,9).
+? O compartilhamento falso acontece quando
++ variáveis independentes ficam na mesma linha de cache
+- dois programas têm o mesmo nome
+- a memória está cheia
+- a rede cai
+= A coerência trabalha com linhas inteiras, e não com variáveis.
+
+# Discos, SSD e RAID @13
+Se um acesso à memória cache levasse 1 segundo, buscar algo no disco rígido levaria **quatro meses**. Todo o desenho dos bancos de dados e dos sistemas de arquivos nasce dessa conta.
+
+## O disco que gira
+
+Um braço precisa ir até a trilha (**busca**) e esperar o setor passar embaixo dele (**latência rotacional**). A 7.200 rotações por minuto, a espera média é de meia volta:
+
+$ 60 ÷ 7200 ÷ 2 = 4,2 ms
+
+Some uns 8 ms de busca: 12 ms por acesso, menos de 100 acessos por segundo. Em compensação, ler **em sequência** é rápido, porque o braço não se mexe.
+
+```python rodar
+def tempo(nome, acesso_ms, mb_s, pedacos, kb):
+    total = pedacos * (acesso_ms + kb / 1024 / mb_s * 1000)
+    print("%s %6d pedaços de %6d KB: %8.2f s" % (nome, pedacos, kb, total / 1000))
+for nome, acesso, vel in [("disco", 12, 180), ("SSD  ", 0.08, 3000)]:
+    tempo(nome, acesso, vel, 1, 1024 * 1024)
+    tempo(nome, acesso, vel, 100000, 4)
+```
+
+Ler 1 GB seguido: 6 segundos contra menos de 1. Ler 400 MB **espalhados** em pedacinhos: 20 minutos contra 8 segundos. É por isso que trocar o disco por um SSD parece trocar de computador.
+
+## Como o SSD escreve
+
+O SSD guarda carga elétrica em células. Ele lê e grava em **páginas** (uns 16 KB), mas só apaga em **blocos** de centenas de páginas. Para mudar uma página, grava a nova em outro lugar e marca a velha como lixo. Um controlador faz a faxina depois e espalha as gravações, porque cada célula aguenta um número limitado de ciclos.
+
+Consequência prática: SSD quase cheio fica lento, porque falta espaço para essa dança.
+
+## RAID: juntar discos
+
+```ligar Os níveis mais comuns
+RAID 0 = reparte os dados: rápido, e um disco quebrado perde tudo
+RAID 1 = espelho: tudo em dobro
+RAID 5 = um disco de paridade espalhada: aguenta uma falha
+RAID 6 = duas paridades: aguenta duas falhas
+RAID 10 = espelhos repartidos: rápido e seguro, gasta metade
+```
+
+O truque do RAID 5 é o **ou exclusivo**, que se desfaz sozinho:
+
+```python rodar
+d1, d2, d3 = 0b10110010, 0b01101100, 0b11100001
+paridade = d1 ^ d2 ^ d3
+print("paridade: {:08b}".format(paridade))
+recuperado = d1 ^ d3 ^ paridade              # o disco 2 queimou
+print("disco 2 era {:08b}, recuperei {:08b}: {}".format(d2, recuperado, d2 == recuperado))
+```
+
+## RAID não é cópia de segurança
+
+Se você apaga um arquivo por engano, o espelho apaga junto, na hora, com muita eficiência. Vírus também. O RAID protege contra **disco queimado**, e só.
+
+```classificar O que resolve?
+RAID: um disco parou no meio do expediente; o servidor não pode desligar por uma peça; trocar um disco sem parar o sistema
+Cópia de segurança: apaguei a pasta errada ontem; um vírus trancou os arquivos; o prédio pegou fogo
+```
+
+?? Um RAID 5 com discos de 16 TB comprados no mesmo dia perdeu um disco. Por que os técnicos preferem RAID 6 nesse tamanho?
+== Reconstruir leva mais de um dia, lendo **todos** os outros sem parar. É a hora em que o segundo, da mesma idade, falha.
+== Com duas paridades, ainda há uma rede de proteção.
+
+? Um disco rígido é lento em acessos espalhados porque
++ o braço precisa se mover e esperar o disco girar
+- os dados são criptografados
+- o cabo é comprido
+- ele apaga os dados antes de ler
+= Em leitura sequencial, esse custo quase desaparece.
+? O RAID 1
++ mantém uma cópia igual em outro disco
+- soma a velocidade e não protege
+- usa paridade
+- substitui a cópia de segurança
+= Se um disco falha, o outro continua.
+? No RAID 5, o disco perdido é recalculado com
++ o ou exclusivo dos demais, incluindo a paridade
+- a soma dos tamanhos
+- uma cópia na nuvem
+- a média dos valores
+= A operação XOR se desfaz quando aplicada de novo.

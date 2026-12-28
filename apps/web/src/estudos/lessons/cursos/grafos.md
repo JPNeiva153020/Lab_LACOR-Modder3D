@@ -1118,7 +1118,7 @@ Aumentar o cano de 10 não adianta nada. Trânsito, linhas de produção, redes 
 
 ? Provas com alunos em comum estão ligadas por arestas. O que representa cada cor na coloração?
 + Um horário
-- Um aluno
+- Um aluno da escola
 - Uma sala
 - Uma nota
 = Vizinhos têm cores diferentes, então provas em conflito ficam em horários diferentes.
@@ -1134,3 +1134,317 @@ Aumentar o cano de 10 não adianta nada. Trânsito, linhas de produção, redes 
 - O corte mínimo tem sempre uma aresta
 - O fluxo máximo é a capacidade do maior cano
 = O gargalo define o limite. Só vale a pena ampliar os canos que estão nele.
+
+# Caminhos com pesos negativos: Bellman-Ford @11
+Dijkstra é rápido e tem uma fraqueza: supõe que andar nunca **diminui** o custo. E se uma rota devolver dinheiro? E se a aresta for uma recarga de bateria na descida? Precisamos de outro método, mais paciente.
+
+## Relaxar todo mundo, várias vezes
+
+**Relaxar** a aresta de u para v é perguntar: passando por u, fica mais barato? Bellman e Ford perceberam que, se repetirmos isso para **todas** as arestas, n − 1 vezes, tudo estará certo. O motivo: o menor caminho tem no máximo n − 1 arestas, e cada rodada acerta ao menos mais uma.
+
+```python rodar
+arestas = [("A", "B", 4), ("A", "C", 5), ("C", "B", -3), ("B", "D", 2), ("C", "D", 4)]
+nos = ["A", "B", "C", "D"]
+def bellman_ford(origem, arestas):
+    d = {n: float("inf") for n in nos}
+    d[origem] = 0
+    for rodada in range(1, len(nos)):
+        mudou = False
+        for u, v, p in arestas:
+            if d[u] + p < d[v]: d[v] = d[u] + p; mudou = True
+        print("  rodada", rodada, [(n, d[n]) for n in nos])
+        if not mudou: break
+    if any(d[u] + p < d[v] for u, v, p in arestas): return "há um ciclo negativo!"
+    return d
+bellman_ford("A", arestas)
+print(bellman_ford("A", arestas + [("D", "C", -1)]))
+```
+
+Dijkstra teria fechado B com 4 e nunca voltaria atrás. O certo é **2**, pelo caminho A, C, B.
+
+O custo é O(n × m), bem mais lento que Dijkstra. Use só quando precisa.
+
+## Ciclo negativo
+
+Se depois de n − 1 rodadas ainda dá para melhorar, existe um laço em que cada volta **ganha**. Não há menor caminho: sempre se pode dar mais uma volta.
+
+Isso tem uso. Em câmbio, um ciclo que multiplica o dinheiro chama-se **arbitragem**. Trocando a taxa por −log(taxa), multiplicar vira somar, e o lucro vira ciclo negativo:
+
+```python rodar
+import math
+taxa = {("BRL", "USD"): 0.20, ("USD", "EUR"): 0.90, ("EUR", "BRL"): 5.70, ("USD", "BRL"): 4.95, ("EUR", "USD"): 1.10, ("BRL", "EUR"): 0.17}
+moedas = ["BRL", "USD", "EUR"]
+d, de = {m: 0 for m in moedas}, {}
+for _ in moedas:
+    for (u, v), t in taxa.items():
+        if d[u] - math.log(t) < d[v] - 1e-12: d[v] = d[u] - math.log(t); de[v] = u; ultimo = v
+x = ultimo
+for _ in moedas: x = de[x]
+ciclo = [x]
+while de[ciclo[-1]] != x: ciclo.append(de[ciclo[-1]])
+ciclo = [x] + ciclo[::-1]
+valor = 100
+for a, b in zip(ciclo, ciclo[1:]): valor *= taxa[(a, b)]
+print(" -> ".join(ciclo), ": 100 viram %.2f" % valor)
+```
+
+No mundo real, taxas e a velocidade dos grandes bancos comem essa diferença em milissegundos.
+
+## Todos para todos
+
+**Floyd-Warshall** acha a distância entre **todos** os pares com três laços e uma ideia: permitir passar por mais um nó de cada vez.
+
+```ordenar python Floyd-Warshall
+def floyd(d, n):
+    for k in range(n):
+        for i in range(n):
+            for j in range(n):
+                if d[i][k] + d[k][j] < d[i][j]:
+                    d[i][j] = d[i][k] + d[k][j]
+    return d
+```
+
+O `k` precisa ser o laço de **fora**: é "quem já pode ser usado como parada". Trocar a ordem é o erro mais comum.
+
+```classificar Que algoritmo usar?
+Busca em largura: menos trocas de ônibus; menor número de cliques entre duas páginas
+Dijkstra: menor tempo em ruas; menor custo com pesos positivos, de um ponto a todos
+Bellman-Ford: arestas que devolvem energia; descobrir ciclos negativos
+Floyd-Warshall: tabela completa de distâncias entre 200 cidades
+```
+
+## Na internet
+
+Uma família de protocolos de roteamento, os de **vetor de distância**, como o RIP, é um Bellman-Ford distribuído: cada roteador conta aos vizinhos o que sabe, e a informação se espalha. Quando um enlace cai, a má notícia corre devagar, com dois vizinhos se enganando mutuamente. É o famoso "contar até o infinito".
+
+?? Somar uma constante a todas as arestas, até ficarem positivas, e usar Dijkstra: funciona?
+== Não. Caminhos com **mais** arestas recebem a constante mais vezes e ficam injustamente caros.
+== O jeito certo (algoritmo de Johnson) ajusta cada aresta com um valor por **vértice**, que se cancela ao longo do caminho.
+
+? O Dijkstra pode errar quando
++ há arestas de peso negativo
+- o grafo é grande
+- há ciclos
+- os pesos são iguais
+= Ele fecha um vértice sem imaginar que pode baratear depois.
+? Se na n-ésima rodada do Bellman-Ford ainda há melhora,
++ existe um ciclo de custo negativo
+- o algoritmo está mal escrito
+- o grafo é desconexo
+- basta continuar por mais uma rodada
+= Caminhos simples têm no máximo n − 1 arestas.
+? O Floyd-Warshall calcula
++ as distâncias entre todos os pares
+- só a distância entre dois vértices
+- a árvore geradora mínima
+- uma ordem topológica
+= Com três laços, custo O(n³).
+
+# Quanto passa por aqui: fluxo máximo @12
+Uma cidade precisa saber quanta água chega do reservatório ao bairro. Cada cano tem a sua capacidade, e há muitos caminhos. A resposta não é o maior cano, nem o menor. É algo mais bonito.
+
+## O problema
+
+Uma **origem** s, um **destino** t, arestas com capacidade. Em cada ponto do meio, entra tanto quanto sai. Qual é o máximo que se consegue levar?
+
+## Caminhos que aumentam
+
+**Ford-Fulkerson:** ache um caminho com sobra, mande por ele o que couber (o gargalo), repita. O detalhe genial é a **aresta de volta**: ao mandar 3 de u para v, cria-se a possibilidade de **devolver** 3. Ela permite corrigir uma escolha ruim.
+
+```python rodar
+cap = {"s": {"a": 10, "b": 8}, "a": {"b": 5, "c": 7}, "b": {"d": 10}, "c": {"t": 8}, "d": {"c": 3, "t": 6}, "t": {}}
+resta = {u: dict(v) for u, v in cap.items()}
+for u in cap:
+    for v in cap[u]: resta[v].setdefault(u, 0)
+total = 0
+while True:
+    pai, fila = {"s": None}, ["s"]                 # busca em largura (Edmonds-Karp)
+    for u in fila:
+        for v in sorted(resta[u]):
+            if resta[u][v] > 0 and v not in pai: pai[v] = u; fila.append(v)
+    if "t" not in pai: break
+    caminho, v = ["t"], "t"
+    while pai[v]: v = pai[v]; caminho.append(v)
+    caminho = caminho[::-1]
+    passa = min(resta[a][b] for a, b in zip(caminho, caminho[1:]))
+    for a, b in zip(caminho, caminho[1:]): resta[a][b] -= passa; resta[b][a] += passa
+    total += passa
+    print("->".join(caminho), "leva", passa, "| total", total)
+print("lado da origem:", sorted(pai), "| corte:", [(u, v, cap[u][v]) for u in pai for v in sorted(cap[u]) if v not in pai])
+```
+
+## Corte mínimo
+
+Quando não há mais caminho, olhe quem ainda é alcançável a partir da origem. As arestas que saem desse grupo formam um **corte**: tirá-las separa s de t. A soma delas é **igual** ao fluxo.
+
+> O fluxo máximo é igual ao corte mínimo.
+
+É um dos teoremas mais bonitos da área. Diz onde está o gargalo **do sistema**: aumentar qualquer cano fora do corte não adianta nada.
+
+## Problemas disfarçados
+
+A força do assunto está em coisas que não parecem água:
+
+```ligar O problema e o que vira capacidade 1
+alunos e projetos = cada aluno em um projeto
+rotas que não se cruzam = cada rua usada uma vez
+separar o objeto do fundo em uma foto = corte entre pixels parecidos
+time que ainda pode ser campeão = jogos que faltam repartir
+```
+
+O primeiro é o **emparelhamento**: origem ligada a cada aluno, aluno ligado aos projetos que aceita, projeto ligado ao destino, tudo com capacidade 1.
+
+```python rodar
+aceita = {"Ana": ["braço", "drone"], "Beto": ["braço"], "Caio": ["drone", "sumô"], "Davi": ["sumô"]}
+dono = {}
+def encaixar(aluno, vistos):
+    for p in aceita[aluno]:
+        if p in vistos: continue
+        vistos.add(p)
+        if p not in dono or encaixar(dono[p], vistos):       # quem está lá consegue mudar?
+            dono[p] = aluno
+            return True
+    return False
+for aluno in ["Ana", "Beto", "Caio", "Davi"]:
+    print(aluno, "entrou" if encaixar(aluno, set()) else "ficou sem projeto", sorted(dono.items()))
+```
+
+Veja a Ana sendo **remanejada** para Beto caber. É a aresta de volta em ação. E o Davi sobra, porque quatro alunos disputam três projetos: nenhuma arrumação resolveria.
+
+```ordenar texto O roteiro do fluxo máximo
+Começar com fluxo zero
+Procurar um caminho com sobra da origem ao destino
+Achar o gargalo desse caminho
+Somar o gargalo nas idas e abrir a mesma quantia nas voltas
+Repetir até não haver caminho
+O que ainda se alcança define o corte mínimo
+```
+
+```classificar É fluxo ou outra coisa?
+Fluxo: quantos carros por hora saem do estádio; distribuir plantões com limite por pessoa; quantas ruas fechar para isolar um bairro
+Outra técnica: a rota mais curta até a escola; ligar as salas com o menor comprimento de cabo; a ordem das disciplinas
+```
+
+?? A prefeitura dobrou a capacidade da avenida principal, e o trânsito na saída não melhorou. O que o teorema sugere?
+== A avenida não faz parte do corte mínimo. O limite está em outro lugar, talvez em três ruazinhas perto do destino.
+== Calcule o corte antes de gastar.
+
+? O fluxo máximo entre dois pontos é igual
++ à capacidade do corte mínimo
+- à maior capacidade do grafo
+- ao número de caminhos
+- à soma de todas as capacidades
+= É o teorema do fluxo máximo e corte mínimo.
+? As arestas de volta, em Ford-Fulkerson, servem para
++ permitir desfazer parte de uma escolha anterior
+- fazer a água voltar
+- aumentar a capacidade
+- contar os vértices
+= Sem elas, o método poderia parar antes do máximo.
+? Distribuir alunos em projetos que eles aceitam, um para cada, é um problema de
++ emparelhamento, que se resolve com fluxo
+- ordenação topológica
+- árvore geradora
+- caminho mais curto
+= Cada ligação tem capacidade 1.
+
+# Redes de gente: centralidade e comunidades @13
+Quem é a pessoa mais importante da sua turma? A que tem mais amigos? A que liga dois grupos que não se falam? A que chega a qualquer um em dois passos? São três respostas diferentes, e as três são contas em um grafo.
+
+## Três jeitos de ser central
+
+```ligar A medida e a pergunta que responde
+grau = quem tem mais ligações?
+proximidade = quem chega rápido a todos?
+intermediação = quem está no caminho entre os outros?
+autovetor (PageRank) = quem é ligado a gente importante?
+```
+
+```python rodar
+liga = {"Ana": "Beto Caio Davi", "Beto": "Ana Caio", "Caio": "Ana Beto Davi", "Davi": "Ana Caio Eva", "Eva": "Davi Fabi", "Fabi": "Eva Gil Hugo", "Gil": "Fabi Hugo", "Hugo": "Fabi Gil"}
+liga = {k: v.split() for k, v in liga.items()}
+def menores(o):
+    dist, quantos, fila = {o: 0}, {o: 1}, [o]
+    for u in fila:
+        for v in liga[u]:
+            if v not in dist: dist[v] = dist[u] + 1; quantos[v] = 0; fila.append(v)
+            if dist[v] == dist[u] + 1: quantos[v] += quantos[u]
+    return dist, quantos
+info = {p: menores(p) for p in liga}
+print("nome  grau  proximidade  intermediação")
+for p in sorted(liga):
+    meio = 0
+    for a in liga:
+        for b in liga:
+            if a < b and p not in (a, b) and info[a][0][p] + info[p][0][b] == info[a][0][b]:
+                meio += info[a][1][p] * info[p][1][b] / info[a][1][b]
+    print("%s  %d   %8.2f   %10.1f" % (p + " " * (5 - len(p)), len(liga[p]), 7 / sum(info[p][0].values()), meio))
+```
+
+A **Eva** só tem duas ligações e empata com Davi na maior intermediação: ela é a **ponte**. Se faltar, a turma vira duas. Em uma rede de computadores, é o ponto único de falha. Em uma epidemia, é quem vacinar primeiro.
+
+## Mundo pequeno
+
+Stanley Milgram, nos anos 1960, pediu que cartas chegassem a um desconhecido passando só por conhecidos. As que chegaram levaram perto de **seis** passos. Watts e Strogatz explicaram em 1998: bastam **poucos** atalhos em uma rede de vizinhos para a distância despencar.
+
+```python rodar
+import random
+random.seed(3)
+def distancia_media(atalhos, n=300):
+    viz = {i: {(i + 1) % n, (i - 1) % n, (i + 2) % n, (i - 2) % n} for i in range(n)}
+    for _ in range(atalhos):
+        a, b = random.randrange(n), random.randrange(n)
+        if a != b: viz[a].add(b); viz[b].add(a)
+    soma = 0
+    for o in range(0, n, 30):
+        dist, fila = {o: 0}, [o]
+        for u in fila:
+            for v in viz[u]:
+                if v not in dist: dist[v] = dist[u] + 1; fila.append(v)
+        soma += sum(dist.values()) / n
+    return soma / 10
+for k in [0, 5, 20, 60]: print("%2d atalhos em 300 pessoas: distância média %.1f" % (k, distancia_media(k)))
+```
+
+## Poucos com muito
+
+Em muitas redes reais, a maioria tem poucas ligações, e alguns têm milhares: aeroportos, sites, perfis. Um mecanismo que gera isso é a **ligação preferencial**: quem chega se liga a quem já é famoso.
+
+Essas redes aguentam bem falhas ao acaso e são **frágeis** ao ataque dirigido aos grandes nós.
+
+## Comunidades
+
+Uma **comunidade** é um grupo com muitas ligações dentro e poucas para fora. Um método simples: corte, uma a uma, a ligação com maior intermediação, até a rede se separar. No nosso exemplo, seria a de Davi com Eva ou a de Eva com Fabi.
+
+```classificar Que medida interessa?
+Grau: escolher quem divulga a festa; achar o roteador com mais cabos
+Intermediação: achar o ponto único de falha; descobrir quem liga dois departamentos
+Proximidade: escolher onde pôr o posto de saúde; de que sala se chega mais rápido às outras
+```
+
+## Cuidado
+
+Esses mapas dizem muito sobre pessoas que **não** autorizaram. Com quem você fala revela saúde, política, amores. Dado de rede é dado pessoal, e "é só um grafo" não é desculpa.
+
+?? Uma empresa quer cortar custos e demitir quem tem "poucas conexões" no e-mail. O que há de errado?
+== A Eva seria demitida, e dois setores parariam de se entender. Poucas ligações não é pouca importância.
+== E e-mail não mede trabalho. Além disso, vigiar mensagens assim pode ser ilegal.
+
+? A pessoa que liga dois grupos que não se falam tem alta
++ intermediação
+- idade
+- quantidade de amigos, obrigatoriamente
+- distância
+= Muitos caminhos mais curtos passam por ela.
+? O fenômeno do "mundo pequeno" é explicado por
++ poucos atalhos entre regiões distantes da rede
+- todos conhecerem todos
+- redes com poucas pessoas
+- grafos sem ciclos
+= Um punhado deles derruba a distância média.
+? Uma comunidade, em um grafo, é um conjunto de vértices
++ muito ligados entre si e pouco ligados ao resto
+- todos com o mesmo grau
+- sem nenhuma aresta
+- que formam um caminho
+= É um agrupamento denso.

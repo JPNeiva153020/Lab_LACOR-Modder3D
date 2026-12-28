@@ -179,7 +179,7 @@ E devem. As pessoas só descobrem o que querem quando usam. A resposta não é u
 + não funcional
 - funcional
 - inválido
-- de interface
+- de aparência e interface
 = Fala de qualidade (desempenho), e não de uma função nova.
 ? Qual pergunta costuma render mais em uma entrevista de requisitos?
 + "Conte como foi a última vez que você fez isso"
@@ -189,7 +189,7 @@ E devem. As pessoas só descobrem o que querem quando usam. A resposta não é u
 = Fatos do passado são mais confiáveis que promessas e opiniões.
 ? Para que servem os critérios de aceite?
 + Definir quando a história está pronta
-- Escolher a linguagem de programação
+- Escolher a linguagem de programação ideal
 - Calcular o salário da equipe
 - Substituir a conversa com o usuário
 = Eles evitam o "achei que estava pronto" e podem virar testes automáticos.
@@ -290,14 +290,14 @@ print("faltam 120 pontos: 50%% de chance em %d sprints, 90%% em %d" % (meio, seg
 
 ? Qual é o principal problema do modelo em cascata?
 + O usuário só vê o resultado no final, quando corrigir é caro
-- Ele não permite escrever documentação antes de programar
+- Ele não permite escrever a documentação antes de programar
 - Ele exige testes
 - Ele entrega cedo demais
 = As entregas curtas do ágil atacam justamente isso.
 ? Para que serve limitar as tarefas em andamento no Kanban?
 + Terminar antes de começar mais, o que encurta o tempo de entrega
 - Dar menos trabalho à equipe
-- Garantir que cada pessoa da equipe tenha várias tarefas abertas
+- Garantir que cada pessoa da equipe tenha várias tarefas abertas juntas
 - Aumentar o número de reuniões
 = Pela lei de Little, menos coisas abertas ao mesmo tempo saem mais rápido.
 ? Quem define a ordem do backlog do produto no Scrum?
@@ -869,7 +869,7 @@ A pesquisa DORA acompanha milhares de equipes com quatro medidas: com que **freq
 + Confere automaticamente cada mudança com testes e verificações
 - Une duas empresas
 - Mantém todos em reunião
-- Junta o trabalho de todos só no fim do projeto, de uma vez
+- Junta o trabalho de todos só no fim do projeto, de uma vez só
 = O problema aparece minutos depois do push, e não semanas depois.
 ? Um lançamento canário é
 + liberar para poucos usuários e ampliar aos poucos
@@ -980,6 +980,308 @@ A melhor escola de equipe que existe: comece por uma documentação confusa ou u
 - Um diagrama da UML
 = Ele explica a quem chegar depois por que as coisas são como são.
 
+# Código que envelhece bem: refatoração @11
+O programa funciona. Mesmo assim, ninguém quer mexer nele. Cada mudança pequena leva dias e quebra outra coisa. O nome desse peso é **dívida técnica**, e ela cobra juros.
+
+## O que é refatorar
+
+**Refatorar** é mudar a estrutura **sem mudar o comportamento**. Quem usa não percebe nada. Não é corrigir defeito, nem acrescentar função. Misturar as três coisas em uma só mudança é receita para não saber o que quebrou.
+
+A condição para começar: **testes**. Sem eles, você não está refatorando, está torcendo.
+
+## Cheiros
+
+Martin Fowler e Kent Beck chamaram de **maus cheiros** os sinais de que algo merece atenção:
+
+```ligar O cheiro e o remédio usual
+função com 200 linhas = extrair funções menores
+o mesmo trecho em três lugares = extrair e chamar
+sete parâmetros = agrupar em um objeto
+número solto no meio da conta = dar nome a uma constante
+comentário explicando o que o trecho faz = transformar o comentário em nome de função
+```
+
+## Ao vivo
+
+```python rodar
+def preco_v1(t, q, c):
+    if t == 1:
+        p = 50 * q
+        if q > 10:
+            p = p - p * 0.1
+        if c == "RN": p = p + 30
+        else: p = p + 15
+    else:
+        p = 80 * q
+        if q > 10:
+            p = p - p * 0.1
+        if c == "RN": p = p + 30
+        else: p = p + 15
+    return p
+
+PRECO = {1: 50, 2: 80}
+FRETE = {"RN": 30}
+FRETE_COMUM = 15
+def com_desconto(valor, quantidade):
+    return valor * 0.9 if quantidade > 10 else valor
+def preco_v2(tipo, quantidade, estado):
+    valor = com_desconto(PRECO[tipo] * quantidade, quantidade)
+    return valor + FRETE.get(estado, FRETE_COMUM)
+
+iguais = all(abs(preco_v1(t, q, e) - preco_v2(t, q, e)) < 1e-9 for t in [1, 2] for q in range(30) for e in ["RN", "SE"])
+print("as duas dão o mesmo em todos os casos:", iguais)
+```
+
+Repare no teste do fim: comparar a versão velha com a nova em **muitos** casos é uma ótima rede quando ninguém escreveu testes antes.
+
+## Um passo de cada vez
+
+```ordenar texto O ciclo seguro
+Rodar os testes: tudo verde
+Fazer uma mudança pequena de estrutura
+Rodar os testes de novo
+Gravar no Git com uma mensagem clara
+Repetir
+```
+
+Se ficou vermelho, **desfaça**. Como o passo foi pequeno, você perde dois minutos, e não a tarde.
+
+## Dívida boa e dívida ruim
+
+Ward Cunningham criou a metáfora: entregar logo, com uma solução imperfeita, é como pegar um empréstimo. Pode valer a pena, **se** você pagar depois.
+
+```classificar Dívida consciente ou descuido?
+Consciente: simplificamos para testar a ideia, e anotamos o que falta; usamos uma planilha no primeiro mês, com data para trocar; copiamos o módulo, e a junção está marcada para março
+Descuido: ninguém sabia que existia função pronta para isso; sem testes porque não deu tempo, de novo; a senha ficou escrita no código
+```
+
+## Quando não
+
+Código que ninguém toca há três anos e funciona não precisa ficar bonito. A **regra do escoteiro** é mais útil: deixe o lugar um pouco mais limpo do que encontrou, **quando** passar por ele.
+
+E desconfie da vontade de **reescrever tudo**. O código velho carrega centenas de correções que ninguém lembra. Troque por partes, mantendo o sistema vivo.
+
+?? Você precisa pôr uma função nova em um arquivo confuso. Refatora antes, depois ou junto?
+== Antes, se a bagunça atrapalha: primeiro deixe a mudança fácil, depois faça a mudança fácil. Em **dois** commits.
+== Junto é o pior: na revisão, ninguém distingue o que mudou de comportamento.
+
+? Depois de uma refatoração bem feita, quem usa o programa
++ não percebe nenhuma diferença
+- encontra funções novas na tela
+- vê menos defeitos que antes
+- precisa aprender a usá-lo de novo
+= Refatorar melhora a estrutura e mantém o comportamento.
+? O que torna a refatoração segura é
++ ter testes que rodam a cada passo
+- fazer tudo de uma vez
+- trabalhar à noite
+- apagar o histórico
+= Eles avisam na hora se o comportamento mudou.
+? Dívida técnica é
++ o custo futuro de uma solução apressada
+- o preço das licenças
+- o salário da equipe
+- um defeito de hardware
+= Como em um empréstimo, quanto mais se adia, mais juros.
+
+# Arquitetura: as decisões caras @12
+Trocar o nome de uma variável leva dez segundos. Trocar o banco de dados leva seis meses. **Arquitetura** é o conjunto das decisões do segundo tipo. Quem escolhe sem perceber que está escolhendo paga caro.
+
+## Os desenhos mais comuns
+
+```ligar O estilo e a sua ideia
+camadas = tela, regras e dados, cada uma só fala com a vizinha
+hexagonal = as regras no centro, e o mundo ligado por adaptadores
+monólito = um só programa, uma só publicação
+microsserviços = vários programas pequenos, cada um com o seu banco
+eventos = quem faz avisa, e quem se interessa reage
+```
+
+Nenhum é "o melhor". Cada um **compra** algo e **paga** com outra coisa.
+
+## A regra que mais importa
+
+As partes que mudam por motivos diferentes devem ficar separadas, e as **regras do negócio** não devem conhecer detalhes. A regra "aluno com multa não reserva" continua verdadeira com outro banco, outra tela, outro serviço de e-mail.
+
+```python rodar
+class ReservaServico:                      # regra pura: não sabe de banco nem de tela
+    def __init__(self, repositorio, avisar):
+        self.repositorio, self.avisar = repositorio, avisar
+    def reservar(self, aluno, sala):
+        if self.repositorio.multa(aluno): return "recusada: há multa"
+        if self.repositorio.ocupada(sala): return "recusada: sala ocupada"
+        self.repositorio.gravar(aluno, sala)
+        self.avisar(aluno, "reserva da " + sala)
+        return "confirmada"
+
+class RepositorioDeMentira:                # um adaptador; outro falaria com o PostgreSQL
+    def __init__(self): self.reservas, self.multas = {"sala 2": "Ana"}, ["Caio"]
+    def multa(self, aluno): return aluno in self.multas
+    def ocupada(self, sala): return sala in self.reservas
+    def gravar(self, aluno, sala): self.reservas[sala] = aluno
+
+servico = ReservaServico(RepositorioDeMentira(), lambda quem, texto: print("  (aviso para %s: %s)" % (quem, texto)))
+for aluno, sala in [("Beto", "sala 1"), ("Beto", "sala 2"), ("Caio", "sala 3")]:
+    print(aluno, sala, "->", servico.reservar(aluno, sala))
+```
+
+O teste rodou sem banco e sem internet. Essa facilidade é um **sinal** de arquitetura saudável.
+
+## Monólito primeiro
+
+Microsserviços resolvem problemas de **muita gente** trabalhando junta e de partes com cargas muito diferentes. Em troca, trazem rede, falhas parciais, monitoramento e publicação de dez coisas. Uma equipe de quatro pessoas quase sempre vai mais rápido com um **monólito bem dividido** por dentro. Se um dia for preciso separar, as fronteiras já existem.
+
+```classificar Monólito ou serviços separados?
+Monólito: equipe de quatro pessoas; produto ainda procurando clientes; as partes mudam sempre juntas
+Serviços: quarenta equipes publicando todo dia; só o processamento de vídeo precisa de cem máquinas; uma parte tem exigência legal própria
+```
+
+## Anotar o porquê
+
+Daqui a um ano alguém vai perguntar: "por que usamos isso?". Um **registro de decisão** (ADR) responde em uma página:
+
+```texto
+ADR 7: guardar as fotos fora do banco
+Contexto: 40 GB de fotos; a cópia do banco leva 3 horas.
+Decisão: fotos em armazenamento de objetos; no banco, só o endereço.
+Consequências: cópia em 10 minutos. Precisamos apagar fotos órfãs.
+Situação: aceita em 12/03.
+```
+
+## Atributos de qualidade
+
+"Rápido, seguro e barato" não orienta ninguém. Escreva **cenários**: "com 500 alunos reservando ao mesmo tempo, 95% das respostas em menos de 1 segundo". Aí dá para comparar opções e testar. Atributos brigam entre si: mais segurança costuma custar conveniência, e o papel da arquitetura é **escolher** em qual lado ceder.
+
+?? O banco caiu, e o site inteiro ficou fora, inclusive a página de "quem somos". O que a arquitetura poderia ter feito?
+== Páginas que não dependem do banco deveriam ser servidas sem ele, e as que dependem, degradar com uma mensagem clara.
+== Pergunte de cada peça: "se ela cair, o que cai junto?". A resposta deveria ser pequena.
+
+? Decisões de arquitetura se distinguem por serem
++ caras de mudar depois
+- as primeiras que se escrevem
+- secretas
+- feitas só por gerentes
+= Por isso merecem mais atenção e registro.
+? Para uma equipe pequena em um produto novo, costuma ser melhor começar com
++ um monólito bem dividido por dentro
+- cinquenta microsserviços
+- nenhum projeto
+- dois bancos de dados
+= Evita o custo da distribuição antes de ele ser necessário.
+? Um registro de decisão (ADR) guarda
++ o contexto, a escolha e as consequências
+- o código-fonte
+- a lista de defeitos
+- as senhas do sistema
+= Ele explica o porquê, que o código não conta.
+
+# Achar o defeito com método @13
+São 23h, o sistema falha, e a tentação é mudar qualquer coisa e ver se passa. Às vezes passa. Aí você não sabe **o que** consertou, nem se consertou. Depurar é investigação, e investigação tem método.
+
+## O roteiro
+
+```ordenar texto Do relato à correção
+Reproduzir o problema
+Reduzir ao menor caso que ainda falha
+Levantar uma hipótese
+Fazer um teste que possa derrubar a hipótese
+Achar a causa e corrigir
+Escrever um teste automático para o defeito não voltar
+```
+
+O primeiro é o mais importante. O que se repete quando se quer está **meio resolvido**. "Às vezes falha" pede mais dados: que horas, que usuário, que navegador, que tamanho de arquivo.
+
+## Dividir ao meio
+
+Mil versões separam a última boa da primeira ruim. Testar uma por uma? Teste a do **meio**. O `git bisect` faz isso:
+
+```python rodar
+import random
+random.seed(8)
+primeira_ruim = random.randint(2, 1000)
+testes, boa, ruim = 0, 1, 1000
+while ruim - boa > 1:
+    meio = (boa + ruim) // 2
+    testes += 1
+    if meio >= primeira_ruim: ruim = meio
+    else: boa = meio
+print("a versão %d trouxe o defeito, achada em %d testes (confere: %s)" % (ruim, testes, ruim == primeira_ruim))
+```
+
+A mesma ideia serve para dados: o arquivo de 10 mil linhas quebra? Tente com a primeira metade.
+
+## Ler o rastro
+
+A mensagem de erro com a pilha de chamadas assusta e **conta tudo**. Em Python, comece pela **última linha** (o que houve) e suba até a primeira linha que é do **seu** código:
+
+```texto
+Traceback (most recent call last):
+  File "site.py", line 88, in atender
+    total = somar(pedido)
+  File "loja.py", line 12, in somar
+    return sum(item["preco"] for item in pedido["itens"])
+KeyError: 'preco'
+```
+
+Existe um item sem preço. A pergunta seguinte não é "como evitar o erro na linha 12", e sim "**quem** deixou entrar um item sem preço?".
+
+## Causa e sintoma
+
+Pôr um `try` em volta esconde. A técnica dos **cinco porquês** ajuda a descer:
+
+```passos O pedido veio com total zero
+por quê? O item não tinha preço, e o programa usou 0.
+> Aqui muita gente para, e troca o 0 por outra coisa.
+---
+por quê? O cadastro aceitou salvar sem preço.
+> Falta uma validação.
+---
+por quê? A importação da planilha pula a validação.
+> Achamos a porta dos fundos.
+---
+por quê? Ela grava direto no banco, por ser mais rápida.
+> Causa. A correção é passar pela mesma regra, e uma restrição NOT NULL no banco.
+```
+
+## Os que se escondem
+
+```classificar Que pista combina com cada tipo?
+Concorrência: some quando ponho um print; falha uma vez a cada mil, sem padrão
+Ambiente: só acontece no computador do cliente; começou depois de atualizar o sistema
+Dados: só com um cliente específico; só com nomes que têm apóstrofo
+```
+
+O primeiro grupo tem até apelido, *heisenbug*: observar muda o comportamento, porque o `print` altera os tempos.
+
+## Duas ajudas baratas
+
+**Explique em voz alta**, linha por linha, para um colega ou um patinho de borracha. No meio da explicação, você se ouve dizendo algo que não é verdade.
+
+**Vá dormir.** Depois de duas horas sem avanço, uma pausa rende mais que a terceira.
+
+?? Um defeito foi corrigido em março e voltou em julho. O que faltou?
+== Um teste automático que reproduza o problema. Sem ele, qualquer mudança pode trazê-lo de volta.
+== Escreva o teste **antes** da correção: ele deve falhar, e depois passar. É a prova de que você achou a causa.
+
+? O primeiro passo da depuração é
++ conseguir reproduzir o problema
+- reescrever o módulo
+- culpar a biblioteca
+- acrescentar um try
+= Sem reproduzir, não há como saber se foi corrigido.
+? Para achar entre 1000 versões a que trouxe o defeito, dividindo ao meio, bastam cerca de
++ 10 testes
+- 500 testes
+- 100 testes
+- 1000 testes
+= 2 elevado a 10 é 1024.
+? Escrever um teste que reproduz o defeito, antes de corrigi-lo, serve para
++ provar que a causa foi achada e impedir que volte
+- atrasar a entrega
+- substituir a correção
+- agradar o gerente
+= Ele falha antes e passa depois.
+
 # Projeto: do problema à versão 1.0
 > Requisitos, Planejamento, Qualidade, Integração contínua
 Vamos percorrer um projeto real do começo ao fim: um sistema para emprestar as peças de robótica da escola. Use o mesmo roteiro no seu trabalho de conclusão ou na sua primeira empresa.
@@ -1082,7 +1384,7 @@ Escolha um problema pequeno e **real** de alguém que você conhece. Faça a ver
 + A menor versão que resolve o problema central e ensina algo
 - Uma versão cheia de defeitos
 - O projeto completo
-- A versão completa, com todas as funções que foram pedidas
+- A versão completa, com todas as funções que foram pedidas no início
 = É pequena no escopo, e não na qualidade.
 ? Por que publicar uma página simples já no primeiro dia?
 + Para resolver cedo os problemas de infraestrutura e publicação

@@ -61,6 +61,8 @@ const RPC = {
   admin_copies: [],
   my_study: [],
   save_study: ['p'],
+  my_vault: [],
+  save_vault: ['p'],
   issue_certificate: ['p_track'],
   check_certificate: ['p_code'],
   study_classes: [],

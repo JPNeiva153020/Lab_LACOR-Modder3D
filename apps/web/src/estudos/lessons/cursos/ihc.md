@@ -540,7 +540,7 @@ Com o tempo, junte botões, campos, cores e espaços num só conjunto, com nome 
 + É barato de fazer e de jogar fora
 - Mostra as cores finais
 - Substitui o teste com pessoas
-- Funciona sem ninguém por perto
+- Funciona sem que haja ninguém por perto
 = Quanto menos custa, mais ideias se experimentam.
 ? O que é um wireframe?
 + Um esqueleto da tela, sem o acabamento visual
@@ -551,7 +551,7 @@ Com o tempo, junte botões, campos, cores e espaços num só conjunto, com nome 
 ? O estado vazio de uma lista deve
 + explicar a situação e oferecer o próximo passo
 - ficar em branco
-- ficar totalmente em branco, para não distrair
+- ficar totalmente em branco, para não distrair ninguém
 - esconder o menu
 = É a primeira tela que a pessoa nova encontra.
 
@@ -634,12 +634,12 @@ Liste os problemas, com quantos participantes tropeçaram e a gravidade. Consert
 + Observar e, se preciso, perguntar o que ele esperava
 - Mostrar logo o botão certo
 - Encerrar o teste
-- Mostrar onde fica o botão, para não atrasar o teste
+- Mostrar onde fica o botão, para não atrasar o fim do teste
 = A dificuldade é exatamente o que você foi descobrir.
 ? Por que se recomendam rodadas com cerca de cinco participantes?
 + Elas mostram a maior parte dos problemas graves, e sobra verba para consertar e repetir
 - Porque é o mínimo exigido por lei
-- Cinco pessoas bastam para provar estatisticamente qual das duas telas é a mais rápida
+- Cinco pessoas bastam para provar estatisticamente qual das duas telas é a mais rápida de usar
 - Porque o sexto participante atrapalha
 = Os ganhos caem depressa. Várias rodadas pequenas rendem mais que uma grande.
 ? Um teste A/B responde bem à pergunta
@@ -743,7 +743,7 @@ Dislexia, baixa escolaridade, pressa, língua estrangeira: frases curtas ajudam 
 ? O contraste mínimo, no nível AA, para textos de tamanho comum é
 + 4,5 para 1
 - 2 para 1
-- 10 para 1
+- 10 para 1, sempre
 - 21 para 1
 = Para letras grandes, 3 para 1 bastam. 21 é o máximo possível, preto no branco.
 ? Marcar os campos com erro apenas em vermelho é um problema porque
@@ -855,8 +855,289 @@ Interfaces de conversa trazem de volta um problema antigo: a caixa vazia não mo
 + mostrar exemplos do que se pode pedir e avisar que a resposta pode errar
 - esconder que é uma IA
 - impedir que a pessoa saia
-- executar logo o que foi pedido, sem mostrar antes o que vai acontecer
+- executar logo o que foi pedido, sem mostrar antes o que é que vai acontecer
 = A caixa vazia não dá pistas, e a confiança precisa ser calibrada.
+
+# Formulários que não irritam @11
+O formulário é onde o sistema **pede** algo. É também onde as pessoas desistem. A diferença entre um cadastro terminado e um abandonado costuma estar em detalhes de cinco minutos.
+
+## A primeira pergunta: precisa mesmo?
+
+Cada campo a mais custa desistências. Para cada um, pergunte: o que acontece se eu **não** tiver isso agora? O sexo, o segundo telefone e "como nos conheceu" quase sempre podem esperar ou sumir. E a LGPD concorda: peça só o necessário.
+
+## Detalhes que valem ouro
+
+```ligar O problema e o conserto
+texto de exemplo que some ao digitar = rótulo sempre visível, acima do campo
+teclado de letras para digitar o CEP = campo do tipo numérico
+data em três listas = um campo só, aceitando dia, mês e ano
+CPF recusado por causa dos pontos = aceitar com e sem, e limpar depois
+senha recusada depois de enviar = mostrar as regras antes, e ticar ao vivo
+```
+
+O quarto é o mais fácil e o mais ignorado: **a máquina** deve se adaptar.
+
+```python rodar
+def limpar_cpf(texto):
+    n = "".join(c for c in texto if "0" <= c <= "9")
+    if len(n) != 11: return None, "O CPF tem 11 números. Você digitou %d." % len(n)
+    if n == n[0] * 11: return None, "Confira o CPF: todos os números são iguais."
+    for t in (9, 10):
+        s = sum(int(n[i]) * (t + 1 - i) for i in range(t))
+        if (s * 10 % 11) % 10 != int(n[t]): return None, "Confira o CPF: há algum número trocado."
+    return n, "ok"
+for t in ["529.982.247-25", " 52998224725 ", "529 982 247 25", "529982247", "529.982.247-52", "11111111111"]:
+    print(repr(t), "->", limpar_cpf(t)[1])
+```
+
+Três jeitos de escrever, todos aceitos. E cada recusa diz **o que houve**, e não "valor inválido".
+
+## Quando avisar do erro
+
+- **Enquanto a pessoa digita o e-mail:** cedo demais. Ninguém gosta de bronca no meio da frase.
+- **Ao sair do campo:** bom momento.
+- **Só no fim:** tarde, e ela precisa caçar o erro.
+
+Ao enviar com erros: leve o foco ao primeiro, mostre a mensagem **ao lado** do campo e **não apague** o resto. Formulário que esvazia tudo é imperdoável.
+
+```classificar Boa ou má mensagem de erro?
+Boa: "Esse e-mail já tem conta. Quer entrar?"; "A data de volta é antes da ida."; "Falta o número da casa. Se não tiver, escreva S/N."
+Má: "Erro 422"; "Campo inválido"; "Você preencheu errado"
+```
+
+## Longo? Divida
+
+Em etapas, com um assunto por tela, uma barra de progresso **honesta** e rascunho salvo. Comece pelo fácil: quem já respondeu três perguntas tende a continuar.
+
+```ordenar texto A ordem mais confortável para uma inscrição
+Nome da equipe
+Cidade e escola
+Quem são os integrantes
+Documentos dos integrantes
+Conferir tudo em uma página
+Enviar e receber um número de protocolo
+```
+
+## Acessível de fábrica
+
+Rótulo ligado ao campo (`<label for>`), erro anunciado ao leitor de tela, ordem do Tab igual à visual, e nunca **só** a cor vermelha para indicar o problema. Permita **colar** a senha: proibir atrapalha os gerenciadores de senha e deixa todos menos seguros.
+
+?? Um site pede para digitar o e-mail duas vezes, "para confirmar". Ajuda?
+== Quase todo mundo copia e cola, inclusive o erro. É trabalho a mais por pouco ganho.
+== Melhor: mostrar grande o que foi digitado, sugerir a correção de "gmial.com", e mandar um link de confirmação.
+
+? A melhor hora para avisar de um erro em um campo costuma ser
++ quando a pessoa sai dele
+- na primeira letra digitada
+- só depois de enviar tudo
+- no dia seguinte
+= Nem interrompe, nem deixa para o fim.
+? Um CPF digitado com pontos e traço deve ser
++ aceito, e o sistema tira a pontuação
+- recusado
+- apagado
+- corrigido pela pessoa
+= A máquina se adapta ao jeito humano de escrever.
+? Usar só o texto de exemplo dentro do campo como rótulo é ruim porque
++ ele some quando se começa a digitar
+- ocupa muito espaço
+- é difícil de programar
+- aumenta a letra
+= A pessoa esquece o que era pedido e não consegue conferir.
+
+# Medir a experiência com números @12
+"Ficou melhor?" "Ficou!" Quem respondeu foi quem fez. Observar cinco pessoas mostra **onde** estão os problemas. Para saber **se** melhorou, e quanto, é preciso medir.
+
+## Três coisas para medir
+
+A norma ISO 9241 define usabilidade por três palavras: eficácia, eficiência e satisfação. Uma quarta medida, a facilidade de aprender, costuma ir junto:
+
+```ligar O aspecto e como se mede
+eficácia = quantos conseguem terminar a tarefa
+eficiência = quanto tempo e quantos passos levam
+satisfação = como se sentiram, em um questionário
+aprendizado = quanto melhoram da primeira para a terceira vez
+```
+
+Uma pode melhorar e a outra piorar. Terminou mais rápido e saiu com raiva? Conta também.
+
+## O questionário SUS
+
+O **System Usability Scale**, de John Brooke, tem dez frases, com notas de 1 a 5. As ímpares são elogios, e as pares, críticas. A conta que todo mundo erra:
+
+- ímpar: nota − 1
+- par: 5 − nota
+- some e multiplique por 2,5
+
+```python teste Calcule a nota do SUS
+def sus(notas):
+    pontos = 0
+    for i, n in enumerate(notas, 1):
+        pontos += n - 1 if i % 2 == 1 else 5 - n
+    return pontos * 2.5
+---
+assert sus([5, 1, 5, 1, 5, 1, 5, 1, 5, 1]) == 100
+assert sus([3] * 10) == 50
+assert sus([1, 5] * 5) == 0
+assert sus([4, 2, 4, 2, 5, 1, 4, 2, 4, 3]) == 77.5
+```
+
+O resultado vai de 0 a 100 e **não é porcentagem**. A média de centenas de estudos fica perto de **68**. Tirar 60 não é "passou por pouco": é abaixo do comum.
+
+## Tempo engana na média
+
+Uma pessoa foi atender o telefone no meio da tarefa. A média vai para o espaço. Use a **mediana**:
+
+```python rodar
+antes = [48, 52, 55, 61, 63, 70, 74, 310]
+depois = [31, 33, 36, 38, 41, 44, 52, 95]
+def mediana(v):
+    v = sorted(v); n = len(v)
+    return (v[(n - 1) // 2] + v[n // 2]) / 2
+for nome, v in [("antes ", antes), ("depois", depois)]:
+    print(nome, "média %.0f s, mediana %.0f s" % (sum(v) / len(v), mediana(v)))
+```
+
+E não misture quem **desistiu** com quem terminou: quem desiste rápido faria o tempo parecer ótimo.
+
+## Vigiar o uso real
+
+Um **funil** mostra em que etapa as pessoas somem:
+
+```python rodar
+funil = [("abriu a página", 1000), ("começou a inscrição", 620), ("dados da equipe", 560), ("documentos", 210), ("enviou", 190)]
+for (n1, a), (n2, b) in zip(funil, funil[1:]):
+    perda = 100 * (a - b) / a
+    print("%s -> %s: perde %2.0f%% %s" % (n1, n2, perda, "#" * int(perda / 3)))
+```
+
+O número diz **onde**: nos documentos. Não diz **por quê**. Para isso, volte a observar pessoas. Os dois métodos se completam.
+
+```classificar Número ou conversa?
+Medir com muitos: a versão nova é mais rápida?; em que etapa mais desistem?; a nota subiu desde o ano passado?
+Observar poucos: por que param nos documentos?; que palavra eles esperavam ler?; como eles resolvem isso hoje?
+```
+
+## Métricas que se voltam contra você
+
+"Tempo na página" subiu 40%. Bom? Em um texto, talvez. Em um pagamento, as pessoas estão **perdidas**. Escolha a medida que cresce quando a **pessoa** ganha, e não só a empresa. E lembre a lei de Goodhart: quando a medida vira meta, ela deixa de ser boa medida.
+
+?? A tarefa foi concluída por 9 de 10 pessoas na versão A e por 8 de 10 na B. A é melhor?
+== Não dá para dizer: uma pessoa de diferença em dez é acaso puro.
+== Com amostras pequenas, use o que você **viu**. Para comparar taxas, precisa de centenas.
+
+? A nota média do SUS em muitos estudos é cerca de
++ 68
+- 50
+- 95
+- 10
+= Por isso 60 já é um resultado fraco.
+? Para resumir tempos de tarefa com um valor muito fora do comum, prefere-se
++ a mediana
+- a média
+- o maior valor
+- a soma
+= Um único valor extremo puxa a média.
+? Um funil mostra que 60% desistem na etapa dos documentos. Para saber o motivo,
++ deve-se observar e ouvir algumas pessoas fazendo a tarefa
+- basta olhar o gráfico por mais tempo
+- deve-se tirar a etapa do gráfico
+- é preciso aumentar a página
+= O número mostra onde; a observação, por quê.
+
+# Telas de todo tamanho, vozes e gestos @13
+A mesma pessoa usa um relógio de 4 cm, um celular no ônibus, um monitor de 27 polegadas e a voz enquanto cozinha. Encolher a tela do computador para caber no relógio não é projetar. O que muda não é o tamanho: é a **situação**.
+
+## Contexto primeiro
+
+```ligar A situação e o que ela exige
+no ônibus, uma mão ocupada = botões grandes ao alcance do polegar
+na cozinha, mãos molhadas = voz, ou passos que avançam sozinhos
+no sol forte = muito contraste
+em uma competição, com pressa = uma informação por tela
+no trabalho, oito horas por dia = atalhos de teclado e densidade
+```
+
+A última linha é importante. Quem usa o sistema o dia inteiro **quer** muita coisa na tela. "Limpo e vazio" não é bom para todos.
+
+## O polegar
+
+A maioria segura o celular com uma das mãos. O polegar alcança bem a parte de **baixo**. Ações principais ficam ali; as perigosas, longe. Alvos com ao menos 44 a 48 pontos, com espaço entre eles.
+
+```python rodar
+import math
+def tempo(dist_mm, larg_mm, a=0.1, b=0.12): return a + b * math.log2(dist_mm / larg_mm + 1) if hasattr(math, "log2") else a + b * math.log(dist_mm / larg_mm + 1) / math.log(2)
+for nome, d, l in [("botão grande embaixo", 25, 12), ("botão grande no topo", 110, 12), ("link pequeno no topo", 110, 3)]:
+    print("%s %.2f s" % (nome + " " * (22 - len(nome)), tempo(d, l)))
+```
+
+É a lei de Fitts, agora com o dedo. E o dedo ainda **tampa** o que toca.
+
+## Gestos são invisíveis
+
+Arrastar para o lado apaga a mensagem. Quem contou? Ninguém. Gesto não tem rótulo, e por isso deve ser sempre um **atalho** para algo que também existe em um botão. Use os que todo mundo já conhece: tocar, rolar, beliscar.
+
+## Falar com a máquina
+
+Na voz, não há menu para olhar. Regras que ajudam:
+
+- diga **o que é possível**: "Você pode ouvir as notícias ou marcar um alarme";
+- no máximo três opções, porque a memória de curto prazo é pequena;
+- **confirme** de forma implícita: "Alarme às sete da manhã, marcado";
+- quando não entender, não repita a mesma pergunta: mude-a.
+
+```texto
+Ruim:  "Não entendi. Repita."  "Não entendi. Repita."
+Bom:   "Não entendi a hora. Diga, por exemplo: sete da manhã."
+```
+
+E voz não serve para tudo: ninguém dita a senha no ônibus, nem compara dez passagens de ouvido.
+
+```classificar Que forma de interação serve melhor?
+Tela: comparar cinco preços; escolher uma foto; conferir um pedido antes de pagar
+Voz: ligar o cronômetro com a mão na massa; perguntar as horas no escuro; pedir uma música dirigindo
+Vibração ou som curto: avisar que o robô terminou; confirmar um toque; chamar atenção sem tirar o olho da pista
+```
+
+## Realidade virtual
+
+Se a cabeça vira e a imagem demora, o corpo reclama: **enjoo**. A meta é menos de 20 milésimos de segundo e pelo menos 72 quadros por segundo. Não mova a câmera sozinha. E não obrigue a pessoa a ficar de braço erguido: em dois minutos, cansa.
+
+## Adaptar sem esconder
+
+O **design responsivo** rearranja a página pelo espaço. Comece pela tela **pequena**: ela obriga a decidir o que importa. O que não pode: tirar funções no celular. Para muita gente, ele é o **único** computador.
+
+```ordenar texto Projetar partindo do pequeno
+Listar o que a pessoa veio fazer
+Desenhar a tela mais estreita, com o essencial
+Testar com o dedo, em um aparelho de verdade
+Alargar até a tela ficar com espaço sobrando
+Decidir o que ganha com o espaço novo
+Conferir com letra aumentada em 200%
+```
+
+?? O placar da competição fica ótimo no notebook e ilegível no telão, a 15 metros. Por quê, se o telão é maior?
+== O que conta é o tamanho no **olho**: 15 metros encolhem tudo. Uma regra prática: a letra precisa ter perto de 1/200 da distância, ou 7,5 cm.
+== E, no telão, menos coisas: tempo e pontos. O resto, no celular de quem quiser.
+
+? Um gesto como "arrastar para apagar" deve ser
++ um atalho, com um botão equivalente visível
+- a única forma de fazer a ação
+- diferente em cada tela
+- escondido de propósito
+= Gestos não têm rótulo, e nem todos os descobrem.
+? Em uma conversa por voz, o ideal é oferecer
++ poucas opções por vez
+- todas as opções de uma vez
+- só respostas de uma letra
+- textos longos
+= Não há onde reler o que foi dito.
+? Começar o projeto pela tela menor ajuda porque
++ obriga a decidir o que é essencial
+- a tela grande é inútil
+- é mais barato imprimir
+- dispensa testes
+= Depois se acrescenta, conforme o espaço.
 
 # Projeto: do problema à tela testada
 > Pesquisa, Prototipação, Avaliação, Heurísticas
@@ -946,7 +1227,7 @@ Guarde o antes e o depois. Isso é um **portfólio** de UX: não telas bonitas, 
 
 ? Qual é uma boa meta de usabilidade?
 + "9 em cada 10 novatos põem a primeira peça em até 60 segundos"
-- "A tela deve ser bonita, moderna e intuitiva para todo mundo"
+- "A tela deve ser bonita, moderna e intuitiva para todo o mundo que a usar"
 - "O design deve ser moderno"
 - "Os usuários devem gostar"
 = Ela diz quem, o quê e quanto. Dá para saber se foi alcançada.

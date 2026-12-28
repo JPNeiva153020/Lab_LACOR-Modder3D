@@ -4,7 +4,8 @@ import { draw, question, topicsOf } from '../bank/index.js';
 import { AREAS, SUBJECTS, isSubject } from '../bank/subjects.js';
 import type { Lang, Level, Question, SubjectId } from '../bank/types.js';
 import { ALL_LANGS, ALL_SUBJECTS, LANGS, LEVELS, newSeed } from '../exam.js';
-import { answer, useStudyStore } from '../store.js';
+import { answer, courseOf, useStudyStore } from '../store.js';
+import { subjectsOf } from '../bank/grades.js';
 import { CARD, Chips, FIELD, PLAIN, PRIMARY, Title, useRoute } from '../ui.js';
 import { QuestionCard } from './QuestionCard.js';
 
@@ -51,7 +52,7 @@ export function Train() {
   const mistakes = path[1] === 'erros';
   const asked = query.get('materia') ?? '';
   const wrong = useStudyStore((s) => s.wrong);
-  const [subjects, setSubjects] = useState<SubjectId[]>(isSubject(asked) ? [asked] : ALL_SUBJECTS);
+  const [subjects, setSubjects] = useState<SubjectId[]>(isSubject(asked) ? [asked] : subjectsOf(courseOf(useStudyStore.getState().vault)));
   const [levels, setLevels] = useState<Level[]>([1, 2, 3]);
   const [langs, setLangs] = useState<Lang[]>(ALL_LANGS);
   const [topic, setTopic] = useState('');

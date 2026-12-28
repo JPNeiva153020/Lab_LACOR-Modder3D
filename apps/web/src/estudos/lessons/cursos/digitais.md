@@ -497,7 +497,7 @@ A partir de cinco, o mapa fica confuso. O método tabular de **Quine-McCluskey**
 + Usam-se como 1 ou como 0, conforme ajudar a simplificar
 - São sempre 0
 - São sempre 1
-- São tratadas sempre como 0, para não acender a saída
+- São tratadas sempre como 0, para não acender nenhuma saída
 = Como nunca ocorrem, a saída delas não importa.
 
 # Circuitos combinacionais
@@ -813,7 +813,7 @@ Ajustando os dois números, você consegue quase qualquer intervalo, com precis�
 = Cada um divide por 2: 1 MHz ÷ 16.
 ? Um LED com PWM de 25% parece mais fraco porque
 + fica ligado um quarto do tempo
-- recebe um quarto da tensão
+- recebe só um quarto da tensão
 - a corrente é invertida
 - o contador é mais lento
 = A tensão é sempre a máxima quando está ligado. O olho faz a média.
@@ -934,7 +934,7 @@ Outra opção é a codificação **one-hot**: um flip-flop por estado, só um li
 = 2³ = 8 não basta; 2⁴ = 16 sim. Com one-hot, seriam 9.
 ? Por que tratar os códigos de estado não usados?
 + Um ruído pode levar a máquina a um deles, e ela precisa saber sair
-- Eles gastam mais energia do que os estados usados pela máquina
+- Eles gastam mais energia do que todos os estados usados pela máquina
 - Porque a lei exige
 - Para ter mais saídas
 = Sem transições definidas, ela poderia ficar presa até alguém desligar.
@@ -1066,6 +1066,263 @@ A soma XOR das posições que contêm 1 dá **exatamente** o lugar do erro. Mem�
 - ROM
 = Cada bit é a carga de um capacitor minúsculo, que vaza em milissegundos.
 
+# Descrever circuitos com texto: HDL @11
+Ninguém desenha à mão um chip com bilhões de transistores. Escreve-se **texto**, e um programa transforma em portas. Parece programação. Quem trata como se fosse, erra.
+
+## Não é um programa, é uma descrição
+
+As duas linguagens mais usadas são **Verilog** e **VHDL**. Um multiplexador, que escolhe entre duas entradas:
+
+```verilog
+module escolhe(input a, input b, input s, output y);
+  assign y = s ? b : a;
+endmodule
+```
+
+Não é "faça isto agora". É "**existe** um circuito em que y está sempre ligado a esta expressão". Duas linhas `assign` não rodam uma depois da outra: são dois pedaços de circuito que funcionam **ao mesmo tempo**. Trocar a ordem delas não muda nada.
+
+## Com relógio
+
+```verilog
+module contador(input clk, input zera, output reg [3:0] n);
+  always @(posedge clk)
+    if (zera) n <= 0;
+    else      n <= n + 1;
+endmodule
+```
+
+`always @(posedge clk)` diz: guarde o valor novo na **subida** do relógio. Isso cria flip-flops. E o `<=` faz todos os registradores lerem os valores **antigos** e mudarem juntos.
+
+```python rodar
+# O que o <= garante: trocar dois registradores sem variável de apoio
+a, b = 1, 0
+print("com <= (todos leem antes de gravar):")
+for ciclo in range(3):
+    a, b = b, a
+    print("  ciclo", ciclo, "a =", a, "b =", b)
+a, b = 1, 0
+print("com = (um depois do outro):")
+for ciclo in range(3):
+    a = b
+    b = a
+    print("  ciclo", ciclo, "a =", a, "b =", b)
+```
+
+Trocar um sinal pelo outro é um dos erros mais comuns de quem começa. No segundo caso, um dos valores se perde.
+
+## Do texto ao chip
+
+```ordenar texto O caminho de um projeto digital
+Escrever a descrição em Verilog ou VHDL
+Simular com um banco de testes
+Sintetizar: transformar em portas e flip-flops
+Posicionar e ligar as portas no chip
+Conferir se os sinais chegam a tempo
+Gravar no FPGA ou mandar fabricar
+```
+
+O **banco de testes** é escrito na mesma linguagem, só para simular. Fabricar um chip custa milhões e leva meses, então mais da metade do esforço é **verificação**.
+
+## FPGA: o chip que se refaz
+
+Um **FPGA** tem milhares de tabelinhas verdade programáveis e fios configuráveis. Você grava o seu circuito nele em segundos e pode mudar amanhã. Placas de estudo custam pouco.
+
+```classificar Onde cada um brilha?
+Processador comum: controlar menus de uma tela; código que muda toda semana
+FPGA: tratar vídeo em tempo real com atraso de microssegundos; protótipo de um chip; equipamento de telecomunicação em poucas unidades
+Chip sob medida (ASIC): cem milhões de celulares; o menor consumo de energia possível
+```
+
+## O laço que não repete
+
+`for` em Verilog não roda várias vezes: ele **copia** o circuito. Um laço de 32 voltas com um somador dentro cria 32 somadores. É rápido e ocupa espaço. Pensar "quanto hardware esta linha gera?" é a mudança de cabeça que separa quem programa de quem projeta.
+
+?? Um aluno escreveu um `if` sem `else` em um bloco combinacional, e o sintetizador avisou "latch inferido". O que ele quis dizer?
+== Quando a condição é falsa, você não disse quanto vale a saída. O circuito então precisa **lembrar** o valor anterior, e memória apareceu onde não devia.
+== Dê um valor padrão antes do `if`, ou escreva o `else`.
+
+? Em Verilog, duas instruções assign no mesmo módulo
++ funcionam ao mesmo tempo
+- executam na ordem em que foram escritas
+- dão erro
+- são alternadas pelo relógio
+= Cada uma descreve um pedaço do circuito.
+? Um FPGA é
++ um chip cuja lógica pode ser configurada depois de fabricado
+- um tipo de memória só de leitura
+- um programa de computador
+- um processador mais rápido
+= Ele pode receber outro circuito a qualquer momento.
+? Um for de 8 voltas com um somador dentro, ao ser sintetizado, tende a gerar
++ oito somadores
+- um somador usado oito vezes
+- um laço em software
+- nenhum circuito
+= O laço replica o hardware.
+
+# Tempo: atrasos, riscos e relógio @12
+Na aula, a porta E responde na hora. Na placa, ela leva alguns nanossegundos. Essa diferença explica por que existe um limite de gigahertz e por que alguns circuitos falham uma vez por semana, sem motivo aparente.
+
+## O caminho mais lento manda
+
+O sinal atravessa várias portas entre um flip-flop e outro. O relógio precisa esperar o **pior** caminho, o **caminho crítico**:
+
+$ período ≥ atraso do flip-flop + lógica mais lenta + tempo de preparo
+
+```python rodar
+caminhos = {"soma de 8 bits em cascata": 8 * 0.4, "comparador": 1.2, "controle": 0.7}
+flipflop, preparo = 0.3, 0.2
+pior = max(caminhos.values())
+for nome, a in sorted(caminhos.items(), key=lambda c: -c[1]):
+    print("%s %.1f ns %s" % (nome + " " * (26 - len(nome)), a, "<- caminho crítico" if a == pior else ""))
+print("frequência máxima: %.0f MHz" % (1000 / (flipflop + pior + preparo)))
+print("soma partida em 2 estágios: %.0f MHz" % (1000 / (flipflop + pior / 2 + preparo)))
+```
+
+Melhorar o comparador não muda **nada**. Dividir a soma com um registrador no meio (**pipeline**) quase dobra a frequência. Cada resultado demora um ciclo a mais, mas sai um por ciclo.
+
+Outra saída é o somador com **vai-um antecipado**: calcula os transportes todos de uma vez, com mais portas.
+
+## Preparo e retenção
+
+O dado precisa estar parado um pouco **antes** da borda do relógio (*setup*) e continuar parado um pouco **depois** (*hold*). Como uma foto: quem se mexe na hora sai borrado.
+
+```ligar A violação e o que se faz
+o dado chega tarde demais = baixar a frequência ou encurtar a lógica
+o dado muda cedo demais = acrescentar atraso no caminho curto
+sinal de outro relógio = passar por dois flip-flops
+sinal de um botão = tirar o tremor, com um tempo de espera
+```
+
+## Metaestabilidade
+
+Se o dado muda **bem** na borda, o flip-flop fica em cima do muro, como uma moeda em pé, por um tempo imprevisível. Um botão ou um sinal vindo de outro circuito não respeita o seu relógio, então isso **vai** acontecer. A defesa são dois flip-flops em série: o primeiro pode ficar indeciso, e há um ciclo inteiro para a moeda cair antes de o segundo olhar.
+
+## Riscos (glitches)
+
+Uma saída que deveria ficar em 1 pisca em 0 por um instante, porque um caminho é mais longo que o outro. Em circuitos com relógio, tanto faz: só se olha na borda. Mas nunca use a saída de lógica combinacional como **relógio** de outra coisa. Aquele piscar contaria como uma batida.
+
+```classificar É problema em um circuito síncrono?
+Sim: o caminho crítico é maior que o período; o sinal de zerar assíncrono recebe um glitch; dois relógios diferentes trocam dados direto
+Não: a saída pisca no meio do ciclo e se acalma antes da borda; um caminho é muito mais rápido que os outros, com retenção respeitada; o comparador termina cedo e fica esperando
+```
+
+## Energia
+
+$ potência dinâmica ≈ C × V² × f
+
+Metade da frequência, metade da potência. E, com frequência menor, dá para baixar a **tensão**, que entra ao quadrado. É por isso que o celular baixa os dois quando você está só lendo.
+
+?? Um circuito funciona na bancada e falha dentro da caixa, ao sol. Nada mudou no projeto. O que pode ser?
+== Com calor, os transistores ficam mais lentos, e o caminho crítico estoura o período.
+== Projeta-se para o pior caso: quente, tensão baixa, chip do lote mais lento.
+
+? A frequência máxima de um circuito síncrono é definida
++ pelo caminho mais lento entre registradores
+- pela média dos caminhos
+- pelo número de entradas
+- pela cor do LED
+= O relógio espera o último sinal chegar.
+? Passar um sinal externo por dois flip-flops em série serve para
++ reduzir o risco da metaestabilidade
+- dobrar a velocidade
+- inverter o sinal
+- economizar energia
+= Dá tempo para o primeiro se decidir.
+? Reduzindo a tensão à metade, com a mesma frequência, a potência dinâmica fica
++ um quarto
+- metade
+- igual
+- o dobro da anterior
+= Ela depende do quadrado da tensão.
+
+# Bits que se consertam @13
+Um raio cósmico troca um bit da memória do seu computador. O código da barra é lido com um risco no meio. A sonda Voyager manda fotos de fora do Sistema Solar com menos energia que uma lâmpada. Em todos os casos, a mensagem chega certa. Como?
+
+## Detectar: paridade
+
+Acrescente um bit para que o total de uns seja **par**. Se chegar ímpar, algo mudou. Detecta um erro, não diz onde, e **dois** erros passam despercebidos.
+
+Uma versão mais forte é o **CRC**: trata a mensagem como um polinômio e manda o resto de uma divisão. Está em todo pacote de rede e todo arquivo ZIP. O dígito verificador do CPF é a mesma ideia, em decimal.
+
+## Corrigir: Hamming
+
+Em 1950, Richard Hamming, irritado porque a máquina parava no fim de semana a cada erro, criou um código que se **conserta**. Quatro bits de dados, três de paridade. Cada paridade vigia um grupo diferente, de forma que o conjunto de alarmes **soletra a posição** do erro:
+
+```python rodar
+def codificar(d3, d5, d6, d7):
+    return [d3 ^ d5 ^ d7, d3 ^ d6 ^ d7, d3, d5 ^ d6 ^ d7, d5, d6, d7]      # posições 1 a 7
+def alarme(c):
+    pos = 0
+    for i, bit in enumerate(c, 1):
+        if bit: pos ^= i
+    return pos
+c = codificar(1, 0, 1, 1)
+print("enviado: ", c, "alarme", alarme(c))
+for errado in [3, 6]:
+    r = c[:]
+    r[errado - 1] ^= 1
+    onde = alarme(r)
+    r[onde - 1] ^= 1
+    print("bit", errado, "virou -> alarme diz", onde, "-> corrigido:", r == c)
+r = c[:]
+r[1] ^= 1; r[4] ^= 1
+print("dois erros (2 e 5): alarme diz", alarme(r), "e 'corrige' o lugar errado")
+```
+
+Olhe a beleza: o ou exclusivo das posições que valem 1 dá **zero** quando tudo está certo e dá o endereço do defeito quando não está.
+
+## Distância
+
+A **distância de Hamming** é o número de posições em que duas palavras diferem. Se todas as palavras válidas diferem em ao menos d posições:
+
+$ detecta até d − 1 erros
+$ corrige até (d − 1) ÷ 2 erros
+
+O código acima tem d = 3: corrige 1. Acrescentando uma paridade geral, d = 4: corrige um **e** avisa quando há dois. É o que fazem as memórias **ECC** dos servidores.
+
+```completar texto Complete
+Um código de distância 5 detecta até {{4}} erros
+Um código de distância 5 corrige até {{2}} erros
+A distância entre 10110 e 10011 é {{2}}
+```
+
+## Erros em rajada
+
+Um risco no disco estraga centenas de bits **seguidos**. O código **Reed-Solomon** trabalha com blocos de bytes e aguenta rajadas. Está no CD, no QR code (que funciona com até 30% coberto, e por isso cabe uma logo no meio) e nas sondas espaciais.
+
+Um truque simples ajuda qualquer código: o **entrelaçamento**. Embaralhe a ordem antes de gravar. A rajada, depois de desembaralhar, vira erros isolados, fáceis de corrigir.
+
+```classificar Só detectar ou também corrigir?
+Detectar e pedir de novo: um pacote na rede local; baixar um arquivo; digitar o CPF em um site
+Corrigir no destino: foto de uma sonda distante; QR code riscado; memória de um servidor
+```
+
+A pergunta que decide: dá para **pedir de novo**? Se a resposta leva horas para voltar, ou se o original se perdeu, corrija ali mesmo.
+
+?? Um código repete cada bit três vezes e decide pela maioria. Ele corrige um erro por bit. Por que quase ninguém usa?
+== Gasta o triplo: 4 bits viram 12. O de Hamming faz o mesmo com **7**.
+== Projetar códigos é gastar o mínimo de bits extras para a proteção necessária.
+
+? Um único bit de paridade consegue
++ detectar um erro, sem dizer onde está
+- corrigir um erro
+- detectar dois erros
+- corrigir dois erros
+= Dois bits trocados mantêm a paridade certa.
+? No código de Hamming (7,4), o resultado da verificação indica
++ a posição do bit errado
+- o número de erros
+- o valor da mensagem original
+- a hora do erro
+= Zero quer dizer que não há erro.
+? Um código com distância mínima 3 corrige
++ 1 erro
+- 2 erros
+- 3 erros
+- nenhum erro
+= (3 − 1) ÷ 2 = 1.
+
 # Projeto: um processador de brinquedo
 > Combinacionais, Sequenciais
 Você já tem todas as peças: somadores, multiplexadores, registradores, memória e máquinas de estados. Nesta última aula, elas viram um computador que roda programas.
@@ -1184,7 +1441,7 @@ Para testar sem fabricar um chip, usa-se uma **FPGA**, um componente cheio de ta
 
 ? Qual é o papel do contador de programa (PC)?
 + Guardar o endereço da próxima instrução
-- Contar quantos programas estão abertos
+- Contar quantos programas estão abertos agora
 - Somar os registradores
 - Medir o tempo de execução
 = Normalmente avança uma posição. Um salto escreve nele um endereço novo.

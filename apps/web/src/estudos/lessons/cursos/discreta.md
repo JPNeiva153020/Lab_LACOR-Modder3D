@@ -197,7 +197,7 @@ Curiosidade com consequências: a operação "não (p e q)", chamada NAND, basta
 
 ? Qual é a negação de "chove e faz frio"?
 + Não chove ou não faz frio
-- Não chove e não faz frio
+- Não chove e também não faz frio
 - Chove ou faz frio
 - Se não chove, faz frio
 = De Morgan: negam-se as partes, e o "e" vira "ou". Basta uma delas falhar para a frase original cair.
@@ -211,7 +211,7 @@ Curiosidade com consequências: a operação "não (p e q)", chamada NAND, basta
 + inválido, pois o robô pode ter parado por outro motivo
 - válido, por modus ponens
 - válido, por modus tollens
-- válido, pois a segunda frase confirma a consequência
+- válido, pois a segunda frase confirma toda a consequência
 = É a falácia de afirmar o consequente. A bateria também pode ter acabado.
 
 # Para todo e existe
@@ -299,7 +299,7 @@ Regra prática: ∀ anda com →, e ∃ anda com ∧.
 ? Qual é a negação de "todos os alunos entregaram o trabalho"?
 + Pelo menos um aluno não entregou
 - Nenhum aluno entregou
-- Todos os alunos não entregaram
+- Todos os alunos não entregaram o trabalho
 - Algum aluno entregou
 = Para derrubar um "todos", basta uma exceção.
 ? Para provar que "todo número da forma n² + n + 41 é primo" é falso, basta
@@ -412,7 +412,7 @@ Na computação, demonstrar é o que garante algoritmos de criptografia, protoco
 = Se essa suposição leva a uma contradição, a afirmação original tem de ser verdadeira.
 ? Um programa foi testado com um milhão de entradas e acertou todas. Isso
 + aumenta a confiança, mas não demonstra que está certo
-- demonstra que ele está certo para qualquer entrada
+- demonstra que ele está certo para qualquer entrada possível
 - não tem nenhum valor
 - prova que ele está errado
 = Testes mostram a presença de erros, e não a ausência deles.
@@ -928,7 +928,7 @@ Qualquer um conhece n e e, e consegue trancar. Para abrir é preciso d, que se c
 ? Em que se apoia a segurança do RSA?
 + Na dificuldade de fatorar um número muito grande
 - No segredo do algoritmo
-- Na dificuldade de multiplicar números grandes
+- Na dificuldade de multiplicar dois números grandes
 - No uso de números aleatórios
 = O método é público. O que ninguém sabe fazer rápido é achar p e q a partir do produto.
 
@@ -1042,7 +1042,7 @@ Um contrato de função em lógica: **se** a pré-condição vale na entrada, **
 = A sequência é 1, 2, 3, 5, 8: cada termo soma os dois anteriores.
 ? O que prova que um laço sempre termina?
 + Uma quantidade inteira não negativa que diminui a cada volta
-- Um invariante que continua verdadeiro em todas as voltas
+- Um invariante que continua verdadeiro em todas as suas voltas
 - Testar com valores pequenos
 - O laço ter um contador
 = Um inteiro não pode diminuir para sempre sem ficar negativo.
@@ -1052,3 +1052,274 @@ Um contrato de função em lógica: **se** a pré-condição vale na entrada, **
 - O número de voltas do laço
 - A condição de parada
 = Ao fim do laço, ela, junto com a condição de saída, garante que o resultado está certo.
+
+# Argumentos que seguram o peso @11
+"Se chover, o treino é cancelado. O treino foi cancelado. Logo, choveu." Parece certo, e está **errado**. Faltou luz. Saber distinguir um argumento bom de um que só soa bem vale para provas, código e vida.
+
+## Válido não é verdadeiro
+
+Um argumento tem **premissas** e uma **conclusão**. Ele é **válido** se é impossível as premissas serem verdadeiras e a conclusão, falsa. Isso é só sobre a **forma**.
+
+> Todo peixe voa. O tubarão é um peixe. Logo, o tubarão voa.
+
+É válido! A conclusão é falsa porque uma premissa é falsa. Quando a forma é válida **e** as premissas são verdadeiras, o argumento é **correto** (ou sólido).
+
+## As regras de inferência
+
+```ligar Junte o nome à forma
+modus ponens = se P então Q; P; logo Q
+modus tollens = se P então Q; não Q; logo não P
+silogismo hipotético = se P então Q; se Q então R; logo se P então R
+silogismo disjuntivo = P ou Q; não P; logo Q
+```
+
+Uma demonstração é uma corrente dessas, cada elo com o seu nome.
+
+## Conferir com a máquina
+
+Um argumento com poucas proposições se testa por força bruta: procure uma linha da tabela em que as premissas valem e a conclusão falha.
+
+```python rodar
+def imp(a, b): return (not a) or b
+def testar(nome, premissas, conclusao):
+    for p in [True, False]:
+        for q in [True, False]:
+            if all(f(p, q) for f in premissas) and not conclusao(p, q):
+                print("%s INVÁLIDO: falha com P=%s e Q=%s" % (nome + " " * (30 - len(nome)), p, q))
+                return
+    print("%s válido" % (nome + " " * (30 - len(nome))))
+testar("modus ponens", [lambda p, q: imp(p, q), lambda p, q: p], lambda p, q: q)
+testar("modus tollens", [lambda p, q: imp(p, q), lambda p, q: not q], lambda p, q: not p)
+testar("afirmar o consequente", [lambda p, q: imp(p, q), lambda p, q: q], lambda p, q: p)
+testar("negar o antecedente", [lambda p, q: imp(p, q), lambda p, q: not p], lambda p, q: not q)
+```
+
+As duas últimas são as **falácias formais** mais comuns. A do treino cancelado é "afirmar o consequente". O contraexemplo que a máquina mostrou (P falso, Q verdadeiro) é a falta de luz.
+
+## Falácias do dia a dia
+
+Outras não têm defeito na forma, e sim no assunto:
+
+```classificar Que falácia é esta?
+Ataque à pessoa: você nem se formou, o que sabe disso?; ele já errou antes, então está errado agora
+Falso dilema: ou usamos esta linguagem, ou o projeto fracassa; quem não está comigo está contra mim
+Apelo à autoridade: um ator famoso disse que funciona; está em um blog, então é verdade
+```
+
+Citar um especialista **da área** com evidência é legítimo. O problema é a fama no lugar da prova.
+
+## Onde isso aparece no código
+
+Um `if` é uma implicação. Se a regra é "menor de idade precisa de autorização", saber que alguém **tem** autorização não diz que é menor. Muitos defeitos são essa falácia, escrita em Java.
+
+```ordenar texto Prove: se o robô está sem bateria, não liga; se não liga, perde; ele não perdeu. Logo, tinha bateria
+Premissa: sem bateria implica não ligar
+Premissa: não ligar implica perder
+Por silogismo hipotético: sem bateria implica perder
+Premissa: ele não perdeu
+Por modus tollens: não estava sem bateria
+```
+
+?? "Se o teste passa, o código está certo. O código está certo. Logo, o teste passa." É válido?
+== Não: é afirmar o consequente. O código pode estar certo, e o **teste**, errado.
+== E a primeira premissa também é falsa: um teste passar não garante que o código está certo.
+
+? "Se P então Q. Não Q. Logo, não P." é
++ modus tollens, válido
+- afirmar o consequente, inválido
+- modus ponens, válido
+- negar o antecedente, inválido
+= Se P valesse, Q também valeria.
+? Um argumento válido com uma premissa falsa
++ pode ter conclusão falsa
+- tem sempre conclusão verdadeira
+- deixa de ser válido
+- não existe
+= A validade é da forma; a verdade depende das premissas.
+? "Se choveu, a rua está molhada. A rua está molhada. Logo, choveu." é
++ uma falácia, pois a rua pode ter sido lavada
+- um modus ponens
+- um silogismo disjuntivo
+- um argumento correto
+= Afirma-se o consequente.
+
+# Pombos, casas e contagens que se cruzam @12
+Em Aracaju, há pelo menos duas pessoas com **exatamente** o mesmo número de fios de cabelo. Não precisei contar o cabelo de ninguém. Só precisei de pombos.
+
+## O princípio da casa dos pombos
+
+Se há mais pombos que casas, alguma casa tem ao menos dois. Uma cabeça tem menos de 200 mil fios. A cidade tem mais de 600 mil pessoas. Pronto.
+
+A versão com números: com n pombos em k casas, alguma tem pelo menos ⌈n ÷ k⌉. Em 600 mil pessoas e 200 mil casas, alguma tem ao menos **três**.
+
+Parece óbvio, e prova coisas nada óbvias:
+
+- **Todo hash tem colisão.** Há infinitos arquivos e um número finito de resumos.
+- **Nenhum compactador diminui tudo.** Os arquivos de n bits são 2ⁿ, e os menores que eles são 2ⁿ − 1. Falta casa.
+- **Em 13 pessoas**, duas fazem aniversário no mesmo mês.
+
+```ligar Quem são os pombos e as casas?
+5 pontos em um quadrado dividido em 4 = pontos nos quadradinhos
+367 pessoas e seus aniversários = pessoas nos dias do ano
+arquivos e seus resumos = arquivos nos valores de hash
+4 meias tiradas de uma gaveta de 3 cores = meias nas cores
+```
+
+O difícil é escolher **o que** são as casas. Achou, acabou.
+
+## Inclusão e exclusão
+
+No laboratório, 18 sabem Python, 14 sabem C, e 9 sabem os dois. Quantos sabem algum? Não são 32: os 9 foram contados duas vezes.
+
+$ |A ∪ B| = |A| + |B| − |A ∩ B| = 18 + 14 − 9 = 23
+
+Com três grupos: some os sozinhos, tire os pares, **devolva** o trio. O sinal vai alternando:
+
+$ |A ∪ B ∪ C| = |A| + |B| + |C| − |A∩B| − |A∩C| − |B∩C| + |A∩B∩C|
+
+```python rodar
+n = 1000
+def mult(k): return n // k
+conta = mult(2) + mult(3) + mult(5) - mult(6) - mult(10) - mult(15) + mult(30)
+bruta = sum(1 for x in range(1, n + 1) if x % 2 == 0 or x % 3 == 0 or x % 5 == 0)
+print("de 1 a 1000, múltiplos de 2, 3 ou 5:", conta, "| contando um a um:", bruta)
+```
+
+Sete divisões no lugar de mil testes. Com um trilhão, continuam sendo sete.
+
+## Ninguém com o próprio presente
+
+No amigo secreto, qual é a chance de **ninguém** tirar a si mesmo? A inclusão-exclusão dá uma soma que se aproxima de 1/e, uns 37%, **quase não importa** quantas pessoas haja:
+
+```python rodar
+import random
+random.seed(7)
+def sem_repetir(n, vezes=4000):
+    ok = 0
+    for _ in range(vezes):
+        p = list(range(n))
+        for i in range(n - 1, 0, -1):
+            j = random.randint(0, i)
+            p[i], p[j] = p[j], p[i]
+        ok += all(p[i] != i for i in range(n))
+    return ok / vezes
+for n in [3, 5, 10, 50]: print("%2d pessoas: %.2f" % (n, sem_repetir(n)))
+```
+
+Por isso o sorteio de papelzinho quase sempre precisa ser refeito umas duas ou três vezes.
+
+```classificar Que princípio resolve?
+Casa dos pombos: mostrar que duas pessoas da festa têm o mesmo número de amigos ali; provar que há colisão de senhas; garantir um par de meias da mesma cor
+Inclusão-exclusão: quantos cursam ao menos uma de duas disciplinas?; quantos números até 100 não são múltiplos de 2 nem de 7?; quantas senhas têm ao menos uma letra e um número?
+```
+
+?? Em uma festa com n pessoas, mostre que duas conhecem o mesmo número de presentes.
+== As casas são os números de conhecidos: de 0 a n − 1, ou seja, n casas para n pessoas. Falta uma a menos!
+== Mas 0 e n − 1 não podem ocorrer **juntos**: se alguém conhece todos, ninguém conhece zero. Sobram n − 1 casas.
+
+? Quantas pessoas garantem que três façam aniversário no mesmo mês?
++ 25
+- 13
+- 36
+- 24
+= Com 24, pode haver duas em cada mês; a 25ª completa um trio.
+? Em uma turma, 20 fazem natação, 15 fazem judô e 6 fazem os dois. Quantos praticam ao menos um?
++ 29
+- 35
+- 41
+- 9
+= 20 + 15 − 6.
+? O princípio da casa dos pombos garante que uma função hash de tamanho fixo
++ tem colisões
+- é sempre segura
+- não tem colisões
+- é reversível
+= Há mais entradas possíveis do que resultados.
+
+# Equivalência e ordem @13
+Às 15h e às 3h, o ponteiro do relógio está no mesmo lugar. Tomar café e escovar os dentes podem ser em qualquer ordem, mas a meia vem antes do sapato. Duas ideias do dia a dia, duas das relações mais úteis da matemática.
+
+## As três propriedades
+
+```ligar A propriedade e o que ela diz
+reflexiva = todo elemento se relaciona consigo mesmo
+simétrica = se a se liga a b, então b se liga a a
+transitiva = se a se liga a b, e b a c, então a se liga a c
+antissimétrica = se vale nos dois sentidos, são o mesmo elemento
+```
+
+## Equivalência: reflexiva, simétrica, transitiva
+
+É a relação de "ser igual **para o que me interessa**". Ela reparte o conjunto em **classes** que não se misturam e cobrem tudo.
+
+"Ter o mesmo resto na divisão por 3" cria três classes:
+
+```python rodar
+def classes(itens, equivalente):
+    grupos = []
+    for x in itens:
+        for g in grupos:
+            if equivalente(x, g[0]):
+                g.append(x)
+                break
+        else:
+            grupos.append([x])
+    return grupos
+print("mesmo resto por 3:", classes(range(12), lambda a, b: a % 3 == b % 3))
+print("mesmas letras:    ", classes(["roma", "amor", "gato", "toga", "mora", "robo"], lambda a, b: sorted(a) == sorted(b)))
+```
+
+Repare: para cada elemento, bastou comparar com **um** representante de cada grupo. É a transitividade que garante isso.
+
+E quando ela falta? "Morar a menos de 1 km" é reflexiva e simétrica, e **não** é transitiva: de vizinho em vizinho se atravessa a cidade. Não dá para repartir em bairros por ela.
+
+## Ordem parcial: reflexiva, antissimétrica, transitiva
+
+"Menor ou igual" entre números é uma ordem **total**: quaisquer dois se comparam. Mas "estar contido em" não é: {1, 2} e {2, 3} não se comparam. É uma ordem **parcial**. Divisibilidade é outra: 2 divide 6, mas 4 e 6 não se dividem.
+
+O **diagrama de Hasse** desenha só o essencial, com o menor embaixo e sem as ligações que se deduzem por transitividade:
+
+```python rodar
+nums = [1, 2, 3, 4, 6, 12]
+def cobre(a, b):              # b vem logo acima de a, sem ninguém no meio
+    return a != b and b % a == 0 and not any(c not in (a, b) and c % a == 0 and b % c == 0 for c in nums)
+nivel = {}
+for x in nums: nivel[x] = 1 + max([nivel[y] for y in nums if y < x and x % y == 0] or [0])
+for n in sorted(set(nivel.values()), reverse=True):
+    print("nível", n, ":", [x for x in nums if nivel[x] == n])
+print("ligações:", [(a, b) for a in nums for b in nums if cobre(a, b)])
+```
+
+O 12 está acima de todos (**máximo**), e o 1, abaixo (**mínimo**). Tire os dois: agora há vários **maximais** e nenhum máximo.
+
+## Na computação
+
+```classificar Equivalência ou ordem?
+Equivalência: arquivos com o mesmo conteúdo; estados que aceitam as mesmas palavras; endereços na mesma rede
+Ordem parcial: tarefas que dependem de outras; pastas dentro de pastas; o que aconteceu antes, em sistemas distribuídos
+```
+
+A ordem parcial das tarefas vira uma lista com a **ordenação topológica**. E duas tarefas que não se comparam podem ser feitas **em paralelo**.
+
+?? Um colega define que duas notas são "equivalentes" se diferem em no máximo 0,5. Dá para usar essa relação para separar a turma em grupos?
+== Não. 6,0 ~ 6,5 e 6,5 ~ 7,0, mas 6,0 e 7,0 diferem em 1. Falta a transitividade.
+== Use faixas: "ter a mesma parte inteira" é uma equivalência de verdade.
+
+? Uma relação de equivalência é reflexiva, simétrica e
++ transitiva
+- antissimétrica
+- total
+- infinita
+= Essas três propriedades garantem a divisão em classes.
+? A relação "divide" entre números positivos é
++ uma ordem parcial
+- uma relação de equivalência
+- uma ordem total
+- simétrica
+= 4 e 6 não se comparam, por isso não é total.
+? As classes de uma relação de equivalência
++ não se sobrepõem e cobrem todo o conjunto
+- podem ter elementos em comum
+- deixam alguns elementos de fora
+- têm sempre o mesmo tamanho
+= Elas formam uma partição.

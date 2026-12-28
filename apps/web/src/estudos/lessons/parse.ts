@@ -4,10 +4,15 @@ import type { VizId } from '../viz/index.js';
 /**
  * Curso em Markdown, um arquivo por matéria (cursos/<matéria>.md).
  * Antes da primeira aula: "mercado: …" e "referencias:" com itens "- ".
- * "# " abre uma aula e "> " logo abaixo diz os assuntos do banco que ela cobre. No corpo:
+ * "# " abre uma aula ("# Título @12" fixa o número de uma aula que entrou no meio) e "> " logo abaixo diz os assuntos do banco que ela cobre. No corpo:
  *   "## " subtítulo, "- " lista, "1. " lista numerada, "|" tabela, "$ " fórmula, "@nome" figura interativa;
  *   ```python mostra código e ```python rodar abre no editor; ```texto é desenho em letras;
  *   ```passos Título é um passo a passo: quadros separados por "---", com a explicação em "> ";
+ *   Atividades, corrigidas na hora:
+ *     ```ordenar python Título      linhas na ordem certa; a tela embaralha
+ *     ```completar python Título    lacunas {{resposta|outra aceita}}
+ *     ```ligar Título               um par por linha: termo = significado
+ *     ```classificar Título         um grupo por linha: Grupo: item; item
  *   "?? " pergunta para pensar e "== " a resposta dela;
  *   "? " questão da conferência, com "+ " certa, três "- " erradas e "= " o porquê (vai para bank/aulas.ts).
  * Dentro do texto: `código`, **termo** e [nome](https://endereço).
@@ -20,7 +25,12 @@ export type Block =
   | { kind: 'code'; lang: ShowLang; text: string; run: boolean }
   | { kind: 'steps'; title: string; frames: Array<{ art: string; note: string }> }
   | { kind: 'think'; ask: string; answer: string }
-  | { kind: 'viz'; id: VizId };
+  | { kind: 'viz'; id: VizId }
+  | { kind: 'order'; title: string; lang: ShowLang; lines: string[] }
+  | { kind: 'fill'; title: string; lang: ShowLang; text: string }
+  | { kind: 'match'; title: string; pairs: Array<[string, string]> }
+  | { kind: 'sort'; title: string; groups: Array<[string, string[]]> };
+export const ACTIVITIES = ['order', 'fill', 'match', 'sort'];
 export interface Course {
   market: string;
   references: string[];
@@ -50,6 +60,12 @@ function parseBody(lines: string[]): Block[] {
           return { art: rows.filter((r) => !r.startsWith('> ')).join('\n'), note: rows.filter((r) => r.startsWith('> ')).map((r) => r.slice(2)).join(' ') };
         });
         out.push({ kind: 'steps', title: rest.join(' '), frames });
+      } else if (lang === 'ordenar') out.push({ kind: 'order', lang: rest[0] as ShowLang, title: rest.slice(1).join(' '), lines: code });
+      else if (lang === 'completar') out.push({ kind: 'fill', lang: rest[0] as ShowLang, title: rest.slice(1).join(' '), text: code.join('\n') });
+      else if (lang === 'ligar') out.push({ kind: 'match', title: rest.join(' '), pairs: code.map((l) => l.split(' = ', 2) as [string, string]) });
+      else if (lang === 'classificar') {
+        const groups = code.map((l) => /^(.+?): (.+)$/.exec(l)!).map(([, name, items]) => [name, items.split('; ')] as [string, string[]]);
+        out.push({ kind: 'sort', title: rest.join(' '), groups });
       } else out.push({ kind: 'code', lang: lang as ShowLang, text: code.join('\n'), run: rest[0] === 'rodar' });
     } else if (line.startsWith('? ')) i += 5;
     else if (line.startsWith('?? ')) {
@@ -93,7 +109,7 @@ export function parseCourse(text: string): Course {
     references: head.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)),
     lessons: parts.map((part) => {
       const lines = part.split('\n');
-      return { title: lines[0].trim(), blocks: parseBody(lines.slice(lines[1]?.startsWith('> ') ? 2 : 1)) };
+      return { title: lines[0].trim().replace(/ @\d+$/, ''), blocks: parseBody(lines.slice(lines[1]?.startsWith('> ') ? 2 : 1)) };
     }),
   };
 }

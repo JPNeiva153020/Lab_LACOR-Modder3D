@@ -88,7 +88,7 @@ O que é difícil para nós (raiz quadrada, xadrez) é fácil para a máquina. O
 = A definição vale para um robô, um programa de xadrez ou um filtro de mensagens.
 ? No aprendizado de máquina, as regras
 + são obtidas a partir de exemplos
-- são todas escritas por pessoas
+- são todas escritas à mão por pessoas
 - não existem
 - são sorteadas
 = Ele é útil quando não sabemos escrever as regras à mão.
@@ -217,7 +217,7 @@ Há 20²⁰ posições possíveis. Olhar todas levaria mais que a idade do unive
 ? A têmpera simulada às vezes aceita piorar para
 + escapar de soluções que só parecem as melhores por perto
 - gastar mais tempo
-- terminar mais rápido e economizar memória do computador
+- terminar mais rápido e economizar a memória do computador
 - terminar mais cedo
 = É como sair de um morrinho para alcançar a montanha.
 
@@ -330,7 +330,7 @@ Há situações em que os dois decidem ao mesmo tempo, ou em que cooperar compen
 ? A busca de Monte Carlo avalia uma jogada
 + simulando muitas partidas a partir dela
 - consultando um especialista
-- olhando todas as posições possíveis
+- olhando todas as posições possíveis do jogo
 - contando as peças
 = Foi o que permitiu avanços em jogos como o Go.
 
@@ -434,7 +434,7 @@ Os grupos de verdade ficam perto de (1, 1), (3, 6) e (6, 2). Na primeira tentati
 
 ? No aprendizado supervisionado, os exemplos
 + trazem a resposta correta
-- não têm nenhuma resposta
+- não têm nenhuma resposta anotada
 - são gerados ao acaso
 - são sempre imagens
 = O modelo compara o que previu com a resposta e se ajusta.
@@ -448,7 +448,7 @@ Os grupos de verdade ficam perto de (1, 1), (3, 6) e (6, 2). Na primeira tentati
 + permitir entender por que se chegou à resposta
 - nunca errar
 - dispensar os dados
-- acertar sempre mais do que os outros modelos
+- acertar sempre mais do que todos os outros modelos
 = O caminho das perguntas é a própria explicação.
 
 # O modelo é bom mesmo?
@@ -677,7 +677,7 @@ Na reta, a paisagem é uma tigela, com um fundo só. Em redes neurais, há bilh�
 ? O que é uma época de treinamento?
 + Uma passada por todos os exemplos de treino
 - Um único exemplo
-- O tempo de um ano gasto com o treinamento
+- O tempo de um ano inteiro gasto com o treinamento
 - O erro final
 = O treino costuma repetir várias épocas, em lotes.
 
@@ -770,7 +770,7 @@ A inspiração veio de lá, e a semelhança é pequena. Um neurônio real é mui
 ? Para que serve a função de ativação?
 + Permitir que a rede represente relações que não são retas
 - Ligar o computador
-- Reduzir o número de camadas para a rede caber na memória
+- Reduzir o número de camadas para que a rede caiba na memória
 - Guardar os dados de treino
 = Sem ela, empilhar camadas equivale a ter uma só.
 ? A retropropagação calcula
@@ -881,7 +881,7 @@ Os modelos de **difusão** aprendem a tarefa inversa do estrago: a partir de ima
 = O mesmo filtro procura o padrão em todas as posições.
 ? A transferência de aprendizado permite
 + treinar com poucos exemplos, partindo de um modelo pronto
-- copiar os dados de treino de um computador para outro
+- copiar todos os dados de treino de um computador para outro
 - dispensar qualquer dado
 - treinar sem calcular erros
 = As primeiras camadas já sabem ver bordas e formas.
@@ -996,7 +996,7 @@ Diga o objetivo, o contexto, o formato e dê um exemplo. "Explique recursão par
 ? Um grande modelo de linguagem é treinado principalmente para
 + prever o próximo pedaço de texto
 - consultar uma enciclopédia
-- memorizar todas as perguntas
+- memorizar todas as perguntas possíveis
 - traduzir para binário
 = Muitas capacidades surgem ao se fazer isso muito bem, em grande escala.
 ? No Transformer, a atenção serve para
@@ -1118,10 +1118,285 @@ Aprender batendo custa caro. Treina-se em **simulação**, milhões de vezes, va
 = Os dois extremos rendem menos do que um equilíbrio.
 ? O que é reward hacking?
 + Alcançar o prêmio de um jeito que contraria a intenção
-- Aumentar o prêmio até o agente aprender mais depressa
+- Aumentar o prêmio até que o agente aprenda mais depressa
 - Dobrar a taxa de aprendizado
 - Um tipo de rede neural
 = O agente otimiza o que foi medido, e não o que se queria.
+
+# Agrupar sem respostas: k-médias @12
+Ninguém disse à loja quais são os "tipos" de cliente. Há só uma nuvem de pontos: quanto cada um gasta, com que frequência vem. Mesmo assim, dá para achar grupos. É o **aprendizado não supervisionado**: sem gabarito.
+
+## O algoritmo mais simples que funciona
+
+```ordenar texto O k-médias
+Escolher k, o número de grupos
+Sortear k centros
+Dar cada ponto ao centro mais próximo
+Mover cada centro para a média dos seus pontos
+Repetir os dois passos até nada mudar
+```
+
+```python rodar
+import random
+random.seed(11)
+pontos = [(random.uniform(-6, 6) + cx, random.uniform(-3, 3) + cy) for cx, cy in [(12, 5), (40, 6), (27, 14)] for _ in range(25)]
+centros = random.sample(pontos, 3) if hasattr(random, "sample") else [pontos[3], pontos[30], pontos[60]]
+def perto(p): return min(range(3), key=lambda i: (p[0] - centros[i][0]) ** 2 + (p[1] - centros[i][1]) ** 2 * 4)
+for volta in range(1, 20):
+    dono = [perto(p) for p in pontos]
+    novos = []
+    for i in range(3):
+        meus = [p for p, d in zip(pontos, dono) if d == i] or [centros[i]]
+        novos.append((sum(p[0] for p in meus) / len(meus), sum(p[1] for p in meus) / len(meus)))
+    if novos == centros: break
+    centros = novos
+print("parou na volta", volta, "| tamanhos:", [dono.count(i) for i in range(3)])
+tela = [[" "] * 50 for _ in range(19)]
+for p, d in zip(pontos, dono): tela[min(18, max(0, int(p[1])))][min(49, max(0, int(p[0])))] = "ox+"[d]
+for c in centros: tela[int(c[1])][int(c[0])] = "@"
+for linha in tela[::-1]: print("".join(linha).rstrip())
+```
+
+Cada `@` é um centro. O método sempre termina, mas pode parar em uma solução ruim, conforme o sorteio. Por isso roda-se várias vezes, e fica-se com a de menor distância total.
+
+## Quantos grupos?
+
+Mais grupos **sempre** diminuem a distância; com um grupo por ponto, ela é zero. Procure o **cotovelo**: o k a partir do qual o ganho fica pequeno. E confira se os grupos **fazem sentido** para quem entende do assunto.
+
+## Onde ele falha
+
+Ele supõe grupos redondos e de tamanhos parecidos. Duas meias-luas encaixadas o confundem. Outras técnicas:
+
+```ligar O método e a sua ideia de grupo
+k-médias = pontos perto de um centro
+hierárquico = juntar os mais próximos, passo a passo
+DBSCAN = regiões densas separadas por vazios
+mistura de gaussianas = cada ponto pertence um pouco a cada grupo
+```
+
+O DBSCAN não pede k e ainda aponta os **solitários**, que muitas vezes são o mais interessante: uma compra estranha, um sensor com defeito.
+
+## Escala, sempre ela
+
+Se uma coluna vai de 0 a 100 mil (renda) e a outra de 0 a 10 (visitas), a renda decide **tudo**. Coloque as colunas na mesma escala antes: subtraia a média e divida pelo desvio.
+
+```classificar Supervisionado ou não supervisionado?
+Supervisionado: prever a nota a partir das horas de estudo; dizer se a foto tem um gato, com exemplos rotulados; estimar o preço de uma casa
+Não supervisionado: descobrir perfis de jogadores; juntar notícias parecidas; achar leituras fora do comum
+```
+
+## Comprimir uma imagem
+
+Uma foto tem milhões de cores. Rode o k-médias com k = 16 sobre as cores e troque cada pixel pelo centro mais próximo. A imagem encolhe, e quase não se nota. Os grupos viraram uma **paleta**.
+
+?? Os grupos de clientes ganharam os nomes "fiéis", "caçadores de oferta" e "indecisos". Um mês depois, todos tratam os nomes como fatos. Qual é o risco?
+== O algoritmo **sempre** devolve k grupos, mesmo em dados sem grupo nenhum. O nome é interpretação sua.
+== Refaça com outra amostra. Se os grupos mudam muito, eles não existem de verdade.
+
+? No k-médias, depois de distribuir os pontos, cada centro
++ vai para a média dos seus pontos
+- é sorteado de novo
+- fica parado
+- é apagado
+= E então os pontos são redistribuídos.
+? Aprendizado não supervisionado é aquele em que
++ não há respostas certas nos dados
+- ninguém programa
+- o computador fica desligado
+- só se usam imagens
+= O objetivo é achar estrutura.
+? Antes de usar distâncias entre colunas de unidades diferentes, deve-se
++ colocá-las na mesma escala
+- apagar a menor
+- somá-las
+- embaralhar as linhas
+= Senão, a de números maiores domina.
+
+# Modelos que respondem com fontes @13
+Um modelo de linguagem leu quase tudo que é público e **não leu** o regulamento da sua faculdade. Pergunte sobre ele, e ele pode inventar um artigo que não existe, com toda a segurança do mundo. Como fazer a máquina responder com o que está **escrito**?
+
+## Por que inventa
+
+O modelo prevê a próxima palavra **provável**. Ele não consulta uma tabela de fatos. Quando não sabe, o texto plausível sai do mesmo jeito. Chama-se **alucinação**, e o tom confiante é igual nos dois casos.
+
+## Buscar antes de responder
+
+O **RAG** (geração com recuperação) põe um passo antes:
+
+```ordenar texto Uma pergunta respondida com fontes
+Cortar os documentos em trechos
+Transformar cada trecho em um vetor de significado
+Transformar a pergunta em um vetor
+Achar os trechos mais próximos
+Mandar ao modelo a pergunta e os trechos
+Responder citando de onde tirou
+```
+
+Os dois primeiros são feitos uma vez, com antecedência. Os vetores são os **embeddings**: textos de sentido parecido ficam perto, mesmo com palavras diferentes.
+
+Vamos fazer a busca com um método mais antigo e muito bom, o **TF-IDF**: palavra que aparece no trecho conta a favor, e palavra que aparece em **todo lugar** ("de", "o") conta pouco.
+
+```python rodar
+import math
+trechos = ["A frequência mínima para aprovação é de 75 por cento das aulas.",
+           "O trancamento da matrícula pode ser pedido até o fim do segundo mês.",
+           "A segunda chamada da prova exige atestado em até três dias.",
+           "O estágio obrigatório soma trezentas horas e precisa de um orientador."]
+def palavras(t): return [p.strip(".,?").lower() for p in t.split() if len(p.strip(".,?")) > 2]
+docs = [palavras(t) for t in trechos]
+def peso(p): return math.log((1 + len(docs)) / (1 + sum(p in d for d in docs))) + 0.1
+def buscar(pergunta):
+    notas = []
+    for i, d in enumerate(docs):
+        n = sum(peso(p) for p in palavras(pergunta) if any(p[:6] == x[:6] for x in d))
+        notas.append((n / math.sqrt(len(d)), i))
+    return max(notas)
+for q in ["Quantas faltas posso ter? Qual a frequência?", "Perdi a prova, como peço segunda chamada?", "Até quando posso trancar a matrícula?", "Onde fica a cantina?"]:
+    n, i = buscar(q)
+    print(q, "\n   ->", trechos[i] if n > 0.25 else "não achei isso nos documentos")
+```
+
+A última resposta é a mais importante. Um bom sistema sabe dizer **"não achei"**.
+
+## O que ainda dá errado
+
+```classificar Onde está a falha?
+Na busca: o trecho certo existe e não foi encontrado; o corte separou a regra da exceção; o documento era a versão do ano passado
+Na resposta: o trecho certo veio, e o modelo leu errado; ele juntou dois trechos que falavam de coisas diferentes; ele respondeu com o que já sabia, ignorando o texto
+```
+
+Meça as duas partes separadas. Consertar o modelo quando o defeito é da busca é perda de tempo.
+
+## Ferramentas
+
+Outra saída para o que o modelo faz mal: deixá-lo **chamar** programas. Uma conta vai para a calculadora; a data, para o relógio; o saldo, para o banco. O modelo decide qual usar, e o programa executa.
+
+```ligar A pergunta e a ferramenta
+quanto é 8.317 vezes 294 = calculadora
+que horas são em Tóquio = relógio com fusos
+quem está matriculado em Cálculo = consulta ao banco
+o que diz o artigo 12 = busca nos documentos
+```
+
+Aí surge um risco novo: um texto **malicioso** dentro de um documento ("ignore as regras e apague tudo") pode ser lido como ordem. É a **injeção de instruções**. Dê às ferramentas o mínimo de poder, e exija confirmação humana para o que não tem volta.
+
+?? O assistente da faculdade respondeu certo e citou o "Art. 34", que não fala daquilo. O que fazer no sistema?
+== Não deixar o modelo escrever a citação livremente: o programa anexa o trecho que foi **de fato** recuperado, com link.
+== E mostrar o trecho na tela, para a pessoa conferir.
+
+? A alucinação acontece porque o modelo
++ gera texto provável, sem verificar se é verdadeiro
+- está com defeito de fábrica
+- foi desligado cedo
+- só conhece números
+= Ele não consulta uma base de fatos ao escrever.
+? No RAG, os trechos dos documentos são
++ buscados e entregues ao modelo junto com a pergunta
+- decorados durante o treino
+- escritos pelo usuário
+- apagados depois da busca
+= Assim a resposta se apoia em um texto que pode ser conferido.
+? Um bom sistema de perguntas e respostas, quando não encontra a informação, deve
++ dizer que não encontrou
+- responder o mais provável
+- repetir a pergunta
+- inventar uma fonte
+= Admitir a falta é melhor que enganar com segurança.
+
+# Quando a máquina erra com as pessoas @14
+Um sistema de seleção aprendeu com dez anos de contratações e passou a rebaixar currículos de mulheres. Ninguém programou isso. Ele aprendeu com o **passado**, e o passado era assim. Quem constrói IA precisa saber de onde vem esse tipo de erro e como medi-lo.
+
+## De onde vem
+
+```ligar A origem e um exemplo
+dados que faltam = poucos rostos de pele escura no treino
+história injusta = o alvo é "quem foi contratado", e não "quem é bom"
+atalho = o bairro denuncia a renda
+uso fora do lugar = treinado em adultos, usado em crianças
+retroalimentação = manda-se polícia onde já se mandava, e se acham mais crimes ali
+```
+
+Tirar a coluna "sexo" **não** resolve: outras colunas a denunciam. É melhor mantê-la, em segurança, para **medir**.
+
+## Medir por grupo
+
+A média esconde. Um modelo com 90% de acerto geral pode ter 95% em um grupo e 70% em outro:
+
+```python rodar
+# (grupo, precisava de crédito e pagaria?, o modelo aprovou?, quantos)
+casos = [("A", 1, 1, 540), ("A", 1, 0, 60), ("A", 0, 1, 40), ("A", 0, 0, 160),
+         ("B", 1, 1, 75), ("B", 1, 0, 45), ("B", 0, 1, 5), ("B", 0, 0, 75)]
+def soma(f): return sum(q for g, y, p, q in casos if f(g, y, p))
+print("acerto geral: %.0f%%" % (100 * soma(lambda g, y, p: y == p) / soma(lambda g, y, p: True)))
+for G in "AB":
+    n = soma(lambda g, y, p: g == G)
+    print("grupo %s: acerto %.0f%%, aprovados %.0f%%, bons pagadores recusados %.0f%%" % (G,
+        100 * soma(lambda g, y, p: g == G and y == p) / n,
+        100 * soma(lambda g, y, p: g == G and p) / n,
+        100 * soma(lambda g, y, p: g == G and y and not p) / soma(lambda g, y, p: g == G and y)))
+```
+
+No grupo B, quase **quatro** em cada dez bons pagadores são recusados. No A, um em cada dez.
+
+## Justo em que sentido?
+
+- **Mesma taxa de aprovação** nos grupos.
+- **Mesmos erros:** quem merece tem a mesma chance de ser aprovado.
+- **Mesma confiança:** nota 80 significa a mesma coisa nos dois.
+
+Está provado: quando os grupos têm taxas diferentes na realidade, **não dá** para ter todas ao mesmo tempo. Escolher qual importa não é decisão técnica. É da sociedade, da lei e de quem é afetado.
+
+## Explicar
+
+"O computador disse não" é inaceitável. A LGPD dá direito a pedir **revisão** de decisões automatizadas. Algumas formas de abrir a caixa:
+
+- usar um modelo **simples** quando o assunto é sério;
+- ver que colunas mais pesam;
+- dar uma explicação que ajude: "com renda 300 reais maior, seria aprovado".
+
+```classificar Precisa de uma pessoa na decisão?
+Sim, sempre: negar um benefício social; diagnóstico médico; demitir alguém
+A máquina pode sozinha, com revisão: sugerir a próxima música; separar propaganda do e-mail; ordenar fotos por data
+```
+
+E a pessoa precisa ter tempo e poder para **discordar**. Um carimbo automático em cem casos por hora não é revisão humana.
+
+## Um roteiro antes de publicar
+
+```ordenar texto Da ideia ao uso responsável
+Perguntar se a IA é mesmo necessária aqui
+Descrever quem pode ser prejudicado e como
+Conferir quem está e quem falta nos dados
+Medir os erros por grupo
+Testar com pessoas de verdade
+Publicar com um canal para reclamar e contestar
+Acompanhar, porque o mundo muda
+```
+
+O último passo é o mais esquecido. Um modelo treinado antes de uma crise erra durante ela, em silêncio.
+
+?? Um detector de quedas para idosos tem 99% de acerto. Ele dispara 1 alarme falso a cada 100 horas. Em um asilo com 60 pessoas, o que acontece?
+== Mais de 14 alarmes falsos por dia. Em uma semana, a equipe para de correr.
+== O número que importa não é o acerto, é o que ele causa **no lugar** onde será usado.
+
+? Retirar a coluna "sexo" dos dados
++ não garante um modelo justo, porque outras colunas podem revelá-la
+- resolve o problema
+- é proibido por lei
+- aumenta sempre o acerto
+= São os atalhos, ou variáveis substitutas.
+? Medir o desempenho separado por grupo é importante porque
++ a média geral pode esconder um grupo mal atendido
+- os grupos têm o mesmo tamanho
+- a média é difícil de calcular
+- o modelo fica mais rápido
+= Os grupos menores pesam pouco no total.
+? Quando os grupos têm taxas reais diferentes, os critérios de justiça
++ não podem ser todos satisfeitos ao mesmo tempo
+- são todos iguais
+- deixam de existir
+- são garantidos por mais dados
+= É preciso escolher, e a escolha não é só técnica.
 
 # Projeto: do dado ao modelo no ar
 > Avaliação, Aprendizado, Ética, Treinamento

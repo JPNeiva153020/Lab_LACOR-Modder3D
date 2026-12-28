@@ -178,7 +178,7 @@ Sobrepor com alfa: $resultado = frente × α + fundo × (1 − α)$. A **ordem**
 
 ? Na mistura de luzes, vermelho com verde resulta em
 + amarelo
-- marrom
+- marrom escuro
 - azul
 - preto
 = É a mistura aditiva, usada nas telas.
@@ -305,7 +305,7 @@ Borrar um pouco → converter para HSV (o matiz muda pouco com a sombra) → lim
 
 ? Para remover pixels isolados sem borrar as bordas, o melhor é
 + o filtro da mediana
-- o filtro da média
+- o filtro da média simples
 - aumentar o brilho
 - inverter as cores
 = Valores extremos não influenciam a mediana.
@@ -424,7 +424,7 @@ Para formas com muitos lados: em cada linha da tela, ache onde ela cruza as bord
 = Transforma geometria exata em uma grade de pontos.
 ? As coordenadas baricêntricas servem para
 + interpolar valores entre os vértices do triângulo
-- medir a distância entre a câmera e o triângulo
+- medir a distância exata entre a câmera e o triângulo
 - comprimir texturas
 - escolher a cor de fundo
 = Elas dizem o quanto o ponto está perto de cada vértice.
@@ -760,7 +760,7 @@ Pintar cada tijolo com triângulos seria insano. Cola-se uma **imagem** na malha
 ? Uma malha é adequada à impressão 3D quando
 + é fechada, com cada aresta em exatamente duas faces
 - tem muitas cores
-- tem todas as faces pintadas com a mesma textura
+- tem todas as faces pintadas com a mesmíssima textura
 - está aberta por baixo
 = Só assim se sabe o que é dentro e o que é fora.
 ? A técnica CSG consiste em
@@ -1115,8 +1115,296 @@ Desde 2018, placas de vídeo têm circuitos para isso (RTX e similares). Os jogo
 + quatro vezes mais raios
 - o dobro de raios
 - metade dos raios
-- dez vezes mais raios
+- usar dez vezes mais raios
 = O erro diminui com a raiz quadrada do número de amostras.
+
+# Sombras, texturas e materiais @12
+Tire a sombra de um personagem e ele parece flutuar. Tire a textura da parede e ela vira plástico. Nenhum dos dois muda a **forma**. São truques baratos que enganam o olho, e o olho agradece.
+
+## Textura: um papel de presente
+
+Cada vértice ganha uma coordenada (u, v), de 0 a 1, que diz de onde da imagem vem a cor. Para os pontos do meio do triângulo, a GPU **interpola**.
+
+Como a imagem raramente cai certinho nos pixels, é preciso **filtrar**:
+
+- **vizinho mais próximo:** pega o pixel mais perto. Fica quadriculado; ótimo para jogos em estilo pixel.
+- **bilinear:** mistura os quatro vizinhos. Fica suave.
+
+De longe, vários pixels da textura cabem em um da tela, e o piso xadrez cintila. A solução é o **mipmap**: guardar a imagem pronta em metade, um quarto, um oitavo do tamanho... Ocupa só **um terço** a mais.
+
+```python rodar
+tex = [[0, 9], [9, 0]]
+def bilinear(u, v):
+    x, y = min(max(u * 2 - 0.5, 0), 1), min(max(v * 2 - 0.5, 0), 1)
+    cima = tex[0][0] * (1 - x) + tex[0][1] * x
+    baixo = tex[1][0] * (1 - x) + tex[1][1] * x
+    return cima * (1 - y) + baixo * y
+tons = " .:-=+*#%@"
+print("vizinho mais próximo        bilinear")
+for l in range(8):
+    v = (l + 0.5) / 8
+    a = "".join(tons[tex[int(v * 2)][int((c + 0.5) / 20 * 2)]] for c in range(20))
+    b = "".join(tons[int(bilinear((c + 0.5) / 20, v))] for c in range(20))
+    print(a + "        " + b)
+```
+
+## Mapa de normais
+
+Um muro de tijolos com relevo teria milhões de triângulos. Em vez disso, uma textura guarda **para onde cada ponto aponta**. A luz reage como se houvesse relevo, e o muro continua com dois triângulos. Olhando de lado, na borda, o truque aparece.
+
+## Sombra: a visão da lâmpada
+
+O **mapa de sombras** desenha a cena duas vezes. Primeiro, do ponto de vista da **luz**, guardando só a distância do que ela vê. Depois, da câmera: para cada ponto, compare a sua distância até a luz com a guardada. É maior? Algo está na frente: sombra.
+
+```python rodar
+altura = [0, 0, 0, 4, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]       # luz vindo da esquerda, descendo 1 a cada 2 colunas
+topo, linha = -9, ""
+for x, h in enumerate(altura):
+    topo -= 0.5
+    linha += "S" if h < topo else "."
+    topo = max(topo, h)
+print("altura:", "".join(str(h) for h in altura))
+print("sombra:", linha)
+```
+
+Dois defeitos conhecidos: sombra serrilhada, quando o mapa é pequeno, e listras na superfície iluminada, porque ela faz sombra em si mesma por arredondamento. Um pequeno deslocamento resolve o segundo.
+
+## Materiais de verdade
+
+Hoje se usa o **PBR** (*physically based rendering*). Em vez de inventar brilhos, descreve-se o material:
+
+```ligar O parâmetro e o que ele controla
+cor base = a cor sem luz nem sombra
+rugosidade = se o reflexo é espelho ou borrão
+metalicidade = se o reflexo tem a cor do material
+oclusão = o escurinho dos cantos
+```
+
+Uma regra física orienta tudo: a superfície não pode devolver **mais luz** do que recebeu.
+
+```classificar Resolve com geometria ou com textura?
+Geometria: a silhueta de uma engrenagem; o furo por onde passa um eixo; a mão que segura um objeto
+Textura: os veios da madeira; os arranhões do metal; a costura da camiseta
+```
+
+?? O jogo ficou lindo e caiu para 15 quadros por segundo. Há 40 luzes, cada uma com sombra. O que você propõe?
+== Cada luz com sombra redesenha a cena inteira. Deixe sombra só nas duas ou três mais importantes.
+== Para o que não se mexe, calcule antes e guarde em uma textura (*lightmap*). É de graça na hora do jogo.
+
+? As coordenadas (u, v) de um vértice indicam
++ o ponto da textura que corresponde a ele
+- a sua posição na tela
+- a direção da luz
+- a velocidade
+= Os pontos do meio são interpolados.
+? O mapa de normais cria a impressão de relevo ao
++ mudar a direção usada no cálculo da luz
+- acrescentar triângulos
+- aumentar a textura
+- mover a câmera
+= A geometria continua a mesma.
+? No mapa de sombras, um ponto está na sombra quando
++ há algo mais perto da luz naquela direção
+- está longe da câmera
+- a sua cor é escura
+- não tem textura
+= Compara-se a distância com a que a luz registrou.
+
+# Animação: dar vida ao movimento @13
+Uma bola que vai de A até B em velocidade constante parece um objeto empurrado por um robô. A mesma bola que acelera, amassa no chão e desacelera parece **viva**. A matemática da diferença cabe em uma linha.
+
+## Quadros-chave
+
+O animador marca as posições importantes, e o computador preenche o meio. A **interpolação linear**:
+
+$ p = a + (b − a) × t, com t de 0 a 1
+
+Para dar vida, não mexa em p: mexa em **t**, com uma função de suavização:
+
+```python rodar
+import math
+funcoes = [("linear", lambda t: t),
+           ("começa devagar", lambda t: t * t),
+           ("suave nas pontas", lambda t: t * t * (3 - 2 * t)),
+           ("passa e volta", lambda t: 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2)]
+for nome, f in funcoes:
+    linha = [" "] * 48
+    for q in range(11): linha[int(f(q / 10) * 40)] = "o"
+    print(nome + " " * (18 - len(nome)) + "|" + "".join(linha))
+```
+
+Cada "o" é um quadro. Onde estão juntos, o movimento é lento; onde estão longe, rápido. É assim que os animadores planejam no papel desde os anos 1930.
+
+## Os princípios
+
+Os desenhistas da Disney listaram doze princípios. Alguns que valem até para um botão:
+
+```ligar O princípio e um exemplo
+antecipação = agachar antes de pular
+amassar e esticar = a bola achata ao bater
+continuação = o cabelo para depois do corpo
+aceleração e freio = nada começa em velocidade máxima
+arco = a mão descreve uma curva, e não uma reta
+```
+
+## Girar sem travar
+
+Interpolar três ângulos (guinada, arfagem, rolagem) dá caminhos estranhos, e em certas posições dois eixos coincidem e se perde um movimento: o **travamento do cardan**. Os programas usam **quatérnios**, quatro números que representam uma rotação, com a interpolação esférica (*slerp*), que gira pelo caminho mais curto, em velocidade constante.
+
+## Esqueleto
+
+Um personagem é uma malha presa a **ossos**. Cada vértice segue um ou mais, com pesos: no cotovelo, metade do braço, metade do antebraço.
+
+- **Cinemática direta:** dou os ângulos, obtenho a mão.
+- **Cinemática inversa:** digo onde a mão deve estar, e o programa acha os ângulos. É o que faz o pé encostar na escada, e é **igual** ao braço de um robô:
+
+```python rodar
+import math
+def braco(x, y, a=3, b=2):
+    d2 = x * x + y * y
+    c = (d2 - a * a - b * b) / (2 * a * b)
+    if abs(c) > 1: return None
+    cotovelo = math.acos(c)
+    ombro = math.atan2(y, x) - math.atan2(b * math.sin(cotovelo), a + b * math.cos(cotovelo))
+    return ombro, cotovelo
+for alvo in [(4, 1), (0, 3), (6, 0)]:
+    r = braco(*alvo)
+    if not r: print(alvo, "fora do alcance"); continue
+    o, c = r
+    mao = (3 * math.cos(o) + 2 * math.cos(o + c), 3 * math.sin(o) + 2 * math.sin(o + c))
+    print(alvo, "ombro %.0f°, cotovelo %.0f° -> mão em (%.2f, %.2f)" % (math.degrees(o), math.degrees(c), mao[0], mao[1]))
+```
+
+## Física e partículas
+
+Fumaça, faísca e chuva não se animam uma a uma. Cada partícula nasce com posição, velocidade e prazo de vida, e a cada quadro soma-se a gravidade. Mil regras simples viram fogo.
+
+```classificar Que técnica combina?
+Quadros-chave: o aceno do personagem; o menu que desliza
+Simulação: a pilha de caixas que cai; a bandeira ao vento
+Captura de movimento: um lutador com gestos de atleta; as expressões de uma atriz
+```
+
+## Independente da máquina
+
+Multiplique sempre pelo tempo do quadro: `x += velocidade * dt`. Sem o `dt`, o personagem corre o dobro em um monitor de 120 Hz. Já aconteceu em jogos famosos.
+
+?? Uma janela leva 1,2 segundo para abrir, com uma animação caprichada. Na demonstração, foi elogiada; um mês depois, os usuários reclamam. Por quê?
+== Ela é vista cinquenta vezes por dia: um minuto olhando a mesma coisa.
+== Em interfaces, fique entre 0,15 e 0,3 segundo, e respeite quem pediu ao sistema **menos movimento**.
+
+? Para que um movimento comece e termine devagar, altera-se
++ o parâmetro de tempo, com uma função de suavização
+- a cor do objeto
+- o número de vértices
+- a resolução da tela
+= A interpolação continua a mesma, com outro t.
+? A cinemática inversa calcula
++ os ângulos das juntas a partir da posição desejada da ponta
+- a posição da ponta a partir dos ângulos
+- a cor da pele
+- o peso do personagem
+= É usada em personagens e em braços de robô.
+? Multiplicar a velocidade pelo tempo do quadro garante
++ o mesmo movimento em máquinas rápidas e lentas
+- mais quadros por segundo
+- sombras melhores
+- texturas nítidas
+= Sem isso, a velocidade depende do monitor.
+
+# Programar a placa de vídeo: shaders @14
+Uma tela 4K tem 8 milhões de pixels, 60 vezes por segundo. São 500 milhões de contas por segundo, e em cada uma, dezenas de operações. O processador comum não dá conta. A placa de vídeo faz isso **sem suar**, desde que você pense do jeito dela.
+
+## Milhares de operários
+
+A CPU tem poucos núcleos muito espertos. A GPU tem **milhares** de unidades simples, todas fazendo a **mesma** conta em dados diferentes. Você escreve um programinha, o **shader**, e ele roda uma vez para cada vértice ou cada pixel, tudo ao mesmo tempo.
+
+A consequência muda a cabeça: um pixel **não pode** perguntar a cor do vizinho que está sendo calculado agora. Ele sabe apenas onde está.
+
+```ordenar texto O caminho de um triângulo na GPU
+Vértices saem da memória
+Shader de vértice: põe cada um no lugar da tela
+Montagem: três vértices viram um triângulo
+Rasterização: descobrir que pixels ele cobre
+Shader de fragmento: a cor de cada pixel
+Teste de profundidade: ficou atrás de algo? Descarta
+```
+
+## Pensar em função
+
+Um shader de fragmento é uma função de (x, y) para uma cor. Em GLSL, a linguagem do WebGL:
+
+```glsl
+precision mediump float;
+uniform vec2 tela;
+uniform float tempo;
+void main() {
+  vec2 p = (gl_FragCoord.xy * 2.0 - tela) / tela.y;
+  float d = length(p) - 0.5 - 0.1 * sin(tempo);
+  gl_FragColor = vec4(vec3(smoothstep(0.02, 0.0, d)), 1.0);
+}
+```
+
+Um círculo que respira. Não há "desenhar círculo": cada pixel pergunta a **distância** até a borda e escolhe a cor. Dá para experimentar a ideia em Python:
+
+```python rodar
+import math
+def circulo(x, y, cx, cy, r): return math.hypot(x - cx, y - cy) - r if hasattr(math, "hypot") else math.sqrt((x - cx) ** 2 + (y - cy) ** 2) - r
+def caixa(x, y, cx, cy, l, a): return max(abs(x - cx) - l, abs(y - cy) - a)
+def cena(x, y):
+    corpo = caixa(x, y, 0, 0, 0.75, 0.45)
+    olhos = min(circulo(x, y, -0.32, 0.12, 0.13), circulo(x, y, 0.32, 0.12, 0.13))
+    boca = caixa(x, y, 0, -0.22, 0.3, 0.05)
+    return max(corpo, -olhos, -boca)                  # tirar uma forma da outra
+for l in range(14):
+    y = 0.75 - l * 1.5 / 13
+    print("".join("#" if cena(-1.2 + c * 2.4 / 59, y) < 0 else "." for c in range(60)))
+```
+
+União é `min`, interseção é `max`, e recortar é `max(a, -b)`. Com **funções de distância** se fazem cenas inteiras, sem um triângulo.
+
+## Dados que chegam
+
+```ligar O tipo de variável e quem a preenche
+attribute = muda a cada vértice: posição, cor
+uniform = igual para todos no quadro: tempo, câmera
+varying = sai do vértice e chega interpolado ao pixel
+textura = uma imagem que o shader pode consultar
+```
+
+## O que a deixa lenta
+
+Conversar com a CPU é caro: cada troca de material é um **pedido de desenho**. Mil objetos iguais? Mande uma vez, com **instâncias**. Um `if` em que vizinhos seguem caminhos diferentes também custa: muitas vezes, a GPU executa os **dois** lados.
+
+```classificar Bom para a GPU?
+Sim: a mesma conta em milhões de pixels; multiplicar matrizes enormes; desfocar uma imagem
+Não: percorrer uma lista encadeada; esperar o usuário digitar; um cálculo em que cada passo depende do anterior
+```
+
+A segunda coisa da primeira linha explica o presente: treinar redes neurais é multiplicar matrizes. As placas feitas para jogos viraram o motor da inteligência artificial.
+
+?? Um efeito de desfoque lê 81 vizinhos (9 × 9) por pixel e está lento. Como fazer com 18?
+== Desfoque primeiro só na horizontal (9 leituras) e depois só na vertical (9). O resultado é igual.
+== Funciona porque a gaussiana é **separável**. É uma das otimizações mais usadas em gráficos.
+
+? Um shader de fragmento é executado
++ uma vez para cada pixel coberto
+- uma vez por programa
+- só no começo do jogo
+- uma vez por textura
+= Muitas execuções acontecem ao mesmo tempo.
+? A GPU é rápida em tarefas que
++ repetem a mesma conta em muitos dados independentes
+- têm muitos passos dependentes
+- esperam por um disco
+- usam só texto
+= É o paralelismo de dados.
+? Para recortar a forma B de dentro da forma A com funções de distância, usa-se
++ max(a, −b)
+- min(a, b)
+- a + b
+- a × b
+= O ponto precisa estar dentro de A e fora de B.
 
 # Projeto: um visualizador 3D
 > Modelos 3D, Pipeline, Renderização, Iluminação
@@ -1256,7 +1544,7 @@ Leia de novo sabendo o que há por baixo. `PerspectiveCamera` monta a matriz de 
 + geometria e material
 - câmera e luz
 - som e imagem
-- dois shaders iguais
+- dois shaders iguais e uma luz
 = A geometria dá a forma, e o material diz como ela reage à luz.
 ? Para poupar bateria em um visualizador 3D, é bom
 + desenhar um novo quadro só quando algo mudar

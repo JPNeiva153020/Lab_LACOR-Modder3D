@@ -4,7 +4,8 @@ import { topicsOf } from '../apps/web/src/estudos/bank/index.js';
 import { SUBJECTS } from '../apps/web/src/estudos/bank/subjects.js';
 import { medals, tracks } from '../apps/web/src/estudos/awards.js';
 import { EMPTY, NOTHING, bestStreak, lastDays, merge, streak, withAnswer, type Study } from '../apps/web/src/estudos/data.js';
-import { ALL_LANGS, ALL_SUBJECTS, FULL, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, examTag, examTitle, fromCode, modelOf, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../apps/web/src/estudos/exam.js';
+import { ALL_LANGS, ALL_SUBJECTS, FULL, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, ENADE, DAILY, ofPeriod, examTag, examTitle, fromCode, modelOf, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../apps/web/src/estudos/exam.js';
+import { DEGREES, DEGREE_IDS, subjectsOf } from '../apps/web/src/estudos/bank/grades.js';
 import { ESSAYS } from '../apps/web/src/estudos/bank/discursivas.js';
 import { OUTLINE } from '../apps/web/src/estudos/lessons/outline.js';
 import { QUIZ_SIZE, lessonQuiz } from '../apps/web/src/estudos/lessons/quiz.js';
@@ -18,11 +19,11 @@ describe('conferência da aula', () => {
   });
   it('tem três questões da aula e duas do assunto, sem repetir', () => {
     for (const s of SUBJECTS)
-      OUTLINE[s.id].forEach(({ title }, i) => {
+      OUTLINE[s.id].forEach(({ id, title }, i) => {
         for (let turn = 0; turn < 3; turn++) {
-          const list = lessonQuiz(s.id, i + 1, turn * 7919 + i);
-          expect(new Set(list.map((q) => q.id)).size, `${s.id}:${i + 1}`).toBe(list.length);
-          expect(list.length, `${s.id}:${i + 1}`).toBeGreaterThanOrEqual(i ? QUIZ_SIZE : 3);
+          const list = lessonQuiz(s.id, id, turn * 7919 + i);
+          expect(new Set(list.map((q) => q.id)).size, `${s.id}:${id}`).toBe(list.length);
+          expect(list.length, `${s.id}:${id}`).toBeGreaterThanOrEqual(i ? QUIZ_SIZE : 3);
           expect(list.filter((q) => q.topic === title).length).toBeGreaterThanOrEqual(3);
           expect(list.every((q) => q.subject === s.id)).toBe(true);
         }
@@ -52,9 +53,9 @@ describe('estudo guardado', () => {
     expect(lastDays(days, 3, '2027-01-01').map((d) => d.total)).toEqual([1, 1, 1]);
   });
   it('sugere a próxima aula da matéria começada e a matéria mais fraca', () => {
-    expect(nextLesson(EMPTY)).toMatchObject({ subject: { id: 'algoritmos' }, n: 1 });
+    expect(nextLesson(EMPTY)).toMatchObject({ subject: { id: 'algoritmos' }, lesson: { id: 1 } });
     const study: Study = { ...EMPTY, done: [{ kind: 'aula', item: 'redes:1', score: null, at: '2027-01-01' }], answers: [{ subject: 'so', level: 1, hits: 2, total: 9 }, { subject: 'redes', level: 1, hits: 8, total: 9 }] };
-    expect(nextLesson(study)).toMatchObject({ subject: { id: 'redes' }, n: 2 });
+    expect(nextLesson(study)).toMatchObject({ subject: { id: 'redes' }, lesson: { id: 2 } });
     expect(weakest(study)?.id).toBe('so');
     expect(progressOf(study, 'redes')).toBeCloseTo(1 / OUTLINE.redes.length / 2 + 0.25);
   });
@@ -69,7 +70,7 @@ describe('medalhas e certificados', () => {
       answers: SUBJECTS.flatMap((s) => [{ subject: s.id, level: 3, hits: 100, total: 100 }]),
       days: Array.from({ length: 60 }, (_, i) => day(new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), 50)),
       done: [
-        ...done('aula', SUBJECTS.flatMap((s) => OUTLINE[s.id].map((_, i) => `${s.id}:${i + 1}`))),
+        ...done('aula', SUBJECTS.flatMap((s) => OUTLINE[s.id].map((l) => `${s.id}:${l.id}`))),
         ...done('codigo', ALL_LANGS.flatMap((l) => range(15).map((i) => `e${i}:${l}`))),
         ...done('projeto', range(100)),
         ...done('missao', range(5)),
@@ -101,11 +102,17 @@ describe('simulados', () => {
   it('a prova que vale certificado não encolhe mudando o endereço', () => {
     expect(fromCode(toCode({ ...FULL(7), count: 1, minutes: 0 }))).toEqual(FULL(7));
     expect(fromCode(toCode({ ...OF_SUBJECT('ia', 7), count: 1 }))).toEqual(OF_SUBJECT('ia', 7));
-    expect(new Set(buildExam(FULL(7)).map((q) => q.subject)).size).toBe(ALL_SUBJECTS.length);
+    expect(new Set(buildExam(FULL(7)).map((q) => q.subject)).size).toBe(Math.min(40, ALL_SUBJECTS.length));
+    for (const id of DEGREE_IDS) {
+      const c = FULL(7, id);
+      expect(fromCode(toCode({ ...c, count: 1 }))).toEqual(c);
+      expect(new Set(buildExam(c).map((q) => q.subject))).toEqual(new Set(subjectsOf(id)));
+      expect(buildExam(c)).toHaveLength(40);
+    }
   });
   it('cada formato volta igual pelo link e monta a prova prometida', () => {
     const wrong = buildExam(preset({ count: 6, minutes: 0 }, 5)).map((q) => q.id);
-    const all = [ofModel('enade', 9), ofModel('poscomp', 9), ofModel('vidas', 9), ofModel('escrita', 9, { count: 3, minutes: 60 }), ofModel('erros', 9, { minutes: 0, count: 6, ids: wrong }), ...(['programar', 'redes'] as const).map((a) => ofArea(a, 9)), ...[1, 2, 3, 4].map((y) => ofYear(y, 9)), ...ALL_LANGS.map((l) => ofModel('leitura', 9, { count: 10, minutes: 20, langs: [l] }))];
+    const all = [...DEGREE_IDS.map((id) => ENADE(id, 9)), ...DEGREE_IDS.flatMap((id) => DEGREES[id].periods.map((_, i) => ofPeriod(id, i + 1, 9))), DAILY('2027-01-05', null), DAILY('2027-01-05', 'si'), ofModel('poscomp', 9), ofModel('vidas', 9), ofModel('escrita', 9, { count: 3, minutes: 60 }), ofModel('erros', 9, { minutes: 0, count: 6, ids: wrong }), ...(['programar', 'redes'] as const).map((a) => ofArea(a, 9)), ...[1, 2, 3, 4].map((y) => ofYear(y, 9)), ...ALL_LANGS.map((l) => ofModel('leitura', 9, { count: 10, minutes: 20, langs: [l] }))];
     for (const c of all) {
       const name = examTitle(c);
       expect(fromCode(toCode(c)), name).toEqual(c);
@@ -113,7 +120,9 @@ describe('simulados', () => {
       expect(list.length + buildEssays(c).length, name).toBe(c.count + Number(c.model === 'enade'));
       expect(new Set(list.map((q) => q.id)).size, name).toBe(list.length);
     }
-    expect(new Set(all.slice(0, 11).map(examTitle)).size).toBe(11);
+    expect(DEGREE_IDS.map((id) => examTitle(ENADE(id, 1)))).toEqual(['ENADE de Computação', 'ENADE de Sistemas de Informação', 'ENADE de ADS']);
+    expect(DAILY('2027-01-05', 'cc')).toEqual(DAILY('2027-01-05', 'cc'));
+    expect(DAILY('2027-01-05', 'cc').seed).not.toBe(DAILY('2027-01-06', 'cc').seed);
     const pos = buildExam(ofModel('poscomp', 9));
     let from = 0;
     for (const [, count, subjects] of POSCOMP) {

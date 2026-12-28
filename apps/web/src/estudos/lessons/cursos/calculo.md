@@ -633,7 +633,7 @@ Abaixo do eixo, a área conta **negativa**. A integral de sen x de 0 a 2π é ze
 + Derivação e integração, como operações inversas
 - Limites e sequências
 - Áreas e volumes
-- Funções pares e ímpares, por meio de simetrias
+- Funções pares e ímpares, por meio de suas simetrias
 = Para calcular a área exata, basta uma primitiva e uma subtração.
 ? A integral da velocidade de um carro entre dois instantes dá
 + o deslocamento
@@ -754,12 +754,12 @@ A área pode ser finita mesmo com largura infinita. ∫ de 1 a ∞ de 1/x² dx =
 + Derivando-a e comparando com a função original
 - Integrando de novo
 - Trocando x por zero
-- Somando a constante C e testando se dá zero
+- Somando a constante C e testando se o resultado dá zero
 = Derivar é mecânico, e tem de devolver a função de partida.
 ? Por que usar Monte Carlo em integrais de muitas dimensões?
 + O erro não depende do número de dimensões
 - Dá sempre a resposta exata
-- É o método mais preciso em uma dimensão
+- É o método mais preciso em uma única dimensão
 - Não usa números aleatórios
 = Dividir em grade cresce exponencialmente com as dimensões. O sorteio não sofre com isso.
 
@@ -864,7 +864,7 @@ Em vez de potências, some senos e cossenos. Qualquer som, imagem ou sinal pode 
 + Calcular funções como seno e exponencial com somas e multiplicações
 - Ordenar números
 - Desenhar gráficos
-- Guardar números inteiros muito grandes sem perder nenhum algarismo
+- Guardar números inteiros muito grandes sem perder nenhum dos algarismos
 = Polinômios só precisam das operações que o processador faz diretamente.
 
 # Várias variáveis e o gradiente
@@ -1089,3 +1089,271 @@ O P reage, o I elimina o desvio teimoso, o D freia antes de passar do ponto. Voc
 - o dobro do erro atual
 - a distância até o destino
 = Se o erro está diminuindo depressa, ela reduz a correção e evita passar do ponto.
+
+# Quando duas coisas mudam juntas @11
+Um balão enche a 10 cm³ por segundo. O **raio** cresce a que velocidade? Rápido no começo e cada vez mais devagar, embora o ar entre sempre igual. Você já viu isso acontecer. Agora dá para calcular.
+
+## Taxas relacionadas
+
+As duas grandezas dependem do **tempo** e estão ligadas por uma fórmula. Derive a fórmula inteira em relação ao tempo, com a regra da cadeia:
+
+$ V = (4/3)·π·r³
+$ dV/dt = 4·π·r² · dr/dt
+
+```passos O balão com raio de 5 cm
+dV/dt = 10 e queremos dr/dt
+> O que se sabe e o que se quer.
+---
+10 = 4·π·5² · dr/dt
+> Só agora se põe o valor de r. Antes de derivar, r é variável.
+---
+dr/dt = 10 ÷ (100·π) ≈ 0,032 cm/s
+> Menos de meio milímetro por segundo.
+```
+
+O erro clássico está no segundo comentário. Quem substitui r = 5 **antes** de derivar transforma r em constante, e a derivada dá zero.
+
+```python rodar
+import math
+V, r_antes = 0.0, 0.0
+print("segundo  raio   crescimento medido   pela derivada")
+for s in range(1, 101):
+    V += 10
+    r = (3 * V / (4 * math.pi)) ** (1 / 3)
+    if s in (1, 5, 20, 52, 100):
+        print("%6d %6.2f  %10.4f cm/s %14.4f" % (s, r, r - r_antes, 10 / (4 * math.pi * r * r)))
+    r_antes = r
+```
+
+A medida, com passos de um segundo, e a derivada concordam cada vez melhor. No primeiro segundo, diferem muito, porque ali a taxa muda depressa demais para um passo tão grande.
+
+## Derivação implícita
+
+Às vezes não dá (ou não compensa) isolar y. Em um círculo, x² + y² = 25. Derive os dois lados, lembrando que y depende de x:
+
+$ 2x + 2y·y′ = 0 → y′ = −x ÷ y
+
+No ponto (3, 4), a inclinação é −3/4. O raio até ali tem inclinação 4/3. O produto é −1: **perpendiculares**, como toda tangente de círculo.
+
+```ordenar texto O roteiro para taxas relacionadas
+Desenhar e dar nome ao que varia
+Escrever o que se sabe e o que se quer, como derivadas
+Achar a fórmula que liga as grandezas
+Derivar os dois lados em relação ao tempo
+Substituir os valores daquele instante
+Resolver e conferir o sinal e a unidade
+```
+
+## Na robótica
+
+Um braço com um segmento de 30 cm gira a 2 radianos por segundo. A ponta está na altura y = 30·sen(θ), então sobe a 30·cos(θ)·2. Deitado (θ = 0), 60 cm/s. Em pé (θ = 90°), **zero**: ela só anda para o lado. Para uma ponta subir com velocidade constante, o motor teria de acelerar sem limite perto do topo. Os engenheiros chamam isso de **singularidade**, e o robô precisa evitá-la.
+
+```classificar Que sinal tem a taxa?
+Positiva: o raio de um balão enchendo; a distância até um carro que se afasta
+Negativa: a altura da água em um tanque vazando; a distância até a linha de chegada
+Zero: a altura da ponta do braço no ponto mais alto; o volume de um balão bem fechado
+```
+
+?? Uma escada de 5 m escorrega. O pé se afasta a 1 m/s. O topo desce com velocidade constante?
+== Não. De x² + y² = 25 sai dy/dt = −(x/y)·1. Com o pé a 3 m, 0,75 m/s; a 4 m, 1,33 m/s.
+== Perto do chão, y tende a zero, e a fórmula dispara. Na vida real, a escada se solta da parede antes.
+
+? Em um problema de taxas relacionadas, os valores do instante devem ser substituídos
++ depois de derivar
+- antes de derivar
+- nunca
+- só no sistema métrico
+= Antes de derivar, as grandezas ainda são variáveis.
+? Para x² + y² = 25, a derivada y′ no ponto (4, 3) é
++ −4/3
+- 4/3
+- 3/4
+- −3/4
+= y′ = −x/y.
+? Um cubo cresce com a aresta a aumentando a 2 cm/s. Quando a = 3, o volume cresce a
++ 54 cm³/s
+- 6 cm³/s
+- 27 cm³/s
+- 18 cm³/s
+= dV/dt = 3a²·da/dt = 3 × 9 × 2.
+
+# Áreas, volumes e médias @12
+A integral mede a área embaixo de uma curva. E entre duas curvas? E o volume de uma garrafa? E a temperatura **média** de um dia? É sempre a mesma ideia: fatiar, somar, deixar as fatias finas.
+
+## Entre duas curvas
+
+Cada fatia tem altura "de cima menos de baixo":
+
+$ área = ∫ (f(x) − g(x)) dx
+
+Entre y = x e y = x², de 0 a 1: ∫(x − x²) dx = 1/2 − 1/3 = **1/6**. Os limites são os pontos em que as curvas se cruzam. Se elas trocarem de posição no meio, divida em pedaços.
+
+## Volumes de revolução
+
+Gire a curva em torno do eixo x. Cada fatia vira um **disco** de raio f(x):
+
+$ V = π·∫ f(x)² dx
+
+É assim que se calcula uma peça feita no torno, ou um copo na impressora 3D:
+
+```python rodar
+import math
+def integral(f, a, b, n=2000):
+    h = (b - a) / n
+    return sum(f(a + (k + 0.5) * h) for k in range(n)) * h
+cone = integral(lambda x: math.pi * (x / 2) ** 2, 0, 6)
+print("cone de raio 3 e altura 6: %.3f, pela fórmula %.3f" % (cone, math.pi * 9 * 6 / 3))
+copo = lambda x: 3 + 0.8 * math.sin(x / 2)
+fora = integral(lambda x: math.pi * copo(x) ** 2, 0, 12)
+dentro = integral(lambda x: math.pi * (copo(x) - 0.2) ** 2, 0.2, 12)
+print("copo ondulado: cabe %.0f ml e gasta %.0f cm³ de plástico" % (dentro, fora - dentro))
+```
+
+O programa de fatiamento da impressora faz exatamente isso, camada por camada, para dizer quantos gramas vai usar.
+
+## Valor médio
+
+$ média = (1 ÷ (b − a)) · ∫ f(x) dx
+
+É a altura do retângulo com a **mesma área**. Serve quando a grandeza muda o tempo todo:
+
+```python rodar
+import math
+potencia = lambda h: 120 + 80 * math.sin((h - 6) * math.pi / 12) if 6 <= h <= 18 else 120
+def media(f, a, b, n=2400):
+    return sum(f(a + (k + 0.5) * (b - a) / n) for k in range(n)) / n
+m = media(potencia, 0, 24)
+print("potência média: %.1f W" % m)
+print("energia no dia: %.2f kWh" % (m * 24 / 1000))
+print("quem medisse só ao meio-dia diria %.0f W" % potencia(12))
+```
+
+A conta de luz é uma integral: potência somada ao longo do tempo.
+
+```ligar O que se obtém ao integrar?
+velocidade no tempo = distância percorrida
+potência no tempo = energia gasta
+vazão no tempo = volume que passou
+força ao longo do caminho = trabalho
+```
+
+Repare no padrão das unidades: watt vezes hora, metro por segundo vezes segundo. A integral **multiplica** as unidades dos eixos, e isso é uma ótima forma de conferir se você montou a conta certa.
+
+## Trabalho com força variável
+
+Uma mola pede F = k·x. Esticar de 0 até d gasta ∫ k·x dx = **k·d²/2**. Puxar o dobro gasta **quatro** vezes mais energia.
+
+```classificar Integral ou derivada?
+Integral: quanta água encheu o tanque, sabendo a vazão; a distância, com o gráfico da velocidade; o plástico de um copo
+Derivada: a que velocidade o tanque enche agora; a aceleração no segundo 3; a inclinação da rampa em um ponto
+```
+
+?? A velocidade de um robô foi 0,5 m/s por 4 s e depois 1,5 m/s por 1 s. A velocidade média é 1 m/s?
+== Não. A distância é 2 + 1,5 = 3,5 m em 5 s: **0,7 m/s**.
+== A média entre 0,5 e 1,5 ignora por quanto tempo cada uma durou. A integral não ignora.
+
+? A área entre y = 4 e y = x², de −2 a 2, é
++ 32/3
+- 16
+- 8
+- 16/3
+= ∫(4 − x²) dx = 16 − 16/3.
+? Girando y = 2 em torno do eixo x, de 0 a 5, o volume é
++ 20π
+- 10π
+- 4π
+- 100π
+= π·2²·5, um cilindro.
+? Integrar a potência ao longo do tempo dá
++ a energia
+- a corrente
+- a velocidade
+- a temperatura
+= Watt vezes hora: é o que a conta de luz cobra.
+
+# Fourier: toda onda é soma de ondas @13
+Toque um acorde no violão. Seu ouvido separa as notas. O microfone só recebeu **uma** curva tremida. Como o cérebro sabe? A matemática que responde a isso está no MP3, no JPEG, no Wi-Fi e no exame de ressonância.
+
+## A afirmação ousada
+
+Em 1807, Joseph Fourier disse que **qualquer** sinal periódico é uma soma de senos e cossenos. Os colegas duvidaram: como somar curvas lisas e obter uma onda **quadrada**, cheia de quinas?
+
+$ quadrada(t) = (4/π)·(sen t + sen 3t ÷ 3 + sen 5t ÷ 5 + …)
+
+```python rodar
+import math
+def soma(t, n): return 4 / math.pi * sum(math.sin(k * t) / k for k in range(1, 2 * n, 2))
+for n in [1, 3, 20]:
+    print("com", n, "termo" if n == 1 else "termos")
+    for linha in [1.2, 0.8, 0.4, 0, -0.4, -0.8, -1.2]:
+        print("".join("*" if abs(soma(x * 2 * math.pi / 56, n) - linha) < 0.2 else " " for x in range(57)))
+```
+
+Quanto mais termos, mais quadrada. Sobra um repique nas quinas, que nunca some de todo: o **fenômeno de Gibbs**. Em imagens JPEG muito comprimidas, é aquele borrão em volta das letras.
+
+## Achar a receita
+
+Quanto da frequência f há no sinal? Multiplique pela onda dessa frequência e **integre**. Se o sinal não tem nada dela, os positivos e negativos se cancelam, e dá zero. É o produto escalar da álgebra linear, com ondas no lugar de setas.
+
+```python rodar
+import math
+N = 200                                     # um segundo de som, 200 amostras
+sinal = [3 * math.sin(2 * math.pi * 5 * t / N) + 1.5 * math.sin(2 * math.pi * 12 * t / N) + 0.5 * math.cos(2 * math.pi * 30 * t / N) for t in range(N)]
+def forca(f):
+    s = sum(v * math.sin(2 * math.pi * f * t / N) for t, v in enumerate(sinal))
+    c = sum(v * math.cos(2 * math.pi * f * t / N) for t, v in enumerate(sinal))
+    return 2 / N * math.sqrt(s * s + c * c)
+for f in range(1, 41):
+    a = forca(f)
+    if a > 0.01: print("%2d Hz  %.2f %s" % (f, a, "#" * int(a * 12)))
+```
+
+A máquina recebeu 200 números embaralhados e devolveu as três notas, com o volume de cada uma.
+
+Feita assim, a conta custa N². A **FFT**, publicada por Cooley e Tukey em 1965, custa N·log N. Com um milhão de amostras, é a diferença entre um dia e um segundo, e foi o que tornou possível o som e o vídeo digitais.
+
+## O que se ganha
+
+No mundo das frequências, coisas difíceis ficam fáceis:
+
+```ligar Junte a tarefa ao que se faz com as frequências
+tirar o chiado da gravação = apagar as mais agudas
+comprimir uma foto = guardar as fortes e esquecer as fracas
+afinar um instrumento = achar a mais forte
+descobrir um rolamento gasto = procurar uma vibração que não havia
+```
+
+```ordenar texto Como um MP3 fica pequeno
+Cortar o som em pedacinhos de milissegundos
+Descobrir as frequências de cada pedaço
+Descartar as que o ouvido não percebe
+Guardar as outras com menos precisão
+Compactar o que sobrou
+```
+
+## A regra das duas amostras
+
+Para registrar uma frequência, é preciso medir **mais de duas vezes** por ciclo (Nyquist). Ouvimos até uns 20 mil Hz, e o CD grava 44.100 vezes por segundo. Amostrar menos cria frequências fantasmas, o *aliasing*: é por isso que rodas parecem girar para trás em filmes.
+
+?? O sensor do robô é lido 100 vezes por segundo, e o motor vibra a 90 Hz. No gráfico, aparece uma ondulação de 10 Hz. De onde vem?
+== É a vibração de 90 Hz disfarçada: 100 − 90 = 10. A leitura é lenta demais.
+== Leia mais rápido, ou ponha um filtro **antes** de ler. Depois, não há como separar.
+
+? A ideia central de Fourier é que um sinal periódico pode ser escrito como
++ soma de senos e cossenos
+- produto de retas
+- uma única parábola
+- sequência de números primos
+= Cada frequência entra com o seu peso.
+? Para registrar bem um som de 5.000 Hz, a taxa de amostragem deve ser
++ maior que 10.000 por segundo
+- de 5.000 por segundo
+- de 100 por segundo
+- de 2.500 por segundo
+= É preciso mais que o dobro da frequência.
+? A FFT ficou famosa por
++ fazer a mesma análise com muito menos contas
+- ser mais exata que a teoria
+- funcionar só com música
+- dispensar computadores
+= De N² para N·log N.

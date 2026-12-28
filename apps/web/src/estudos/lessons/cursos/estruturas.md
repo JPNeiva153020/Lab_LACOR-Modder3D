@@ -457,7 +457,7 @@ A fila também está por trás de um dos algoritmos mais úteis que existem, a b
 + Descartar as leituras mais antigas
 - Recusar as leituras novas
 - Aumentar a fila sem limite
-- Parar o robô até a fila esvaziar
+- Parar o robô até a fila esvaziar por inteiro
 = Para decidir o movimento, importa o estado de agora. Uma leitura velha pode levar a uma decisão errada.
 ? Qual é a diferença entre usar pop(0) numa lista e popleft() num deque do Python?
 + pop(0) move todos os itens; popleft() não move nenhum
@@ -1225,5 +1225,309 @@ Guarde a lição: estruturas se combinam. Quando nenhuma atende sozinha, duas si
 + O(n²); trocar a lista por um conjunto
 - O(n); não há o que melhorar
 - O(log n); ordenar a lista antes
-- O(n²); trocar a lista por uma pilha
+- O(n²); trocar a lista toda por uma pilha
 = Cada in percorre a lista. Num conjunto, a consulta custa O(1) em média, e o total cai para O(n).
+
+# Trie: a árvore das palavras @11
+Você digita "prog" e o celular oferece "programa", "progresso", "programação". Ele não percorreu o dicionário inteiro. Andou quatro passos em uma árvore em que cada galho é uma **letra**.
+
+## Como é
+
+Na **trie** (de *retrieval*, recuperação), a palavra não está em um nó: ela é o **caminho** da raiz até ele. "casa" e "caso" dividem c-a-s e só se separam no fim. Uma marca diz "aqui termina uma palavra", para que "cas" não seja confundido com uma.
+
+```python rodar
+class Trie:
+    def __init__(self): self.raiz = {}
+    def inserir(self, palavra):
+        no = self.raiz
+        for letra in palavra: no = no.setdefault(letra, {})
+        no["$"] = True
+    def descer(self, prefixo):
+        no = self.raiz
+        for letra in prefixo:
+            if letra not in no: return None
+            no = no[letra]
+        return no
+    def completar(self, prefixo):
+        achadas, pilha = [], [(self.descer(prefixo), prefixo)]
+        while pilha:
+            no, texto = pilha.pop()
+            if no is None: continue
+            for letra in sorted(no, reverse=True):
+                if letra == "$": achadas.append(texto)
+                else: pilha.append((no[letra], texto + letra))
+        return achadas
+t = Trie()
+for p in "robo robotica roda rodar motor motorista sensor sensato rota".split(): t.inserir(p)
+print("rob ->", t.completar("rob"))
+print("ro  ->", t.completar("ro"))
+print("sen ->", t.completar("sen"))
+print("xyz ->", t.completar("xyz"))
+```
+
+O custo de achar depende do **tamanho da palavra**, e não da quantidade de palavras. Dez letras são dez passos, com mil ou dez milhões guardadas.
+
+## Comparar com as outras
+
+```classificar Que estrutura escolher?
+Trie: completar o que a pessoa digita; achar o prefixo mais longo que serve; todas as palavras que começam com "pre"
+Hash: saber se a palavra exata existe; contar quantas vezes cada uma aparece
+Árvore de busca: listar em ordem os valores entre 10 e 20; achar o próximo valor maior
+```
+
+O preço da trie é a **memória**: um nó por letra. A versão comprimida (*radix tree*) junta em um só os trechos sem bifurcação: "sens" vira um galho único. Com vocabulários grandes, em que a maior parte das palavras tem finais solitários, a economia é enorme.
+
+## Os roteadores usam
+
+Cada pacote que passa por um roteador precisa achar a rota cujo prefixo **mais longo** combina com o endereço. É uma trie de bits:
+
+```python rodar
+rotas = {"11000000": "saída A (geral)", "1100000010101000": "saída B (rede interna)", "110000001010100000000001": "saída C (laboratório)"}
+def rota(bits):
+    melhor = "saída padrão"
+    for n in range(1, len(bits) + 1):
+        if bits[:n] in rotas: melhor = rotas[bits[:n]]
+    return melhor
+def bits(ip): return "".join("{:08b}".format(int(p)) for p in ip.split("."))
+for ip in ["192.168.1.20", "192.168.7.3", "192.0.2.1", "8.8.8.8"]:
+    print(ip + " " * (15 - len(ip)), rota(bits(ip)))
+```
+
+## Remover
+
+Apague a marca de fim. Depois, volte apagando os nós que ficaram sem filhos e sem marca. Ao remover "robotica", os nós de "robo" continuam, porque ali ainda termina outra palavra.
+
+```ordenar texto Inserir "roda" em uma trie que já tem "robo"
+Começar na raiz
+Descer por r, que já existe
+Descer por o, que já existe
+Criar o nó d, que não existia
+Criar o nó a
+Marcar o fim da palavra
+```
+
+?? Um corretor precisa aceitar um erro: "robp" deveria achar "robo". Como a trie ajuda?
+== Percorra guardando quantos erros já cometeu. Se passou do limite, abandone o galho **inteiro** de uma vez.
+== É muito melhor que comparar com cada palavra, porque milhares são descartadas no primeiro desvio.
+
+? Em uma trie, buscar uma palavra custa proporcionalmente
++ ao tamanho da palavra
+- ao número de palavras guardadas
+- ao quadrado das letras
+- à ordem alfabética
+= Anda-se uma letra por vez.
+? A marca de fim de palavra existe para
++ distinguir palavras guardadas de simples prefixos
+- economizar memória
+- ordenar as letras
+- apagar nós
+= "rob" é caminho, mas não foi guardada como palavra.
+? A operação em que a trie se destaca é
++ encontrar tudo que começa com um prefixo
+- somar números
+- achar o menor elemento
+- inverter uma lista
+= Basta descer pelo prefixo e percorrer o que há abaixo.
+
+# União e busca: quem está com quem @12
+Mil computadores, cabos sendo ligados um a um. A toda hora perguntam: "o 12 e o 857 já estão na mesma rede?". Percorrer o grafo a cada pergunta é lento. Existe uma estrutura de **duas linhas** que responde quase na hora.
+
+## Representantes
+
+Cada grupo tem um **chefe**. Dois elementos estão juntos se têm o mesmo chefe. Guarda-se só um vetor: `pai[x]`. O chefe é quem é pai de si mesmo.
+
+- **buscar(x):** suba de pai em pai até o chefe.
+- **unir(a, b):** o chefe de um passa a ter como pai o chefe do outro.
+
+```python rodar
+class Grupos:
+    def __init__(self, n):
+        self.pai, self.tam, self.quantos = list(range(n)), [1] * n, n
+    def buscar(self, x):
+        while self.pai[x] != x:
+            self.pai[x] = self.pai[self.pai[x]]          # encurta o caminho enquanto sobe
+            x = self.pai[x]
+        return x
+    def unir(self, a, b):
+        a, b = self.buscar(a), self.buscar(b)
+        if a == b: return False
+        if self.tam[a] < self.tam[b]: a, b = b, a        # o menor entra no maior
+        self.pai[b] = a
+        self.tam[a] += self.tam[b]
+        self.quantos -= 1
+        return True
+g = Grupos(8)
+for a, b in [(0, 1), (2, 3), (1, 3), (4, 5), (0, 2)]:
+    print("ligar", a, b, "->", "uniu" if g.unir(a, b) else "já estavam juntos", "| grupos:", g.quantos)
+print("0 e 3 juntos?", g.buscar(0) == g.buscar(3), "| 0 e 4 juntos?", g.buscar(0) == g.buscar(4))
+```
+
+## Os dois truques
+
+Sem cuidado, a árvore vira uma fila comprida. Duas ideias pequenas resolvem:
+
+- **União por tamanho:** a árvore menor entra embaixo da maior.
+- **Compressão de caminho:** ao subir, aponte os nós para mais perto do chefe.
+
+Juntas, o custo por operação fica proporcional ao inverso da função de Ackermann, que não passa de **4** para qualquer quantidade que caiba no universo. Na prática, constante.
+
+## Para que serve
+
+```ligar O problema e quem são os grupos
+árvore geradora mínima (Kruskal) = pedaços de rede já ligados
+pintar com o balde = pontos vizinhos da mesma cor
+amigos de amigos = pessoas ligadas por alguma corrente
+labirinto gerado ao acaso = salas que já se alcançam
+```
+
+Um labirinto perfeito sai em poucas linhas: derrube paredes ao acaso, **só** se elas separam grupos diferentes. No fim, há exatamente um caminho entre quaisquer dois pontos.
+
+```python rodar
+import random
+random.seed(12)
+L, C = 6, 14
+pai = list(range(L * C))
+def chefe(x):
+    while pai[x] != x: x = pai[x]
+    return x
+paredes = [(l * C + c, l * C + c + 1) for l in range(L) for c in range(C - 1)] + [(l * C + c, l * C + C + c) for l in range(L - 1) for c in range(C)]
+for i in range(len(paredes) - 1, 0, -1):
+    j = random.randint(0, i)
+    paredes[i], paredes[j] = paredes[j], paredes[i]
+abertas = set()
+for a, b in paredes:
+    if chefe(a) != chefe(b):
+        pai[chefe(a)] = chefe(b)
+        abertas.add((a, b))
+print("+" + "--+" * C)
+for l in range(L):
+    print("|" + "".join("  " + (" " if (l * C + c, l * C + c + 1) in abertas else "|") for c in range(C)))
+    print("+" + "".join(("  " if (l * C + c, l * C + C + c) in abertas else "--") + "+" for c in range(C)))
+```
+
+## O que ela não faz
+
+Ela só **junta**. Separar um grupo depois é difícil, porque a estrutura não guarda quais ligações existiam. E ela não diz **qual** é o caminho entre dois elementos: só que ele existe.
+
+```classificar A união e busca serve?
+Serve: descobrir se um cabo novo fecha um ciclo; contar grupos enquanto as ligações chegam; saber se dois pontos estão conectados
+Não serve: achar o caminho mais curto; tirar uma ligação e ver se continuam juntos; listar os vizinhos de um ponto
+```
+
+?? Em um jogo, pontes só **caem**, e é preciso saber se duas ilhas ainda se ligam. A estrutura não sabe separar. Há saída?
+== Se todas as quedas são conhecidas de antemão, percorra o tempo **de trás para a frente**: a queda vira uma união.
+== É um truque clássico: quando uma operação é difícil, veja se o problema ao contrário é fácil.
+
+? Dois elementos pertencem ao mesmo grupo quando
++ têm o mesmo representante
+- são números vizinhos
+- foram inseridos juntos na estrutura
+- têm o mesmo tamanho
+= Compara-se o resultado da busca dos dois.
+? A compressão de caminho
++ aproxima os nós do representante durante a busca
+- diminui o número de elementos
+- separa os grupos
+- ordena os elementos
+= As próximas buscas ficam mais curtas.
+? A união e busca NÃO permite, de forma simples,
++ separar um grupo que já foi unido
+- saber se dois elementos estão juntos
+- contar os grupos
+- juntar dois grupos
+= Ela não guarda por que os elementos foram unidos.
+
+# Respostas quase certas: filtro de Bloom @13
+Um navegador precisa conferir se um endereço está em uma lista de milhões de sites perigosos. Guardar a lista inteira no celular? Perguntar pela internet a cada página? Há uma terceira saída: uma estrutura minúscula que às vezes **se engana**, sempre para o mesmo lado.
+
+## A ideia de 1970
+
+Burton Bloom usou um vetor de bits, todos em zero, e algumas funções hash. Para **guardar** uma palavra, calcule os hashes e ligue aqueles bits. Para **consultar**, veja se estão todos ligados.
+
+- Algum está apagado? A palavra **com certeza** não está.
+- Todos ligados? **Provavelmente** está. Outras palavras podem ter ligado aqueles bits.
+
+Nunca há falso negativo. Esse é o trunfo.
+
+```python rodar
+import math
+class Bloom:
+    def __init__(self, bits, k): self.v, self.m, self.k = bytearray(bits // 8 + 1), bits, k
+    def posicoes(self, texto):
+        a, b = 2166136261, 5381
+        for c in texto:
+            a = ((a ^ ord(c)) * 16777619) & 0xFFFFFFFF
+            b = (b * 33 + ord(c)) & 0xFFFFFFFF
+        return [((a ^ (a >> 13)) + i * (b | 1)) % self.m for i in range(self.k)]
+    def guardar(self, t):
+        for p in self.posicoes(t): self.v[p // 8] |= 1 << p % 8
+    def talvez(self, t): return all(self.v[p // 8] >> p % 8 & 1 for p in self.posicoes(t))
+n = 1000
+for bits_por_item in [4, 8, 12]:
+    f = Bloom(n * bits_por_item, max(1, round(bits_por_item * 0.693)))
+    for i in range(n): f.guardar("perigoso%d.com" % i)
+    perdidos = sum(not f.talvez("perigoso%d.com" % i) for i in range(n))
+    enganos = sum(f.talvez("bom%d.org" % i) for i in range(3000))
+    print("%2d bits por item: %5d bytes, perdidos %d, alarmes falsos %.1f%%" % (bits_por_item, len(f.v), perdidos, enganos / 30))
+```
+
+Mil endereços de uns 15 letras ocupariam 15 mil bytes. O filtro usa mil, erra uns 2% e **nunca** deixa passar um perigoso.
+
+## Como se usa
+
+Ele fica **na frente** da consulta cara:
+
+```ordenar texto O navegador confere um endereço
+Calcular os hashes do endereço
+Olhar os bits no filtro local
+Se algum está apagado, abrir a página: não está na lista
+Se todos estão ligados, perguntar ao servidor
+Bloquear só se o servidor confirmar
+```
+
+98% das páginas boas nem geram uma pergunta. O engano custa só uma consulta a mais.
+
+Bancos de dados fazem igual: antes de ler um arquivo do disco, perguntam ao filtro se a chave **poderia** estar lá.
+
+## Não dá para apagar
+
+Desligar os bits de uma palavra poderia desligar os de outra. Existem variantes com **contadores** no lugar de bits, que ocupam mais.
+
+## Outras respostas aproximadas
+
+```ligar A estrutura e o que ela estima
+filtro de Bloom = se um item já foi visto
+HyperLogLog = quantos itens diferentes passaram
+Count-Min = quantas vezes cada item apareceu
+amostra de reservatório = um sorteio justo de uma fila sem fim
+```
+
+O HyperLogLog conta bilhões de visitantes distintos com 12 KB e uns 2% de erro. A contagem exata exigiria guardar todos.
+
+```classificar Pode aceitar uma resposta aproximada?
+Sim: quantas pessoas viram o vídeo; este artigo já foi recomendado a ela?; as palavras mais buscadas hoje
+Não: o saldo da conta; se o assento já foi vendido; a dose de um remédio
+```
+
+?? Um site usa o filtro para dizer "este nome de usuário já existe". Um engano aqui faz o quê?
+== Recusa um nome que está livre. É chato, mas não quebra nada.
+== Nunca aceita um repetido, porque não há falso negativo. Antes de escolher, pergunte sempre **para que lado** o erro cai.
+
+? Um filtro de Bloom pode responder errado dizendo que
++ um item está presente quando não está
+- um item está ausente quando está
+- a lista está vazia
+- o item é repetido duas vezes
+= Só existem falsos positivos.
+? Se um dos bits consultados está apagado, conclui-se que
++ o item com certeza não foi guardado
+- o item talvez esteja lá
+- o filtro está quebrado
+- é preciso apagar tudo
+= Guardar teria ligado todos os bits dele.
+? A principal vantagem dessas estruturas aproximadas é
++ usar muito menos memória, com erro conhecido
+- dar a resposta exata mais rápido
+- dispensar funções hash
+- permitir apagar itens com facilidade
+= Troca-se um pouco de certeza por muito espaço.

@@ -1,6 +1,6 @@
 import type { SubjectId } from './types.js';
 
-export type AreaId = 'programar' | 'matematica' | 'maquinas' | 'redes' | 'sistemas' | 'avancado';
+export type AreaId = 'programar' | 'matematica' | 'maquinas' | 'redes' | 'sistemas' | 'avancado' | 'gestao' | 'base';
 
 export const AREAS: Record<AreaId, { name: string; color: string }> = {
   programar: { name: 'Programação', color: '#3b82f6' },
@@ -9,6 +9,8 @@ export const AREAS: Record<AreaId, { name: string; color: string }> = {
   redes: { name: 'Redes e segurança', color: '#ec4899' },
   sistemas: { name: 'Dados e sistemas', color: '#8b5cf6' },
   avancado: { name: 'Teoria e IA', color: '#06b6d4' },
+  gestao: { name: 'Gestão e negócios', color: '#84cc16' },
+  base: { name: 'Estudo e comunicação', color: '#94a3b8' },
 };
 
 export interface Subject {
@@ -21,7 +23,7 @@ export interface Subject {
   needs: SubjectId[];
 }
 
-/** Baseado nas matérias comuns dos cursos de Ciência da Computação. */
+/** As matérias de Ciência da Computação, Sistemas de Informação e ADS. Quais entram em cada curso: grades.ts. */
 export const SUBJECTS: Subject[] = [
   { id: 'algoritmos', name: 'Algoritmos e programação', area: 'programar', year: 1, summary: 'Variáveis, decisões, repetição, funções e recursão.', needs: [] },
   { id: 'discreta', name: 'Lógica e matemática discreta', area: 'matematica', year: 1, summary: 'Proposições, conjuntos, contagem e provas.', needs: [] },
@@ -38,7 +40,7 @@ export const SUBJECTS: Subject[] = [
   { id: 'grafos', name: 'Teoria dos grafos', area: 'programar', year: 2, summary: 'Caminhos, buscas, árvores e redes de ligações.', needs: ['estruturas', 'discreta'] },
   { id: 'complexidade', name: 'Análise de algoritmos', area: 'programar', year: 2, summary: 'Quanto um algoritmo custa quando os dados crescem.', needs: ['estruturas', 'discreta'] },
   { id: 'so', name: 'Sistemas operacionais', area: 'maquinas', year: 3, summary: 'Processos, memória virtual, arquivos e impasses.', needs: ['arquitetura', 'estruturas'] },
-  { id: 'redes', name: 'Redes de computadores', area: 'redes', year: 3, summary: 'Camadas, endereços IP, TCP e a internet por dentro.', needs: ['arquitetura'] },
+  { id: 'redes', name: 'Redes de computadores', area: 'redes', year: 2, summary: 'Camadas, endereços IP, TCP e a internet por dentro.', needs: ['arquitetura'] },
   { id: 'engsoft', name: 'Engenharia de software', area: 'sistemas', year: 3, summary: 'Requisitos, métodos ágeis, testes e qualidade.', needs: ['poo'] },
   { id: 'paradigmas', name: 'Paradigmas de linguagens', area: 'programar', year: 3, summary: 'Imperativo, funcional, lógico e sistemas de tipos.', needs: ['poo'] },
   { id: 'automatos', name: 'Teoria da computação', area: 'avancado', year: 3, summary: 'Autômatos, gramáticas e o que não dá para calcular.', needs: ['discreta'] },
@@ -50,6 +52,20 @@ export const SUBJECTS: Subject[] = [
   { id: 'ia', name: 'Inteligência artificial', area: 'avancado', year: 4, summary: 'Busca, aprendizado de máquina e redes neurais.', needs: ['estatistica', 'algebra', 'grafos'] },
   { id: 'grafica', name: 'Computação gráfica', area: 'avancado', year: 4, summary: 'Imagens, transformações, luz e 3D.', needs: ['algebra', 'estruturas'] },
   { id: 'sociedade', name: 'Computação e sociedade', area: 'sistemas', year: 4, summary: 'LGPD, licenças, ética e impacto da tecnologia.', needs: [] },
+  { id: 'ingles', name: 'Inglês para computação', area: 'base', year: 1, summary: 'Ler documentação, erros, artigos e escrever em inglês técnico.', needs: [] },
+  { id: 'metodologia', name: 'Metodologia científica e TCC', area: 'base', year: 1, summary: 'Pesquisar, citar, escrever e apresentar um trabalho.', needs: [] },
+  { id: 'requisitos', name: 'Análise e modelagem de software', area: 'sistemas', year: 2, summary: 'Do pedido do cliente aos diagramas que a equipe usa.', needs: ['algoritmos'] },
+  { id: 'backend', name: 'Programação back-end', area: 'sistemas', year: 2, summary: 'Servidores, APIs, sessões, cache e filas.', needs: ['web', 'banco'] },
+  { id: 'nuvem', name: 'Computação em nuvem e DevOps', area: 'redes', year: 2, summary: 'Alugar, automatizar, medir e pagar pouco.', needs: ['redes'] },
+  { id: 'financas', name: 'Economia, finanças e contabilidade', area: 'gestao', year: 2, summary: 'Juros, custos, balanço e se o projeto vale a pena.', needs: [] },
+  { id: 'numerico', name: 'Cálculo numérico', area: 'matematica', year: 2, summary: 'Resolver no computador o que não sai na conta exata.', needs: ['calculo', 'algebra'] },
+  { id: 'qualidade', name: 'Qualidade e testes de software', area: 'sistemas', year: 3, summary: 'Achar defeitos antes do usuário e provar que melhorou.', needs: ['engsoft'] },
+  { id: 'mobile', name: 'Programação para celular', area: 'sistemas', year: 3, summary: 'Telas, toque, sensores, bateria e lojas de aplicativo.', needs: ['web', 'poo'] },
+  { id: 'dados', name: 'Ciência de dados', area: 'avancado', year: 3, summary: 'Coletar, limpar, analisar, prever e contar a história.', needs: ['estatistica', 'banco'] },
+  { id: 'sisinfo', name: 'Sistemas de informação nas empresas', area: 'gestao', year: 3, summary: 'Processos, ERP, CRM, comércio digital e decisão.', needs: ['banco'] },
+  { id: 'projetos', name: 'Gestão de projetos', area: 'gestao', year: 3, summary: 'Escopo, prazo, custo, risco e gente.', needs: ['engsoft'] },
+  { id: 'governanca', name: 'Governança de TI', area: 'gestao', year: 4, summary: 'Alinhar a TI ao negócio, medir serviços e auditar.', needs: ['sisinfo', 'projetos'] },
+  { id: 'empreender', name: 'Empreendedorismo e inovação', area: 'gestao', year: 4, summary: 'Da ideia ao primeiro cliente, com números.', needs: ['financas'] },
 ];
 
 export const SUBJECT = Object.fromEntries(SUBJECTS.map((s) => [s.id, s])) as Record<SubjectId, Subject>;

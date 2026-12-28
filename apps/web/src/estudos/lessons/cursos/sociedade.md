@@ -82,7 +82,7 @@ Toda tecnologia extinguiu ocupações e criou outras. Datilógrafos sumiram, e s
 ? Por que um erro pequeno em um sistema automático pode ser grave?
 + Ele se repete em larga escala, com muitas pessoas
 - Computadores nunca erram
-- Ele nunca aparece nos testes feitos pela equipe
+- Ele nunca aparece em nenhum dos testes feitos pela equipe
 - Porque não há eletricidade
 = Uma taxa baixa multiplicada por milhões de decisões atinge muita gente.
 
@@ -448,7 +448,7 @@ Duas questões estão em aberto no mundo todo: treinar modelos com obras protegi
 + o código escrito, e não a ideia
 - a ideia, e não o código
 - somente o nome do programa
-- apenas programas registrados
+- apenas os programas já registrados
 = Outra pessoa pode criar um programa com a mesma função, desde que não copie.
 
 # Justiça nos algoritmos
@@ -534,7 +534,7 @@ A LGPD garante o pedido de revisão de decisões automatizadas. A União Europei
 
 ? Um sistema treinado com decisões antigas e preconceituosas tende a
 + repetir e ampliar o preconceito
-- corrigir o preconceito sozinho
+- corrigir o preconceito por conta própria
 - ignorar os dados
 - ser sempre neutro
 = Ele aprende os padrões que encontra, inclusive os injustos.
@@ -618,7 +618,7 @@ Dá para começar pequeno: ensine alguém da família a reconhecer um golpe, ofe
 
 ? Dar um celular a uma pessoa garante a inclusão digital?
 + Não: ainda faltam conexão, habilidade e serviços que ela consiga usar
-- Sim, pois com o aparelho a pessoa já consegue usar qualquer serviço
+- Sim, pois com o aparelho a pessoa já consegue usar qualquer tipo de serviço
 - Sim, se for novo
 - Não, só computadores incluem
 = O acesso é o primeiro de vários degraus.
@@ -723,7 +723,7 @@ Bateria colada, peça bloqueada, sistema sem atualização. O movimento pelo **d
 = Para cada 1 kWh de cálculo, outro 1 kWh vai para refrigeração e perdas.
 ? Pelo paradoxo de Jevons, tornar um recurso mais eficiente
 + pode aumentar o consumo total
-- sempre reduz o consumo total
+- sempre reduz o consumo total dele
 - não muda nada
 - acaba com o recurso
 = Fica mais barato, e as pessoas passam a usar mais.
@@ -817,6 +817,265 @@ Projetos de extensão, como um laboratório de robótica aberto a escolas, junta
 - digitar rápido
 - evitar conversar com clientes
 = A máquina escreve; alguém precisa saber se está certo e se era isso mesmo.
+
+# Desinformação e o que as redes amplificam @11
+Um vídeo falso de um candidato roda por três dias. O desmentido alcança um décimo das pessoas. Quem criou o vídeo tem culpa. E quem **desenhou** o sistema que o entregou a dois milhões de telas?
+
+## Três palavras
+
+```ligar O termo e o que ele quer dizer
+informação errada = falsa, sem intenção de enganar
+desinformação = falsa e proposital
+informação maliciosa = verdadeira, usada para prejudicar
+deepfake = imagem ou voz criada para parecer real
+```
+
+A sua tia que compartilha uma cura falsa está na primeira. A distinção importa, porque o remédio é outro.
+
+## O que o algoritmo premia
+
+A rede social ordena o que você vê. Se a meta é **tempo de uso**, ganha o que prende. E o que mais prende costuma ser o que dá raiva ou medo. Ninguém programou "espalhe mentiras". Programaram "maximize cliques".
+
+```python rodar
+import random
+random.seed(5)
+posts = [("receita de bolo", 0.02, 1), ("estudo com ressalvas", 0.01, 3), ("boato assustador", 0.09, -3), ("notícia correta e seca", 0.03, 3), ("briga entre famosos", 0.07, 0)]
+def simular(nota):
+    alcance = {p[0]: 100 for p in posts}
+    for rodada in range(6):
+        total = sum(alcance[p[0]] * nota(p) for p in posts)
+        for p in posts: alcance[p[0]] += int(600 * alcance[p[0]] * nota(p) / total)
+    return sorted(alcance.items(), key=lambda x: -x[1])
+print("ordenar por cliques:")
+for nome, a in simular(lambda p: p[1]): print("  %5d %s" % (a, nome))
+print("cliques, com peso para a qualidade da fonte:")
+for nome, a in simular(lambda p: p[1] * 2 ** p[2]): print("  %5d %s" % (a, nome))
+```
+
+O conteúdo é o mesmo. Mudou **uma linha** da fórmula. É uma decisão de projeto, com efeitos sobre eleições e vacinas, e alguém da área de computação a escreveu.
+
+## Bolhas
+
+Se o sistema só mostra o que você já gosta, você passa a achar que todos pensam igual. A pesquisa é mais dividida do que se diz: muita gente ainda topa com opiniões contrárias. O que se vê com clareza é que grupos pequenos e **muito** ativos parecem ser a maioria.
+
+## Conferir em um minuto
+
+```ordenar texto Antes de compartilhar
+Parar, se a notícia deu raiva ou medo
+Ver quem publicou, e se existe mesmo
+Procurar a mesma notícia em outras fontes
+Conferir a data
+Buscar a imagem em um buscador de imagens
+Na dúvida, não passar adiante
+```
+
+Quem verifica bem faz uma **leitura lateral**: sai da página e vê o que outros dizem dela, em vez de ficar examinando se o site "parece sério".
+
+## Imagens e vozes falsas
+
+Hoje se clona uma voz com segundos de áudio. Procurar defeitos na mão ou na piscada funciona cada vez menos. O caminho é a **origem**: assinaturas que acompanham a foto desde a câmera, e marcas nas imagens geradas. E um cuidado em casa: combine uma **palavra-chave** com a família, para o golpe do "filho em apuros".
+
+Há um efeito colateral, o **dividendo do mentiroso**: quando tudo pode ser falso, quem foi pego de verdade diz que é montagem.
+
+```classificar De quem é a tarefa?
+Da plataforma: não recomendar o que já foi desmentido; mostrar por que você está vendo isto; dificultar contas automáticas
+De cada pessoa: ler antes de compartilhar; corrigir em particular, sem humilhar
+Da lei: exigir transparência sobre anúncios políticos; punir fraudes
+```
+
+## O equilíbrio difícil
+
+Apagar demais cala gente honesta. Apagar de menos deixa a mentira vencer. Medidas intermediárias ajudam: **atrito** ("você não abriu o artigo; quer ler antes?"), limite de encaminhamentos, contexto ao lado. Transparência e direito a recurso valem para qualquer escolha.
+
+?? Você cuida do grupo da escola e aparece uma acusação grave contra um professor, sem prova. O que fazer, como administrador?
+== Tirar do ar enquanto se apura, e orientar quem acusa a procurar os canais corretos: a direção, a ouvidoria, a polícia.
+== Deixar circular pode destruir um inocente. Abafar pode proteger um culpado. O canal certo cuida dos dois riscos.
+
+? Desinformação é o conteúdo falso
++ criado ou espalhado com intenção de enganar
+- publicado por engano
+- escrito com erros de português
+- que ninguém leu
+= Sem intenção, é informação errada.
+? Quando uma rede ordena o conteúdo só por cliques, tende a favorecer
++ o que provoca emoções fortes
+- o que é mais correto
+- o que é mais antigo
+- o que tem mais texto
+= A meta escolhida molda o que se espalha.
+? A leitura lateral consiste em
++ sair da página e ver o que outras fontes dizem sobre ela
+- ler o texto na horizontal
+- conferir se o site é bonito
+- reler a notícia três vezes
+= É o que os verificadores profissionais fazem.
+
+# Vigilância, crianças e bem-estar digital @12
+Uma câmera na porta da escola reconhece rostos e marca a presença. Prático. Agora ela também sabe quem chegou triste, com quem, e a que horas. O mesmo aparelho, a mesma instalação. Onde fica a linha?
+
+## A pergunta da proporção
+
+Antes de vigiar, quatro perguntas:
+
+```ordenar texto O teste da proporcionalidade
+Qual é o objetivo, com clareza?
+A medida realmente ajuda a atingi-lo?
+Existe um jeito menos invasivo?
+O ganho compensa o que se perde?
+Quem fiscaliza, e quando isso acaba?
+```
+
+Para marcar presença, uma lista ou um cartão funcionam. O rosto é um dado **sensível**, pela LGPD, e não se troca como uma senha: vazou, vazou para sempre.
+
+Reconhecimento facial na rua erra, e erra mais com quem já é mais abordado. Se o sistema acerta 99,9% e examina 100 mil pessoas por dia, em busca de dez procurados:
+
+```python rodar
+pessoas, procurados = 100000, 10
+acha, engano = 0.99, 0.001
+certos = procurados * acha
+falsos = (pessoas - procurados) * engano
+print("alarmes certos por dia: %.0f" % certos)
+print("inocentes parados:      %.0f" % falsos)
+print("de cada 100 alarmes, %.0f são de verdade" % (100 * certos / (certos + falsos)))
+```
+
+É o teorema de Bayes na calçada. Uma taxa de erro minúscula, multiplicada por uma multidão, vira uma centena de pessoas constrangidas por dia.
+
+## Quem sabe que é vigiado, muda
+
+Mesmo sem punição, as pessoas pesquisam menos sobre temas delicados, falam menos, arriscam menos. É o **efeito inibidor**. "Quem não deve não teme" ignora isso, e ignora que as regras sobre o que se "deve" mudam com o governo.
+
+## Crianças e adolescentes
+
+O Brasil tem regras próprias: o ECA, a LGPD (dados tratados no **melhor interesse** da criança) e, desde 2025, uma lei específica para o ambiente digital, apelidada de ECA Digital. Quem projeta precisa pensar em idade, exposição, publicidade e contato com estranhos **antes** de publicar.
+
+```classificar Projeto que cuida ou que explora?
+Cuida: conta de adolescente fechada por padrão; pausa sugerida depois de um tempo; denúncia com resposta em prazo curto
+Explora: recompensa por entrar todo dia sem falta; caixa-surpresa paga; rolagem sem fim à meia-noite
+```
+
+## Padrões escuros
+
+São telas feitas para você fazer o que **não** quer:
+
+```ligar O truque e o nome
+entrar é um clique, sair são cinco ligações = armadilha de barata
+"não, prefiro pagar mais caro" = culpa no botão
+a taxa só aparece na última tela = custo escondido
+"só restam 2!", e não é verdade = falsa escassez
+aceitar em verde, recusar em cinza claro = interferência visual
+```
+
+Funcionam no curto prazo. Depois vêm o cancelamento, a reclamação e, cada vez mais, a multa.
+
+## E você?
+
+O uso problemático não se mede só em horas. A pergunta é: isso está tirando o **sono**, a escola, as pessoas? Medidas simples têm efeito: notificações só de gente, celular fora do quarto, tela em cinza. Se estiver pesado, procure ajuda. O CVV atende no **188**, de graça, a qualquer hora.
+
+?? A escola quer um aplicativo que mostre aos pais, ao vivo, cada site que o filho visita. Você faria?
+== Pergunte pelo objetivo. Segurança? Um filtro de conteúdo perigoso e uma conversa resolvem com muito menos.
+== Vigiar tudo pode impedir um adolescente de buscar ajuda, justamente sobre a própria casa.
+
+? O dado biométrico, como o rosto, exige mais cuidado porque
++ não pode ser trocado se vazar
+- ocupa muito espaço
+- é difícil de fotografar
+- só vale por um dia
+= Além disso, a LGPD o classifica como sensível.
+? Um sistema com erro de 0,1% que examina 100 mil pessoas por dia gera cerca de
++ 100 alarmes falsos por dia
+- só 1 alarme falso em cada dia
+- nenhum alarme falso
+- 10 mil alarmes falsos
+= A taxa pequena é aplicada a uma multidão.
+? Dificultar de propósito o cancelamento de um serviço é um exemplo de
++ padrão escuro
+- acessibilidade
+- software livre
+- criptografia
+= É um desenho contra o interesse de quem usa.
+
+# Inteligência artificial: autoria, trabalho e regras @13
+Um aluno entrega um texto feito por uma IA. Uma ilustradora vê o seu estilo copiado por uma máquina que "aprendeu" com os desenhos dela, sem pedir. Um médico aceita a sugestão do programa, e ela estava errada. Quem responde?
+
+## De quem é a obra
+
+A lei brasileira de direitos autorais protege criações do **espírito humano**. Um resultado gerado só apertando um botão tende a não ter autor. Quando há escolha, montagem e edição de uma pessoa, a parte **dela** pode ser protegida. O assunto está em discussão em vários países, e as respostas ainda mudam.
+
+Do outro lado, está o **treino** com obras alheias. Os criadores pedem autorização e pagamento. As empresas falam em aprendizado a partir do que é público. Há processos em andamento, e vale acompanhar.
+
+```classificar O que é mais seguro fazer?
+Tranquilo: usar uma IA para revisar o seu texto e dizer isso; gerar ideias e escolher; pedir uma explicação e conferir em outra fonte
+Problema: entregar como seu um trabalho inteiro gerado; pôr dados de clientes em um serviço público; imitar o estilo de uma artista viva para vender
+```
+
+## Na escola
+
+Proibir tudo não funciona, e liberar tudo esvazia o aprendizado. O que ajuda é a pergunta: **o que esta tarefa quer que eu aprenda?** Se é escrever, escrever com a IA tira o exercício. Se é analisar dados, ela pode ajudar no código.
+
+```python rodar
+def conselho(objetivo, etapa):
+    if etapa == objetivo: return "faça você: é justamente o que se quer treinar"
+    return "a IA pode ajudar; confira e conte que usou"
+for etapa in ["escrever o argumento", "corrigir a ortografia", "formatar as referências"]:
+    print("trabalho de redação,", etapa, "->", conselho("escrever o argumento", etapa))
+for etapa in ["escrever o laço", "escrever o relatório"]:
+    print("lista de programação,", etapa, "->", conselho("escrever o laço", etapa))
+```
+
+E detectores automáticos de texto de IA **erram**, inclusive acusando gente inocente. Não servem como prova sozinhos.
+
+## Quem responde
+
+Uma ferramenta não vai a julgamento. A responsabilidade recai sobre quem **fez**, quem **vendeu** e quem **usou**, conforme o papel de cada um. Para isso funcionar, é preciso rastro: que versão, com que dados, quem aprovou.
+
+```ligar A situação e quem precisa se explicar primeiro
+advogado citou processos que a IA inventou = o advogado, que devia conferir
+carro liberado com falha conhecida = o fabricante
+banco negou crédito sem dizer por quê = o banco
+escola puniu com base em um detector = a escola
+```
+
+## Regras por risco
+
+A **União Europeia** aprovou em 2024 uma lei que classifica os usos por **risco**: alguns proibidos (pontuar cidadãos), alguns com muitas exigências (saúde, emprego, justiça), outros só com aviso ("você fala com uma máquina"). O Brasil vem discutindo um projeto de linha parecida: confira em que ponto ele está quando ler isto.
+
+```ordenar texto Do risco maior ao menor
+Dar notas às pessoas pelo comportamento social
+Decidir quem recebe um transplante
+Selecionar currículos
+Atender clientes em um bate-papo
+Sugerir a próxima música
+```
+
+## Trabalho
+
+Tarefas somem, empregos mudam. Quem perde e quem ganha depende de decisões: treinamento, jornada, divisão do ganho. Também há o trabalho **invisível**: pessoas mal pagas, em países pobres, que rotulam imagens violentas para que o modelo aprenda a evitá-las.
+
+E o gasto: treinar e usar modelos enormes consome energia e água. Usar o menor modelo que resolve é uma boa prática técnica **e** ambiental.
+
+?? Uma ONG quer usar uma IA para responder a pessoas em crise, de madrugada, porque não tem voluntários. O que pesar?
+== O benefício é real, e o risco é altíssimo: uma resposta errada pode custar uma vida.
+== Um meio-termo: a máquina só reconhece a urgência e **transfere** para gente, com os contatos de emergência sempre visíveis e sem fingir ser humana.
+
+? A lei brasileira de direitos autorais protege
++ criações do espírito humano
+- qualquer arquivo de computador
+- resultados de sorteio
+- apenas livros impressos
+= Por isso o que é gerado sem contribuição humana tende a não ter autor.
+? Detectores automáticos de texto gerado por IA
++ erram e não devem ser a única prova
+- são infalíveis
+- são obrigatórios por lei
+- só funcionam com imagens
+= Pessoas inocentes já foram acusadas.
+? A lei europeia de inteligência artificial organiza as exigências
++ pelo risco de cada uso
+- pelo tamanho do computador
+- pela linguagem de programação
+- pelo preço do produto
+= Quanto maior o possível dano, maiores as obrigações.
 
 # Projeto: avaliar o impacto antes de lançar
 > LGPD, Ética, Licenças, Inclusão
@@ -912,7 +1171,7 @@ Escolha um aplicativo que você usa todo dia. Leia o aviso de privacidade e resp
 = O objetivo era motivar, e não expor.
 ? Um bom aviso de privacidade
 + diz em linguagem simples o que é guardado, para quê e até quando
-- usa termos jurídicos detalhados e ocupa várias páginas do site
+- usa termos jurídicos bem detalhados e ocupa várias das páginas do site
 - usa termos jurídicos difíceis
 - fica escondido no rodapé
 = Transparência só existe quando as pessoas conseguem entender.

@@ -65,7 +65,7 @@ Duas medidas respeitadas dão respostas diferentes, porque perguntam coisas dife
 
 ? Um programa em Java compilado no Windows roda no Linux sem ser recompilado. Por quê?
 + O bytecode é executado pela máquina virtual, que existe nos dois sistemas
-- O Linux traduz os executáveis do Windows na hora em que são abertos nele
+- O Linux traduz os executáveis do Windows na hora em que são abertos dentro dele
 - O Java é interpretado direto do texto
 - O processador converte as instruções
 = O compilador gera um código intermediário igual para todos. Quem muda de um sistema para outro é a JVM.
@@ -73,7 +73,7 @@ Duas medidas respeitadas dão respostas diferentes, porque perguntam coisas dife
 + Quando a linha é executada
 - Na compilação, sempre
 - Ao salvar o arquivo
-- Nunca, a soma é permitida
+- Nunca, pois essa soma é permitida
 = Se a linha estiver num caminho raro do programa, o erro pode levar meses para aparecer. Por isso os testes pesam mais nessas linguagens.
 ? O que faz um coletor de lixo?
 + Libera a memória dos dados que o programa não consegue mais alcançar
@@ -172,7 +172,7 @@ A segunda chamada devolve os dois itens. O certo é usar `lista=None` e criar a 
 = A função pausa a cada yield e retoma quando o próximo valor é pedido.
 ? As bibliotecas de dados em Python são rápidas porque
 + o miolo delas é compilado, em C ou parecido
-- o Python é mais rápido que C para números
+- o próprio Python é mais rápido que C para números
 - elas usam apenas números inteiros
 - elas dispensam o processador
 = O Python organiza o trabalho e chama código compilado para as contas pesadas.
@@ -400,7 +400,7 @@ Servidores corporativos com **Spring Boot**, processamento de grandes volumes (H
 ? O que é uma interface em Java?
 + Um contrato com os métodos que uma classe se compromete a ter
 - A janela do programa
-- Uma classe pronta que só pode ser usada uma vez no programa
+- Uma classe pronta que só pode ser usada uma vez em cada programa
 - Um arquivo de configuração
 = Quem usa a interface não precisa conhecer a classe concreta, o que permite trocar uma pela outra.
 
@@ -494,7 +494,7 @@ Sistemas operacionais, *drivers*, bancos de dados (SQLite, PostgreSQL), microcon
 ? O que acontece ao gravar em v[7] num vetor declarado como int v[5]?
 + O comportamento é indefinido: pode corromper outros dados sem aviso
 - O vetor cresce até 8 posições
-- O programa sempre para com uma mensagem que mostra a linha do erro
+- O programa sempre para com uma mensagem que mostra a linha exata do erro
 - O valor vai para v[4]
 = C não confere limites durante a execução. O erro pode aparecer bem longe da causa.
 ? Por que uma função que troca dois valores em C recebe ponteiros?
@@ -591,7 +591,7 @@ A terceira é a escolha padrão para objetos grandes que você só quer ler.
 = Não copia e garante que a função não altera o original.
 ? Por que jogos e robôs costumam preferir C++ a linguagens com coletor de lixo?
 + Porque o tempo de resposta é previsível, sem pausas do coletor
-- Porque os programas ficam mais curtos e fáceis de escrever
+- Porque os programas ficam bem mais curtos e fáceis de escrever
 - Porque C++ impede erros de memória
 - Porque só C++ desenha em 3D
 = A velocidade média conta, mas uma pausa na hora errada é o que estraga a experiência ou o controle.
@@ -682,13 +682,13 @@ A parte da linguagem que mais se confunde é a diferença entre `class` e `struc
 = O operador ?. interrompe a cadeia ao encontrar nulo, sem derrubar o programa.
 ? Uma consulta LINQ é executada quando
 + alguém percorre o resultado
-- a linha com Where é lida
+- a linha com Where é lida pelo programa
 - o programa é compilado
 - a variável é declarada
 = Ela é preguiçosa. Chamar ToList() força a execução naquele ponto.
 ? Qual é a diferença entre class e struct em C#?
 + class é copiada por referência; struct, por valor
-- class guarda só números; struct guarda só textos
+- class guarda apenas números; struct guarda apenas textos
 - class só existe no Windows
 - Nenhuma, são sinônimos
 = Copiar uma variável de classe cria um segundo nome para o mesmo objeto. Copiar uma struct duplica os dados.
@@ -813,7 +813,7 @@ Serviços de rede e ferramentas de infraestrutura. Docker, Kubernetes, Terraform
 + A compilação gera um único executável, sem dependências externas
 - Ele roda no navegador do servidor
 - O servidor recompila o texto sozinho
-- Todo servidor já vem com o interpretador de Go instalado nele
+- Todo servidor já vem de fábrica com o interpretador de Go instalado nele
 = Não é preciso instalar interpretador, máquina virtual nem bibliotecas.
 
 # Rust
@@ -1003,13 +1003,13 @@ PHP: sim, para trabalhar com sites de pequenas e médias empresas, lojas virtuai
 + Seguindo nomes combinados, as partes se ligam sem precisar declarar
 - Não é permitido configurar nada
 - As configurações ficam no banco
-- Cada projeto descreve todas as suas regras em um arquivo próprio
+- Cada projeto descreve todas as suas regras em um arquivo próprio e longo
 = A classe Aluno já procura a tabela alunos. Só se configura o que foge do costume.
 ? Para que serve htmlspecialchars ao mostrar um texto digitado pelo usuário?
 + Evita que o texto seja executado como parte da página
 - Corrige a ortografia
 - Acelera a página
-- Deixa o texto em letras maiúsculas antes de guardar
+- Deixa o texto todo em letras maiúsculas antes de guardar
 = Os sinais de HTML viram texto comum, o que bloqueia a injeção de scripts.
 
 # Kotlin e Swift
@@ -1225,6 +1225,335 @@ Não é uma disputa. O caminho comum é SQL para trazer os dados já resumidos e
 - Controle dos motores de um robô pequeno
 - Firmware de um sensor
 = Foi criada por estatísticos, com testes, modelos e gráficos prontos.
+
+# Shell: a cola entre os programas @14
+Renomear 300 fotos, uma por uma? Contar quantas vezes "erro" aparece em um registro de 2 GB? Para isso não se abre um editor. Escreve-se **uma linha** no terminal. O shell é uma linguagem de verdade, e o seu forte é juntar programas prontos.
+
+## O cano
+
+Cada programa faz uma coisa e escreve texto. A barra `|` manda a saída de um para a entrada do outro:
+
+```bash
+cat acessos.log | grep "erro" | cut -d' ' -f1 | sort | uniq -c | sort -rn | head -3
+```
+
+Lê-se como uma frase: pegue o arquivo, fique com as linhas de erro, só a primeira coluna, ponha em ordem, conte as repetidas, ordene pela contagem, mostre três. Em Python, a mesma ideia:
+
+```python rodar
+log = """10.0.0.7 erro senha
+10.0.0.3 ok entrada
+10.0.0.7 erro senha
+10.0.0.9 erro arquivo
+10.0.0.7 erro senha
+10.0.0.9 erro senha
+10.0.0.3 erro arquivo"""
+colunas = [l.split()[0] for l in log.split("\n") if "erro" in l]
+conta = {}
+for ip in colunas: conta[ip] = conta.get(ip, 0) + 1
+for ip, n in sorted(conta.items(), key=lambda p: (-p[1], p[0]))[:3]: print("%4d %s" % (n, ip))
+```
+
+```ligar O comando e o que ele faz
+grep = fica com as linhas que combinam
+sort = põe em ordem
+uniq -c = junta repetidas vizinhas e conta
+wc -l = conta linhas
+sed = troca um texto por outro
+```
+
+O `uniq` só vê repetidas **vizinhas**. Por isso o `sort` vem antes.
+
+## Um roteiro
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+for foto in *.jpeg; do
+  mv -- "$foto" "${foto%.jpeg}.jpg"
+done
+echo "pronto"
+```
+
+A segunda linha é um cinto de segurança: pare no primeiro erro, trate variável vazia como erro, e não esconda falhas no meio do cano. Sem ela, o Bash segue em frente **depois** de um comando falhar.
+
+## Os espaços que machucam
+
+`rm $arquivo`, com `arquivo="minhas notas.txt"`, tenta apagar **dois**: `minhas` e `notas.txt`. Sempre com aspas: `"$arquivo"`. É o defeito mais comum em scripts, e já apagou pastas inteiras.
+
+## PowerShell
+
+No Windows, o PowerShell passa **objetos**, e não texto. Não é preciso cortar colunas:
+
+```powershell
+Get-Process | Where-Object CPU -gt 100 | Sort-Object CPU -Descending | Select-Object Name, CPU -First 3
+```
+
+Mais verboso e menos frágil: se a tela mudar de formato, o comando continua funcionando.
+
+## Quando trocar de ferramenta
+
+```classificar Shell ou Python?
+Shell: juntar três comandos que já existem; rodar os testes e publicar; renomear arquivos em massa
+Python: ler um JSON com muitos níveis; contas com decimais; passou de cem linhas e tem funções
+```
+
+```ordenar texto Um script de cópia de segurança com cuidado
+Parar se qualquer comando falhar
+Montar o nome do arquivo com a data
+Compactar a pasta
+Conferir se o arquivo não ficou vazio
+Copiar para outro lugar
+Só então apagar as cópias com mais de 30 dias
+```
+
+?? Um tutorial manda rodar `curl https://algum.site/instala.sh | bash`. O que isso faz, e qual é o risco?
+== Baixa um roteiro e o executa **sem você ver**, com os seus poderes.
+== Baixe, leia e depois rode. Se tiver `sudo`, leia duas vezes.
+
+? No shell, a barra vertical serve para
++ ligar a saída de um programa à entrada de outro
+- somar dois números
+- comentar uma linha
+- apagar um arquivo
+= Assim, programas simples resolvem tarefas compostas.
+? Escrever "$arquivo" com aspas evita que
++ um nome com espaços seja partido em dois
+- o arquivo seja lido
+- o script termine
+- a variável mude de valor
+= Sem aspas, o shell divide o texto nos espaços.
+? A diferença entre o cano do Bash e o do PowerShell é que o segundo
++ passa objetos, e não texto
+- só funciona com números inteiros
+- não aceita filtros
+- é mais curto sempre
+= Os campos continuam com nome e tipo.
+
+# Haskell, Elixir e Scala: o lado funcional @15
+Mude a pergunta. Em vez de "que passos a máquina deve dar?", "o que é a resposta?". Essas três linguagens levam a ideia a sério. Mesmo que você nunca trabalhe com elas, o seu código em qualquer outra vai mudar.
+
+## Haskell: pura
+
+Uma função em Haskell não altera nada: mesma entrada, mesma saída, **sempre**. Quem imprime ou lê arquivo é marcado no tipo (`IO`), e o compilador não deixa misturar escondido.
+
+```haskell
+quicksort :: Ord a => [a] -> [a]
+quicksort []     = []
+quicksort (p:xs) = quicksort [x | x <- xs, x < p] ++ [p] ++ quicksort [x | x <- xs, x >= p]
+```
+
+Ela também é **preguiçosa**: só calcula o que alguém pede. Dá para escrever "todos os números primos" e pegar dez. O Python tem um gosto disso com geradores:
+
+```python rodar
+def naturais(n):
+    while True:
+        yield n
+        n += 1
+def peneira(fonte):
+    while True:
+        p = next(fonte)
+        yield p
+        fonte = (lambda f, q: (x for x in f if x % q))(fonte, p)
+infinitos = peneira(naturais(2))
+print("uma lista sem fim, e só pedi 12:", [next(infinitos) for _ in range(12)])
+```
+
+## Elixir: para não cair
+
+Elixir roda na máquina virtual do Erlang, criada pela Ericsson para centrais telefônicas que não podiam parar. A receita: milhares de **processos** leves, sem memória comum, que só trocam mensagens. Se um quebra, um **supervisor** o recomeça limpo. O lema é "deixe quebrar".
+
+```elixir
+def area({:circulo, r}),      do: 3.14159 * r * r
+def area({:retangulo, l, a}), do: l * a
+
+"  Robô Lacor " |> String.trim() |> String.downcase() |> String.split()
+```
+
+O `|>` passa o resultado adiante, como o cano do shell. O WhatsApp ficou famoso por atender centenas de milhões de pessoas com uma equipe pequena, em Erlang.
+
+## Scala: os dois mundos
+
+Scala mistura objetos e funções na máquina do Java. É muito usada em dados: o **Spark**, que processa tabelas em centenas de máquinas, é escrito nela.
+
+```scala
+val total = pedidos.filter(_.pago).map(_.valor).sum
+```
+
+## O que levar para a sua linguagem
+
+```ligar A ideia e onde ela já chegou
+não alterar o original = const, tuplas, e o estado no React
+casar padrões = match no Python e no Rust
+Maybe ou Option = Optional no Java, ? no Kotlin
+funções sobre listas = map e filter em quase todas
+mensagens em vez de memória comum = canais no Go
+```
+
+```python rodar
+def supervisor(tarefa, vezes=5):
+    for tentativa in range(1, vezes + 1):
+        try:
+            return "ok na tentativa %d: %s" % (tentativa, tarefa(tentativa))
+        except Exception as erro:
+            print("  processo quebrou (%s): recomeçando limpo" % erro)
+    return "desisti e avisei uma pessoa"
+def ler_sensor(n):
+    if n < 3: raise ValueError("leitura inválida")
+    return 23.5
+print(supervisor(ler_sensor))
+```
+
+```classificar Que linguagem tem mais a ver?
+Haskell: provar que uma regra está certa; pesquisa em linguagens; um compilador
+Elixir: bate-papo com um milhão de conexões; painel que atualiza ao vivo; sistema que não pode parar
+Scala: processar terabytes com Spark; empresa que já vive no mundo Java
+```
+
+## O custo
+
+Menos vagas, menos bibliotecas, e uma subida íngreme no começo, principalmente em Haskell. Quem aprende depois de já programar costuma descrever a mesma sensação: a de voltar a ser iniciante. É desconfortável e muito útil.
+
+?? "Se nada muda, como o programa faz alguma coisa?" Responda ao colega.
+== O programa cria valores **novos** a partir dos antigos, e uma casca fina, na borda, faz a entrada e a saída.
+== O miolo, sem efeitos, é facílimo de testar. Dá para fazer assim em qualquer linguagem.
+
+? Uma função pura é aquela que
++ dá sempre o mesmo resultado para a mesma entrada e não altera nada
+- não recebe argumentos
+- só usa números
+- é escrita em uma linha
+= Por isso é fácil de testar e de combinar.
+? O lema "deixe quebrar", de Erlang e Elixir, funciona porque
++ um supervisor recomeça o processo que falhou, isolado dos outros
+- os erros são ignorados
+- o programa nunca falha
+- a máquina é reiniciada
+= Os processos não dividem memória, então o dano fica contido.
+? Avaliação preguiçosa quer dizer que
++ um valor só é calculado quando é necessário
+- o programa roda devagar
+- o programador escreve menos
+- os erros são adiados para sempre
+= Permite até trabalhar com listas infinitas.
+
+# As que não morrem: COBOL, Fortran e Assembly @16
+O seu salário provavelmente passou por um programa em **COBOL**, de 1960. A previsão do tempo de hoje rodou em **Fortran**, de 1957. E o controle do portão tem um pedaço em **Assembly**. Linguagem velha não é o mesmo que linguagem morta.
+
+## COBOL: o dinheiro do mundo
+
+Pensada para gente de negócios ler:
+
+```cobol
+IF SALDO-CONTA IS LESS THAN VALOR-SAQUE
+    DISPLAY "SALDO INSUFICIENTE"
+ELSE
+    SUBTRACT VALOR-SAQUE FROM SALDO-CONTA
+END-IF.
+```
+
+Ela conta em **decimais exatos**, o que importa muito com centavos:
+
+```python rodar
+soma = 0.0
+for _ in range(1000): soma += 0.10
+print("mil moedas de dez centavos em ponto flutuante:", "%.12f" % soma)
+centavos = sum(10 for _ in range(1000))
+print("contando centavos inteiros: %d,%02d" % (centavos // 100, centavos % 100))
+```
+
+Bancos não trocam porque funciona, há milhões de linhas, e cada uma guarda uma regra que alguém descobriu do jeito difícil. Quem sabe COBOL **e** sabe ligá-lo a sistemas novos é bem pago.
+
+## Fortran: a conta rápida
+
+*Formula Translation* foi a primeira linguagem de alto nível de grande sucesso. Trabalha com matrizes inteiras:
+
+```fortran
+real :: a(1000,1000), b(1000,1000), c(1000,1000)
+c = matmul(a, b)
+where (c < 0.0) c = 0.0
+```
+
+Quando você usa o NumPy, por baixo costuma haver bibliotecas de álgebra linear cuja origem é Fortran. Um detalhe que confunde: ela conta a partir de **1** e guarda matrizes por **coluna**. Percorrer na ordem errada deixa o programa várias vezes mais lento.
+
+## Assembly: sem intermediário
+
+Uma linha, uma instrução. Hoje quase ninguém escreve sistemas inteiros assim, e ainda se usa para o início do sistema operacional, para as partes mais quentes da criptografia e para **ler** o que o compilador gerou.
+
+```texto
+    mov  ecx, 10        ; contador
+    xor  eax, eax       ; soma = 0
+volta:
+    add  eax, ecx
+    dec  ecx
+    jnz  volta          ; se não for zero, repete
+```
+
+```python rodar
+def executar(prog):
+    r, pc, rot, zero, passos = {}, 0, {l[:-1]: i for i, l in enumerate(prog) if l.endswith(":")}, False, 0
+    def val(x): return r.get(x, 0) if x[0].isalpha() else int(x)
+    while pc < len(prog):
+        op, *a = prog[pc].replace(",", "").split()
+        pc += 1; passos += 1
+        if op == "mov": r[a[0]] = val(a[1])
+        elif op == "xor": r[a[0]] = val(a[0]) ^ val(a[1])
+        elif op == "add": r[a[0]] = val(a[0]) + val(a[1])
+        elif op == "dec": r[a[0]] = val(a[0]) - 1; zero = r[a[0]] == 0
+        elif op == "jnz" and not zero: pc = rot[a[0]]
+    return r["eax"], passos
+print("soma e passos:", executar(["mov ecx, 10", "xor eax, eax", "volta:", "add eax, ecx", "dec ecx", "jnz volta"]))
+```
+
+## Por que elas ficam
+
+```ligar O motivo e o exemplo
+trocar é arriscado = folha de pagamento de um estado inteiro
+a biblioteca é excelente = álgebra linear testada por décadas
+o hardware exige = início do sistema operacional
+há gente e contratos = suporte por vinte anos
+```
+
+## Trocar um sistema antigo
+
+Reescrever de uma vez quase sempre dá errado. O padrão **figueira-estranguladora** cresce em volta: uma parte nova por vez, até não sobrar nada do antigo.
+
+```ordenar texto Substituir aos poucos
+Pôr uma porta de entrada na frente do sistema antigo
+Escolher uma função pequena
+Escrever testes que registrem o que o antigo faz hoje
+Fazer a versão nova e rodar as duas em paralelo
+Comparar as respostas por algumas semanas
+Desviar o tráfego para a nova
+Repetir com a próxima função
+```
+
+```classificar Vale trocar agora?
+Sim, com cuidado: ninguém mais sabe mexer; a máquina não tem peça de reposição; cada mudança leva seis meses
+Deixe como está: funciona, é estável e quase não muda; o custo de manter é baixo; a troca não traz ganho para quem usa
+```
+
+?? Um colega diz: "não vou aprender nada que tenha mais de dez anos". O que você responde?
+== SQL é dos anos 1970, C também, e a web é de 1991. Tecnologia que durou tende a durar mais.
+== O que envelhece depressa são os frameworks. Os fundamentos rendem juros.
+
+? Uma vantagem do COBOL para sistemas financeiros é
++ trabalhar naturalmente com decimais exatos
+- ser a mais curta de escrever
+- rodar em celulares
+- não precisar de testes
+= O ponto flutuante binário não representa 0,10 exatamente.
+? Fortran continua importante em
++ cálculo científico e numérico
+- páginas da web
+- aplicativos de celular
+- bancos de dados
+= Suas bibliotecas são rápidas e muito testadas.
+? A forma mais segura de substituir um sistema antigo costuma ser
++ trocar uma função por vez, com os dois funcionando lado a lado
+- desligar tudo e reescrever
+- traduzir linha por linha sem testes
+- esperar que ele quebre
+= O risco fica pequeno a cada passo.
 
 # Escolher e aprender uma linguagem
 "Qual é a melhor linguagem?" é como perguntar qual é a melhor ferramenta da oficina. Depende do que você vai consertar. Esta aula dá um método para escolher e um plano para aprender qualquer uma.

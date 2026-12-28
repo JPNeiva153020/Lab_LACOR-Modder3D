@@ -237,7 +237,7 @@ Descreva o que a imagem **comunica**. "Gráfico: as vendas dobraram em março", 
 = O alt vazio faz o leitor de tela pular a imagem. Sem o atributo, ele tenta ler o nome do arquivo.
 ? Para que serve a meta viewport?
 + Ajustar a página à largura do celular
-- Definir o idioma principal da página
+- Definir qual é o idioma principal da página
 - Carregar o CSS
 - Bloquear robôs
 = Sem ela, o celular finge ser uma tela larga e mostra tudo minúsculo.
@@ -587,13 +587,13 @@ JavaScript com tipos, conferidos antes de rodar. `function media(n: number[]): n
 = Com ==, o JavaScript converte os valores antes, o que gera surpresas.
 ? O que devolve [1, 2, 3].map((x) => x * 2)?
 + Uma lista nova, [2, 4, 6]
-- A mesma lista, alterada
+- A mesma lista de antes, já alterada
 - O número 12
 - A quantidade de itens
 = map não altera a original. Para somar, usa-se reduce.
 ? Em JavaScript, o que é uma closure?
 + Uma função que lembra das variáveis de onde foi criada
-- Uma função que fecha a janela quando a página termina
+- Uma função que fecha a janela quando a página termina de carregar
 - Um laço que terminou
 - Um erro de sintaxe
 = É o que permite contadores independentes e valores privados.
@@ -856,7 +856,7 @@ Para um site de conteúdo, muitas vezes não. HTML, CSS e um pouco de JavaScript
 ? O que não deve ser guardado no estado?
 + O que pode ser calculado a partir de outros dados
 - O texto digitado
-- O item que a pessoa selecionou na lista da tela
+- O item que a pessoa selecionou agora na lista da tela
 - A lista de itens
 = Valores repetidos acabam discordando entre si.
 
@@ -960,7 +960,7 @@ Uma página de `a.com` não pode ler respostas de `b.com`, a menos que `b.com` *
 = O endereço nomeia a coisa, e o método diz a ação. Um GET nunca deve apagar nada.
 ? O que é CORS?
 + Uma regra do navegador sobre ler respostas de outro site
-- Uma forma de cifrar senhas antes de enviar ao servidor
+- Uma forma de cifrar as senhas antes de enviá-las ao servidor
 - Um tipo de banco de dados
 - Um firewall do servidor
 = Só o servidor de destino pode liberar, com cabeçalhos. Programas fora do navegador não são afetados.
@@ -1080,6 +1080,308 @@ Um **service worker** fica entre a página e a internet e pode responder do cach
 - O número de cliques
 - A velocidade do servidor
 = Reservar o espaço de imagens e anúncios evita o problema.
+
+# Layout que respira: tipografia, cor e modo escuro @11
+Duas páginas com o mesmo texto. Uma parece profissional; a outra, um trabalho feito às pressas. A diferença quase nunca é um desenho bonito. É **espaço**, tamanho de letra e meia dúzia de cores bem escolhidas.
+
+## Uma escala, e não números soltos
+
+Quem escolhe 13px aqui, 15px ali e 17px acolá cria ruído. Use uma **escala**: cada passo é o anterior vezes uma razão. O mesmo vale para os espaços, em múltiplos de 4 ou 8.
+
+```python rodar
+base, razao = 16, 1.25
+for nome, n in [("legenda", -1), ("texto", 0), ("subtítulo", 1), ("título", 3), ("destaque", 5)]:
+    px = base * razao ** n
+    print("%s %5.1f px = %.2frem  %s" % (nome + " " * (10 - len(nome)), px, px / 16, "=" * int(px / 2)))
+print("espaços:", [4 * n for n in [1, 2, 3, 4, 6, 8, 12, 16]])
+```
+
+Use `rem`, e não `px`: se a pessoa aumenta a letra do navegador, tudo cresce junto.
+
+## Ler sem cansar
+
+- Linhas com **45 a 75** letras. `max-width: 65ch` resolve.
+- Entrelinha de 1,5 no texto, e menor nos títulos.
+- No máximo duas famílias de letra.
+- O espaço **antes** do título é maior que o de depois: ele pertence ao que vem abaixo.
+
+```css desafio Deixe o texto confortável de ler
+.texto { max-width: 65ch; line-height: 1.6; padding: 24px; }
+.texto h2 { margin-top: 32px; margin-bottom: 8px; line-height: 1.2; }
+```
+
+## Cor com nome
+
+Não espalhe `#2f6fed` em quarenta lugares. Dê **nomes de papel**, e não de cor:
+
+```css
+:root {
+  --fundo: #ffffff;
+  --texto: #1b1f27;
+  --apoio: #5a6272;
+  --acao: #1f5fd6;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --fundo: #12151b; --texto: #e8ebf1; --apoio: #a3abba; --acao: #7fb0ff; }
+}
+body { background: var(--fundo); color: var(--texto); }
+```
+
+A página inteira só fala com os papéis, e nunca com a cor direta. O modo escuro saiu quase de graça, porque só mudaram as **variáveis**. Se a cor se chamasse `--azul`, um dia ela seria verde, e o nome mentiria.
+
+Escuro não é inverter: evite preto puro com branco puro, que vibra, e clareie a cor de ação para manter o contraste.
+
+## Contraste se calcula
+
+```python rodar
+def luz(h):
+    v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in v]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+def contraste(a, b):
+    a, b = sorted([luz(a), luz(b)], reverse=True)
+    return (a + 0.05) / (b + 0.05)
+for nome, texto, fundo in [("texto no claro", "#1b1f27", "#ffffff"), ("apoio no claro", "#5a6272", "#ffffff"), ("cinza da moda", "#b5b9c2", "#ffffff"), ("ação no escuro", "#7fb0ff", "#12151b")]:
+    c = contraste(texto, fundo)
+    print("%s %5.1f para 1 %s" % (nome + " " * (15 - len(nome)), c, "ok" if c >= 4.5 else "FRACO: precisa de 4,5"))
+```
+
+```ligar O sintoma e o conserto
+tudo parece grudado = mais espaço entre os grupos
+nada se destaca = menos coisas em destaque
+a linha é comprida demais = max-width em ch
+o botão some no escuro = cor de ação própria para o tema
+```
+
+```classificar Ajuda ou atrapalha a leitura?
+Ajuda: alinhar tudo à esquerda; uma só cor para o que é clicável; título colado no seu parágrafo
+Atrapalha: cinco pesos de letra na mesma tela; texto longo centralizado; frase inteira em maiúsculas
+```
+
+?? O cliente pede: "aumente o logotipo, e o título, e o botão, e o preço". O que você responde?
+== Se tudo é grande, nada é. Destaque é **relação**.
+== Pergunte qual é a única coisa que a pessoa precisa fazer nessa tela, aumente essa e diminua as outras.
+
+? Usar variáveis com nomes de papel, como --acao, ajuda a
++ trocar o tema inteiro mudando poucas linhas
+- diminuir a página
+- dispensar o HTML
+- aumentar o contraste sozinho
+= O nome continua certo mesmo quando a cor muda.
+? A largura confortável para um texto corrido é de cerca de
++ 45 a 75 letras por linha
+- 150 letras por linha
+- 10 letras por linha
+- a largura inteira do monitor
+= Linhas longas fazem o olho se perder na volta.
+? O contraste mínimo recomendado para texto comum é
++ 4,5 para 1
+- 1 para 1
+- 2 para 1
+- 21 para 1
+= É o nível AA das diretrizes de acessibilidade.
+
+# Guardar no navegador e funcionar sem internet @12
+O aluno está no ônibus, o sinal cai, e a página vira um dinossauro. Mas o texto **já tinha** sido baixado ontem. Com três recursos do navegador, um site abre sem internet e guarda o que a pessoa fez.
+
+## Onde guardar
+
+```ligar O lugar e para o que serve
+cookie = vai junto em cada pedido; bom para a sessão
+localStorage = textos pequenos, que ficam
+sessionStorage = textos que somem ao fechar a aba
+IndexedDB = um banco de dados com muitos itens
+Cache Storage = páginas e imagens prontas
+```
+
+```javascript
+const chave = 'rascunho';
+campo.addEventListener('input', () => localStorage.setItem(chave, campo.value));
+campo.value = localStorage.getItem(chave) ?? '';
+```
+
+Três linhas, e o rascunho sobrevive ao fechamento acidental. Cuidados: só guarda **texto** (use `JSON.stringify`), tem uns 5 MB, e qualquer script da página lê. **Nunca** guarde ali senha ou dado sensível.
+
+Para o cookie da sessão, três palavras:
+
+- `HttpOnly`: o JavaScript não lê, então um script malicioso não o rouba.
+- `Secure`: só viaja cifrado.
+- `SameSite=Lax`: não vai junto em pedidos disparados por outros sites.
+
+## O porteiro: service worker
+
+É um script que fica **entre** a página e a rede. Cada pedido passa por ele, que decide: rede ou guardado?
+
+```python rodar
+cache = {}
+rede_no_ar = [True]
+def rede(url):
+    if not rede_no_ar[0]: raise OSError("sem internet")
+    return "conteúdo novo de " + url
+def cache_primeiro(url):
+    if url not in cache: cache[url] = rede(url)
+    return cache[url] + " (do cache)"
+def rede_primeiro(url):
+    try:
+        cache[url] = rede(url)
+        return cache[url]
+    except OSError:
+        return cache.get(url, "página de aviso: sem internet") + " (guardado)"
+print(cache_primeiro("logo.png")); print(rede_primeiro("/placar"))
+rede_no_ar[0] = False
+print("--- a internet caiu ---")
+print(cache_primeiro("logo.png")); print(rede_primeiro("/placar")); print(rede_primeiro("/regulamento"))
+```
+
+```classificar Que estratégia usar?
+Cache primeiro: o logotipo; a letra usada no site; um arquivo com a versão no nome
+Rede primeiro: o placar da competição; a caixa de mensagens
+Guardado agora, atualiza por trás: a lista de notícias; a foto do perfil
+```
+
+A terceira mostra na hora o que tem e busca a nova para a próxima vez. É a que mais dá sensação de rapidez.
+
+## O perigo do guardado
+
+Você publicou uma correção, e metade das pessoas continua com a versão velha. O service worker precisa de um plano:
+
+```ordenar texto A troca de versão
+O navegador percebe que o arquivo mudou
+Instala o novo, ainda esperando
+O novo guarda os arquivos da versão nova
+As abas antigas são fechadas ou a pessoa aceita atualizar
+O novo assume e apaga os caches velhos
+```
+
+Arquivos com o **resumo do conteúdo** no nome (`app.3f9c.js`) resolvem quase tudo: mudou o conteúdo, mudou o nome.
+
+## Instalar
+
+Com um **manifesto** (nome, ícone, cor), HTTPS e, em geral, um service worker, o site vira um **PWA**: ganha ícone na tela inicial e abre sem a barra do navegador. Um só código para celular e computador, sem loja.
+
+## Sem internet, mas escrevendo
+
+A pessoa marcou presença offline. Guarde em uma **fila** e envie quando o sinal voltar. E se outra pessoa mudou o mesmo dado? Você precisa de uma regra: vale o mais novo, ou juntam-se os dois, ou pergunta-se. Decida antes, porque vai acontecer.
+
+?? O usuário diz: "limpei os dados do navegador e perdi minhas anotações". O que o sistema deveria ter feito?
+== O navegador pode apagar esse espaço, inclusive sozinho, quando falta disco. Ele é um **rascunho**, e não um cofre.
+== Salve no servidor assim que houver sinal, e mostre: "salvo neste aparelho" ou "salvo na conta".
+
+? O atributo HttpOnly de um cookie
++ impede que o JavaScript da página o leia
+- faz o cookie durar para sempre
+- o envia para todos os sites
+- o torna visível na tela
+= Reduz o dano de um script malicioso.
+? A estratégia "cache primeiro" é adequada para
++ arquivos que quase não mudam ou têm a versão no nome
+- o saldo bancário
+- um placar ao vivo
+- a lista de mensagens novas
+= O que muda sempre deve tentar a rede antes.
+? Um service worker é
++ um script que intercepta os pedidos entre a página e a rede
+- um servidor na nuvem
+- um tipo de cookie
+- uma pessoa do suporte
+= Ele pode responder com o que está guardado.
+
+# Testar e publicar um site @13
+"Na minha máquina funciona." E no celular da sua avó, no Safari, com internet lenta, usando o teclado? Publicar um site é uma aposta, e os testes são o jeito de apostar menos.
+
+## A pirâmide
+
+```ligar O tipo de teste e o que ele pega
+unidade = uma função que faz a conta errada
+componente = um botão que não reage ao clique
+ponta a ponta = o cadastro inteiro, em um navegador de verdade
+visual = o texto que saiu da caixa
+acessibilidade = o campo sem rótulo
+```
+
+Muitos dos primeiros, que são rápidos, e poucos de ponta a ponta, que são lentos e quebram à toa. Para esses, escolha o que **não pode** falhar: entrar, pagar, salvar.
+
+```javascript
+test('a pessoa consegue se inscrever', async ({ page }) => {
+  await page.goto('/inscricao');
+  await page.getByLabel('Nome da equipe').fill('Trovão');
+  await page.getByRole('button', { name: 'Inscrever' }).click();
+  await expect(page.getByText('Inscrição confirmada')).toBeVisible();
+});
+```
+
+Procure os elementos como uma **pessoa** faria: pelo rótulo, pelo nome do botão. Se o teste não acha, um leitor de tela também não acha.
+
+## O que é lento
+
+O Google resumiu a sensação de rapidez em três medidas, as **Core Web Vitals**:
+
+```python rodar
+limites = {"LCP": (2.5, 4.0, "s até aparecer o conteúdo principal"), "INP": (200, 500, "ms para responder a um toque"), "CLS": (0.1, 0.25, "de pulos no layout")}
+medido = {"LCP": 3.1, "INP": 140, "CLS": 0.32}
+for m in ["LCP", "INP", "CLS"]:
+    bom, ruim, nome = limites[m]
+    v = medido[m]
+    print("%s %6s  %s  (%s)" % (m, v, "bom    " if v <= bom else "melhorar" if v <= ruim else "RUIM   ", nome))
+```
+
+O **CLS** é aquele em que você vai tocar no botão, um anúncio carrega em cima e você toca no anúncio. Reserve o espaço das imagens com `width` e `height`.
+
+## O caminho até o ar
+
+```ordenar texto Do código ao público
+Abrir um pedido de mudança
+Rodar a verificação de tipos e os testes
+Gerar a versão de produção
+Publicar em um endereço de prévia
+Outra pessoa olha a prévia
+Juntar à versão principal
+Publicar e conferir com os próprios olhos
+Se algo quebrar, voltar à versão anterior
+```
+
+O último passo precisa ser **fácil**. Voltar em um minuto vale mais que qualquer promessa de nunca errar.
+
+## Ver o que acontece lá fora
+
+Erros no navegador das pessoas são invisíveis, a menos que você os **colete**, com cuidado para não juntar dados pessoais. Junte a versão do site em cada registro: "começou na 4.2" vale ouro.
+
+```classificar Onde esse problema seria percebido primeiro?
+Verificação de tipos: chamei a função com um texto no lugar de um número; esqueci um campo obrigatório
+Teste de ponta a ponta: o botão ficou embaixo do rodapé; o endereço da API mudou
+Só com gente usando: ninguém entendeu a palavra "homologar"; a página demora em uma internet 3G
+```
+
+## Uma lista curta antes de publicar
+
+- Funciona só com o teclado?
+- E com a letra em 200%?
+- A página 404 ajuda a voltar?
+- Há título e descrição em cada página, para os buscadores e para quem recebe o link?
+- As chaves secretas estão **fora** do código do navegador? Tudo o que vai para ele é público.
+
+?? Os testes passam, a prévia estava ótima, e, no ar, a página aparece em branco. Onde procurar primeiro?
+== No console do navegador e na aba de rede. Uma variável de ambiente que só existia na prévia, ou uma política de segurança mais rígida na produção, são as campeãs.
+== Volte à versão anterior **antes** de investigar. As pessoas não precisam esperar.
+
+? Em testes de interface, é melhor localizar um botão
++ pelo papel e pelo texto que a pessoa vê
+- pela posição em pixels
+- pela cor
+- pela ordem no arquivo
+= Assim o teste confere também a acessibilidade.
+? O CLS mede
++ quanto o layout pula enquanto carrega
+- o tamanho da página
+- o número de cliques
+- a velocidade do servidor
+= Reservar espaço para imagens o reduz.
+? Uma chave secreta usada no código do navegador
++ pode ser vista por qualquer visitante
+- fica protegida pelo HTTPS
+- só é lida pelo dono do site
+- some ao fechar a aba
+= Tudo o que o navegador recebe é público.
 
 # Projeto: um placar de torneio
 > Arquitetura, JavaScript, HTML, CSS

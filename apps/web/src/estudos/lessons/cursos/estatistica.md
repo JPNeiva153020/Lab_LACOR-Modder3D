@@ -675,7 +675,7 @@ A vence nos leves **e** nos graves, e perde no total! Os números são de um est
 = O sinal dá a direção, e o tamanho, a força. Sobre causa, não diz nada.
 ? Vendas de sorvete e afogamentos sobem juntos. O calor, neste caso, é
 + uma variável de confusão
-- a variável dependente
+- a única variável dependente
 - um valor extremo
 - o coeficiente angular
 = Ele influencia as duas e cria uma correlação sem que uma cause a outra.
@@ -1131,3 +1131,274 @@ A maior parte do tempo vai para os passos 1, 2 e 7, e não para o modelo.
 - Que os dados estão errados
 - Que é preciso mais treino
 = Sua revocação é zero: não encontra nenhum dos casos que importam.
+
+# Quanto confiar: intervalos @11
+"O robô acerta 80%." Em quantas tentativas? Se foram cinco, não sei quase nada. Se foram cinco mil, sei bastante. Um número sozinho esconde a sua própria incerteza. O **intervalo de confiança** mostra.
+
+## A ideia
+
+Você mediu uma amostra. Se repetisse, daria outro valor. O **erro padrão** diz quanto a média costuma balançar de uma amostra para outra:
+
+$ erro padrão da média = s ÷ √n
+$ intervalo de 95% ≈ média ± 2 × erro padrão
+
+A raiz é cruel: para cortar a incerteza pela **metade**, é preciso **quatro** vezes mais dados.
+
+```python rodar
+import math
+for acertos, n in [(4, 5), (40, 50), (400, 500), (4000, 5000)]:
+    p = acertos / n
+    z = 1.96
+    centro = (p + z*z / (2*n)) / (1 + z*z / n)          # fórmula de Wilson, boa também com poucos dados
+    meia = z * math.sqrt(p * (1 - p) / n + z*z / (4*n*n)) / (1 + z*z / n)
+    print("%4d de %4d: 80%%, mas pode ser de %2.0f%% a %2.0f%%" % (acertos, n, 100 * (centro - meia), 100 * (centro + meia)))
+```
+
+Com quatro acertos em cinco, o robô pode ser péssimo ou quase perfeito. Dizer "80%" nesse caso é quase enganar.
+
+## O que os 95% querem dizer
+
+A leitura errada: "há 95% de chance de o valor verdadeiro estar aqui". A certa: "se eu repetisse a pesquisa muitas vezes, 95% dos intervalos **montados desse jeito** conteriam o valor verdadeiro". O verdadeiro está parado; quem se mexe é o intervalo.
+
+```python rodar
+import random, math
+random.seed(4)
+verdade, dentro = 50, 0
+for vez in range(400):
+    amostra = [random.gauss(verdade, 10) if hasattr(random, "gauss") else verdade + 10 * (sum(random.random() for _ in range(12)) - 6) for _ in range(30)]
+    m = sum(amostra) / 30
+    s = math.sqrt(sum((x - m) ** 2 for x in amostra) / 29)
+    dentro += abs(m - verdade) < 2.045 * s / math.sqrt(30)
+print("de 400 intervalos, %.0f%% acertaram o valor verdadeiro" % (100 * dentro / 400))
+```
+
+## Bootstrap: a força bruta honesta
+
+E o intervalo da **mediana**? A fórmula é feia. Alternativa, criada por Bradley Efron em 1979: sorteie da sua própria amostra, **com reposição**, mil vezes, e veja quanto a mediana balança.
+
+```python rodar
+import random
+random.seed(9)
+tempos = [21, 22, 22, 23, 24, 24, 25, 27, 30, 48]
+medianas = []
+for _ in range(1000):
+    s = sorted(random.choice(tempos) for _ in tempos)
+    medianas.append((s[4] + s[5]) / 2)
+medianas.sort()
+print("mediana 24, com 95%% entre %.1f e %.1f" % (medianas[25], medianas[974]))
+```
+
+Serve para quase qualquer medida. Só não faz mágica: se a amostra é torta, ele repete a tortura.
+
+## Ler notícias com isso
+
+"Candidato A tem 41%, B tem 39%, margem de 2 pontos." Os intervalos são 39 a 43 e 37 a 41: **empate técnico**. A manchete "A lidera" exagera.
+
+```classificar O que deixa o intervalo mais estreito?
+Estreita: aumentar a amostra; medir com um instrumento que varia menos; aceitar 90% de confiança em vez de 95%
+Alarga: exigir 99% de confiança; amostra com valores muito espalhados; usar só um quarto dos dados
+```
+
+```ligar Junte a frase ao seu problema
+80% de aprovação, com 5 pessoas = amostra pequena demais
+a média subiu de 7,1 para 7,2 = pode estar dentro da margem
+95% de chance de o valor estar aqui = leitura errada da confiança
+nossa pesquisa ouviu 10 mil seguidores = grande, mas torta
+```
+
+?? Dois algoritmos têm acertos de 91% ± 3 e 93% ± 3. O segundo é melhor?
+== Não dá para afirmar: os intervalos se cruzam quase inteiros.
+== Teste os dois nos **mesmos** casos e olhe as diferenças caso a caso. É muito mais sensível que comparar duas médias.
+
+? Para reduzir à metade a largura do intervalo, a amostra deve ser
++ 4 vezes maior
+- 2 vezes maior
+- 10 vezes maior
+- igual
+= O erro cai com a raiz de n.
+? Um intervalo de 95% de confiança significa que
++ o método acerta o valor verdadeiro em 95% das vezes em que é usado
+- 95% dos dados estão nele
+- a chance de erro é de 95%
+- o valor verdadeiro varia
+= É uma propriedade do procedimento.
+? O bootstrap estima a incerteza
++ sorteando muitas vezes, com reposição, da própria amostra
+- coletando uma população inteira
+- usando só o maior valor
+- apagando os valores estranhos
+= Cada sorteio imita uma nova pesquisa.
+
+# Comparar de verdade: o teste A/B @12
+Você trocou a cor do botão, e as inscrições subiram 12%. Foi o botão? Ou foi a semana de matrículas? Só há um jeito de saber: mostrar as duas versões **ao mesmo tempo**, sorteando quem vê o quê.
+
+## Por que sortear
+
+O sorteio espalha por igual tudo o que você **não** controla: idade, humor, internet lenta. A única diferença sistemática entre os grupos passa a ser o botão. Por isso o experimento sorteado é o padrão para falar em **causa**. É a mesma lógica dos testes de vacina.
+
+## Decidir
+
+Digamos: 120 inscrições em 2.000 visitas (A) e 150 em 2.000 (B). Se as duas versões fossem **iguais**, com que frequência o acaso daria uma diferença desse tamanho? Dá para simular:
+
+```python rodar
+import random
+random.seed(2)
+a, b, n = 120, 150, 2000
+geral = (a + b) / (2 * n)
+def sorteio(): 
+    x = random.random
+    return sum(1 for _ in range(n) if x() < geral)
+vezes = 200
+raros = sum(abs(sorteio() - sorteio()) >= b - a for _ in range(vezes))
+print("A converte %.1f%%, B converte %.1f%%" % (100 * a / n, 100 * b / n))
+print("se fossem iguais, o acaso daria isso em %.0f%% das vezes" % (100 * raros / vezes))
+```
+
+O resultado fica entre 5% e 10%: sugestivo, e não conclusivo. O honesto é dizer isso, e juntar mais dados.
+
+## Tamanho antes de começar
+
+Quantas pessoas são necessárias? Depende do efeito que você quer enxergar. Diferença pequena pede amostra **enorme**:
+
+$ n por grupo ≈ 16 × p × (1 − p) ÷ d²
+
+```python rodar
+p = 0.06
+for d in [0.03, 0.01, 0.005, 0.001]:
+    print("para enxergar %.1f ponto de diferença: %d pessoas por grupo" % (100 * d, 16 * p * (1 - p) / d ** 2))
+```
+
+Se o seu site tem 300 visitas por mês, teste mudanças **grandes**, ou converse com as pessoas em vez de fazer teste A/B.
+
+## Os erros clássicos
+
+```ligar O erro e o que ele causa
+olhar todo dia e parar quando der certo = falso positivo quase garantido
+testar vinte coisas e publicar a que deu certo = uma em vinte passa por acaso
+mostrar A de manhã e B à noite = compara horários, e não versões
+medir só os cliques = a pessoa clica mais e compra menos
+```
+
+O primeiro é o mais tentador. O resultado oscila, e quem espia sem parar acaba pegando um instante favorável. Decida **antes** quando vai parar.
+
+## Quando não dá para sortear
+
+Não se sorteia quem vai fumar. Usa-se então a observação, com muito mais cuidado: comparar grupos parecidos em tudo mais, ou acompanhar antes e depois em dois lugares.
+
+```classificar Sortear é possível e ético?
+Sim: a ordem dos exercícios em uma lista; dois textos de e-mail; duas embalagens
+Não: quem recebe um tratamento já provado; quem fica sem internet na escola; expor alguém a um risco conhecido
+```
+
+Todo teste com gente traz deveres: não prejudicar, não enganar em algo importante, e respeitar a privacidade.
+
+?? B converteu mais no total. Mas, separando por aparelho, A ganha no celular **e** no computador. Como pode?
+== É o **paradoxo de Simpson**: B recebeu muito mais gente do computador, que converte mais.
+== O sorteio deveria ter equilibrado os aparelhos. Se não equilibrou, há um defeito na divisão. Investigue antes de decidir.
+
+? O sorteio dos participantes serve para
++ equilibrar os fatores que não se controlam
+- agradar as pessoas
+- economizar tempo
+- aumentar o efeito
+= Assim, a diferença pode ser atribuída à mudança testada.
+? Parar o teste no primeiro dia em que o resultado é favorável
++ aumenta muito a chance de um falso positivo
+- é a prática recomendada
+- reduz a amostra sem consequência
+- garante o resultado
+= O acaso oscila, e quem espia sempre acha um bom momento.
+? Quanto menor a diferença que se quer detectar,
++ maior precisa ser a amostra
+- menor precisa ser a amostra
+- mais curto o teste
+- menos importa o sorteio
+= O tamanho cresce com o inverso do quadrado da diferença.
+
+# Quando o tempo importa: séries @13
+As vendas de sorvete subiram em dezembro. Seu plano funcionou? Dezembro **sempre** sobe. Dados com data têm memória, estação do ano e tendência, e quase tudo que você aprendeu sobre médias precisa de ajuste.
+
+## As quatro partes
+
+```ligar Os componentes de uma série
+tendência = a direção no longo prazo
+sazonalidade = o desenho que se repete a cada semana ou ano
+ciclo = altos e baixos sem data fixa, como na economia
+ruído = o que sobra e não se explica
+```
+
+A primeira coisa a fazer é **desenhar o gráfico**. A segunda, separar as partes.
+
+## Separar
+
+A média de 7 dias apaga o ritmo da semana e mostra a tendência. O que sobra em cada dia da semana é a sazonalidade:
+
+```python rodar
+import random
+random.seed(6)
+semana = [-8, -5, -3, 0, 6, 14, -4]                     # seg a dom
+serie = [100 + 0.4 * d + semana[d % 7] + random.uniform(-2, 2) for d in range(84)]
+tend = [sum(serie[d - 3:d + 4]) / 7 for d in range(3, 81)]
+print("tendência: começa em %.0f e termina em %.0f" % (tend[0], tend[-1]))
+for i, nome in enumerate(["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]):
+    dif = [serie[d] - tend[d - 3] for d in range(3, 81) if d % 7 == i]
+    m = sum(dif) / len(dif)
+    print("%s %+5.1f %s" % (nome, m, ("+" if m > 0 else "-") * int(abs(m) + 0.5)))
+```
+
+Recuperamos o ritmo escondido. Agora faz sentido dizer "este sábado foi fraco": comparado com **sábados**, e não com a média geral.
+
+## Prever, começando pelo simples
+
+Toda previsão deve ganhar de uma **ingênua**: "amanhã será igual à semana passada". É surpreendente quantos modelos sofisticados perdem para ela.
+
+```python rodar
+import random
+random.seed(6)
+semana = [-8, -5, -3, 0, 6, 14, -4]
+serie = [100 + 0.4 * d + semana[d % 7] + random.uniform(-2, 2) for d in range(84)]
+treino, teste = serie[:70], serie[70:]
+def erro(prev): return sum(abs(a - b) for a, b in zip(prev, teste)) / len(teste)
+print("média de tudo:                %.1f de erro" % erro([sum(treino) / 70] * 14))
+print("igual à semana passada:       %.1f" % erro([treino[-7 + i % 7] for i in range(14)]))
+sobe = (sum(treino[-28:]) - sum(treino[-56:-28])) / 28 / 28       # quanto cresce por dia
+print("semana passada + tendência:   %.1f" % erro([treino[-7 + i % 7] + sobe * 7 * (1 + i // 7) for i in range(14)]))
+```
+
+## A regra de ouro
+
+Nunca embaralhe. Em uma série, o teste é sempre o **futuro**: treine até uma data, teste depois dela. Embaralhar deixa o modelo espiar o amanhã, e ele parece genial até o dia de usar.
+
+E quanto mais longe se prevê, mais larga a incerteza. Uma linha única para daqui a dois anos é ficção; mostre uma **faixa**.
+
+## Correlação que engana
+
+Duas séries que sobem parecem ligadas, quaisquer que sejam: o preço do pão e o número de celulares. Compare as **variações** de um período para outro, e não os níveis.
+
+```classificar É mais provável ser o quê?
+Sazonalidade: chuveiro elétrico gasta mais em julho; o site da escola lota em janeiro; o laboratório enche às sextas
+Tendência: a cada ano, mais pagamentos por celular; o preço do armazenamento cai há décadas; a turma de robótica cresce todo semestre
+```
+
+?? O chefe compara as vendas de fevereiro com as de janeiro, vê uma queda de 9% e pede uma reunião. O que você confere antes?
+== Fevereiro tem 28 dias: 9,7% menos que janeiro. Por **dia**, as vendas subiram.
+== Compare também com fevereiro do ano passado, que tem a mesma estação.
+
+? A sazonalidade é
++ um padrão que se repete em períodos fixos
+- a direção no longo prazo
+- um erro de medida
+- um valor isolado
+= Como o movimento maior aos sábados.
+? Para testar um modelo de previsão, deve-se
++ treinar com o passado e testar com o que veio depois
+- embaralhar as datas
+- testar com os mesmos dados do treino
+- usar só o último valor
+= Embaralhar deixaria o modelo ver o futuro.
+? Duas séries que crescem ao longo dos anos têm correlação alta. Isso
++ pode ser só efeito de as duas terem tendência
+- prova que uma causa a outra
+- é impossível
+- mostra erro nos dados
+= Compare as variações, e não os níveis.

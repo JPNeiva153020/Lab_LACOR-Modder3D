@@ -207,7 +207,7 @@ E se uma função devolve outra, que ainda usa uma variável local da primeira? 
 ? No escopo estático, onde se procura uma variável que não é local?
 + No bloco que contém a função no texto do programa
 - Na função que fez a chamada
-- No bloco que chamou a função durante a execução
+- No bloco que chamou a função durante a sua execução
 - No último arquivo aberto
 = Basta ler o código de dentro para fora. Seguir quem chamou seria escopo dinâmico.
 ? Uma variável local comum, em C, é destruída quando
@@ -329,12 +329,12 @@ Peças pequenas, encaixadas como tubos. O terminal do Unix faz isso com `|` desd
 + Uma função junto com as variáveis do lugar onde foi criada
 - Uma função sem parâmetros
 - Uma classe com um único método
-- Um bloco de código que encerra o programa quando termina
+- Um bloco de código que encerra o programa quando ele termina
 = Ela continua enxergando essas variáveis mesmo depois de a função de fora ter terminado.
 ? Em sorted(alunos, key=nota), por que nota aparece sem parênteses?
 + Porque está sendo passada a própria função, para sorted chamar
 - Porque é uma variável de texto
-- Porque a função não recebe nenhum parâmetro quando é chamada
+- Porque a função não recebe nenhum parâmetro no momento em que é chamada
 - É um erro de digitação
 = Com parênteses, ela seria chamada ali mesmo, sem argumento, e o resultado é que seria passado.
 ? f = multiplicador(2) e g = multiplicador(5), como na aula. Quanto é f(g(3))?
@@ -445,7 +445,7 @@ Um programa sem efeito nenhum não serviria para nada: precisa ler, gravar, most
 + Uma que devolve a soma de dois parâmetros
 - Uma que devolve a hora atual
 - Uma que grava um arquivo
-- Uma que incrementa um contador global
+- Uma que incrementa um contador que é global
 = O resultado só depende da entrada, e nada fora dela muda.
 ? Uma lista tem 12 itens. Depois de map(f), quantos itens há?
 + 12
@@ -845,7 +845,7 @@ Na primeira, o trabalho foi feito e jogado fora. Na segunda, passamos a **funç�
 = Com int& o parâmetro é um apelido da variável original.
 ? Em que consiste a avaliação preguiçosa?
 + Calcular um valor apenas quando ele for realmente usado
-- Executar o programa mais devagar para poupar energia
+- Executar o programa bem mais devagar para poupar energia
 - Calcular todos os argumentos antes da chamada
 - Repetir um cálculo até acertar
 = O curto-circuito de and e or é um exemplo presente em quase toda linguagem.
@@ -1063,7 +1063,7 @@ Uma regra que serve para todos: **compartilhe o mínimo e mude menos ainda**.
 + O resultado depende da ordem em que as tarefas se intercalam
 - Duas tarefas terminando ao mesmo tempo
 - Um laço que executa rápido demais
-- Uma disputa entre dois processadores de marcas diferentes
+- Uma disputa entre dois processadores de marcas bem diferentes
 = Como a ordem varia, o erro aparece de vez em quando, o que o torna difícil de achar.
 ? Por que dados imutáveis facilitam o paralelismo?
 + Ninguém os altera, então podem ser lidos por todos sem travas
@@ -1203,7 +1203,7 @@ Acrescente um operador, depois `e` e `ou` com curto-circuito, depois listas. Em 
 
 ? No interpretador, o que é o ambiente?
 + A ligação entre nomes e valores, com acesso ao escopo de fora
-- O computador e o sistema operacional em que o programa roda
+- O computador e o sistema operacional em que o programa está rodando
 - A lista de operações matemáticas
 - O texto do programa
 = Procurar uma variável é olhar o ambiente atual e, se não achar, subir para o de fora.
@@ -1219,3 +1219,335 @@ Acrescente um operador, depois `e` e `ou` com curto-circuito, depois listas. Em 
 - Uma versão antiga de outra linguagem
 - Uma linguagem sem documentação
 = Fórmulas de planilha e SQL são exemplos: fazem uma coisa, e a fazem bem.
+
+# Programar com eventos e fluxos @11
+Quem manda no programa? Até agora, ele: faz isto, depois aquilo. Em uma tela, em um jogo, em um robô, quem manda é o **mundo**. O programa espera, e reage.
+
+## A inversão
+
+No estilo comum, seu código chama a biblioteca. Nos **eventos**, você entrega uma função, e a biblioteca chama **você**. Tem até apelido: princípio de Hollywood, "não nos ligue, nós ligamos".
+
+```python rodar
+class Eventos:
+    def __init__(self): self.ouvintes = {}
+    def quando(self, nome, funcao): self.ouvintes.setdefault(nome, []).append(funcao)
+    def avisar(self, nome, *dados):
+        for f in self.ouvintes.get(nome, []): f(*dados)
+robo = Eventos()
+robo.quando("bateu", lambda lado: print("  motor: ré e vira para o outro lado de", lado))
+robo.quando("bateu", lambda lado: print("  registro: batida na", lado))
+robo.quando("bateria", lambda p: print("  luz vermelha!") if p < 20 else None)
+for evento in [("bateu", "esquerda"), ("bateria", 80), ("bateria", 12)]:
+    print("aconteceu", evento)
+    robo.avisar(*evento)
+```
+
+Quem avisa não sabe quem ouve. Acrescentar o registro não mexeu no motor. É o padrão **observador**.
+
+## O laço de eventos
+
+Por baixo há uma fila e um laço: pegue o próximo evento, chame os ouvintes, repita. Uma coisa por vez. Daí a regra de ouro: **nenhum ouvinte pode demorar**. Uma conta de três segundos congela a tela inteira.
+
+```ordenar texto O que acontece ao clicar em um botão
+O sistema percebe o clique
+O evento entra na fila
+O laço termina o que estava fazendo
+O laço tira o evento da fila
+A função do botão é chamada
+A tela é redesenhada
+```
+
+## Programação reativa
+
+E se o próprio **valor** avisasse quando muda? Uma planilha é assim: mude A1, e B1, que depende dela, se refaz. Ninguém escreveu "recalcule".
+
+```python rodar
+class Sinal:
+    ativo = None
+    def __init__(self, valor): self.valor, self.quem = valor, []
+    def ler(self):
+        if Sinal.ativo and Sinal.ativo not in self.quem: self.quem.append(Sinal.ativo)
+        return self.valor
+    def mudar(self, valor):
+        if valor != self.valor:
+            self.valor = valor
+            for f in self.quem: f()
+def efeito(f):
+    Sinal.ativo = f
+    f()
+    Sinal.ativo = None
+preco, quantidade = Sinal(50), Sinal(2)
+efeito(lambda: print("total:", preco.ler() * quantidade.ler()))
+print("mudei a quantidade"); quantidade.mudar(3)
+print("mudei o preço");      preco.mudar(40)
+print("mudei para o mesmo valor"); preco.mudar(40)
+```
+
+O efeito **descobriu sozinho** de quem depende, só por ler. É a ideia dos *signals* do Solid, do Vue e do Angular.
+
+## Fluxos
+
+Um **fluxo** é uma lista espalhada no tempo. Dá para usar `map` e `filter` nele, e operações que só fazem sentido com relógio:
+
+```ligar A operação e para que serve
+debounce = esperar a pessoa parar de digitar para buscar
+throttle = no máximo uma vez a cada tanto
+merge = juntar dois fluxos em um
+combinar o último = refazer quando qualquer um mudar
+```
+
+```classificar Que estilo combina?
+Passo a passo: converter um arquivo; calcular a média de uma lista
+Eventos: apertaram um botão; chegou uma mensagem
+Reativo: planilha; painel em que dez números dependem de três
+```
+
+## O preço
+
+Fica difícil responder "quem mudou isto?". O caminho não está escrito em lugar nenhum. E um ouvinte que ninguém retira mantém o objeto na memória para sempre: é um dos **vazamentos** mais comuns. Quem se inscreve deve saber se desinscrever.
+
+?? Dois ouvintes se chamam: "mudou a nota" recalcula a média, e "mudou a média" ajusta a nota. O que acontece?
+== Um laço sem fim, ou valores que tremem.
+== Faça os dados andarem em **um** sentido só: das notas para a média, nunca de volta. É a lição que tornou o React popular.
+
+? Na programação orientada a eventos, a ordem de execução é decidida
++ pelo que acontece fora do programa
+- pela ordem das linhas dentro do arquivo
+- pelo compilador
+- pelo tamanho das funções
+= O programa registra funções e espera.
+? Um ouvinte que demora três segundos em um laço de eventos
++ trava todos os outros eventos nesse tempo
+- não atrapalha ninguém
+- acelera a tela
+- é executado em outra máquina
+= O laço trata um evento por vez.
+? O debounce serve para
++ agir só depois que os eventos param por um instante
+- repetir o evento
+- apagar a fila
+- ordenar os eventos
+= Evita uma busca a cada tecla.
+
+# Programas que escrevem programas @12
+Um decorador, um `@Autowired` no Java, um `#[derive(Debug)]` no Rust, um modelo de banco que vira tabela sozinho. Parece mágica. É **metaprogramação**: código que lê, muda ou gera outro código.
+
+## Olhar para si
+
+**Reflexão** é o programa examinar a si mesmo enquanto roda: que classe é esta? que campos tem?
+
+```python rodar
+class Robo:
+    def __init__(self): self.nome, self.peso, self.rodas = "Trovão", 980, 4
+class Equipe:
+    def __init__(self): self.nome, self.vitorias = "Lab", 7
+def para_sql(objeto):
+    campos = sorted(objeto.__dict__)
+    valores = ["'%s'" % v if isinstance(v, str) else str(v) for v in (getattr(objeto, c) for c in campos)]
+    return "INSERT INTO %s (%s) VALUES (%s)" % (type(objeto).__name__.lower(), ", ".join(campos), ", ".join(valores))
+print(para_sql(Robo()))
+print(para_sql(Equipe()))
+```
+
+Uma função atende qualquer classe, inclusive as que ainda não existem. É como funcionam os mapeadores de banco e os geradores de JSON. (Em um programa de verdade, os valores iriam como **parâmetros**.)
+
+## Decoradores
+
+Uma função que recebe uma função e devolve outra, melhorada:
+
+```python rodar
+def lembrar(f):
+    guardado = {}
+    def nova(*args):
+        if args not in guardado: guardado[args] = f(*args)
+        return guardado[args]
+    return nova
+chamadas = [0, 0]
+def fib_lento(n):
+    chamadas[0] += 1
+    return n if n < 2 else fib_lento(n - 1) + fib_lento(n - 2)
+@lembrar
+def fib(n):
+    chamadas[1] += 1
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib_lento(18), "em", chamadas[0], "chamadas |", fib(18), "em", chamadas[1])
+```
+
+Uma linha com `@` mudou o comportamento sem tocar no corpo.
+
+## Macros
+
+Em algumas linguagens, o código é transformado **antes** de compilar. Em C, a macro troca texto, e morde:
+
+```c
+#define DOBRO(x) x + x
+int y = DOBRO(3) * 2;   /* vira 3 + 3 * 2 = 9, e não 12 */
+```
+
+Em **Lisp**, o código é uma lista comum, e a macro manipula listas. Rust e Elixir seguem essa linha, com verificação. Uma macro pode criar estruturas novas, como um `unless` que a linguagem não tinha.
+
+```ligar A técnica e quando ela age
+macro = antes de compilar
+modelo (template) do C++ = durante a compilação
+anotação lida por um processador = logo antes de gerar o programa
+reflexão = enquanto o programa roda
+eval = enquanto roda, a partir de um texto
+```
+
+## O perigoso eval
+
+`eval(texto)` executa o que estiver escrito. Se o texto vier de um usuário, ele escreve o que quiser, inclusive apagar arquivos. Existe quase sempre um caminho melhor: um dicionário de operações permitidas.
+
+```python teste Uma calculadora sem eval
+def calcular(texto):
+    permitidas = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b}
+    partes = texto.split()
+    if len(partes) != 3 or partes[1] not in permitidas: return None
+    try:
+        return permitidas[partes[1]](float(partes[0]), float(partes[2]))
+    except ValueError:
+        return None
+---
+assert calcular("2 + 3") == 5
+assert calcular("4 * 2.5") == 10
+assert calcular("__import__ + 1") is None
+assert calcular("apagar tudo agora") is None
+```
+
+## Quando usar
+
+```classificar Metaprogramação ou código comum?
+Vale a pena: gerar o acesso a 80 tabelas; medir o tempo de qualquer função; transformar objetos em JSON
+Melhor o simples: economizar duas linhas; criar nomes de variável em um laço; impressionar na revisão
+```
+
+A regra: se um colega novo não consegue achar **onde** algo acontece, o ganho precisa ser muito grande. Mágica é ótima até a noite em que quebra.
+
+?? Um projeto usa um gerador que cria 200 arquivos a partir de um modelo. Deve-se guardar os arquivos gerados no Git?
+== O **modelo** e o gerador, sempre. Os gerados podem ser refeitos.
+== Muitas equipes guardam os dois, para ver na revisão o que mudou. O que não pode é editar à mão um arquivo gerado: a próxima execução apaga.
+
+? Reflexão é a capacidade de um programa
++ examinar a própria estrutura enquanto roda
+- rodar mais rápido
+- traduzir-se para outra linguagem
+- corrigir seus erros
+= Classes e campos viram dados que se pode consultar.
+? Um decorador em Python
++ recebe uma função e devolve outra
+- apaga a função original
+- só muda o nome da função
+- é um comentário especial
+= O @ é um atalho para essa substituição.
+? O risco de usar eval com texto do usuário é
++ executar qualquer código que ele escrever
+- o texto ficar grande demais
+- o resultado sair com casas decimais
+- o programa ficar em outra língua
+= É uma porta aberta para invasão.
+
+# Tratar erros sem se perder @13
+O arquivo não existe. A rede caiu. A idade veio "doze". Metade de um programa sério trata do que dá **errado**, e cada linguagem propõe um jeito. Entender as filosofias ajuda a escrever melhor em todas.
+
+## Quatro jeitos
+
+```ligar O estilo e a linguagem que o representa
+código de retorno = C
+exceção = Java, Python e C#
+par de valor e erro = Go
+tipo Resultado = Rust e Haskell
+```
+
+- **Código de retorno:** devolve −1. Simples, e fácil de **ignorar**.
+- **Exceção:** o erro sobe sozinho até alguém tratá-lo. O caminho feliz fica limpo, e o triste, invisível: olhando a linha, não se sabe que ela pode falhar.
+- **Par:** `valor, err := abrir()`. Explícito e repetitivo.
+- **Resultado:** um valor que é **ou** certo **ou** erro. O compilador não deixa usar sem abrir a caixa.
+
+```python rodar
+class Ok:
+    def __init__(self, valor): self.valor = valor
+    def depois(self, f): return f(self.valor)
+class Erro:
+    def __init__(self, motivo): self.motivo = motivo
+    def depois(self, f): return self                 # o erro passa direto
+def ler(texto):
+    return Ok(int(texto)) if texto and all("0" <= c <= "9" for c in texto) else Erro("'%s' não é um número" % texto)
+def idade_valida(n): return Ok(n) if n <= 130 else Erro("ninguém tem %d anos" % n)
+def categoria(n): return Ok("infantil" if n < 13 else "jovem" if n < 18 else "adulto")
+for t in ["12", "35", "doze", "400"]:
+    r = ler(t).depois(idade_valida).depois(categoria)
+    print(repr(t), "->", r.valor if isinstance(r, Ok) else "erro: " + r.motivo)
+```
+
+É o "trilho de trem": os passos seguem no trilho certo e, no primeiro erro, desviam para o outro até o fim. Sem um único `if` no meio.
+
+## Dois tipos de erro
+
+Separar é o que mais ajuda:
+
+```classificar Erro esperado ou defeito do programa?
+Esperado, faz parte: a senha está errada; o arquivo não existe; o servidor demorou
+Defeito, é para corrigir: índice fora da lista; chamaram com um nulo onde nunca podia; divisão por zero em uma conta interna
+```
+
+O esperado se **trata**, com uma mensagem útil. O defeito se deixa **aparecer**, alto e cedo. Esconder um defeito com `try` transforma uma falha clara em um dado errado, descoberto três meses depois.
+
+## Pecados
+
+```python
+try:
+    salvar(pedido)
+except:
+    pass
+```
+
+O pedido sumiu, e ninguém saberá. Pegue só a exceção que sabe tratar. Trate-a no lugar que tem **informação** para decidir: a função que lê o disco não sabe se deve tentar de novo ou avisar a pessoa. E, ao repassar, **acrescente contexto**: "ao importar a linha 214: preço vazio".
+
+```ordenar texto Uma boa cadeia de tratamento
+A leitura do disco falha com "permissão negada"
+A importação acrescenta: "ao abrir notas.csv"
+A tela decide o que mostrar à pessoa
+O registro guarda os detalhes técnicos
+A pessoa lê: "não consegui abrir notas.csv. Ele está aberto em outro programa?"
+```
+
+## Limpar sempre
+
+Deu erro no meio, e o arquivo ficou aberto. Cada linguagem tem um "aconteça o que acontecer": `finally`, `with` no Python, `defer` no Go, o destrutor no C++ e no Rust.
+
+```python rodar
+class Trava:
+    def __enter__(self): print("  peguei a trava"); return self
+    def __exit__(self, tipo, valor, rastro): print("  soltei a trava"); return False
+for dado in [10, 0]:
+    try:
+        with Trava():
+            print("  resultado", 100 / dado)
+    except ZeroDivisionError:
+        print("  tratado: não dá para dividir por zero")
+```
+
+A trava foi solta **nos dois casos**.
+
+?? Uma função devolve `None` quando não acha o aluno e também quando o banco está fora do ar. Qual é o problema?
+== Quem chama não distingue "não existe" de "não sei". Pode cadastrar de novo um aluno que já existe.
+== São duas situações: a ausência é um resultado normal; o banco fora é um erro.
+
+? Uma vantagem do tipo Resultado sobre a exceção é que
++ a possibilidade de falha aparece no tipo e não pode ser ignorada
+- o programa nunca falha
+- não é preciso tratar erros
+- ele é mais antigo
+= O compilador obriga a considerar os dois casos.
+? Capturar qualquer exceção e não fazer nada
++ esconde defeitos, que aparecem depois como dados errados
+- deixa o programa mais seguro
+- é a forma recomendada
+- acelera o programa
+= O problema continua, só que sem aviso.
+? Estruturas como with, defer e finally garantem que
++ a limpeza aconteça mesmo quando há erro
+- o erro não aconteça
+- o programa pare
+- o arquivo fique aberto
+= O recurso é devolvido em todos os caminhos.
