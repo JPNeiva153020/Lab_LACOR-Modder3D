@@ -4,6 +4,7 @@ import type { Lang, Level } from './bank/types.js';
 import type { Outcome, RunLang, Table } from './code/engine.js';
 import { runCode } from './code/run.js';
 import { LANGS, LEVELS } from './exam.js';
+import type { ShowLang } from './lessons/parse.js';
 
 export const PRIMARY = 'min-h-10 px-4 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white text-[14px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50';
 export const PLAIN = 'min-h-10 px-4 rounded-md bg-raised hover:bg-raised/70 text-[14px] inline-flex items-center justify-center gap-2 disabled:opacity-50';
@@ -102,16 +103,25 @@ const KEYWORDS: Record<Lang, RegExp> = {
   java: /\b(int|char|double|boolean|void|return|if|else|for|while|class|interface|extends|implements|new|public|private|static|final|this|super|true|false|null|String|abstract|break)\b/,
   sql: /\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|HAVING|JOIN|LEFT|INNER|ON|AS|COUNT|SUM|AVG|MIN|MAX|DISTINCT|LIMIT|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|PRIMARY|KEY|REFERENCES|NOT|NULL|AND|OR|IN|EXISTS|DESC|ASC|BEGIN|COMMIT|INDEX|IS|INTEGER|TEXT)\b/,
 };
+const SHOW: Partial<Record<ShowLang, string>> = {
+  typescript: 'TypeScript', cpp: 'C++', csharp: 'C#', go: 'Go', rust: 'Rust', php: 'PHP', kotlin: 'Kotlin', swift: 'Swift', ruby: 'Ruby', r: 'R', html: 'HTML', css: 'CSS',
+  bash: 'Terminal', prolog: 'Prolog', haskell: 'Haskell', json: 'JSON', yaml: 'YAML', assembly: 'Assembly',
+};
+/** Palavras comuns às linguagens que só aparecem para leitura. */
+const COMMON =
+  /\b(?:abstract|as|async|await|bool|boolean|break|case|catch|char|class|const|continue|data|def|default|defer|do|double|echo|else|end|enum|extends|false|final|float|fn|for|foreach|fun|func|function|go|guard|if|impl|implements|import|in|int|interface|let|long|match|mut|namespace|new|nil|null|override|package|private|protected|protocol|pub|public|range|readonly|record|return|static|std|string|String|struct|switch|this|throw|trait|true|try|type|union|unsafe|use|using|val|var|vector|virtual|void|when|where|while|yield)\b/;
+const PLAIN_TEXT: ShowLang[] = ['texto', 'html', 'css', 'json', 'yaml', 'bash'];
 /** Código só para ler, com cores. Não precisa carregar o editor. */
-export function Code({ lang, text }: { lang: Lang; text: string }) {
-  const comment = lang === 'python' ? '#[^\\n]*' : lang === 'sql' ? '--[^\\n]*' : '//[^\\n]*';
-  const parts = text.split(new RegExp(`(${comment}|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|${KEYWORDS[lang].source.replace('(', '(?:')}|\\b\\d+(?:\\.\\d+)?\\b)`));
+export function Code({ lang, text }: { lang: ShowLang; text: string }) {
+  const words = (KEYWORDS as Partial<Record<ShowLang, RegExp>>)[lang] ?? (PLAIN_TEXT.includes(lang) ? /(?!)/ : COMMON);
+  const comment = ['python', 'ruby', 'r', 'yaml', 'bash'].includes(lang) ? '#[^\\n]*' : lang === 'sql' || lang === 'haskell' ? '--[^\\n]*' : lang === 'prolog' ? '%[^\\n]*' : lang === 'assembly' ? ';[^\\n]*' : lang === 'texto' ? '(?!)' : '//[^\\n]*';
+  const parts = text.split(new RegExp(`(${comment}|"(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*'|${words.source.replace(/^\\b\((?!\?)/, '\\b(?:')}|\\b\\d+(?:\\.\\d+)?\\b)`));
   return (
-    <pre tabIndex={0} aria-label={`Código em ${LANGS[lang]}`} className="rounded-md bg-[#111317] text-[#c9d1d9] p-4 text-[13px] leading-relaxed overflow-x-auto font-mono-tech">
+    <pre tabIndex={0} aria-label={lang === 'texto' ? 'Desenho' : `Código em ${(LANGS as Partial<Record<ShowLang, string>>)[lang] ?? SHOW[lang]}`} className="rounded-md bg-[#111317] text-[#c9d1d9] p-4 text-[13px] leading-relaxed overflow-x-auto font-mono-tech">
       <code>
         {parts.map((part, i) => {
           if (i % 2 === 0) return part;
-          const color = /^(#|\/\/|--)/.test(part) ? '#8b949e' : /^["']/.test(part) ? '#a5d6a7' : /^\d/.test(part) ? '#f0b37e' : '#7fb0fb';
+          const color = /^(#|\/\/|--|%|;)/.test(part) ? '#8b949e' : /^["']/.test(part) ? '#a5d6a7' : /^\d/.test(part) ? '#f0b37e' : '#7fb0fb';
           return (
             <span key={i} style={{ color }}>
               {part}

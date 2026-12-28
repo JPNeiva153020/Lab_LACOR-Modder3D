@@ -1,4 +1,5 @@
 import { APLICADA } from './aplicada.js';
+import { AULAS } from './aulas.js';
 import { FACTS } from './facts.js';
 import { FUNDAMENTOS } from './fundamentos.js';
 import { GENERATORS } from './generators.js';
@@ -6,7 +7,9 @@ import { SISTEMAS } from './sistemas.js';
 import { SUBJECTS, isSubject } from './subjects.js';
 import type { Lang, Level, Question, Raw, Rng, SubjectId } from './types.js';
 
-export const RAW = { ...FUNDAMENTOS, ...SISTEMAS, ...APLICADA } as Record<SubjectId, Raw[]>;
+const WRITTEN = { ...FUNDAMENTOS, ...SISTEMAS, ...APLICADA } as Partial<Record<SubjectId, Raw[]>>;
+/** Questões escritas mais as que cada aula traz para a conferência. */
+export const RAW = Object.fromEntries(SUBJECTS.map(({ id }) => [id, [...(WRITTEN[id] ?? []), ...AULAS[id]]])) as Record<SubjectId, Raw[]>;
 
 /** Sorteio que se repete igual para a mesma semente. */
 export function rng(seed: number): Rng {
@@ -96,6 +99,8 @@ export interface Filter {
   /** Linguagem das questões com código. */
   langs: Lang[];
   topic?: string;
+  /** Só questões de ler um código. */
+  code?: boolean;
 }
 
 const ask = (id: string) => question(id)!;
@@ -107,19 +112,19 @@ export function draw(filter: Filter, count: number, seed: number, avoid: Readonl
   const seen = new Set<string>();
   const queues = new Map(
     filter.subjects.map((s) => {
-      const fixed = [...FIXED].filter(([, q]) => q.subject === s && filter.levels.includes(q.level) && (!filter.topic || q.topic === filter.topic)).map(([id]) => id);
+      const fixed = [...FIXED].filter(([, q]) => q.subject === s && filter.levels.includes(q.level) && (!filter.topic || q.topic === filter.topic) && (!filter.code || (q.code && filter.langs.includes(q.code.lang)))).map(([id]) => id);
       // O que a pessoa acabou de ver vai para o fim
       return [s, r.shuffle(fixed).sort((a, b) => Number(avoid.has(a)) - Number(avoid.has(b)))];
     }),
   );
   const makers = (s: SubjectId) =>
-    GENERATORS.filter((g) => g.subject === s && filter.levels.includes(g.level) && (!filter.topic || g.topic === filter.topic) && (!g.langs || g.langs.some((l) => filter.langs.includes(l))));
+    GENERATORS.filter((g) => g.subject === s && filter.levels.includes(g.level) && (!filter.topic || g.topic === filter.topic) && (g.langs ? g.langs.some((l) => filter.langs.includes(l)) : !filter.code));
   let order = r.shuffle(filter.subjects);
   for (let tries = 0; out.length < count && tries < count * 40 && order.length; tries++) {
     const s = order[tries % order.length];
     const queue = queues.get(s)!;
     const gens = makers(s);
-    const canState = filter.levels.some((l) => l > 1) && (!filter.topic || filter.topic === 'Avalie as afirmações');
+    const canState = !filter.code && filter.levels.some((l) => l > 1) && (!filter.topic || filter.topic === 'Avalie as afirmações');
     const dice = r.int(0, 9);
     let q: Question | null = null;
     if (gens.length && (dice < 4 || (!queue.length && !canState))) {

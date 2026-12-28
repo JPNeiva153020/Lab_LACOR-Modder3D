@@ -67,14 +67,42 @@ const GOALS: { id: string; icon: LucideIcon; title: string; text: string; run: (
     text: 'Monte o caminho do robô com blocos ou Python.',
     run: () => void openIn('lego-spike', 'lego'),
   },
-  {
-    id: 'studies',
-    icon: LibraryBig,
-    title: 'Estudar computação',
-    text: 'Aulas, questões, código e simulados das matérias da faculdade.',
-    run: () => location.assign('/estudos/'),
-  },
 ];
+/** Conferido em tests/estudos-progresso.test.ts: o laboratório não carrega nada dos estudos. */
+export const STUDIES_SIZE = { subjects: 27, lessons: 276 };
+const STUDY_LINKS = [
+  ['materias', 'Aulas'],
+  ['simulado', 'Simulados'],
+  ['codigo', 'Exercícios de código'],
+  ['treino', 'Questões'],
+] as const;
+
+/** A porta para os estudos: outro sistema, com a mesma conta. */
+function StudiesDoor() {
+  return (
+    <li className="lg:col-span-2 p-4 rounded-lg bg-accent/15 flex items-start gap-3.5" data-testid="goal-studies">
+      <span className="w-11 h-11 shrink-0 rounded-md grid place-items-center bg-accent-solid text-white">
+        <LibraryBig className="w-[22px] h-[22px]" />
+      </span>
+      <div className="min-w-0">
+        <h2 className="text-[14px] font-medium">Estudar computação</h2>
+        <p className="mt-0.5 text-[13px] leading-snug text-ink-2">
+          Um curso completo à parte, com a mesma conta: {STUDIES_SIZE.subjects} matérias da faculdade e {STUDIES_SIZE.lessons} aulas.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px]">
+          <a href="/estudos/" data-testid="open-studies" className="min-h-9 px-4 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white font-medium inline-flex items-center">
+            Abrir os estudos
+          </a>
+          {STUDY_LINKS.map(([page, label]) => (
+            <a key={page} href={`/estudos/#/${page}`} className="min-h-9 inline-flex items-center text-accent-ink hover:underline underline-offset-4">
+              {label}
+            </a>
+          ))}
+        </div>
+      </div>
+    </li>
+  );
+}
 
 const HIDDEN_KEY = 'lacor_first_steps_hidden';
 const wasHidden = () => {
@@ -177,6 +205,7 @@ export function HomeStart() {
             </button>
           </li>
         ))}
+        <StudiesDoor />
       </ul>
       <FirstSteps />
     </>

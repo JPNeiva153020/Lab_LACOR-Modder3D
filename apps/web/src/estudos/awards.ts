@@ -1,5 +1,7 @@
 import { SUBJECT, SUBJECTS, isSubject } from './bank/subjects.js';
-import { bestStreak, count, isDone, ofSubject, percent, sum, type Study } from './data.js';
+import { OUTLINE } from './lessons/outline.js';
+import { lessonsDone } from './progress.js';
+import { bestStreak, count, ofSubject, percent, sum, type Study } from './data.js';
 
 export type Tier = 'bronze' | 'prata' | 'ouro';
 export type Group = 'Questões' | 'Constância' | 'Matérias' | 'Código' | 'Simulados' | 'Robótica';
@@ -13,7 +15,9 @@ export interface Medal {
   need: number;
 }
 
-export const LESSONS_PER_SUBJECT = 3;
+/** Aulas para o certificado da matéria; o banco confere o mesmo número. */
+export const LESSONS_FOR_CERTIFICATE = 10;
+const ALL_LESSONS = SUBJECTS.reduce((s, { id }) => s + OUTLINE[id].length, 0);
 /** Dominar uma matéria: 20 questões com 80% de acerto. */
 export const mastered = (study: Study, id: string) => {
   const s = ofSubject(study, id);
@@ -45,7 +49,7 @@ export function medals(study: Study): Medal[] {
     ['a50', 'Cinquenta dias de estudo', 'Constância', 'ouro', 'Estude em 50 dias, seguidos ou não', study.days.filter((d) => d.total > 0).length, 50],
     ['l1', 'Primeira aula', 'Matérias', 'bronze', 'Termine 1 aula', lessons, 1],
     ['l20', 'Vinte aulas', 'Matérias', 'prata', 'Termine 20 aulas', lessons, 20],
-    ['l78', 'Todas as aulas', 'Matérias', 'ouro', `Termine as ${SUBJECTS.length * LESSONS_PER_SUBJECT} aulas`, lessons, SUBJECTS.length * LESSONS_PER_SUBJECT],
+    ['l78', 'Todas as aulas', 'Matérias', 'ouro', `Termine as ${ALL_LESSONS} aulas`, lessons, ALL_LESSONS],
     ['v13', 'Curioso', 'Matérias', 'bronze', 'Responda questões de 13 matérias', areasSeen, 13],
     ['m1', 'Matéria dominada', 'Matérias', 'bronze', '80% de acerto em 20 questões de uma matéria', full, 1],
     ['m8', 'Oito matérias dominadas', 'Matérias', 'prata', '80% de acerto em 8 matérias', full, 8],
@@ -105,8 +109,8 @@ export function tracks(study: Study): Track[] {
     make('robotica', 'Módulos da aba Aprender do laboratório', [['Módulos com 4 acertos ou mais no quiz', modules, 14]]),
     ...[25, 60, 100].map((n) => make(`projetos-${n}`, 'Projetos reais do laboratório funcionando', [['Projetos feitos', count(study, 'projeto'), n]])),
     ...SUBJECTS.map((s) =>
-      make(`materia:${s.id}`, 'Três aulas e a prova da matéria', [
-        ['Aulas terminadas', [1, 2, 3].filter((n) => isDone(study, 'aula', `${s.id}:${n}`)).length, 3],
+      make(`materia:${s.id}`, `${LESSONS_FOR_CERTIFICATE} aulas e a prova da matéria`, [
+        ['Aulas terminadas', lessonsDone(study, s.id), LESSONS_FOR_CERTIFICATE],
         ['Fazer 70% na prova da matéria', passed('materia', 10, s.id), 1],
       ]),
     ),

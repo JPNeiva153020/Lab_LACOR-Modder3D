@@ -17,11 +17,13 @@ interface Saved {
   seen: string[];
   /** Códigos escritos, por exercício e linguagem. */
   code: Record<string, string>;
+  /** Anotações de cada aula, por matéria:número. */
+  notes: Record<string, string>;
 }
 
 export const user = loadUser();
 const KEY = `lacor_estudos_${user?.id ?? 'local'}`;
-const fresh = (): Saved => ({ device: crypto.randomUUID(), study: EMPTY, queue: NOTHING, sent: null, wrong: [], seen: [], code: {} });
+const fresh = (): Saved => ({ device: crypto.randomUUID(), study: EMPTY, queue: NOTHING, sent: null, wrong: [], seen: [], code: {}, notes: {} });
 let memory: Saved | null = null;
 
 function read(): Saved {
@@ -52,11 +54,12 @@ interface State {
   wrong: string[];
   seen: string[];
   code: Record<string, string>;
+  notes: Record<string, string>;
   sync: Sync;
   ready: boolean;
   profile: CloudProfile | null;
 }
-const show = (s: Saved) => ({ study: merge(s.study, s.sent, s.queue), wrong: s.wrong, seen: s.seen, code: s.code });
+const show = (s: Saved) => ({ study: merge(s.study, s.sent, s.queue), wrong: s.wrong, seen: s.seen, code: s.code, notes: s.notes });
 
 export const useStudyStore = create<State>(() => ({ ...show(read()), sync: cloudAvailable ? 'saving' : 'local', ready: false, profile: null }));
 
@@ -121,6 +124,7 @@ export function finish(kind: DoneKind, item: string, score?: number): void {
 }
 export const recordExam = (exam: Omit<Exam, 'at'>) => enqueue((p) => ({ ...p, exams: [...p.exams, exam] }));
 export const saveCode = (key: string, text: string) => useStudyStore.setState({ code: change((s) => ({ code: { ...s.code, [key]: text } })).code });
+export const saveNote = (item: string, text: string) => useStudyStore.setState({ notes: change((s) => ({ notes: { ...s.notes, [item]: text } })).notes });
 
 export async function issue(track: string): Promise<Certificate> {
   await push();

@@ -4,7 +4,7 @@ import { COUNTS } from '../bank/index.js';
 import { AREAS, SUBJECTS } from '../bank/subjects.js';
 import { medals } from '../awards.js';
 import { count, ofSubject, percent, streak, sum } from '../data.js';
-import { LESSONS } from '../lessons/index.js';
+import { OUTLINE } from '../lessons/outline.js';
 import { lessonsDone, nextLesson, progressOf, weakest } from '../progress.js';
 import { useStudyStore, user } from '../store.js';
 import { Bar, CARD, PLAIN, PRIMARY, Title } from '../ui.js';
@@ -31,7 +31,7 @@ export function SubjectGrid() {
                     <span className="flex justify-between gap-3 text-[15px]">
                       {s.name}
                       <span className="text-[13px] text-ink-2 tabular-nums whitespace-nowrap">
-                        {lessonsDone(study, s.id)} de 3 aulas{x.total > 0 && `, ${percent(x)}%`}
+                        {lessonsDone(study, s.id)} de {OUTLINE[s.id].length} aulas{x.total > 0 && `, ${percent(x)}%`}
                       </span>
                     </span>
                     <span className="block mt-1.5">
@@ -76,9 +76,9 @@ export function HomePage() {
                 <h2 id="continuar" className="text-[14px] text-ink-2">
                   {all.total + study.done.length ? 'Continue por aqui' : 'Comece por aqui'}
                 </h2>
-                <p className="mt-1 text-[22px] font-medium leading-snug">{LESSONS[next.subject.id].lessons[next.n - 1][0]}</p>
+                <p className="mt-1 text-[22px] font-medium leading-snug">{OUTLINE[next.subject.id][next.n - 1].title}</p>
                 <p className="mt-1 text-[15px] text-ink-2">
-                  {next.subject.name}, aula {next.n} de 3
+                  {next.subject.name}, aula {next.n} de {OUTLINE[next.subject.id].length}
                 </p>
               </div>
               <a href={`#/materias/${next.subject.id}/${next.n}`} className={PRIMARY} data-testid="continue">

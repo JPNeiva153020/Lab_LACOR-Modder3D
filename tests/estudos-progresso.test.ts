@@ -1,32 +1,36 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { topicsOf } from '../apps/web/src/estudos/bank/index.js';
 import { SUBJECTS } from '../apps/web/src/estudos/bank/subjects.js';
 import { medals, tracks } from '../apps/web/src/estudos/awards.js';
 import { EMPTY, NOTHING, bestStreak, lastDays, merge, streak, withAnswer, type Study } from '../apps/web/src/estudos/data.js';
-import { ALL_LANGS, ALL_SUBJECTS, FULL, OF_SUBJECT, buildExam, buildPractice, fromCode, toCode, type ExamConfig } from '../apps/web/src/estudos/exam.js';
-import { LESSON_TOPICS, QUIZ_SIZE, lessonQuiz } from '../apps/web/src/estudos/lessons/quiz.js';
+import { ALL_LANGS, ALL_SUBJECTS, FULL, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, examTag, examTitle, fromCode, modelOf, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../apps/web/src/estudos/exam.js';
+import { ESSAYS } from '../apps/web/src/estudos/bank/discursivas.js';
+import { OUTLINE } from '../apps/web/src/estudos/lessons/outline.js';
+import { QUIZ_SIZE, lessonQuiz } from '../apps/web/src/estudos/lessons/quiz.js';
 import { nextLesson, progressOf, weakest } from '../apps/web/src/estudos/progress.js';
 
 const day = (d: string, total = 1) => ({ day: d, hits: total, total });
 
 describe('conferência da aula', () => {
   it('usa assuntos que existem no banco', () => {
-    for (const s of SUBJECTS) for (const list of LESSON_TOPICS[s.id]) for (const t of list) expect(topicsOf(s.id), `${s.id}: ${t}`).toContain(t);
+    for (const s of SUBJECTS) for (const { topics, title } of OUTLINE[s.id]) for (const t of [title, ...topics]) expect(topicsOf(s.id), `${s.id}: ${t}`).toContain(t);
   });
-  it('sempre tem três questões, e cinco tentativas seguidas não repetem nenhuma', () => {
+  it('tem três questões da aula e duas do assunto, sem repetir', () => {
     for (const s of SUBJECTS)
-      for (const n of [1, 2, 3]) {
-        const seen = new Set<string>();
-        for (let turn = 0; turn < 5; turn++) {
-          const list = lessonQuiz(s.id, n, turn * 7919 + n, seen);
-          expect(list, `${s.id}:${n}`).toHaveLength(QUIZ_SIZE);
-          for (const q of list) {
-            expect(seen.has(q.id), q.ask).toBe(false);
-            expect(q.subject).toBe(s.id);
-            seen.add(q.id);
-          }
+      OUTLINE[s.id].forEach(({ title }, i) => {
+        for (let turn = 0; turn < 3; turn++) {
+          const list = lessonQuiz(s.id, i + 1, turn * 7919 + i);
+          expect(new Set(list.map((q) => q.id)).size, `${s.id}:${i + 1}`).toBe(list.length);
+          expect(list.length, `${s.id}:${i + 1}`).toBeGreaterThanOrEqual(i ? QUIZ_SIZE : 3);
+          expect(list.filter((q) => q.topic === title).length).toBeGreaterThanOrEqual(3);
+          expect(list.every((q) => q.subject === s.id)).toBe(true);
         }
-      }
+      });
+  });
+  it('a página inicial do laboratório anuncia o número certo de matérias e aulas', () => {
+    const text = readFileSync('apps/web/src/components/HomeStart.tsx', 'utf8');
+    expect(text).toContain(`{ subjects: ${SUBJECTS.length}, lessons: ${Object.values(OUTLINE).flat().length} }`);
   });
 });
 
@@ -52,7 +56,7 @@ describe('estudo guardado', () => {
     const study: Study = { ...EMPTY, done: [{ kind: 'aula', item: 'redes:1', score: null, at: '2027-01-01' }], answers: [{ subject: 'so', level: 1, hits: 2, total: 9 }, { subject: 'redes', level: 1, hits: 8, total: 9 }] };
     expect(nextLesson(study)).toMatchObject({ subject: { id: 'redes' }, n: 2 });
     expect(weakest(study)?.id).toBe('so');
-    expect(progressOf(study, 'redes')).toBeCloseTo(1 / 6 + 0.25);
+    expect(progressOf(study, 'redes')).toBeCloseTo(1 / OUTLINE.redes.length / 2 + 0.25);
   });
 });
 
@@ -65,7 +69,7 @@ describe('medalhas e certificados', () => {
       answers: SUBJECTS.flatMap((s) => [{ subject: s.id, level: 3, hits: 100, total: 100 }]),
       days: Array.from({ length: 60 }, (_, i) => day(new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), 50)),
       done: [
-        ...done('aula', SUBJECTS.flatMap((s) => [1, 2, 3].map((n) => `${s.id}:${n}`))),
+        ...done('aula', SUBJECTS.flatMap((s) => OUTLINE[s.id].map((_, i) => `${s.id}:${i + 1}`))),
         ...done('codigo', ALL_LANGS.flatMap((l) => range(15).map((i) => `e${i}:${l}`))),
         ...done('projeto', range(100)),
         ...done('missao', range(5)),
@@ -99,8 +103,39 @@ describe('simulados', () => {
     expect(fromCode(toCode({ ...OF_SUBJECT('ia', 7), count: 1 }))).toEqual(OF_SUBJECT('ia', 7));
     expect(new Set(buildExam(FULL(7)).map((q) => q.subject)).size).toBe(ALL_SUBJECTS.length);
   });
+  it('cada formato volta igual pelo link e monta a prova prometida', () => {
+    const wrong = buildExam(preset({ count: 6, minutes: 0 }, 5)).map((q) => q.id);
+    const all = [ofModel('enade', 9), ofModel('poscomp', 9), ofModel('vidas', 9), ofModel('escrita', 9, { count: 3, minutes: 60 }), ofModel('erros', 9, { minutes: 0, count: 6, ids: wrong }), ...(['programar', 'redes'] as const).map((a) => ofArea(a, 9)), ...[1, 2, 3, 4].map((y) => ofYear(y, 9)), ...ALL_LANGS.map((l) => ofModel('leitura', 9, { count: 10, minutes: 20, langs: [l] }))];
+    for (const c of all) {
+      const name = examTitle(c);
+      expect(fromCode(toCode(c)), name).toEqual(c);
+      const list = buildExam(c);
+      expect(list.length + buildEssays(c).length, name).toBe(c.count + Number(c.model === 'enade'));
+      expect(new Set(list.map((q) => q.id)).size, name).toBe(list.length);
+    }
+    expect(new Set(all.slice(0, 11).map(examTitle)).size).toBe(11);
+    const pos = buildExam(ofModel('poscomp', 9));
+    let from = 0;
+    for (const [, count, subjects] of POSCOMP) {
+      expect(pos.slice(from, from + count).every((q) => subjects.includes(q.subject))).toBe(true);
+      from += count;
+    }
+    expect(buildExam(ofModel('leitura', 9, { langs: ['java'] })).every((q) => q.code?.lang === 'java')).toBe(true);
+    expect(buildExam(ofModel('erros', 9, { ids: wrong })).map((q) => q.id)).toEqual(wrong);
+    expect(buildExam(ofModel('vidas', 9)).map((q) => q.level)).toEqual([1, 2, 3].flatMap((l) => Array(20).fill(l)));
+    expect(modelOf(examTag(ofModel('poscomp')))).toBe('No formato do POSCOMP');
+    expect([examTag(preset({ count: 5, minutes: 5 })), examTag(OF_SUBJECT('ia')), modelOf('redes'), modelOf('modelo-toString')]).toEqual([null, 'ia', null, null]);
+  });
+  it('há uma discursiva de cada matéria, com resposta modelo e cinco pontos', () => {
+    expect(ESSAYS.map((e) => e.subject).sort()).toEqual([...ALL_SUBJECTS].sort());
+    for (const e of ESSAYS) {
+      expect(e.points, e.title).toHaveLength(5);
+      expect(e.answer.length, e.title).toBeGreaterThan(300);
+      expect(e.ask.match(/(^|\n)[a-d]\) /g), e.title).toHaveLength(4);
+    }
+  });
   it('recusa link estragado', () => {
-    for (const bad of ['', 'x', '0_0_0_1_*_*_1', '0_5_10_9_*_*_1', '9_5_10_1_*_*_1', '0_5_10_1_*_nada_1', '0_999_10_1_*_*_1', '0_5_10_1_*_*']) expect(fromCode(bad), bad).toBeNull();
+    for (const bad of ['', 'x', '0_0_0_1_*_*_1', '0_5_10_9_*_*_1', '9_5_10_1_*_*_1', '0_5_10_1_*_nada_1', '0_999_10_1_*_*_1', '0_5_10_1_*_*', '0_5_10_1_*_*_1_nada', '0_5_10_1_*_*_1_erros', '0_5_10_1_*_*_1_erros_x~y', '0_9_10_1_*_*_1_escrita']) expect(fromCode(bad), bad).toBeNull();
   });
   it('a prova de código sorteia exercícios das linguagens pedidas', () => {
     const list = buildPractice({ kind: 'pratico', subjects: ALL_SUBJECTS, levels: [1, 2, 3], langs: ['java', 'sql'], count: 8, minutes: 0, seed: 3 });

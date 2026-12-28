@@ -1,17 +1,18 @@
-import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Circle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Check, Circle } from 'lucide-react';
 import { AREAS, SUBJECT, SUBJECTS, isSubject } from '../bank/subjects.js';
 import type { SubjectId } from '../bank/types.js';
-import { isDone, ofSubject, percent, sum } from '../data.js';
-import { LEVELS, OF_SUBJECT, newSeed, toCode } from '../exam.js';
-import { LESSONS, parseLesson } from '../lessons/index.js';
-import { QUIZ_PASS, QUIZ_SIZE, lessonQuiz } from '../lessons/quiz.js';
-import { answer, finish, useStudyStore } from '../store.js';
-import { Bar, CARD, Code, PLAIN, PRIMARY, Runnable, Title, go, useRoute } from '../ui.js';
-import { Viz } from '../viz/index.js';
 import { PROBLEMS } from '../code/problems.js';
-import { QuestionCard } from './QuestionCard.js';
+import { isDone, ofSubject, percent, sum } from '../data.js';
+import { LEVELS, OF_SUBJECT, toCode } from '../exam.js';
+import { loadCourse } from '../lessons/index.js';
+import { OUTLINE } from '../lessons/outline.js';
+import type { Course } from '../lessons/parse.js';
+import { lessonsDone } from '../progress.js';
+import { useStudyStore } from '../store.js';
+import { Bar, CARD, PLAIN, PRIMARY, Title, go, useRoute } from '../ui.js';
 import { SubjectGrid } from './HomePage.js';
+import { Inline, LessonPage } from './LessonPage.js';
 
 const Back = ({ to, children }: { to: string; children: string }) => (
   <a href={to} className="inline-flex items-center gap-1.5 text-[14px] text-ink-2 hover:text-ink mb-3">
@@ -20,10 +21,12 @@ const Back = ({ to, children }: { to: string; children: string }) => (
   </a>
 );
 
-function Overview({ id }: { id: SubjectId }) {
+function Overview({ id, course }: { id: SubjectId; course: Course | null }) {
   const study = useStudyStore((s) => s.study);
   const s = SUBJECT[id];
-  const { lessons, market } = LESSONS[id];
+  const lessons = OUTLINE[id];
+  const done = lessonsDone(study, id);
+  const minutes = lessons.reduce((sum, l) => sum + l.minutes, 0);
   const all = ofSubject(study, id);
   const leads = SUBJECTS.filter((x) => x.needs.includes(id));
   const problems = PROBLEMS.filter((p) => p.subject === id);
@@ -33,30 +36,42 @@ function Overview({ id }: { id: SubjectId }) {
       <Title lead={s.summary}>{s.name}</Title>
       <div className="grid lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-6 items-start">
         <div className="space-y-6 min-w-0">
-          <ol className="rounded-lg bg-panel divide-y divide-line overflow-hidden">
-            {lessons.map(([title], i) => {
-              const done = isDone(study, 'aula', `${id}:${i + 1}`);
-              return (
+          <div>
+            <p className="mb-3 text-[15px] text-ink-2">
+              {done} de {lessons.length} aulas terminadas. O curso todo leva cerca de {Math.max(1, Math.round(minutes / 60))} horas.
+            </p>
+            <ol className="rounded-lg bg-panel divide-y divide-line overflow-hidden">
+              {lessons.map(({ title, minutes: m }, i) => (
                 <li key={title}>
-                  <a href={`#/materias/${id}/${i + 1}`} data-testid={`lesson-${i + 1}`} className="flex items-center gap-4 p-5 hover:bg-raised">
-                    {done ? <Check aria-label="Terminada" className="w-5 h-5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-5 h-5 text-ink-3 shrink-0" />}
-                    <span className="flex-1">
-                      <span className="block text-[13px] text-ink-2">Aula {i + 1}</span>
-                      <span className="block text-[18px] font-medium">{title}</span>
-                    </span>
-                    <ArrowRight className="w-5 h-5 text-ink-2" />
+                  <a href={`#/materias/${id}/${i + 1}`} data-testid={`lesson-${i + 1}`} className="flex items-center gap-4 px-5 py-3.5 hover:bg-raised">
+                    {isDone(study, 'aula', `${id}:${i + 1}`) ? <Check aria-label="Terminada" className="w-5 h-5 text-ok-ink shrink-0" /> : <Circle aria-hidden className="w-5 h-5 text-ink-3 shrink-0" />}
+                    <span className="w-5 text-right text-[14px] text-ink-2 tabular-nums">{i + 1}</span>
+                    <span className="flex-1 text-[16px] font-medium">{title}</span>
+                    <span className="text-[13px] text-ink-2 tabular-nums whitespace-nowrap">{m} min</span>
                   </a>
                 </li>
-              );
-            })}
-          </ol>
+              ))}
+            </ol>
+          </div>
           <section>
             <h2 className="text-[18px] font-medium">No mercado</h2>
-            <p className="mt-2 text-[16px] leading-relaxed max-w-[70ch]">{market}</p>
+            <p className="mt-2 text-[16px] leading-relaxed max-w-[70ch] min-h-[3em]">{course?.market}</p>
             <a href="#/mercado" className="inline-block mt-2 text-[14px] text-accent-ink hover:underline">
               Ver as áreas de trabalho
             </a>
           </section>
+          {course && course.references.length > 0 && (
+            <section>
+              <h2 className="text-[18px] font-medium">Para ir além</h2>
+              <ul className="mt-2 text-[15px] leading-relaxed list-disc pl-5 space-y-1.5 marker:text-ink-3 max-w-[70ch]">
+                {course.references.map((r) => (
+                  <li key={r}>
+                    <Inline text={r} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         <aside className="space-y-5">
           <div className={`${CARD} space-y-4`}>
@@ -132,98 +147,36 @@ const Links = ({ title, ids }: { title: string; ids: SubjectId[] }) => (
   </p>
 );
 
-function Quiz({ id, n }: { id: SubjectId; n: number }) {
-  const done = useStudyStore((s) => isDone(s.study, 'aula', `${id}:${n}`));
-  const [list, setList] = useState(() => lessonQuiz(id, n, newSeed()));
-  const [shown, setShown] = useState<string[]>([]);
-  const [picked, setPicked] = useState<number[]>([]);
-  const hits = picked.filter((p, i) => p === list[i].right).length;
-  const over = picked.length === QUIZ_SIZE;
-  const pick = (i: number) => {
-    const q = list[picked.length];
-    const next = [...picked, i];
-    answer(q, i === q.right);
-    setPicked(next);
-    if (next.length === QUIZ_SIZE && next.filter((p, k) => p === list[k].right).length >= QUIZ_PASS) finish('aula', `${id}:${n}`);
-  };
-  return (
-    <section className="mt-10 max-w-[860px]" aria-labelledby="conferir" data-testid="lesson-quiz">
-      <h2 id="conferir" className="text-[20px] font-medium">
-        Confira o que ficou
-      </h2>
-      <p className="mt-1 mb-4 text-[15px] text-ink-2">{done && !picked.length ? 'Aula terminada. Responda de novo se quiser treinar.' : `Acerte ${QUIZ_PASS} de ${QUIZ_SIZE} para terminar a aula.`}</p>
-      <div className="space-y-4">
-        {list.slice(0, Math.min(QUIZ_SIZE, picked.length + 1)).map((q, i) => (
-          <div key={q.id} className={CARD}>
-            <QuestionCard q={q} number={`${i + 1} de ${QUIZ_SIZE}`} picked={picked[i] ?? null} reveal={i < picked.length} onPick={pick} />
-          </div>
-        ))}
-      </div>
-      {over && (
-        <div className="mt-5 flex flex-wrap items-center gap-3" role="status">
-          <p className="text-[16px] w-full">{hits >= QUIZ_PASS ? `Você acertou ${hits} de ${QUIZ_SIZE}. Aula terminada.` : `Você acertou ${hits} de ${QUIZ_SIZE}. Releia a parte que ficou difícil e tente outras três.`}</p>
-          {hits >= QUIZ_PASS &&
-            (n < 3 ? (
-              <a href={`#/materias/${id}/${n + 1}`} className={PRIMARY} data-testid="next-lesson">
-                Próxima aula
-                <ArrowRight className="w-4 h-4" />
-              </a>
-            ) : (
-              <button type="button" className={PRIMARY} onClick={() => go(`/simulado?prova=${toCode(OF_SUBJECT(id))}`)}>
-                Fazer a prova da matéria
-              </button>
-            ))}
-          <button
-            type="button"
-            className={hits >= QUIZ_PASS ? PLAIN : PRIMARY}
-            onClick={() => {
-              const before = [...shown, ...list.map((q) => q.id)];
-              setShown(before);
-              setList(lessonQuiz(id, n, newSeed(), new Set(before)));
-              setPicked([]);
-            }}
-          >
-            Tentar outras três
-          </button>
-        </div>
-      )}
-    </section>
-  );
+/** Baixa o texto do curso; se a internet cair, deixa tentar de novo. */
+function useCourse(id: SubjectId): { course: Course | null; failed: boolean; retry: () => void } {
+  const [state, setState] = useState<{ id: SubjectId; course: Course | null; failed: boolean }>({ id, course: null, failed: false });
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setState((s) => ({ id, course: s.id === id ? s.course : null, failed: false }));
+    loadCourse(id).then(
+      (course) => alive && setState({ id, course, failed: false }),
+      () => alive && setState({ id, course: null, failed: true }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, turn]);
+  return { course: state.id === id ? state.course : null, failed: state.failed, retry: () => setTurn((t) => t + 1) };
 }
 
-function Lesson({ id, n }: { id: SubjectId; n: number }) {
-  const [title, body] = LESSONS[id].lessons[n - 1];
+function Subject({ id, n }: { id: SubjectId; n: number }) {
+  const { course, failed, retry } = useCourse(id);
+  if (!(Number.isInteger(n) && n >= 1 && n <= OUTLINE[id].length)) return <Overview id={id} course={course} />;
+  if (course) return <LessonPage key={`${id}:${n}`} id={id} n={n} course={course} />;
+  if (!failed) return <p className="text-[15px] text-ink-2">Abrindo a aula…</p>;
   return (
-    <article data-testid="lesson">
-      <Back to={`#/materias/${id}`}>{SUBJECT[id].name}</Back>
-      <Title lead={`Aula ${n} de 3`}>{title}</Title>
-      <div className="space-y-5 max-w-[860px]">
-        {parseLesson(body).map((b, i) =>
-          b.kind === 'text' ? (
-            <p key={i} className="text-[17px] leading-[1.7] max-w-[68ch]">
-              {b.text}
-            </p>
-          ) : b.kind === 'title' ? (
-            <h2 key={i} className="text-[20px] font-medium pt-3">
-              {b.text}
-            </h2>
-          ) : b.kind === 'list' ? (
-            <ul key={i} className="text-[17px] leading-[1.7] max-w-[68ch] list-disc pl-6 space-y-1.5 marker:text-ink-3">
-              {b.items.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          ) : b.kind === 'viz' ? (
-            <Viz key={i} id={b.id} />
-          ) : b.run ? (
-            <Runnable key={i} lang={b.lang} start={b.text} height={b.text.split('\n').length > 12 ? 'h-[380px]' : 'h-[250px]'} />
-          ) : (
-            <Code key={i} lang={b.lang} text={b.text} />
-          ),
-        )}
-      </div>
-      <Quiz id={id} n={n} />
-    </article>
+    <div className="space-y-3" role="alert">
+      <p className="text-[15px]">Não foi possível baixar esta aula. Confira a internet.</p>
+      <button type="button" className={PRIMARY} onClick={retry}>
+        Tentar de novo
+      </button>
+    </div>
   );
 }
 
@@ -233,10 +186,9 @@ export function SubjectPage() {
   if (!isSubject(id))
     return (
       <>
-        <Title lead="26 matérias, cada uma com três aulas, questões e uma prova.">Matérias</Title>
+        <Title lead={`${SUBJECTS.length} matérias e ${SUBJECTS.reduce((sum, s) => sum + OUTLINE[s.id].length, 0)} aulas, com questões e uma prova no fim de cada matéria.`}>Matérias</Title>
         <SubjectGrid />
       </>
     );
-  const n = Number(path[2]);
-  return n >= 1 && n <= 3 && Number.isInteger(n) ? <Lesson key={`${id}:${n}`} id={id} n={n} /> : <Overview id={id} />;
+  return <Subject id={id} n={Number(path[2])} />;
 }

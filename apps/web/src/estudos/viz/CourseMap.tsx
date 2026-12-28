@@ -10,7 +10,7 @@ export interface MapState {
 const SHORT: Record<SubjectId, string> = {
   algoritmos: 'Algoritmos', discreta: 'Discreta', calculo: 'Cálculo', algebra: 'Álgebra', digitais: 'Digitais', web: 'Web',
   estruturas: 'Estruturas', poo: 'Objetos', estatistica: 'Estatística', arquitetura: 'Arquitetura', banco: 'Banco de dados', grafos: 'Grafos', complexidade: 'Análise',
-  so: 'Sistemas op.', redes: 'Redes', engsoft: 'Engenharia', paradigmas: 'Paradigmas', automatos: 'Teoria', embarcados: 'Robótica', ihc: 'Interação',
+  so: 'Sistemas op.', redes: 'Redes', engsoft: 'Engenharia', paradigmas: 'Paradigmas', linguagens: 'Linguagens', automatos: 'Teoria', embarcados: 'Robótica', ihc: 'Interação',
   seguranca: 'Segurança', distribuidos: 'Nuvem', compiladores: 'Compiladores', ia: 'IA', grafica: 'Gráfica', sociedade: 'Sociedade',
 };
 const ORDER = Object.keys(AREAS);
@@ -28,7 +28,7 @@ export const PLACES = (() => {
 function build({ scene, camera, canvas, draw }: Stage) {
   const floors = [1, 2, 3, 4].map((year) => {
     const y = (year - 1) * STEP;
-    const floor = box3(4.3, y + 0.2, 10.6, '#222');
+    const floor = box3(4.3, y + 0.2, 11, '#222');
     floor.position.set((year - 2.5) * 4.4, (y + 0.2) / 2 - 0.2, 0);
     scene.add(floor);
     return floor;

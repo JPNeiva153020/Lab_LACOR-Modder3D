@@ -1,6 +1,6 @@
 export type Level = 1 | 2 | 3;
 export type SubjectId =
-  | 'algoritmos' | 'estruturas' | 'complexidade' | 'grafos' | 'paradigmas' | 'poo'
+  | 'algoritmos' | 'estruturas' | 'complexidade' | 'grafos' | 'paradigmas' | 'linguagens' | 'poo'
   | 'discreta' | 'calculo' | 'algebra' | 'estatistica'
   | 'digitais' | 'arquitetura' | 'so' | 'embarcados'
   | 'redes' | 'distribuidos' | 'seguranca'

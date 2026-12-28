@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Clock, Copy, Flag } from 'lucide-react';
-import { SUBJECT, SUBJECTS, isSubject } from '../bank/subjects.js';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Check, Clock, Copy, Flag, Heart } from 'lucide-react';
+import { ESSAYS } from '../bank/discursivas.js';
+import { AREAS, SUBJECT, SUBJECTS, isSubject, type AreaId } from '../bank/subjects.js';
 import type { Lang, Level, SubjectId } from '../bank/types.js';
 import { percent, type ExamKind } from '../data.js';
-import { ALL_LANGS, ALL_SUBJECTS, FULL, LANGS, OF_SUBJECT, buildExam, buildPractice, fromCode, newSeed, toCode, type ExamConfig } from '../exam.js';
+import { ALL_LANGS, ALL_SUBJECTS, FULL, LANGS, LIVES, OF_SUBJECT, POSCOMP, buildEssays, buildExam, buildPractice, examTag, examTitle, fromCode, modelOf, newSeed, ofArea, ofModel, ofYear, preset, toCode, type ExamConfig } from '../exam.js';
+import { weakList } from '../progress.js';
 import { answer, recordExam, user, useStudyStore } from '../store.js';
 import { Bar, CARD, FIELD, PLAIN, PRIMARY, Title, go, useRoute } from '../ui.js';
+import { EssayAnswer, EssayReview } from './Essay.js';
 import { ProblemPanel } from './ProblemPanel.js';
 import { QuestionCard } from './QuestionCard.js';
 import { Langs, Levels, SubjectPicker } from './Train.js';
@@ -33,6 +36,11 @@ interface Running {
   picked: Record<number, number>;
   flags: number[];
   passed: number[];
+  /** Respostas escritas e os pontos que a pessoa se deu, por questão. */
+  texts?: Record<number, string>;
+  points?: Record<number, number[]>;
+  /** Segundos gastos: a prova foi entregue e falta a pessoa se corrigir. */
+  ended?: number;
 }
 const KEY = `lacor_prova_${user?.id ?? 'local'}`;
 const load = (): Running | null => {
@@ -51,6 +59,80 @@ const store = (r: Running | null) => {
   }
 };
 
+/** Um jeito de fazer prova. Com `options`, a pessoa escolhe antes de começar. */
+function Way({ id, name, text, size, make, options, off }: { id: string; name: string; text: ReactNode; size: string; make: (choice: string) => ExamConfig; options?: { label: string; list: Array<[string, string]> }; off?: string }) {
+  const [choice, setChoice] = useState(options?.list[0][0] ?? '');
+  return (
+    <li className={`${CARD} flex flex-col`}>
+      <h3 className="text-[16px] font-medium">{name}</h3>
+      <p className="mt-1 text-[14px] text-ink-2 leading-relaxed">{text}</p>
+      <p className="mt-2 mb-4 text-[13px] tabular-nums">{size}</p>
+      <div className="mt-auto flex flex-wrap gap-2">
+        {options && (
+          <select aria-label={options.label} value={choice} onChange={(e) => setChoice(e.target.value)} className={`${FIELD} flex-1`}>
+            {options.list.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
+        {off ? (
+          <p className="text-[13px] text-ink-2">{off}</p>
+        ) : (
+          <button type="button" className={PLAIN} data-testid={`way-${id}`} onClick={() => go(`/simulado?prova=${toCode(make(choice))}`)}>
+            Começar
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const GRID = 'mt-3 grid sm:grid-cols-2 xl:grid-cols-3 gap-4';
+function Ways() {
+  const study = useStudyStore((s) => s.study);
+  const wrong = useStudyStore((s) => s.wrong);
+  const weak = weakList(study).slice(0, 5);
+  return (
+    <>
+      <section className="mt-8" aria-labelledby="reais">
+        <h2 id="reais" className="text-[18px] font-medium">
+          No formato das provas nacionais
+        </h2>
+        <ul className={GRID}>
+          <Way id="enade" name="ENADE" text="A parte específica de Computação: questões de marcar e uma para escrever, que você corrige com a resposta modelo." size="30 de marcar e 1 discursiva, 2 h 40 min" make={() => ofModel('enade')} />
+          <Way id="poscomp" name="POSCOMP" text={`O exame de entrada no mestrado: ${POSCOMP.map(([name, n]) => `${n} de ${name.toLowerCase()}`).join(', ').replace(/, (?=[^,]*$)/, ' e ')}.`} size="70 questões, 4 horas" make={() => ofModel('poscomp')} />
+          <Way id="escrita" name="Prova discursiva" text={`Escreva, compare com a resposta modelo e marque os pontos que acertou. São ${ESSAYS.length} questões no banco.`} size="3 questões, 1 hora" make={() => ofModel('escrita', undefined, { count: 3, minutes: 60 })} />
+        </ul>
+      </section>
+      <section className="mt-8" aria-labelledby="recorte">
+        <h2 id="recorte" className="text-[18px] font-medium">
+          Por parte do curso
+        </h2>
+        <ul className={GRID}>
+          <Way id="area" name="De uma área" text="Todas as matérias da área, misturadas." size="20 questões, 50 min" make={(a) => ofArea(a as AreaId)} options={{ label: 'Área', list: Object.entries(AREAS).map(([id, a]) => [id, a.name]) }} />
+          <Way id="ano" name="De um ano do curso" text="As matérias daquele ano do curso, misturadas." size="20 questões, 50 min" make={(y) => ofYear(Number(y))} options={{ label: 'Ano', list: [1, 2, 3, 4].map((y) => [String(y), `${y}º ano`]) }} />
+          <Way id="leitura" name="Leitura de código" text="Leia o programa e diga o que ele mostra, sem rodar." size="10 questões, 20 min" make={(l) => ofModel('leitura', undefined, { count: 10, minutes: 20, langs: [l as Lang] })} options={{ label: 'Linguagem', list: Object.entries(LANGS) }} />
+        </ul>
+      </section>
+      <section className="mt-8" aria-labelledby="ritmo">
+        <h2 id="ritmo" className="text-[18px] font-medium">
+          Pelo que você precisa agora
+        </h2>
+        <ul className={GRID}>
+          <Way id="fracos" name="Meus pontos fracos" text={weak.length ? `Onde você mais errou até aqui: ${weak.map((s) => s.name).join(', ')}.` : 'As matérias em que você mais erra, escolhidas pelo seu histórico.'} size="20 questões, 50 min" make={() => preset({ count: 20, minutes: 50, subjects: weak.map((s) => s.id) })} off={weak.length ? undefined : 'Abre quando houver uma matéria com 5 respostas e menos de 80% de acerto.'} />
+          <Way id="erros" name="Revisão dos meus erros" text="As últimas questões que você errou, em forma de prova. As certas saem da lista." size={wrong.length ? `${Math.min(20, wrong.length)} ${wrong.length === 1 ? 'questão' : 'questões'}, sem limite de tempo` : 'Até 20 questões, sem limite de tempo'} make={() => ofModel('erros', undefined, { minutes: 0, ids: wrong.slice(0, 20) })} off={wrong.length ? undefined : 'Nenhum erro guardado neste navegador.'} />
+          <Way id="vidas" name="Três vidas" text="Uma questão por vez, cada vez mais difícil. A prova acaba no terceiro erro." size="Até 60 questões, sem limite de tempo" make={() => ofModel('vidas')} />
+          <Way id="relampago" name="Relâmpago" text="Para o intervalo: menos de um minuto por questão." size="10 questões, 8 min" make={() => preset({ count: 10, minutes: 8 })} />
+          <Way id="dificeis" name="Só as difíceis" text="Questões de análise, com afirmações para julgar e contas." size="20 questões, 1 hora" make={() => preset({ count: 20, minutes: 60, levels: [3] })} />
+          <Way id="maratona" name="Maratona" text="Todas as matérias e todos os níveis, para treinar o fôlego." size="100 questões, 5 horas" make={() => preset({ count: 100, minutes: 300 })} />
+        </ul>
+      </section>
+    </>
+  );
+}
+
 function Setup() {
   const exams = useStudyStore((s) => s.study.exams);
   const [practical, setPractical] = useState(false);
@@ -68,10 +150,10 @@ function Setup() {
   const running = load();
   return (
     <>
-      <Title lead="Provas de marcar no estilo do ENADE e provas de código. Cada prova é sorteada na hora.">Simulados</Title>
+      <Title lead="Provas de marcar, de escrever e de código. Cada uma é sorteada na hora.">Simulados</Title>
       {running && fromCode(running.code) && (
         <div className={`${CARD} mb-5 flex flex-wrap items-center gap-4`}>
-          <p className="flex-1 text-[15px]">Você tem uma prova aberta: {KIND_NAME[fromCode(running.code)!.kind].toLowerCase()}.</p>
+          <p className="flex-1 text-[15px]">Você tem uma prova aberta: {examTitle(fromCode(running.code)!)}.</p>
           <a className={PRIMARY} href={`#/simulado?prova=${running.code}`}>
             Continuar a prova
           </a>
@@ -87,7 +169,7 @@ function Setup() {
         </section>
         <section className={CARD}>
           <h2 className="text-[18px] font-medium">Prova de uma matéria</h2>
-          <p className="mt-1.5 text-[15px] text-ink-2">10 questões em 30 minutos. Com 70% e as três aulas terminadas, vale o certificado da matéria.</p>
+          <p className="mt-1.5 text-[15px] text-ink-2">10 questões em 30 minutos. Com 70% e 10 aulas terminadas, vale o certificado da matéria.</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <select aria-label="Matéria" value={one} onChange={(e) => isSubject(e.target.value) && setOne(e.target.value)} className={`${FIELD} flex-1`}>
               {SUBJECTS.map((s) => (
@@ -102,7 +184,8 @@ function Setup() {
           </div>
         </section>
       </div>
-      <section className={`${CARD} mt-5 space-y-6`} aria-labelledby="montar">
+      <Ways />
+      <section className={`${CARD} mt-8 space-y-6`} aria-labelledby="montar">
         <div className="flex flex-wrap items-center gap-4">
           <h2 id="montar" className="text-[18px] font-medium flex-1">
             Montar um simulado
@@ -175,7 +258,7 @@ export function ExamList({ exams }: { exams: ReturnType<typeof useStudyStore.get
           {exams.map((e) => (
             <tr key={e.id} className="border-t border-line">
               <td className="py-2.5 pr-4">
-                {KIND_NAME[e.kind]}
+                {modelOf(e.subject) ?? KIND_NAME[e.kind]}
                 {e.subject && isSubject(e.subject) ? `: ${SUBJECT[e.subject].name}` : ''}
               </td>
               <td className="pr-4">
@@ -196,25 +279,38 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
   const practical = config.kind === 'pratico';
   const questions = useMemo(() => (practical ? [] : buildExam(config)), [config, practical]);
   const items = useMemo(() => (practical ? buildPractice(config) : []), [config, practical]);
-  const total = practical ? items.length : questions.length;
+  const essays = useMemo(() => buildEssays(config), [config]);
+  const lives = config.model === 'vidas';
+  const written = config.model === 'escrita';
+  const total = practical ? items.length : questions.length + essays.length;
   const [run, setRun] = useState<Running | null>(() => {
     const old = load();
     return old?.code === code ? old : null;
   });
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState(() => (lives && run ? Object.keys(run.picked).length : 0));
   const [now, setNow] = useState(Date.now());
-  const [result, setResult] = useState<{ hits: number; seconds: number } | null>(null);
+  const [result, setResult] = useState<{ hits: number; seconds: number } | null>(run?.ended === undefined ? null : { hits: 0, seconds: run.ended });
+  const [saved, setSaved] = useState(false);
   const [asking, setAsking] = useState(false);
   const change = (r: Running) => (setRun(r), store(r));
 
   const seconds = run ? Math.max(0, Math.floor((now - run.began) / 1000)) : 0;
   const left = config.minutes * 60 - seconds;
+  const answeredIn = (r: Running) => questions.filter((_, i) => r.picked[i] !== undefined).length;
+  const hitsOf = (r: Running) => questions.filter((q, i) => r.picked[i] === q.right).length;
   const finishExam = () => {
     if (!run || result) return;
-    const hits = practical ? run.passed.length : questions.filter((q, i) => run.picked[i] === q.right).length;
     const used = Math.min(seconds, config.minutes ? config.minutes * 60 : 86_400);
+    // A discursiva só tem nota depois que a pessoa se corrige
+    if (written) {
+      change({ ...run, ended: used });
+      setResult({ hits: 0, seconds: used });
+      document.querySelector('[data-scroll]')?.scrollTo(0, 0);
+      return;
+    }
+    const hits = practical ? run.passed.length : hitsOf(run);
     if (!practical) questions.forEach((q, i) => run.picked[i] !== undefined && answer(q, run.picked[i] === q.right));
-    recordExam({ id: run.id, kind: config.kind, subject: config.kind === 'materia' ? config.subjects[0] : null, hits, total, seconds: used });
+    recordExam({ id: run.id, kind: config.kind, subject: examTag(config), hits, total: practical ? total : lives ? answeredIn(run) : questions.length, seconds: used });
     setResult({ hits, seconds: used });
     store(null);
     document.querySelector('[data-scroll]')?.scrollTo(0, 0);
@@ -243,15 +339,16 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
     const other = load();
     return (
       <>
-        <Title>{config.kind === 'materia' ? `Prova de ${SUBJECT[config.subjects[0]].name}` : KIND_NAME[config.kind]}</Title>
+        <Title>{examTitle(config)}</Title>
         <div className={`${CARD} max-w-[640px] space-y-4 text-[15px]`}>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
-              {total} {practical ? (total === 1 ? 'exercício' : 'exercícios de código') : 'questões de marcar'}
-              {practical ? ` em ${[...new Set(items.map((i) => LANGS[i.lang]))].join(', ')}` : ''}.
+              {practical && `${total} ${total === 1 ? 'exercício' : 'exercícios de código'} em ${[...new Set(items.map((i) => LANGS[i.lang]))].join(', ')}.`}
+              {!practical && [questions.length && `${lives ? 'Até ' : ''}${questions.length} ${questions.length === 1 ? 'questão' : 'questões'} de marcar`, essays.length && `${essays.length} ${essays.length === 1 ? 'questão' : 'questões'} de escrever`].filter(Boolean).join(' e ') + '.'}
             </li>
             <li>{config.minutes ? `${config.minutes} minutos. O relógio não para se você sair da página.` : 'Sem limite de tempo.'}</li>
-            <li>{practical ? 'Rode quantas vezes quiser. Vale o exercício que passar em todos os testes.' : 'As respostas e as explicações aparecem no final.'}</li>
+            <li>{practical ? 'Rode quantas vezes quiser. Vale o exercício que passar em todos os testes.' : lives ? 'A explicação aparece logo depois de cada resposta. O terceiro erro encerra a prova.' : 'As respostas e as explicações aparecem no final.'}</li>
+            {essays.length > 0 && <li>Na questão de escrever, você se corrige: compara com a resposta modelo e marca os pontos que acertou.</li>}
           </ul>
           {other && other.code !== code && <p className="text-warn-ink">Há outra prova aberta. Começar esta descarta a outra.</p>}
           <div className="flex flex-wrap gap-3">
@@ -265,24 +362,36 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
     );
   }
   if (result) {
-    const score = percent({ hits: result.hits, total });
-    const bySubject = [...new Set(questions.map((q) => q.subject))].map((s) => {
-      const mine = questions.map((q, i) => ({ q, i })).filter((x) => x.q.subject === s);
+    const marked = questions.map((q, i) => ({ q, i })).filter(({ i }) => !lives || run.picked[i] !== undefined);
+    const given = (i: number) => run.points?.[i]?.length ?? 0;
+    const maxPoints = essays.reduce((s, e) => s + e.points.length, 0);
+    const myPoints = essays.reduce((s, _, i) => s + given(i), 0);
+    const of = practical ? total : written ? maxPoints : marked.length;
+    const hits = written ? myPoints : result.hits;
+    const score = percent({ hits, total: of });
+    const bySubject = [...new Set(marked.map(({ q }) => q.subject))].map((s) => {
+      const mine = marked.filter((x) => x.q.subject === s);
       return { s, total: mine.length, hits: mine.filter(({ q, i }) => run.picked[i] === q.right).length };
     });
     const pass = score >= 70 && (config.kind === 'completo' || config.kind === 'materia');
     return (
       <>
-        <Title lead={`${result.hits} de ${total} em ${spent(result.seconds)}.${pass ? ' Nota suficiente para o certificado.' : ''}`}>Você fez {score}%</Title>
-        <div className="flex flex-wrap gap-3 mb-6">
+        {written && !saved ? (
+          <Title lead="Leia a resposta modelo de cada questão e marque os pontos que a sua resposta cobriu. Seja justo: a nota é para você.">Hora de corrigir</Title>
+        ) : (
+          <Title lead={`${hits} de ${of}${written ? ' pontos' : ''} em ${spent(result.seconds)}.${pass ? ' Nota suficiente para o certificado.' : ''}`}>{lives ? `Você acertou ${hits}` : `Você fez ${score}%`}</Title>
+        )}
+        <div className={`flex flex-wrap gap-3 mb-6 ${written && !saved ? 'hidden' : ''}`}>
           {pass && (
             <a href="#/medalhas" className={PRIMARY}>
               Ver certificado
             </a>
           )}
-          <button type="button" className={pass ? PLAIN : PRIMARY} onClick={() => go(`/simulado?prova=${toCode({ ...config, seed: newSeed() })}`)}>
-            Fazer outra igual
-          </button>
+          {!config.ids && (
+            <button type="button" className={pass ? PLAIN : PRIMARY} onClick={() => go(`/simulado?prova=${toCode({ ...config, seed: newSeed() })}`)}>
+              Fazer outra igual
+            </button>
+          )}
           <CopyLink config={config} />
           <a href="#/simulado" className={PLAIN}>
             Voltar aos simulados
@@ -310,22 +419,98 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
         )}
         {!practical && (
           <section className="space-y-5" aria-label="Correção">
-            {questions.map((q, i) => (
+            {marked.map(({ q, i }) => (
               <div key={q.id} className={CARD}>
                 <QuestionCard q={q} picked={run.picked[i] ?? null} reveal number={`Questão ${i + 1}`} />
               </div>
             ))}
+            {essays.map((e, i) => (
+              <div key={e.title} className={CARD}>
+                <EssayReview essay={e} text={run.texts?.[i] ?? ''} ticks={run.points?.[i] ?? []} number={`Questão ${questions.length + i + 1}`} onChange={saved ? undefined : (list) => {
+                  const next = { ...run, points: { ...run.points, [i]: list } };
+                  setRun(next);
+                  if (written) store(next);
+                }} />
+              </div>
+            ))}
+            {essays.length > 0 && !written && (
+              <p className="text-[14px] text-ink-2 tabular-nums" role="status">
+                Na discursiva, você se deu {myPoints} de {maxPoints} pontos. Essa parte não entra na porcentagem.
+              </p>
+            )}
+            {written && !saved && (
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  className={PRIMARY}
+                  data-testid="essay-save"
+                  onClick={() => {
+                    recordExam({ id: run.id, kind: config.kind, subject: examTag(config), hits: myPoints, total: maxPoints, seconds: result.seconds });
+                    setSaved(true);
+                    store(null);
+                    document.querySelector('[data-scroll]')?.scrollTo(0, 0);
+                  }}
+                >
+                  Guardar a nota
+                </button>
+                <span className="text-[14px] text-ink-2 tabular-nums" role="status">
+                  {myPoints} de {maxPoints} pontos
+                </span>
+              </div>
+            )}
           </section>
         )}
       </>
     );
   }
 
-  const answered = practical ? run.passed.length : Object.keys(run.picked).length;
+  if (lives) {
+    const lost = answeredIn(run) - hitsOf(run);
+    const q = questions[at];
+    const mine = q && run.picked[at];
+    const over = lost >= LIVES || at >= questions.length - 1;
+    return (
+      <div>
+        <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h1 className="text-[20px] font-semibold flex-1">{examTitle(config)}</h1>
+          <span className="text-[15px] tabular-nums" role="status">
+            {hitsOf(run)} {hitsOf(run) === 1 ? 'certa' : 'certas'}
+          </span>
+          <span className="flex gap-1" role="img" aria-label={`${LIVES - lost} de ${LIVES} vidas`}>
+            {Array.from({ length: LIVES }, (_, i) => (
+              <Heart key={i} className={`w-5 h-5 ${i < LIVES - lost ? 'text-danger-ink fill-current' : 'text-ink-3'}`} />
+            ))}
+          </span>
+        </div>
+        {q && (mine !== undefined || lost < LIVES) && (
+          <div className={CARD}>
+            <QuestionCard key={q.id} q={q} picked={mine ?? null} reveal={mine !== undefined} number={`Questão ${at + 1}`} onPick={(i) => mine === undefined && change({ ...run, picked: { ...run.picked, [at]: i } })} />
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap gap-3">
+          {(mine !== undefined || !q || lost >= LIVES) && (
+            <button type="button" className={PRIMARY} data-testid="lives-next" onClick={() => (over ? finishExam() : setAt(at + 1))}>
+              {over ? 'Ver o resultado' : 'Próxima'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+          {!over && answeredIn(run) > 0 && (
+            <button type="button" className={PLAIN} onClick={finishExam}>
+              Parar aqui
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const essayDone = (i: number) => (run.texts?.[i] ?? '').trim().length > 0;
+  const answered = practical ? run.passed.length : Object.keys(run.picked).length + essays.filter((_, i) => essayDone(i)).length;
+  const essayAt = at - questions.length;
   return (
     <div>
       <div className="sticky top-0 z-10 -mx-5 lg:-mx-8 px-5 lg:px-8 py-3 mb-5 bg-canvas border-b border-line flex flex-wrap items-center gap-x-5 gap-y-2">
-        <span className="text-[15px] font-medium flex-1">{config.kind === 'materia' ? SUBJECT[config.subjects[0]].name : KIND_NAME[config.kind]}</span>
+        <span className="text-[15px] font-medium flex-1">{examTitle(config)}</span>
         <span className="text-[14px] text-ink-2 tabular-nums">
           {answered} de {total} {practical ? 'resolvidos' : 'respondidas'}
         </span>
@@ -351,7 +536,7 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
       </div>
       <nav aria-label="Questões" className="flex flex-wrap gap-1.5 mb-5">
         {Array.from({ length: total }, (_, i) => {
-          const done = practical ? run.passed.includes(i) : run.picked[i] !== undefined;
+          const done = practical ? run.passed.includes(i) : i >= questions.length ? essayDone(i - questions.length) : run.picked[i] !== undefined;
           return (
             <button key={i} type="button" aria-current={i === at ? 'step' : undefined} aria-label={`${practical ? 'Exercício' : 'Questão'} ${i + 1}${done ? ', feita' : ''}${run.flags.includes(i) ? ', marcada para rever' : ''}`} onClick={() => setAt(i)} className={`relative w-9 h-9 rounded-md text-[13px] tabular-nums ${i === at ? 'ring-2 ring-accent' : ''} ${done ? 'bg-accent-solid text-white' : 'bg-raised'}`}>
               {i + 1}
@@ -370,6 +555,8 @@ function Exam({ config, code }: { config: ExamConfig; code: string }) {
               <ProblemPanel item={item} exam onResult={(ok) => ok && !run.passed.includes(i) && change({ ...run, passed: [...run.passed, i] })} />
             </div>
           ))
+        ) : essayAt >= 0 ? (
+          <EssayAnswer key={essayAt} essay={essays[essayAt]} number={`Questão ${at + 1}`} text={run.texts?.[essayAt] ?? ''} onChange={(text) => change({ ...run, texts: { ...run.texts, [essayAt]: text } })} />
         ) : (
           <QuestionCard q={questions[at]} picked={run.picked[at] ?? null} reveal={false} number={`Questão ${at + 1}`} onPick={(i) => change({ ...run, picked: { ...run.picked, [at]: i } })} />
         )}
