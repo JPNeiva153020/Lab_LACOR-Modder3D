@@ -28,6 +28,8 @@ export type SyncState = 'synced' | 'syncing' | 'offline' | 'problem';
 
 interface CloudState {
   phase: CloudPhase;
+  /** Já se sabe se havia uma entrada guardada neste navegador. */
+  checked: boolean;
   email: string;
   userId: string | null;
   name: string;
@@ -161,6 +163,8 @@ export const useCloudStore = create<CloudState>((set, get) => {
 
   const leave = async (message: string | null, keepOpen = false) => {
     if (timer) clearTimeout(timer);
+    // A tela do laboratório fecha junto: grava antes o que está aberto
+    if (keepOpen) await useProjectStore.getState().flush().catch(() => undefined);
     user = null;
     clearSession();
     client = null;
@@ -198,6 +202,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
     await useProjectStore.getState().setAccount(user.id);
     useGarage.getState().setOwner(user.id);
     set({ phase: 'ready', email: user.email, userId: user.id, name: user.name, canTeach: user.canTeach, message: null });
+    void openViewLink();
     await get().syncNow();
     void refreshProfile();
   };
@@ -227,6 +232,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
 
   return {
     phase: 'signed_out',
+    checked: false,
     email: '',
     userId: null,
     name: '',
@@ -264,7 +270,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
         setLocalChangeListener(() => schedule(PUSH_DELAY_MS));
         setGarageListener(() => schedule(PUSH_DELAY_MS));
         window.addEventListener('online', () => schedule(0));
-        window.addEventListener('hashchange', () => void openViewLink());
+        window.addEventListener('hashchange', () => get().phase === 'ready' && void openViewLink());
         setInterval(() => {
           const { phase, sync } = get();
           const wait = Object.keys(useProjectStore.getState().teams).length > 0 ? TEAM_POLL_MS : IDLE_POLL_MS;
@@ -276,11 +282,9 @@ export const useCloudStore = create<CloudState>((set, get) => {
           if (get().phase === 'waiting') void get().recheck();
           else schedule(0);
         });
-        void openViewLink();
-        if (!user) return;
-        if (user.terms === TERMS_VERSION) await enter();
-        else await askTerms();
-      })()),
+        if (user?.terms === TERMS_VERSION) await enter();
+        else if (user) await askTerms();
+      })().finally(() => set({ checked: true }))),
 
     sendCode: (email, ownComputer) =>
       run(async () => {
