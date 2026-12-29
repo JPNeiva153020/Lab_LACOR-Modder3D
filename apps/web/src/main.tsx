@@ -5,7 +5,9 @@ import { CrashScreen } from './components/CrashScreen.js';
 import { keepKeysInDialog } from './components/dialogKeys.js';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/space-grotesk';
 import './styles/index.css';
+import { Opening } from './mascot/Opening.js';
 import { startAppearance } from './store/prefs.js';
 import { readPhoneLink } from './sumo/phone.js';
 import { atHome, closeCopy } from './seal/seal.js';
@@ -29,7 +31,10 @@ if (atHome()) {
             <PhonePad {...pad} />
           </Suspense>
         ) : (
-          <Door />
+          <>
+            <Door />
+            <Opening />
+          </>
         )}
       </CrashScreen>
     </StrictMode>,

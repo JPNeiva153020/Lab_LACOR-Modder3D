@@ -1,3 +1,5 @@
+import { ART } from '../art/index.js';
+import { AreaBanner } from './AreaBanner.js';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useOf } from '../challenges/parts.js';
@@ -56,10 +58,9 @@ export function ScenariosArea() {
 
   return (
     <>
-      <h1 className="text-[22px] font-semibold tracking-tight">Projetos reais</h1>
-      <p className="mt-1 max-w-[62ch] text-[14px] text-ink-2">
+      <AreaBanner art={ART.projetos} title="Projetos reais">
         Escolha um cenário e ouça o problema de quem vive ali. Você decide a peça e o lugar, monta, programa e volta para ver se funcionou.
-      </p>
+      </AreaBanner>
 
       <ul aria-label="Cenários" className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {SCENE_IDS.map((id) => {

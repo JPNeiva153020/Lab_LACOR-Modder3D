@@ -9,7 +9,7 @@ import type { ShowLang } from './lessons/parse.js';
 export const PRIMARY = 'min-h-10 px-4 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white text-[14px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50';
 export const PLAIN = 'min-h-10 px-4 rounded-md bg-raised hover:bg-raised/70 text-[14px] inline-flex items-center justify-center gap-2 disabled:opacity-50';
 export const FIELD = 'h-10 min-w-0 px-3 rounded-md bg-input border border-line text-[14px]';
-export const CARD = 'rounded-lg bg-panel p-5 min-w-0';
+export const CARD = 'rounded-lg bg-panel border border-line p-5 min-w-0';
 
 export const go = (to: string) => {
   location.hash = to;
@@ -31,7 +31,7 @@ export function Title({ children, lead, side }: { children: ReactNode; lead?: Re
   return (
     <header className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
       <div className="flex-1 min-w-[260px]">
-        <h1 className="text-[26px] leading-tight font-semibold tracking-tight">{children}</h1>
+        <h1 className="text-[34px] leading-[1.1] font-bold tracking-tight">{children}</h1>
         {lead && <p className="mt-1.5 text-[15px] text-ink-2 max-w-[70ch]">{lead}</p>}
       </div>
       {side}

@@ -193,13 +193,18 @@ describe('aparência', () => {
     for (const bad of [null, '', '{', '[]', '7', '{"theme":"toString","accent":"__proto__","codeWidth":"x","codeSide":3}']) expect(readPrefs(bad)).toEqual(DEFAULT_PREFS);
     expect(readPrefs('{"codeWidth":99999}').codeWidth).toBe(900);
   });
-  it('texto branco lê bem sobre toda cor de destaque', () => {
+  it('o texto do botão cheio lê bem em toda cor de destaque', () => {
     const css = readFileSync(new URL('../apps/web/src/styles/index.css', import.meta.url), 'utf8');
+    const light = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+    };
+    // O azul da LACOR é claro e leva texto escuro; os outros destaques levam texto branco
+    const lacor = '#00b0f0';
+    const ink = /\[data-accent='blue'\] \.bg-accent-solid\.text-white,\s*\[data-accent='blue'\] \.bg-accent-solid \.text-white \{\s*color: (#[0-9a-f]{6})/.exec(css)?.[1];
+    expect(light(lacor) / light(ink!)).toBeGreaterThanOrEqual(4.5);
     const solids = [...css.matchAll(/--(?:color-)?accent-solid:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]);
     expect(solids.length).toBeGreaterThanOrEqual(5);
-    for (const hex of solids) {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-      expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05), hex).toBeGreaterThanOrEqual(4.5);
-    }
+    for (const hex of solids.filter((h) => h !== lacor)) expect(1.05 / light(hex), hex).toBeGreaterThanOrEqual(4.5);
   });
 });

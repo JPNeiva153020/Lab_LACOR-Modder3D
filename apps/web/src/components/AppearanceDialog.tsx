@@ -1,3 +1,4 @@
+import { replayOpening } from '../mascot/gate.js';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ACCENTS, DEFAULT_PREFS, THEMES, usePrefs, type Prefs } from '../store/prefs.js';
@@ -94,6 +95,9 @@ export function AppearanceDialog() {
             </div>
             <p className="mt-1.5 text-ink-2">{QUALITY[quality][1]}</p>
           </fieldset>
+          <button type="button" data-testid="replay-opening" onClick={replayOpening} className="min-h-8 px-3 mr-2 rounded bg-raised hover:bg-raised/70">
+            Ver a abertura de novo
+          </button>
           <button
             type="button"
             data-testid="appearance-reset"

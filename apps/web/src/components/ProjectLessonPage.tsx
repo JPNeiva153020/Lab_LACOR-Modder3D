@@ -52,7 +52,7 @@ export function ProjectLessonPage({ challenge }: { challenge: Challenge }) {
           </span>
         )}
       </p>
-      <h1 className="text-[24px] font-semibold tracking-tight">{challenge.title}</h1>
+      <h1 className="text-[32px] font-bold tracking-tight">{challenge.title}</h1>
       <div className="mt-4 grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6 items-center">
         <HousePhoto key={challenge.id} id={challenge.id} className="w-full aspect-[2/1] rounded-lg" />
         <div>

@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/space-grotesk';
 import '../styles/index.css';
 import './estudos.css';
 import { TERMS_VERSION, cloudAvailable } from '../cloud/config.js';
@@ -35,7 +36,7 @@ function Door() {
     <main data-testid="studies-door" className="h-screen overflow-y-auto">
       <div className="min-h-full mx-auto w-full max-w-[440px] px-5 py-10 flex flex-col justify-center">
         <Logo className="h-10 w-auto self-start" />
-        <h1 className="mt-6 text-[24px] font-semibold">Estudos LACOR</h1>
+        <h1 className="mt-6 text-[30px] font-bold">Estudos LACOR</h1>
         <p className="mt-2 text-[16px] text-ink-2">{user ? 'O texto sobre os seus dados mudou. Leia e aceite no laboratório para continuar.' : 'Os estudos usam a mesma entrada do laboratório. Entre lá e volte para cá.'}</p>
         <a href="/" className="mt-6 self-start min-h-11 px-5 rounded-md bg-accent-solid hover:bg-accent-solid/85 text-white text-[15px] font-medium inline-flex items-center">
           {user ? 'Ler e aceitar' : 'Entrar no laboratório'}
