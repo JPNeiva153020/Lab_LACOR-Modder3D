@@ -223,7 +223,7 @@ export function HomeHub() {
     <div data-testid="home" className="fixed inset-0 z-40 bg-canvas flex flex-col lg:flex-row">
       <aside className={NAV_SHELL}>
         <div className={NAV_HEAD}>
-          <Logo className="w-28 lg:w-40" />
+          <Logo className="w-[clamp(4.5rem,25vw,7rem)] lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Lab Modder3D</span>
         </div>
         <nav aria-label="Área" className={NAV}>

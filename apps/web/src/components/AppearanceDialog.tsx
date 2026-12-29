@@ -1,7 +1,7 @@
 import { replayOpening } from '../mascot/gate.js';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { ACCENTS, DEFAULT_PREFS, THEMES, usePrefs, type Prefs } from '../store/prefs.js';
+import { ACCENTS, DEFAULT_PREFS, MOTIONS, THEMES, usePrefs, type Prefs } from '../store/prefs.js';
 import { qualityMode, setQualityMode, type QualityMode } from '../scene/quality.js';
 import { useUiStore } from '../store/useUiStore.js';
 
@@ -68,6 +68,16 @@ export function AppearanceDialog() {
               {(Object.entries(ACCENTS) as Array<[Prefs['accent'], string]>).map(([id, name]) => (
                 <button key={id} type="button" data-testid={`accent-${id}`} aria-pressed={prefs.accent === id} onClick={() => prefs.set({ accent: id })} className={`${chip(prefs.accent === id)} flex items-center gap-1.5`}>
                   <span data-accent={id} className="w-3 h-3 rounded-full bg-accent" />
+                  {name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-1.5 text-ink-2">Animações</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.entries(MOTIONS) as Array<[Prefs['motion'], string]>).map(([id, name]) => (
+                <button key={id} type="button" data-testid={`motion-${id}`} aria-pressed={prefs.motion === id} onClick={() => prefs.set({ motion: id })} className={chip(prefs.motion === id)}>
                   {name}
                 </button>
               ))}

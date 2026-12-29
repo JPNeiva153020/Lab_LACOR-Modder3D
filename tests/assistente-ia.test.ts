@@ -190,7 +190,7 @@ describe('o que sai do navegador', () => {
 
 describe('aparência', () => {
   it('preferência estragada volta ao padrão', () => {
-    for (const bad of [null, '', '{', '[]', '7', '{"theme":"toString","accent":"__proto__","codeWidth":"x","codeSide":3}']) expect(readPrefs(bad)).toEqual(DEFAULT_PREFS);
+    for (const bad of [null, '', '{', '[]', '7', '{"theme":"toString","accent":"__proto__","motion":"constructor","codeWidth":"x","codeSide":3}']) expect(readPrefs(bad)).toEqual(DEFAULT_PREFS);
     expect(readPrefs('{"codeWidth":99999}').codeWidth).toBe(900);
   });
   it('o texto do botão cheio lê bem em toda cor de destaque', () => {

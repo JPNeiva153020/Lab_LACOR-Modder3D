@@ -97,7 +97,7 @@ export function App() {
     <div data-testid="studies" className="fixed inset-0 bg-canvas flex flex-col lg:flex-row">
       <aside className={NAV_SHELL}>
         <a href="#/" className={NAV_HEAD}>
-          <Logo className="w-28 lg:w-40" />
+          <Logo className="w-[clamp(4.5rem,25vw,7rem)] lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Estudos</span>
         </a>
         <nav aria-label="Estudos" className={NAV}>
