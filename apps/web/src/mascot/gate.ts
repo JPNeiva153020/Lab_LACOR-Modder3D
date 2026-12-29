@@ -1,4 +1,4 @@
-import { calm, usePrefs } from '../store/prefs.js';
+import { stillMascot, usePrefs } from '../store/prefs.js';
 
 /** Enquanto a abertura passa, a cena do robô é dela. As telas esperam a vez. */
 let release: () => void = () => undefined;
@@ -6,10 +6,10 @@ let over: Promise<void> = Promise.resolve();
 
 const KEY = 'lacor_opening';
 
-/** Uma vez por visita, e nunca para quem pediu menos movimento no aparelho. */
+/** Uma vez por visita, e nunca para quem desligou as animações em Aparência. */
 export function wantsOpening(): boolean {
   try {
-    return !calm() && sessionStorage.getItem(KEY) === null;
+    return !stillMascot() && sessionStorage.getItem(KEY) === null;
   } catch {
     return false;
   }
@@ -28,8 +28,7 @@ export function openingDone(): void {
 export const stageFree = () => over;
 
 export function replayOpening(): void {
-  // Quem pede a abertura quer vê-la, mesmo com as animações do computador desligadas
-  if (calm()) usePrefs.getState().set({ motion: 'on' });
+  if (stillMascot()) usePrefs.getState().set({ motion: 'on' });
   try {
     sessionStorage.removeItem(KEY);
   } catch {

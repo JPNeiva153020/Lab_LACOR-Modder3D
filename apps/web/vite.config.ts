@@ -99,8 +99,8 @@ const seal: Plugin = {
   },
 };
 
-/** Alfabetos que a interface em português não usa ficam fora do pacote sem internet. */
-const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-/;
+/** Alfabetos que a interface em português não usa ficam fora do pacote sem internet, e os vídeos também. */
+const SKIP_OFFLINE = /-(cyrillic|greek|vietnamese)(-ext)?-|\.mp4$/;
 
 /**
  * Os estudos (/estudos/) são outra página do mesmo site. O que só ela usa fica fora do pacote sem

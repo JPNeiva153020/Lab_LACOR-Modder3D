@@ -1,4 +1,3 @@
-import { ART } from '../art/index.js';
 import { AreaBanner } from './AreaBanner.js';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, X } from 'lucide-react';
@@ -495,7 +494,7 @@ export function LearnArea() {
   const tab = lesson === 'pecas' || lesson === 'projetos' ? lesson : null;
   return (
     <>
-      <AreaBanner art={ART.aprender} title="Aprender">
+      <AreaBanner title="Aprender">
         Nunca mexeu com isso? Comece pelo módulo 1. Cada um tem aulas curtas, peças para conhecer, prática e um quiz.
       </AreaBanner>
       <div role="tablist" aria-label="Aprender" className="mt-5 flex gap-1 border-b border-line">

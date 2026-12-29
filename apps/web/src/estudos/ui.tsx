@@ -31,7 +31,7 @@ export function Title({ children, lead, side }: { children: ReactNode; lead?: Re
   return (
     <header className="mb-6 flex flex-wrap items-end gap-x-6 gap-y-3">
       <div className="flex-1 min-w-[260px]">
-        <h1 className="text-[34px] leading-[1.1] font-bold tracking-tight">{children}</h1>
+        <h1 className="big-title text-[30px] sm:text-[34px]">{children}</h1>
         {lead && <p className="mt-1.5 text-[15px] text-ink-2 max-w-[70ch]">{lead}</p>}
       </div>
       {side}

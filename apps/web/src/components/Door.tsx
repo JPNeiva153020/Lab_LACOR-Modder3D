@@ -33,7 +33,7 @@ export function Door() {
   return (
     <main data-testid="door" className="h-screen overflow-y-auto lg:overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="night relative h-[36dvh] lg:h-full lg:[mask-image:linear-gradient(to_right,#000_82%,transparent)]">
-        <Mascot x={0} y={-0.06} far={8.2} className="absolute! inset-0" />
+        <Mascot className="absolute! left-1/2 top-1/2 lg:top-[46%] -translate-1/2 h-full lg:h-auto lg:w-[min(92%,82dvh)]" />
         <p className="max-lg:hidden absolute inset-x-0 bottom-[7%] text-center font-display text-[30px] font-bold text-white pointer-events-none">Monte, programe e veja funcionar</p>
       </div>
       <div className="lg:h-full lg:overflow-y-auto">
