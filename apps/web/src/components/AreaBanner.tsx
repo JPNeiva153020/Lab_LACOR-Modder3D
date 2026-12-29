@@ -5,7 +5,7 @@ export function AreaBanner({ art, title, children, side }: { art?: string; title
   return (
     <header className={`mb-7 flex items-center gap-8 ${art ? 'sm:min-h-[190px]' : 'pt-1'}`}>
       <div className="flex-1 min-w-0">
-        <h1 className="text-[32px] sm:text-[42px] leading-[1.06] font-bold tracking-tight">{title}</h1>
+        <h1 className="big-title text-[30px] sm:text-[40px]">{title}</h1>
         {children && <p className="mt-3 max-w-[56ch] text-[15px] sm:text-[16px] leading-relaxed text-ink-2">{children}</p>}
         {side && <div className="mt-4">{side}</div>}
       </div>

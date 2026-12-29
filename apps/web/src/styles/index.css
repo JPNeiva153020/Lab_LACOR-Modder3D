@@ -26,7 +26,7 @@
   --radius-md: 0.6rem;
   --radius-lg: 0.95rem;
   --radius-xl: 1.35rem;
-  --font-display: 'Space Grotesk Variable', 'Inter Variable', 'Segoe UI', sans-serif;
+  --font-display: 'Archivo Variable', 'Inter Variable', 'Segoe UI', sans-serif;
   --font-sans: 'Inter Variable', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', Consolas, monospace;
 }
@@ -162,27 +162,16 @@ h2 {
   animation: enter 0.2s ease-out;
 }
 
-/* Página inicial: cada assunto ocupa a tela e aparece quando a pessoa chega nele */
-.home-part {
-  padding-block: clamp(72px, 15vh, 150px);
-  overflow-x: clip;
+/* Títulos grandes: letra larga, firme, no desenho do logo */
+.big-title {
+  font-family: var(--font-display);
+  font-stretch: 118%;
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
-.home-track {
-  height: 300svh;
-  margin-top: 40px;
-}
-.home-stay {
-  position: sticky;
-  top: 0;
-  height: calc(100svh - 122px);
-  max-height: 900px;
-}
-/* Do lado, sem a barra de baixo do celular */
-@media (min-width: 1024px) {
-  .home-stay {
-    height: 100svh;
-  }
-}
+/* Página inicial: a cena escolhida entra no lugar da outra */
 .home-scene {
   position: absolute;
   inset: 0;

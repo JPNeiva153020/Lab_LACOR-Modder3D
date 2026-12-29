@@ -5,7 +5,7 @@ import { CrashScreen } from './components/CrashScreen.js';
 import { keepKeysInDialog } from './components/dialogKeys.js';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
-import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/archivo/wdth.css';
 import './styles/index.css';
 import { Opening } from './mascot/Opening.js';
 import { startAppearance } from './store/prefs.js';

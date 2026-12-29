@@ -2,6 +2,7 @@ import { AreaBanner } from './AreaBanner.js';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useOf } from '../challenges/parts.js';
+import { lastScene, rememberScene } from '../challenges/lastScene.js';
 import type { SceneId } from '../challenges/places.js';
 import { useChallengeProgress } from '../challenges/progress.js';
 import { ALL_CHALLENGES, findChallenge, SCENE_IDS, sceneOf, SCENES } from '../challenges/scenes.js';
@@ -12,9 +13,6 @@ import { HousePhoto } from './HousePhoto.js';
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const LEVEL_IDS = Object.keys(LEVELS) as Level[];
-
-/** O último cenário aberto, para quem sai de um projeto voltar para onde estava. */
-let last: SceneId | null = null;
 
 function Bar({ value, total }: { value: number; total: number }) {
   return (
@@ -29,7 +27,7 @@ export function ScenariosArea() {
   const done = useChallengeProgress((s) => s.done);
   const [scene, setScene] = useState<SceneId>(() => {
     const recent = findChallenge(done[done.length - 1]);
-    return last ?? (recent ? sceneOf(recent) : 'casa');
+    return lastScene() ?? (recent ? sceneOf(recent) : 'casa');
   });
   const [level, setLevel] = useState<Level | null>(null);
   const [search, setSearch] = useState('');
@@ -49,7 +47,7 @@ export function ScenariosArea() {
   };
   const count = progress(scene).value;
   const choose = (id: SceneId) => {
-    last = id;
+    rememberScene(id);
     setScene(id);
     setLevel(null);
     setSearch('');

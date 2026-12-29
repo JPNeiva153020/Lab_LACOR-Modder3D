@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-29T00:12:47.915Z",
+    "timestamp": "2026-12-29T01:24:02.514Z",
     "component": {
       "type": "application",
       "name": "lab-lacor-modder3d",
@@ -3147,6 +3147,36 @@
     },
     {
       "type": "library",
+      "name": "@fontsource-variable/archivo",
+      "version": "6.0.1",
+      "purl": "pkg:npm/%40fontsource-variable%2Farchivo@6.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "OFL-1.1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@fontsource-variable/archivo"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@fontsource-variable/inter",
       "version": "5.3.2",
       "purl": "pkg:npm/%40fontsource-variable%2Finter@5.3.2",
@@ -3190,36 +3220,6 @@
         {
           "name": "lacor:lockPath",
           "value": "node_modules/@fontsource-variable/jetbrains-mono"
-        },
-        {
-          "name": "lacor:devDependency",
-          "value": "false"
-        },
-        {
-          "name": "lacor:peerDependency",
-          "value": "false"
-        },
-        {
-          "name": "lacor:optionalDependency",
-          "value": "false"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "@fontsource-variable/space-grotesk",
-      "version": "6.0.1",
-      "purl": "pkg:npm/%40fontsource-variable%2Fspace-grotesk@6.0.1",
-      "scope": "required",
-      "licenses": [
-        {
-          "expression": "OFL-1.1"
-        }
-      ],
-      "properties": [
-        {
-          "name": "lacor:lockPath",
-          "value": "node_modules/@fontsource-variable/space-grotesk"
         },
         {
           "name": "lacor:devDependency",

@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
-import { ArrowRight, Check, Circle, X } from 'lucide-react';
+import { ArrowRight, Bot, Check, Circle, CircuitBoard, GraduationCap, Swords, X } from 'lucide-react';
 import { ART } from '../art/index.js';
 import { Mascot } from '../mascot/Mascot.js';
 import { readCompletedMissions } from '../project/missions.js';
@@ -8,6 +8,7 @@ import { useProjectStore } from '../project/useProjectStore.js';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
 import { useUiStore, type HomePage } from '../store/useUiStore.js';
+import { HomePanel } from './HomePanel.js';
 import { HomeScenes } from './HomeScenes.js';
 import { Reveal } from './Reveal.js';
 import { tourSeen } from './Tour.js';
@@ -50,28 +51,13 @@ const STUDY_LINKS = [
   ['treino', 'Questões'],
 ] as const;
 
-const H2 = 'text-[32px] sm:text-[48px] leading-[1.04] font-bold tracking-tight';
-
-/** Um caminho dentro de um assunto: o nome, uma frase e a seta. */
-function Way({ title, text, run, busy }: { title: string; text: string; run: () => void; busy: boolean }) {
-  return (
-    <button type="button" disabled={busy} onClick={run} className="group w-full py-4 flex items-center gap-4 text-left border-t border-line disabled:opacity-60">
-      <span className="flex-1">
-        <span className="block text-[18px] font-semibold group-hover:text-accent-ink">{title}</span>
-        <span className="block mt-0.5 text-[15px] leading-snug text-ink-2">{text}</span>
-      </span>
-      <ArrowRight aria-hidden className="w-5 h-5 shrink-0 text-accent-ink transition-transform group-hover:translate-x-1" />
-    </button>
-  );
-}
-
 const ANSWERS = ['Fica aceso', 'Fica apagado', 'Pisca'];
 
 /** Uma questão de verdade, para responder ali mesmo. */
 function TryQuestion() {
   const [picked, setPicked] = useState<number | null>(null);
   return (
-    <div data-testid="try-question">
+    <div data-testid="try-question" className="p-5 sm:p-8 lg:p-10">
       <pre className="rounded-lg bg-[#0d1a2c] p-5 text-[14px] sm:text-[15px] leading-relaxed text-[#dbe8f7] overflow-x-auto">
         <code>{'int luz = 700;\n\nif (luz < 500) {\n  digitalWrite(LED, HIGH);\n} else {\n  digitalWrite(LED, LOW);\n}'}</code>
       </pre>
@@ -184,12 +170,12 @@ export function HomeStart() {
   const name = useCloudStore((s) => (s.phase === 'ready' ? s.name : ''));
   return (
     <>
-      <section className="night relative rounded-xl overflow-hidden text-white" data-testid="hero">
+      <section className="night relative rounded-2xl border border-line overflow-hidden text-white" data-testid="hero">
         {wide ? <Mascot x={0.56} y={0.02} far={7.9} className="night-text absolute! inset-0" /> : <Mascot x={0} y={0.02} far={7.9} className="h-[230px]" />}
         <div className="relative pointer-events-none p-6 sm:p-9 max-sm:pt-0 sm:min-h-[min(520px,58svh)] sm:max-w-[62%] flex flex-col justify-center items-start">
           {name && <p className="text-[15px] font-medium text-[#51d1ff]">Olá, {name}</p>}
-          <h1 className="mt-1 text-[36px] sm:text-[58px] leading-[1.02] font-bold tracking-tight">O que vamos criar?</h1>
-          <p className="mt-3 text-[15px] sm:text-[16px] text-[#b9c9dc]">Monte, programe e teste robôs direto no navegador.</p>
+          <h1 className="big-title mt-2 text-[34px] sm:text-[44px] xl:text-[54px]">Seu laboratório de robótica no navegador</h1>
+          <p className="mt-4 max-w-[46ch] text-[15px] sm:text-[17px] leading-relaxed text-[#b9c9dc]">Monte circuitos, desenhe peças, programe robôs e veja tudo funcionar em 3D.</p>
           <div className="mt-6 flex flex-wrap gap-3 pointer-events-auto text-[14px]">
             {recent && (
               <button type="button" data-testid="hero-continue" disabled={busy} onClick={() => void useProjectStore.getState().openProject(recent.projectId)} className="min-h-11 max-w-[320px] px-5 rounded-full bg-accent-solid hover:bg-accent-solid/85 text-white font-semibold flex items-center gap-2 disabled:opacity-60">
@@ -217,81 +203,85 @@ export function HomeStart() {
 
       <HomeScenes onEnter={OPEN.scenario} />
 
-      <section aria-labelledby="criar" className="home-part grid lg:grid-cols-[1.25fr_1fr] items-center gap-x-14 gap-y-8">
-        <Reveal from="left">
+      <HomePanel
+        id="criar"
+        icon={CircuitBoard}
+        name="Bancada"
+        title="Monte circuitos sem medo de queimar nada"
+        text="Ligue Arduino, sensores, motores e LEDs como em uma bancada real. A simulação calcula tensão e corrente e avisa quando algo está errado."
+        busy={busy}
+        ways={[
+          { title: 'Montar um circuito', text: 'Arduino, LED e sensor já ligados para você mudar.', run: OPEN.circuit },
+          { title: 'Criar uma peça em 3D', text: 'Desenhe um chassi ou suporte e exporte para imprimir.', run: OPEN.part },
+        ]}
+      >
+        <div className="h-full p-6 sm:p-10 grid place-items-center">
           <img src={ART.bancada} alt="" draggable={false} loading="lazy" width={1300} height={624} className="w-full h-auto" />
-        </Reveal>
-        <Reveal delay={120}>
-          <h2 id="criar" className={H2}>
-            Ligue os fios. Aperte simular.
-          </h2>
-          <p className="mt-4 mb-6 text-[16px] leading-relaxed text-ink-2">As peças têm medida, tensão e corrente reais. Se algo queimaria na bancada, aqui você fica sabendo antes.</p>
-          <Way title="Montar um circuito" text="Arduino, LED e sensor já ligados." run={OPEN.circuit} busy={busy} />
-          <Way title="Criar uma peça em 3D" text="Desenhe e exporte para imprimir." run={OPEN.part} busy={busy} />
-        </Reveal>
-      </section>
+        </div>
+      </HomePanel>
 
-      <section aria-labelledby="competir" className="home-part">
-        <div className="flex items-center justify-between gap-4 overflow-hidden">
-          <Reveal from="left" className="w-[38%]">
+      <HomePanel
+        id="competir"
+        icon={Swords}
+        name="Competição"
+        title="Construa seu robô de sumô e jogue o rival para fora do dojô"
+        text="Escolha motor, pneu, lâmina e estratégia. Dispute a copa contra robôs de três níveis ou desafie um amigo, até pelo celular."
+        layout="below"
+        busy={busy}
+        ways={[
+          { title: 'Lutar no sumô', text: 'Monte o robô na oficina e entre no dojô.', run: OPEN.sumo, testId: 'open-sumo' },
+          { title: 'Treinar para eventos', text: 'Robôs de prova, pistas e regulamento.', run: () => goTo('events') },
+        ]}
+      >
+        <div className="px-6 sm:px-12 py-8 flex items-center justify-between gap-4 overflow-hidden">
+          <Reveal from="left" className="w-[36%]">
             <img src={ART.sumoAzul} alt="" draggable={false} loading="lazy" width={730} height={505} className="w-full h-auto" />
           </Reveal>
-          <Reveal from="right" className="w-[43%]">
+          <Reveal from="right" className="w-[41%]">
             <img src={ART.sumoVermelho} alt="" draggable={false} loading="lazy" width={826} height={735} className="w-full h-auto" />
           </Reveal>
         </div>
-        <Reveal className="mt-8 max-w-[640px] mx-auto text-center">
-          <h2 id="competir" className={H2}>
-            Quem empurra mais?
-          </h2>
-          <p className="mt-4 text-[16px] leading-relaxed text-ink-2">Escolha motor, pneu, lâmina e estratégia. Depois enfrente a copa ou chame um amigo pelo celular.</p>
-          <button type="button" data-testid="open-sumo" onClick={OPEN.sumo} className="mt-6 min-h-11 px-6 rounded-full bg-accent-solid hover:bg-accent-solid/85 text-white text-[14px] font-semibold">
-            Lutar no sumô
-          </button>
-        </Reveal>
-      </section>
+      </HomePanel>
 
-      <section aria-labelledby="programar" className="home-part grid lg:grid-cols-2 items-center gap-x-14 gap-y-8">
-        <Reveal from="right" className="lg:order-2">
-          <img src={ART.spike} alt="" draggable={false} loading="lazy" width={900} height={645} className="w-full max-w-[520px] mx-auto h-auto" />
-        </Reveal>
-        <Reveal delay={120}>
-          <h2 id="programar" className={H2}>
-            O código anda na pista
-          </h2>
-          <p className="mt-4 mb-6 text-[16px] leading-relaxed text-ink-2">Escreva em blocos, Python ou C++ e veja o robô fazer o percurso.</p>
-          <Way title="Programar EV3 ou SPIKE" text="Com blocos ou Python." run={OPEN.lego} busy={busy} />
-          <Way title="Correr na pista" text="Um seguidor de linha pronto para melhorar." run={OPEN.track} busy={busy} />
-        </Reveal>
-      </section>
+      <HomePanel
+        id="programar"
+        icon={Bot}
+        name="EV3 e SPIKE"
+        title="Programe robôs LEGO sem precisar do kit"
+        text="O EV3 e o SPIKE estão aqui em 3D, com motores e sensores. Arraste blocos ou escreva em Python e veja o robô andar na pista."
+        layout="right"
+        busy={busy}
+        ways={[
+          { title: 'Programar EV3 ou SPIKE', text: 'Com blocos ou Python.', run: OPEN.lego },
+          { title: 'Correr na pista', text: 'Um seguidor de linha pronto para você melhorar.', run: OPEN.track },
+        ]}
+      >
+        <div className="h-full p-6 sm:p-10 grid place-items-center">
+          <img src={ART.spike} alt="" draggable={false} loading="lazy" width={900} height={645} className="w-full max-w-[440px] h-auto" />
+        </div>
+      </HomePanel>
 
-      <section aria-labelledby="estudar" className="home-part grid lg:grid-cols-2 items-center gap-x-14 gap-y-8 pb-10!">
-        <Reveal>
-          <h2 id="estudar" className={H2}>
-            Aprenda enquanto faz
-          </h2>
-          <p className="mt-4 mb-6 text-[16px] leading-relaxed text-ink-2">
-            Comece do zero em eletrônica ou siga o curso de computação: {STUDIES_SIZE.subjects} matérias e {STUDIES_SIZE.lessons} aulas, com a mesma conta.
-          </p>
-          <Way title="Aprender do zero" text="Aulas curtas, guia das peças e quiz." run={OPEN.learn} busy={busy} />
-          <div className="py-4 border-y border-line">
-            <a href="/estudos/" data-testid="open-studies" className="group flex items-center gap-4">
-              <span className="flex-1 text-[18px] font-semibold group-hover:text-accent-ink">Estudar computação</span>
-              <ArrowRight aria-hidden className="w-5 h-5 shrink-0 text-accent-ink transition-transform group-hover:translate-x-1" />
-            </a>
-            <p className="mt-1 flex flex-wrap gap-x-5 text-[15px]">
-              {STUDY_LINKS.map(([page, label]) => (
-                <a key={page} href={`/estudos/#/${page}`} className="min-h-10 inline-flex items-center text-accent-ink hover:underline underline-offset-4">
-                  {label}
-                </a>
-              ))}
-            </p>
-          </div>
-        </Reveal>
-        <Reveal from="right" delay={120}>
-          <TryQuestion />
-        </Reveal>
-      </section>
+      <HomePanel
+        id="estudar"
+        icon={GraduationCap}
+        name="Estudos"
+        title="Aprenda do primeiro LED ao curso de computação"
+        text={`Aulas curtas de eletrônica para quem está começando. Para a faculdade, ${STUDIES_SIZE.subjects} matérias e ${STUDIES_SIZE.lessons} aulas, com questões, código e simulados.`}
+        busy={busy}
+        ways={[
+          { title: 'Aprender do zero', text: 'Eletrônica em módulos, guia das peças e quiz.', run: OPEN.learn },
+          { title: 'Estudar computação', text: 'O curso completo, com a mesma conta.', href: '/estudos/', testId: 'open-studies' },
+        ]}
+      >
+        <TryQuestion />
+      </HomePanel>
+      <nav aria-label="Atalhos dos estudos" className="mt-3 flex flex-wrap gap-x-5 px-1 text-[14px]">
+        {STUDY_LINKS.map(([page, label]) => (
+          <a key={page} href={`/estudos/#/${page}`} className="min-h-11 inline-flex items-center text-accent-ink hover:underline underline-offset-4">
+            {label}
+          </a>
+        ))}
+      </nav>
     </>
   );
 }
