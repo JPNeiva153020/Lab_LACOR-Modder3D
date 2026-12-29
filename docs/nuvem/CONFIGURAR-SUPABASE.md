@@ -51,7 +51,7 @@ Para tirar, use `delete from private.site_admins where email = 'pessoa@exemplo.o
 ## 4. E-mail com o código
 
 1. Configure um **SMTP próprio** em **Authentication > Emails > SMTP Settings**. Faça isto primeiro: no plano grátis, o Supabase só deixa mudar o texto do e-mail depois disso. O envio que vem nele manda um link, que o site não usa, só 2 vezes por hora e apenas para a equipe do projeto. Com Gmail, use uma senha de app (16 letras), não a senha da conta. Se o código não chegar, veja o motivo em **Logs > Auth**: `535` é usuário ou senha recusados.
-2. Nos modelos **Magic link or OTP** e **Confirm sign up**, troque o link por `{{ .Token }}`. Sugestão: `Seu código do Lab LACOR Modder3D é {{ .Token }}. Não passe para ninguém.`
+2. Nos modelos **Magic link or OTP** e **Confirm sign up**, troque o link por `{{ .Token }}`. Os textos usados estão em `docs/nuvem/email/`: `primeiro-acesso.html` em **Confirm sign up** e `entrada.html` em **Magic link or OTP**. A imagem do topo vem de `apps/web/public/email/topo.jpg`, já publicada no site.
 3. Em **Sign In / Providers > Email**, mude o código para 6 números (o Supabase vem com 8) e a validade para 10 minutos (600 segundos).
 4. Desligue os outros provedores de entrada que não forem usados.
 
