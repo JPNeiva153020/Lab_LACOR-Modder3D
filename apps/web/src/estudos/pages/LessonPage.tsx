@@ -1,3 +1,4 @@
+import { calm } from '../../store/prefs.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Circle } from 'lucide-react';
 import { SUBJECT } from '../bank/subjects.js';
@@ -244,7 +245,7 @@ function Notes({ item }: { item: string }) {
 
 const jump = (id: string) => {
   const el = document.getElementById(id);
-  el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el?.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' });
   el?.focus({ preventScroll: true });
 };
 

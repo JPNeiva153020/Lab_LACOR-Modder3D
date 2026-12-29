@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from 'lucide-react'
 
 export const BTN = 'min-h-9 px-3 rounded-md bg-raised hover:bg-raised/70 text-[13px] inline-flex items-center gap-1.5 disabled:opacity-40';
 export const ON = 'min-h-9 px-3 rounded-md bg-accent-solid text-white text-[13px] inline-flex items-center gap-1.5';
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { calm } from '../../store/prefs.js';
 
 export function Slider({ label, value, min, max, step = 1, onChange, show = String }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; show?: (v: number) => string }) {
   return (

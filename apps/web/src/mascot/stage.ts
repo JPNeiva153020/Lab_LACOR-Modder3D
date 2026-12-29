@@ -4,7 +4,7 @@ import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { LOGO_ACCENT, LOGO_CYAN, LOGO_INK, LOGO_O, LOGO_TRACES, TRACE } from '../components/logoPaths.js';
 import { qualityMode } from '../scene/quality.js';
 import { applyStudioLight, studioReady } from '../scene/studioLight.js';
-import { calm } from './gate.js';
+import { calm } from '../store/prefs.js';
 import faceFile from './visor.png?url';
 import robotFile from './robo.bin?url';
 

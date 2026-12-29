@@ -281,17 +281,16 @@ h2 {
     transform: translateX(250%);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-delay: 0s !important;
-    transition-duration: 0.01ms !important;
-  }
-  .splash i {
-    visibility: hidden;
-  }
+/* Escolha em Aparência ou, sem ela, a do aparelho (store/prefs.ts) */
+[data-motion='calm'] *,
+[data-motion='calm'] *::before,
+[data-motion='calm'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+}
+[data-motion='calm'] .splash i {
+  visibility: hidden;
 }
 
 ::selection {

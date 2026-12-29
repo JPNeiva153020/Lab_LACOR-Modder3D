@@ -1,9 +1,10 @@
+import { calm, usePrefs } from '../store/prefs.js';
+
 /** Enquanto a abertura passa, a cena do robô é dela. As telas esperam a vez. */
 let release: () => void = () => undefined;
 let over: Promise<void> = Promise.resolve();
 
 const KEY = 'lacor_opening';
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Uma vez por visita, e nunca para quem pediu menos movimento no aparelho. */
 export function wantsOpening(): boolean {
@@ -27,6 +28,8 @@ export function openingDone(): void {
 export const stageFree = () => over;
 
 export function replayOpening(): void {
+  // Quem pede a abertura quer vê-la, mesmo com as animações do computador desligadas
+  if (calm()) usePrefs.getState().set({ motion: 'on' });
   try {
     sessionStorage.removeItem(KEY);
   } catch {
