@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ART } from '../art/index.js';
 import { stillMascot } from '../store/prefs.js';
 import { clip } from './clip.js';
-import { stageFree } from './gate.js';
 import waveFile from './robo-oi.mp4';
 import idleFile from './robo.mp4';
 
@@ -40,9 +39,8 @@ export function Mascot({ className = '' }: { className?: string }) {
     if (stillMascot()) return;
     let alive = true;
     let seen = false;
-    let free = false;
     const update = () => {
-      if (!alive || !free) return;
+      if (!alive) return;
       if (seen) breathe();
       else [idle, wave].forEach((v) => v.current?.pause());
     };
@@ -51,10 +49,6 @@ export function Mascot({ className = '' }: { className?: string }) {
       update();
     });
     watch.observe(box.current!);
-    void stageFree().then(() => {
-      free = true;
-      update();
-    });
     return () => {
       alive = false;
       watch.disconnect();
