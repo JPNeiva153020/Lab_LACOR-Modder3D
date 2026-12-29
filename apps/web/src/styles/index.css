@@ -5,23 +5,28 @@
  * semânticas reservadas a resultado real de engenharia (ERC, colisão, DFM).
  */
 @theme {
-  --color-canvas: #0e1116;
-  --color-panel: #151921;
-  --color-raised: #1c222d;
-  --color-input: #10141b;
-  --color-line: rgb(255 255 255 / 0.08);
-  --color-ink: #e8edf4;
-  --color-ink-2: #94a3b8;
-  --color-ink-3: #7c8ba1;
-  --color-accent: #3b82f6;
-  --color-accent-solid: #2563eb;
-  --color-accent-ink: #7fb0fb;
+  --color-canvas: #070b14;
+  --color-panel: #0f1826;
+  --color-raised: #182437;
+  --color-input: #0a111d;
+  --color-line: rgb(150 200 255 / 0.12);
+  --color-ink: #f3f7ff;
+  --color-ink-2: #a7b9ce;
+  --color-ink-3: #8398b0;
+  --color-accent: #00b0f0;
+  --color-accent-solid: #00b0f0;
+  --color-accent-ink: #51d1ff;
   --color-ok: #10b981;
   --color-ok-ink: #5ad8ab;
   --color-warn: #f59e0b;
   --color-warn-ink: #f8c15c;
   --color-danger: #ef4444;
   --color-danger-ink: #f99393;
+  --radius: 0.4rem;
+  --radius-md: 0.6rem;
+  --radius-lg: 0.95rem;
+  --radius-xl: 1.35rem;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', 'Segoe UI', sans-serif;
   --font-sans: 'Inter Variable', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', Consolas, monospace;
 }
@@ -29,14 +34,19 @@
 :root {
   color-scheme: dark;
   --logo-ink: #ffffff;
-  --scrollbar: #2f3846;
+  --scrollbar: #26384f;
 }
 
-/* Destaque escolhido em Aparência. O botão cheio leva texto branco: contraste mínimo de 4,5. */
+/* Destaque escolhido em Aparência. O botão cheio leva texto com contraste mínimo de 4,5. */
 [data-accent='blue'] {
-  --color-accent: #3b82f6;
-  --color-accent-solid: #2563eb;
-  --color-accent-ink: #7fb0fb;
+  --color-accent: #00b0f0;
+  --color-accent-solid: #00b0f0;
+  --color-accent-ink: #51d1ff;
+}
+/* O azul da LACOR é claro: sobre ele o texto é escuro (contraste 7,6; branco daria 2,5) */
+[data-accent='blue'] .bg-accent-solid.text-white,
+[data-accent='blue'] .bg-accent-solid .text-white {
+  color: #04131f;
 }
 [data-accent='teal'] {
   --color-accent: #14b8a6;
@@ -77,6 +87,10 @@
   /* O texto de destaque usa o tom do botão cheio, que já passa sobre branco */
   --color-accent-ink: color-mix(in srgb, var(--color-accent-solid) 88%, black);
 }
+[data-theme='light'][data-accent='blue'] {
+  --color-accent: #0086bd;
+  --color-accent-ink: #00648d;
+}
 
 html,
 body,
@@ -87,6 +101,144 @@ body,
 
 body {
   font-family: var(--font-sans);
+}
+h1,
+h2 {
+  font-family: var(--font-display);
+}
+
+@layer base {
+  a,
+  button {
+    transition:
+      background-color 0.16s,
+      border-color 0.16s,
+      color 0.16s,
+      transform 0.16s;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+}
+
+/* Fundo das cenas do robô: escuro nos dois temas, como as outras cenas 3D */
+.night {
+  --logo-ink: #ffffff;
+  background: radial-gradient(90% 85% at 50% 62%, #0c2138, #070b14 72%);
+}
+/* Atrás do título, a cena apaga aos poucos */
+@media (min-width: 640px) {
+  .night-text::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(to right, rgb(7 14 25 / 0.94) 22%, rgb(7 14 25 / 0.7) 42%, transparent 62%);
+  }
+}
+.mascot {
+  cursor: pointer;
+}
+.mascot canvas {
+  animation: appear 0.3s;
+}
+
+/* Cada tela e cada cartão chegam de leve */
+.enter {
+  animation: enter 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+[role='dialog'] {
+  animation: enter 0.2s ease-out;
+}
+
+/* Cartão com a arte da área; o texto fica sobre a parte escura */
+.art-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: #0a111d;
+  color: #f3f7ff;
+  box-shadow: inset 0 0 0 1px rgb(150 200 255 / 0.12);
+}
+.art-card > img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.art-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(5 10 19 / 0.97) 22%, rgb(5 10 19 / 0.78) 44%, transparent 82%);
+}
+.art-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 2px #00b0f0,
+    inset 0 -60px 70px -50px rgb(0 176 240 / 0.55);
+  transition: opacity 0.25s;
+}
+.art-card:is(:hover, :focus-within)::after {
+  opacity: 1;
+}
+.art-card:is(:hover, :focus-within) > img {
+  transform: scale(1.06);
+}
+.art-banner::before {
+  background: linear-gradient(to right, rgb(10 17 29 / 0.95) 25%, rgb(10 17 29 / 0.55) 52%, transparent 80%);
+}
+.art-banner > img {
+  left: auto;
+  right: 0;
+  width: min(100%, 760px);
+  mask-image: linear-gradient(to right, transparent 4%, #000 55%);
+}
+.art-banner::after {
+  display: none;
+}
+
+@media (max-width: 639px) {
+  .art-banner::before {
+    background: rgb(7 13 23 / 0.78);
+  }
+  .art-banner > img {
+    mask-image: none;
+  }
+}
+
+/* Abertura */
+.opening {
+  --logo-ink: #ffffff;
+  color: #ffffff;
+}
+.opening-back {
+  background: radial-gradient(90% 80% at 50% 60%, #0b1a2c, #05080f 70%);
+  transition: opacity 0.75s ease-in-out;
+}
+.opening[data-step='leave'] .opening-back {
+  opacity: 0;
 }
 
 /* Abertura: logo parado e uma barra que corre enquanto carrega */
@@ -118,6 +270,7 @@ body {
   height: 100%;
   border-radius: 2px;
   background: #00b0f0;
+  box-shadow: 0 0 12px #00b0f0;
   animation: splash 1.1s ease-in-out infinite;
 }
 @keyframes splash {
@@ -129,6 +282,13 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
   .splash i {
     visibility: hidden;
   }

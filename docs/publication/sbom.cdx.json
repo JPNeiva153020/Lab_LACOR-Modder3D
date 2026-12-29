@@ -3,7 +3,7 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-26T00:58:15.681Z",
+    "timestamp": "2026-12-29T00:12:47.915Z",
     "component": {
       "type": "application",
       "name": "lab-lacor-modder3d",
@@ -897,6 +897,36 @@
     },
     {
       "type": "library",
+      "name": "@codemirror/lang-java",
+      "version": "6.0.3",
+      "purl": "pkg:npm/%40codemirror%2Flang-java@6.0.3",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@codemirror/lang-java"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@codemirror/lang-javascript",
       "version": "6.2.5",
       "purl": "pkg:npm/%40codemirror%2Flang-javascript@6.2.5",
@@ -910,6 +940,66 @@
         {
           "name": "lacor:lockPath",
           "value": "node_modules/@codemirror/lang-javascript"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@codemirror/lang-python",
+      "version": "6.2.1",
+      "purl": "pkg:npm/%40codemirror%2Flang-python@6.2.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@codemirror/lang-python"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@codemirror/lang-sql",
+      "version": "6.10.0",
+      "purl": "pkg:npm/%40codemirror%2Flang-sql@6.10.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@codemirror/lang-sql"
         },
         {
           "name": "lacor:devDependency",
@@ -3117,6 +3207,96 @@
     },
     {
       "type": "library",
+      "name": "@fontsource-variable/space-grotesk",
+      "version": "6.0.1",
+      "purl": "pkg:npm/%40fontsource-variable%2Fspace-grotesk@6.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "OFL-1.1"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@fontsource-variable/space-grotesk"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jitl/quickjs-ffi-types",
+      "version": "0.32.0",
+      "purl": "pkg:npm/%40jitl%2Fquickjs-ffi-types@0.32.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@jitl/quickjs-ffi-types"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@jitl/quickjs-wasmfile-release-sync",
+      "version": "0.32.0",
+      "purl": "pkg:npm/%40jitl%2Fquickjs-wasmfile-release-sync@0.32.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@jitl/quickjs-wasmfile-release-sync"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@jridgewell/gen-mapping",
       "version": "0.3.13",
       "purl": "pkg:npm/%40jridgewell%2Fgen-mapping@0.3.13",
@@ -3357,6 +3537,36 @@
     },
     {
       "type": "library",
+      "name": "@lezer/java",
+      "version": "1.2.4",
+      "purl": "pkg:npm/%40lezer%2Fjava@1.2.4",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@lezer/java"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@lezer/javascript",
       "version": "1.5.8",
       "purl": "pkg:npm/%40lezer%2Fjavascript@1.5.8",
@@ -3417,6 +3627,36 @@
     },
     {
       "type": "library",
+      "name": "@lezer/python",
+      "version": "1.1.22",
+      "purl": "pkg:npm/%40lezer%2Fpython@1.1.22",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@lezer/python"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@marijn/find-cluster-break",
       "version": "1.0.4",
       "purl": "pkg:npm/%40marijn%2Ffind-cluster-break@1.0.4",
@@ -3430,6 +3670,36 @@
         {
           "name": "lacor:lockPath",
           "value": "node_modules/@marijn/find-cluster-break"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@micropython/micropython-webassembly-pyscript",
+      "version": "1.29.0-6",
+      "purl": "pkg:npm/%40micropython%2Fmicropython-webassembly-pyscript@1.29.0-6",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/@micropython/micropython-webassembly-pyscript"
         },
         {
           "name": "lacor:devDependency",
@@ -8247,6 +8517,66 @@
     },
     {
       "type": "library",
+      "name": "qrcode-generator",
+      "version": "2.0.4",
+      "purl": "pkg:npm/qrcode-generator@2.0.4",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/qrcode-generator"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "quickjs-emscripten-core",
+      "version": "0.32.0",
+      "purl": "pkg:npm/quickjs-emscripten-core@0.32.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/quickjs-emscripten-core"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "react-dom",
       "version": "19.3.1",
       "purl": "pkg:npm/react-dom@19.3.1",
@@ -8500,6 +8830,36 @@
         {
           "name": "lacor:lockPath",
           "value": "node_modules/source-map-js"
+        },
+        {
+          "name": "lacor:devDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:peerDependency",
+          "value": "false"
+        },
+        {
+          "name": "lacor:optionalDependency",
+          "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "sql.js",
+      "version": "1.17.0",
+      "purl": "pkg:npm/sql.js@1.17.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "lacor:lockPath",
+          "value": "node_modules/sql.js"
         },
         {
           "name": "lacor:devDependency",

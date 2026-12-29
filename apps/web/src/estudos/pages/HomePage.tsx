@@ -1,5 +1,6 @@
 import { Suspense, lazy, useMemo } from 'react';
 import { ArrowRight, Check, Circle } from 'lucide-react';
+import { ART } from '../../art/index.js';
 import { COUNTS } from '../bank/index.js';
 import { DEGREES, subjectsOf } from '../bank/grades.js';
 import { SUBJECT, SUBJECTS } from '../bank/subjects.js';
@@ -11,11 +12,14 @@ import { buildPlan, isPlan } from '../plan.js';
 import { nextLesson, progressOf, weakest } from '../progress.js';
 import { dueCards } from '../review.js';
 import { kept, useDegree, useStudyStore, user } from '../store.js';
-import { CARD, PLAIN, PRIMARY, Title } from '../ui.js';
+import { CARD, PRIMARY, Title } from '../ui.js';
 import { DayChart } from './DayChart.js';
 import { DegreeSelect, DegreeWelcome, SubjectGrid } from './Degree.js';
 
 const CourseMap = lazy(() => import('../viz/CourseMap.js'));
+
+/** Botão sobre a arte, que é escura nos dois temas. */
+const GLASS = 'min-h-10 px-4 rounded-md bg-white/10 hover:bg-white/20 text-[14px] inline-flex items-center';
 
 const DAY = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' });
 
@@ -102,15 +106,16 @@ export function HomePage() {
       <Title lead={course ? `${DEGREES[course].name}: ${mine.length} matérias e ${mine.reduce((s, id) => s + OUTLINE[id].length, 0)} aulas.` : 'Aulas, questões, código e simulados dos cursos de computação.'} side={<DegreeSelect />}>{first ? `Olá, ${first}` : 'Estudos'}</Title>
       <DegreeWelcome />
       <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-5">
-        <section className={`${CARD} flex flex-col items-start gap-4`} aria-labelledby="continuar">
+        <section className="art-card art-banner min-h-[260px] p-6 flex flex-col items-start gap-4" aria-labelledby="continuar">
+          <img src={ART.estudos} alt="" draggable={false} />
           {next ? (
             <>
               <div>
-                <h2 id="continuar" className="text-[14px] text-ink-2">
+                <h2 id="continuar" className="font-sans text-[14px] text-[#7fdcff]">
                   {all.total + study.done.length ? 'Continue por aqui' : 'Comece por aqui'}
                 </h2>
-                <p className="mt-1 text-[22px] font-medium leading-snug">{next.lesson.title}</p>
-                <p className="mt-1 text-[15px] text-ink-2">
+                <p className="mt-1 max-w-[18ch] sm:max-w-[24ch] font-display text-[28px] font-bold leading-tight">{next.lesson.title}</p>
+                <p className="mt-2 text-[15px] text-[#b9c9dc]">
                   {next.subject.name}, aula {OUTLINE[next.subject.id].indexOf(next.lesson) + 1} de {OUTLINE[next.subject.id].length}
                 </p>
               </div>
@@ -131,12 +136,12 @@ export function HomePage() {
           )}
           <div className="mt-auto flex flex-wrap gap-2">
             {weak && (
-              <a href={`#/treino?materia=${weak.id}`} className={PLAIN}>
+              <a href={`#/treino?materia=${weak.id}`} className={GLASS}>
                 Reforçar {weak.name} ({percent(ofSubject(study, weak.id))}%)
               </a>
             )}
             {wrong > 0 && (
-              <a href="#/treino/erros" className={PLAIN}>
+              <a href="#/treino/erros" className={GLASS}>
                 Rever {wrong} {wrong === 1 ? 'erro' : 'erros'}
               </a>
             )}
@@ -148,7 +153,7 @@ export function HomePage() {
         {numbers.map(([n, text, to]) => (
           <li key={text}>
             <a href={to} className="block hover:underline underline-offset-4">
-              <span className="block text-[26px] font-semibold leading-tight tabular-nums">{n}</span>
+              <span className="block font-display text-[32px] font-bold leading-tight tabular-nums">{n}</span>
               <span className="text-[14px] text-ink-2">{text}</span>
             </a>
           </li>

@@ -1,3 +1,5 @@
+import { ART } from '../art/index.js';
+import { AreaBanner } from './AreaBanner.js';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, X } from 'lucide-react';
 import type { ComponentManifest } from '@lacor/schema';
@@ -78,7 +80,7 @@ function PartPage({ part }: { part: ComponentManifest }) {
       <div className="flex flex-wrap items-start gap-6">
         <PartPicture id={part.id} size={200} />
         <div className="flex-1 min-w-[260px] max-w-[64ch]">
-          <h1 className="text-[22px] font-semibold tracking-tight">{part.name}</h1>
+          <h1 className="text-[30px] font-bold tracking-tight">{part.name}</h1>
           <p className="mt-3 text-[15px] leading-relaxed">{how}</p>
           <h2 className="mt-4 text-[14px] font-medium">Onde usar</h2>
           <p className="mt-1 text-[15px] leading-relaxed">{use}</p>
@@ -310,7 +312,7 @@ function ModulePage({ study }: { study: StudyModule }) {
   return (
     <>
       <Back to={null}>Módulos</Back>
-      <h1 className="text-[24px] font-semibold tracking-tight">{study.title}</h1>
+      <h1 className="text-[32px] font-bold tracking-tight">{study.title}</h1>
       <p className="mt-1 text-[14px] text-ink-2">{study.summary}</p>
       <div className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_200px] lg:gap-10">
         <div className="min-w-0">
@@ -493,8 +495,9 @@ export function LearnArea() {
   const tab = lesson === 'pecas' || lesson === 'projetos' ? lesson : null;
   return (
     <>
-      <h1 className="text-[22px] font-semibold tracking-tight">Aprender</h1>
-      <p className="mt-1 text-[14px] text-ink-2">Nunca mexeu com isso? Comece pelo módulo 1. Cada um tem aulas curtas, peças para conhecer, prática e um quiz.</p>
+      <AreaBanner art={ART.aprender} title="Aprender">
+        Nunca mexeu com isso? Comece pelo módulo 1. Cada um tem aulas curtas, peças para conhecer, prática e um quiz.
+      </AreaBanner>
       <div role="tablist" aria-label="Aprender" className="mt-5 flex gap-1 border-b border-line">
         {TABS.map(({ id, label }) => (
           <button key={label} type="button" role="tab" aria-selected={tab === id} data-testid={`learn-${id ?? 'modulos'}`} onClick={() => open(id)} className={`h-10 px-4 text-[14px] -mb-px border-b-2 ${tab === id ? 'border-accent font-medium' : 'border-transparent text-ink-2 hover:text-ink'}`}>

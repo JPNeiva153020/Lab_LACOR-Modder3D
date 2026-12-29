@@ -1,5 +1,5 @@
 import { sealMark } from '../seal/seal.js';
-import { Suspense, lazy, useEffect } from 'react';
+import { Fragment, Suspense, lazy, useEffect } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -29,6 +29,9 @@ import { useUiStore, type HomePage } from '../store/useUiStore.js';
 import { CATEGORY_ICONS } from './categoryIcons.js';
 import { ClassesArea } from './ClassesArea.js';
 import { HomeStart } from './HomeStart.js';
+import { NAV, NAV_FOOT, NAV_GROUP, NAV_HEAD, NAV_SHELL, NAV_TOOL, navItem } from './navStyle.js';
+import { AreaBanner } from './AreaBanner.js';
+import { ART } from '../art/index.js';
 import { Logo } from './Logo.js';
 import { MyProjects } from './MyProjects.js';
 import { Thumb } from './Thumb.js';
@@ -50,14 +53,25 @@ const PAGES: { id: HomePage; label: string; icon: LucideIcon }[] = [
   { id: 'admin', label: 'Administração', icon: ChartColumn },
 ];
 
-const AREAS: Record<HomeArea, { title: string; lead: string; start: string; missions: string }> = {
+/** O menu junta as páginas pelo que a pessoa quer fazer. */
+const GROUPS: [string, HomePage[]][] = [
+  ['', ['start']],
+  ['Criar', ['scenarios', 'projects']],
+  ['Estudar', ['learn', 'training']],
+  ['Competir', ['events']],
+  ['Pessoas', ['classes', 'admin']],
+];
+
+const AREAS: Record<HomeArea, { art: string; title: string; lead: string; start: string; missions: string }> = {
   training: {
+    art: ART.lego,
     title: 'Treino',
     lead: 'Para aulas e estudo: circuitos simples, robôs EV3 ou SPIKE e missões passo a passo.',
     start: 'Começar um projeto',
     missions: 'Aprender com missões',
   },
   events: {
+    art: ART.sumo,
     title: 'Eventos LACOR',
     lead: 'Para quem vai competir: monte o robô da prova, teste na pista e confira o regulamento.',
     start: 'Robôs de prova',
@@ -84,15 +98,16 @@ function TemplateThumb({ template }: { template: ProjectTemplate }) {
 function AreaPage({ area }: { area: HomeArea }) {
   const busy = useProjectStore((s) => s.busy);
   const { createFromTemplate } = useProjectStore.getState();
-  const { title, lead, start, missions } = AREAS[area];
+  const { art, title, lead, start, missions } = AREAS[area];
   const completed = readCompletedMissions();
   return (
     <>
-      <h1 className="text-[22px] font-semibold tracking-tight">{title}</h1>
-      <p className="mt-1 text-[14px] text-ink-2">{lead}</p>
+      <AreaBanner art={art} title={title}>
+        {lead}
+      </AreaBanner>
 
       <section aria-labelledby="novo" className="mt-6">
-        <h2 id="novo" className="text-[14px] font-medium">
+        <h2 id="novo" className="text-[20px] font-bold">
           {start}
         </h2>
         <ul className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -104,7 +119,7 @@ function AreaPage({ area }: { area: HomeArea }) {
                   disabled={busy}
                   data-testid={`template-${template.id}`}
                   onClick={() => void createFromTemplate(template)}
-                  className="w-full h-full min-h-[116px] p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                  className="w-full h-full min-h-[116px] p-4 rounded-lg bg-panel border border-line hover:border-accent hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
                 >
                   <TemplateThumb template={template} />
                   <span className="text-[13px] font-medium">{template.name}</span>
@@ -117,7 +132,7 @@ function AreaPage({ area }: { area: HomeArea }) {
       </section>
 
       <section aria-labelledby="missoes" className="mt-10">
-        <h2 id="missoes" className="text-[14px] font-medium">
+        <h2 id="missoes" className="text-[20px] font-bold">
           {missions}
         </h2>
         <ol className="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -128,7 +143,7 @@ function AreaPage({ area }: { area: HomeArea }) {
                 disabled={busy}
                 data-testid={mission.id}
                 onClick={() => void createFromTemplate(mission)}
-                className="w-full h-full p-4 rounded-md bg-panel hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
+                className="w-full h-full p-4 rounded-lg bg-panel border border-line hover:border-accent hover:bg-raised text-left flex flex-col gap-1 disabled:opacity-60"
               >
                 <TemplateThumb template={mission} />
                 <span className="text-[13px] font-medium">{mission.name}</span>
@@ -170,8 +185,6 @@ function AreaPage({ area }: { area: HomeArea }) {
   );
 }
 
-const ITEM = 'h-10 px-3 rounded-md flex items-center gap-2.5 text-[13px] whitespace-nowrap';
-
 export function HomeHub() {
   const currentId = useProjectStore((s) => s.currentId);
   const persistent = useProjectStore((s) => s.persistent);
@@ -186,6 +199,7 @@ export function HomeHub() {
   const page = allowed(picked) ? picked : 'start';
   useEffect(() => {
     document.querySelector('[data-testid="home-page"]')?.scrollTo(0, 0);
+    document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [page]);
 
   const tools = [
@@ -207,41 +221,33 @@ export function HomeHub() {
 
   return (
     <div data-testid="home" className="fixed inset-0 z-40 bg-canvas flex flex-col lg:flex-row">
-      <aside className="shrink-0 bg-panel border-line flex flex-wrap items-center gap-x-2 px-3 py-2 border-b lg:w-60 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-b-0 lg:border-r lg:py-5 lg:overflow-y-auto">
-        <div className="flex-1 lg:flex-none lg:px-2 lg:pb-6">
+      <aside className={NAV_SHELL}>
+        <div className={NAV_HEAD}>
           <Logo className="w-28 lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Lab Modder3D</span>
         </div>
-        <nav aria-label="Área" className="order-last w-full -mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]! lg:order-none lg:mx-0 lg:flex-col lg:overflow-visible">
-          {PAGES.filter(({ id }) => allowed(id)).map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={`area-${id}`}
-              aria-current={page === id ? 'page' : undefined}
-              onClick={() => setHomeArea(id)}
-              className={`${ITEM} ${page === id ? 'bg-accent/15 text-ink font-medium' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
-            >
-              <Icon className={`w-[18px] h-[18px] shrink-0 ${page === id ? 'text-accent-ink' : ''}`} />
-              {label}
-            </button>
+        <nav aria-label="Área" className={NAV}>
+          {GROUPS.filter(([, ids]) => ids.some(allowed)).map(([group, ids]) => (
+            <Fragment key={group}>
+              {group && <span className={NAV_GROUP}>{group}</span>}
+              {PAGES.filter(({ id }) => ids.includes(id) && allowed(id)).map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" data-testid={`area-${id}`} aria-current={page === id ? 'page' : undefined} onClick={() => setHomeArea(id)} className={navItem(page === id)}>
+                  <Icon className={`w-5 h-5 lg:w-[18px] lg:h-[18px] shrink-0 ${page === id ? 'text-accent-ink' : ''}`} />
+                  {label}
+                </button>
+              ))}
+              {group === 'Estudar' && (
+                <a href="/estudos/" data-testid="area-studies" className={navItem(false)}>
+                  <LibraryBig className="w-5 h-5 lg:w-[18px] lg:h-[18px] shrink-0" />
+                  Estudos de computação
+                </a>
+              )}
+            </Fragment>
           ))}
-          <a href="/estudos/" data-testid="area-studies" className={`${ITEM} text-ink-2 hover:bg-raised hover:text-ink lg:mt-2 lg:border-t lg:border-line lg:rounded-t-none lg:h-12`}>
-            <LibraryBig className="w-[18px] h-[18px] shrink-0" />
-            Estudos de computação
-          </a>
         </nav>
-        <div className="flex lg:flex-col lg:mt-auto lg:pt-6 gap-1">
+        <div className={NAV_FOOT}>
           {tools.map(({ id, label, icon: Icon, run }) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={id}
-              aria-label={label}
-              title={label}
-              onClick={run}
-              className={`${ITEM} max-lg:w-10 max-lg:justify-center text-ink-2 hover:bg-raised hover:text-ink`}
-            >
+            <button key={id} type="button" data-testid={id} aria-label={label} title={label} onClick={run} className={NAV_TOOL}>
               <Icon className="w-[18px] h-[18px] shrink-0" />
               <span className="max-lg:hidden">{label}</span>
             </button>
@@ -250,7 +256,8 @@ export function HomeHub() {
       </aside>
 
       <main data-testid="home-page" className="flex-1 min-h-0 overflow-y-auto">
-        <div className="max-w-[1080px] mx-auto px-5 lg:px-8 py-8">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-5 lg:px-8 py-5 lg:py-8">
+          <div key={page} className="enter">
           {!persistent && (
             <p role="alert" className="mb-5 text-[13px] text-warn-ink">
               Este navegador bloqueou o armazenamento local. Exporte o projeto antes de fechar a aba.
@@ -265,13 +272,13 @@ export function HomeHub() {
           {(page === 'training' || page === 'events') && <AreaPage area={page} />}
           {page === 'classes' && (
             <>
-              <h1 className="text-[22px] font-semibold tracking-tight">Turmas</h1>
+              <h1 className="text-[30px] font-bold tracking-tight">Turmas</h1>
               <ClassesArea />
             </>
           )}
           {page === 'admin' && (
             <>
-              <h1 className="text-[22px] font-semibold tracking-tight">Administração</h1>
+              <h1 className="text-[30px] font-bold tracking-tight">Administração</h1>
               <Suspense fallback={<p className="mt-4 text-[13px] text-ink-2">Carregando…</p>}>
                 <AdminArea />
               </Suspense>
@@ -280,6 +287,7 @@ export function HomeHub() {
           {page === 'projects' && <MyProjects full />}
           {page === 'start' && hasProjects && <MyProjects full={false} />}
 
+          </div>
           <footer className="mt-12 pt-4 border-t border-line text-[12px] text-ink-2">
             © 2026{sealMark} João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema. <UsageSwitch />
           </footer>

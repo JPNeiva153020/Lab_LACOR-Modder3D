@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Fragment, Suspense, lazy, useEffect } from 'react';
 import { Award, BookOpen, Briefcase, CalendarDays, ChartColumn, Check, CloudOff, Code2, FlaskConical, House, ListChecks, LoaderCircle, Moon, NotebookPen, Repeat, Search, Sun, Timer, Users, type LucideIcon } from 'lucide-react';
 import { Logo } from '../components/Logo.js';
+import { NAV, NAV_FOOT, NAV_GROUP, NAV_HEAD, NAV_SHELL, NAV_TOOL, navItem } from '../components/navStyle.js';
 import { cloudAvailable } from '../cloud/config.js';
 import { device, visitorOf } from '../cloud/visitor.js';
 import { sealMark } from '../seal/seal.js';
@@ -60,7 +61,13 @@ function useHeartbeat() {
   }, []);
 }
 
-const ITEM = 'min-h-10 px-3 rounded-md flex items-center gap-2.5 text-[14px] whitespace-nowrap';
+const GROUPS: [string, string[]][] = [
+  ['', ['']],
+  ['Estudar', ['materias', 'revisao', 'plano']],
+  ['Praticar', ['treino', 'codigo', 'simulado']],
+  ['Meu espaço', ['caderno', 'busca', 'medalhas', 'mercado']],
+  ['Gestão', ['professor', 'admin']],
+];
 
 export function App() {
   const { path } = useRoute();
@@ -80,6 +87,7 @@ export function App() {
   const place = path.slice(0, 3).join('/');
   useEffect(() => {
     document.querySelector('[data-scroll]')?.scrollTo(0, 0);
+    document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     document.title = `${PAGES[id].label}, Estudos LACOR`;
   }, [place, id]);
   const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -87,27 +95,33 @@ export function App() {
 
   return (
     <div data-testid="studies" className="fixed inset-0 bg-canvas flex flex-col lg:flex-row">
-      <aside className="shrink-0 bg-panel border-line flex flex-wrap items-center gap-x-2 px-3 py-2 border-b lg:w-60 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-b-0 lg:border-r lg:py-5 lg:overflow-y-auto">
-        <a href="#/" className="flex-1 lg:flex-none lg:px-2 lg:pb-6">
+      <aside className={NAV_SHELL}>
+        <a href="#/" className={NAV_HEAD}>
           <Logo className="w-28 lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Estudos</span>
         </a>
-        <nav aria-label="Estudos" className="order-last w-full -mx-1 flex gap-1 overflow-x-auto [scrollbar-width:none]! lg:order-none lg:mx-0 lg:flex-col lg:overflow-visible">
-          {Object.entries(PAGES)
-            .filter(([key]) => allowed(key))
-            .map(([key, { label, icon: Icon }]) => (
-              <a key={key} href={`#/${key}`} data-testid={`nav-${key || 'painel'}`} aria-current={id === key ? 'page' : undefined} className={`${ITEM} ${id === key ? 'bg-accent/15 text-ink font-medium' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}>
-                <Icon className={`w-[18px] h-[18px] shrink-0 ${id === key ? 'text-accent-ink' : ''}`} />
-                {label}
-              </a>
-            ))}
+        <nav aria-label="Estudos" className={NAV}>
+          {GROUPS.filter(([, ids]) => ids.some(allowed)).map(([group, ids]) => (
+            <Fragment key={group}>
+              {group && <span className={NAV_GROUP}>{group}</span>}
+              {ids.filter(allowed).map((key) => {
+                const { label, icon: Icon } = PAGES[key];
+                return (
+                  <a key={key} href={`#/${key}`} data-testid={`nav-${key || 'painel'}`} aria-current={id === key ? 'page' : undefined} className={navItem(id === key)}>
+                    <Icon className={`w-5 h-5 lg:w-[18px] lg:h-[18px] shrink-0 ${id === key ? 'text-accent-ink' : ''}`} />
+                    {label}
+                  </a>
+                );
+              })}
+            </Fragment>
+          ))}
         </nav>
-        <div className="flex lg:flex-col lg:mt-auto lg:pt-6 gap-1">
-          <button type="button" className={`${ITEM} max-lg:w-10 max-lg:justify-center max-lg:px-0 text-ink-2 hover:bg-raised hover:text-ink`} aria-label={dark ? 'Tema claro' : 'Tema escuro'} onClick={() => usePrefs.getState().set({ theme: dark ? 'light' : 'dark' })}>
+        <div className={NAV_FOOT}>
+          <button type="button" className={NAV_TOOL} aria-label={dark ? 'Tema claro' : 'Tema escuro'} onClick={() => usePrefs.getState().set({ theme: dark ? 'light' : 'dark' })}>
             <ThemeIcon className="w-[18px] h-[18px] shrink-0" />
             <span className="max-lg:hidden">{dark ? 'Tema claro' : 'Tema escuro'}</span>
           </button>
-          <a href="/" data-testid="back-lab" aria-label="Voltar ao laboratório" className={`${ITEM} max-lg:w-10 max-lg:justify-center max-lg:px-0 text-ink-2 hover:bg-raised hover:text-ink`}>
+          <a href="/" data-testid="back-lab" aria-label="Voltar ao laboratório" className={NAV_TOOL}>
             <FlaskConical className="w-[18px] h-[18px] shrink-0" />
             <span className="max-lg:hidden">Voltar ao laboratório</span>
           </a>
@@ -118,13 +132,15 @@ export function App() {
         </div>
       </aside>
       <main data-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-        <div className="max-w-[1240px] mx-auto px-5 lg:px-8 py-8">
+        <div className="max-w-[1240px] mx-auto px-4 sm:px-5 lg:px-8 py-5 lg:py-8">
+          <div key={id} className="enter">
           {(sync === 'offline' || sync === 'auth') && (
             <p role="alert" className="lg:hidden mb-4 text-[14px] text-warn-ink">
               {text}
             </p>
           )}
           <Suspense fallback={<p className="text-[15px] text-ink-2">Carregando…</p>}>{ready || id !== '' || useStudyStore.getState().study.answers.length ? <View /> : <p className="text-[15px] text-ink-2">Abrindo os seus estudos…</p>}</Suspense>
+          </div>
           <footer className="mt-14 pt-4 border-t border-line text-[12px] text-ink-2">© 2026{sealMark} João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema.</footer>
         </div>
       </main>
