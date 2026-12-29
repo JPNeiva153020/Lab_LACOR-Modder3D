@@ -16,6 +16,7 @@ const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "font-src 'self' data:",
   // Além da própria página, só as três IAs que a pessoa pode ligar (src/ai/providers.ts)
   "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com",

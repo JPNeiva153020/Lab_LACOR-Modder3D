@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ART } from '../art/index.js';
 import { stillMascot } from '../store/prefs.js';
+import { clip } from './clip.js';
 import { stageFree } from './gate.js';
 import waveFile from './robo-oi.mp4';
 import idleFile from './robo.mp4';
@@ -20,10 +21,19 @@ export function Mascot({ className = '' }: { className?: string }) {
   const [showing, setShowing] = useState<'photo' | 'idle' | 'wave'>('photo');
 
   // Quem recusa tocar (economia de bateria, sem internet) fica com o que já está na tela
-  const play = (video: HTMLVideoElement | null) => void video?.play().catch(() => undefined);
+  const play = async (video: HTMLVideoElement | null, file: string) => {
+    try {
+      const url = await clip(file);
+      if (!video?.isConnected) return;
+      if (video.src !== url) video.src = url;
+      await video.play();
+    } catch {
+      // Fica a foto, ou o último quadro
+    }
+  };
   const breathe = () => {
     loops.current = 0;
-    play(idle.current);
+    void play(idle.current, idleFile);
   };
 
   useEffect(() => {
@@ -55,7 +65,7 @@ export function Mascot({ className = '' }: { className?: string }) {
     const video = wave.current;
     if (!video || stillMascot()) return;
     video.currentTime = 0;
-    play(video);
+    void play(video, waveFile);
   };
 
   return (
@@ -63,20 +73,16 @@ export function Mascot({ className = '' }: { className?: string }) {
       <img src={ART.robo} alt="" draggable={false} />
       <video
         ref={idle}
-        src={idleFile}
         muted
         playsInline
-        preload="none"
         data-on={showing !== 'photo'}
         onPlaying={() => setShowing((now) => (now === 'photo' ? 'idle' : now))}
-        onEnded={() => ++loops.current < REST_AFTER && play(idle.current)}
+        onEnded={() => ++loops.current < REST_AFTER && void play(idle.current, idleFile)}
       />
       <video
         ref={wave}
-        src={waveFile}
         muted
         playsInline
-        preload="none"
         data-on={showing === 'wave'}
         onPlaying={() => setShowing('wave')}
         onEnded={() => {

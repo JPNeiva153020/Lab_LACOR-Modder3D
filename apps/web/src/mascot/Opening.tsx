@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Logo } from '../components/Logo.js';
 import tallFile from './abertura-celular.mp4';
 import wideFile from './abertura.mp4';
+import { clip } from './clip.js';
 import { holdStage, openingDone, wantsOpening } from './gate.js';
 
 /** Internet lenta não segura ninguém: passou disto sem começar, a pessoa entra sem abertura. */
@@ -35,11 +36,14 @@ export function Opening() {
     if (over.current) return;
     limit.current = setTimeout(finish, PATIENCE_MS);
     void (async () => {
-      // A tela de baixo é montada antes, para não disputar com a animação
-      for (let i = 0; i < 25 && !document.querySelector('[data-mascot]'); i++) await wait(100);
-      // Espera o vídeo inteiro chegar, mas há celular que só baixa quando mandam tocar
-      for (let i = 0; i < 20 && (video.current?.readyState ?? 0) < HTMLMediaElement.HAVE_ENOUGH_DATA; i++) await wait(100);
-      if (!over.current) await video.current?.play();
+      const page = async () => {
+        // A tela de baixo é montada antes, para não disputar com a animação
+        for (let i = 0; i < 25 && !document.querySelector('[data-mascot]'); i++) await wait(100);
+      };
+      const [url] = await Promise.all([clip(tall ? tallFile : wideFile), page()]);
+      if (over.current || !video.current) return;
+      if (video.current.src !== url) video.current.src = url;
+      await video.current.play();
     })().catch(finish);
     const onKey = (e: KeyboardEvent) => {
       // Depois da abertura, o teclado é da página
@@ -62,11 +66,9 @@ export function Opening() {
     <div data-testid="opening" data-step={step} role="status" aria-label="Abrindo o Lab LACOR Modder3D" onClick={finish} className="opening fixed inset-0 z-[100] overflow-hidden">
       <video
         ref={video}
-        src={tall ? tallFile : wideFile}
         data-tall={tall}
         muted
         playsInline
-        preload="auto"
         onPlaying={() => {
           if (step !== 'load') return;
           clearTimeout(limit.current);
