@@ -64,14 +64,14 @@ const GROUPS: [string, HomePage[]][] = [
 
 const AREAS: Record<HomeArea, { art: string; title: string; lead: string; start: string; missions: string }> = {
   training: {
-    art: ART.lego,
+    art: ART.spike,
     title: 'Treino',
     lead: 'Para aulas e estudo: circuitos simples, robôs EV3 ou SPIKE e missões passo a passo.',
     start: 'Começar um projeto',
     missions: 'Aprender com missões',
   },
   events: {
-    art: ART.sumo,
+    art: ART.sumoVermelho,
     title: 'Eventos LACOR',
     lead: 'Para quem vai competir: monte o robô da prova, teste na pista e confira o regulamento.',
     start: 'Robôs de prova',

@@ -1,4 +1,3 @@
-import { ART } from '../art/index.js';
 import { AreaBanner } from './AreaBanner.js';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
@@ -58,7 +57,7 @@ export function ScenariosArea() {
 
   return (
     <>
-      <AreaBanner art={ART.projetos} title="Projetos reais">
+      <AreaBanner title="Projetos reais">
         Escolha um cenário e ouça o problema de quem vive ali. Você decide a peça e o lugar, monta, programa e volta para ver se funcionou.
       </AreaBanner>
 

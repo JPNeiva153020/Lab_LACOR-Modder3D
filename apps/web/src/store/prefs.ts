@@ -70,6 +70,9 @@ export function calm(): boolean {
   return motion === 'system' ? matchMedia('(prefers-reduced-motion: reduce)').matches : motion === 'off';
 }
 
+/** O robô e a abertura fazem parte da marca: só param para quem desligar as animações em Aparência. */
+export const stillMascot = (): boolean => usePrefs.getState().motion === 'off';
+
 /** Põe tema e cor na página e acompanha as mudanças, inclusive a do computador. */
 export function startAppearance(): void {
   const lightSystem = matchMedia('(prefers-color-scheme: light)');
@@ -78,7 +81,8 @@ export function startAppearance(): void {
     const { dataset } = document.documentElement;
     dataset.theme = theme === 'system' ? (lightSystem.matches ? 'light' : 'dark') : theme;
     dataset.accent = accent;
-    dataset.motion = calm() ? 'calm' : 'full';
+    // Desligadas aqui: nada se mexe. Desligadas no aparelho: só aparecer de leve, sem deslocar
+    dataset.motion = !calm() ? 'full' : stillMascot() ? 'calm' : 'soft';
   };
   apply();
   usePrefs.subscribe(apply);

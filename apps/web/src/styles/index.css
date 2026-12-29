@@ -162,70 +162,59 @@ h2 {
   animation: enter 0.2s ease-out;
 }
 
-/* Cartão com a arte da área; o texto fica sobre a parte escura */
-.art-card {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: #0a111d;
-  color: #f3f7ff;
-  box-shadow: inset 0 0 0 1px rgb(150 200 255 / 0.12);
+/* Página inicial: cada assunto ocupa a tela e aparece quando a pessoa chega nele */
+.home-part {
+  padding-block: clamp(72px, 15vh, 150px);
+  overflow-x: clip;
 }
-.art-card > img {
+.home-track {
+  height: 300svh;
+  margin-top: 40px;
+}
+.home-stay {
+  position: sticky;
+  top: 0;
+  height: calc(100svh - 122px);
+  max-height: 900px;
+}
+/* Do lado, sem a barra de baixo do celular */
+@media (min-width: 1024px) {
+  .home-stay {
+    height: 100svh;
+  }
+}
+.home-scene {
   position: absolute;
   inset: 0;
-  z-index: -2;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.art-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(to top, rgb(5 10 19 / 0.97) 22%, rgb(5 10 19 / 0.78) 44%, transparent 82%);
-}
-.art-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
+  object-fit: contain;
   opacity: 0;
-  box-shadow:
-    inset 0 0 0 2px #00b0f0,
-    inset 0 -60px 70px -50px rgb(0 176 240 / 0.55);
-  transition: opacity 0.25s;
+  transform: translateY(24px) scale(0.97);
+  transition:
+    opacity 0.45s,
+    transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.art-card:is(:hover, :focus-within)::after {
+.home-scene[data-on] {
   opacity: 1;
+  transform: none;
 }
-.art-card:is(:hover, :focus-within) > img {
-  transform: scale(1.06);
+.reveal {
+  opacity: 0;
+  transform: translateY(44px);
+  transition:
+    opacity 0.7s,
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.art-banner::before {
-  background: linear-gradient(to right, rgb(10 17 29 / 0.95) 25%, rgb(10 17 29 / 0.55) 52%, transparent 80%);
+.reveal-left {
+  transform: translateX(-90px);
 }
-.art-banner > img {
-  left: auto;
-  right: 0;
-  width: min(100%, 760px);
-  mask-image: linear-gradient(to right, transparent 4%, #000 55%);
+.reveal-right {
+  transform: translateX(90px);
 }
-.art-banner::after {
-  display: none;
-}
-
-@media (max-width: 639px) {
-  .art-banner::before {
-    background: rgb(7 13 23 / 0.78);
-  }
-  .art-banner > img {
-    mask-image: none;
-  }
+.reveal-place[data-shown] > .reveal {
+  opacity: 1;
+  transform: none;
 }
 
 /* Abertura */
@@ -281,13 +270,28 @@ h2 {
     transform: translateX(250%);
   }
 }
-/* Escolha em Aparência ou, sem ela, a do aparelho (store/prefs.ts) */
+/* Desligadas em Aparência (store/prefs.ts): nada se mexe */
 [data-motion='calm'] *,
 [data-motion='calm'] *::before,
 [data-motion='calm'] *::after {
   animation-duration: 0.01ms !important;
   animation-delay: 0s !important;
   transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+/* Desligadas no aparelho: o conteúdo ainda aparece aos poucos, sem se deslocar. A abertura é a exceção, e dá para pular */
+[data-motion='soft'] :not(.opening, .opening *, .reveal, .home-scene, .enter),
+[data-motion='soft'] :not(.opening, .opening *)::before,
+[data-motion='soft'] :not(.opening, .opening *)::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+}
+[data-motion='soft'] :is(.reveal, .home-scene) {
+  transform: none;
+}
+[data-motion='soft'] .enter {
+  animation-name: appear;
 }
 [data-motion='calm'] .splash i {
   visibility: hidden;

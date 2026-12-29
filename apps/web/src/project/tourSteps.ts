@@ -20,7 +20,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-testid="goal-circuit"]',
     title: 'Escolha o que quer fazer',
-    text: 'Cada cartão abre um projeto pronto, já no lugar certo: circuito, peça em 3D, pista, sumô ou EV3 e SPIKE.',
+    text: 'Cada atalho abre um projeto pronto, já no lugar certo: circuito, peça em 3D, pista, sumô ou EV3 e SPIKE. Role a página para conhecer cada um.',
   },
   {
     target: 'nav[aria-label="Área"]',

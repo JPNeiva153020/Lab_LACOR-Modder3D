@@ -1,6 +1,5 @@
 import { Suspense, lazy, useMemo } from 'react';
 import { ArrowRight, Check, Circle } from 'lucide-react';
-import { ART } from '../../art/index.js';
 import { COUNTS } from '../bank/index.js';
 import { DEGREES, subjectsOf } from '../bank/grades.js';
 import { SUBJECT, SUBJECTS } from '../bank/subjects.js';
@@ -19,7 +18,7 @@ import { DegreeSelect, DegreeWelcome, SubjectGrid } from './Degree.js';
 const CourseMap = lazy(() => import('../viz/CourseMap.js'));
 
 /** Botão sobre a arte, que é escura nos dois temas. */
-const GLASS = 'min-h-10 px-4 rounded-md bg-white/10 hover:bg-white/20 text-[14px] inline-flex items-center';
+const GLASS = 'min-h-10 px-4 rounded-md bg-raised hover:bg-raised/70 text-[14px] inline-flex items-center';
 
 const DAY = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: 'UTC' });
 
@@ -106,16 +105,15 @@ export function HomePage() {
       <Title lead={course ? `${DEGREES[course].name}: ${mine.length} matérias e ${mine.reduce((s, id) => s + OUTLINE[id].length, 0)} aulas.` : 'Aulas, questões, código e simulados dos cursos de computação.'} side={<DegreeSelect />}>{first ? `Olá, ${first}` : 'Estudos'}</Title>
       <DegreeWelcome />
       <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-5">
-        <section className="art-card art-banner min-h-[260px] p-6 flex flex-col items-start gap-4" aria-labelledby="continuar">
-          <img src={ART.estudos} alt="" draggable={false} />
+        <section className="rounded-lg bg-panel border border-line min-h-[260px] p-6 flex flex-col items-start gap-4" aria-labelledby="continuar">
           {next ? (
             <>
               <div>
-                <h2 id="continuar" className="font-sans text-[14px] text-[#7fdcff]">
+                <h2 id="continuar" className="font-sans text-[14px] text-accent-ink">
                   {all.total + study.done.length ? 'Continue por aqui' : 'Comece por aqui'}
                 </h2>
                 <p className="mt-1 max-w-[18ch] sm:max-w-[24ch] font-display text-[28px] font-bold leading-tight">{next.lesson.title}</p>
-                <p className="mt-2 text-[15px] text-[#b9c9dc]">
+                <p className="mt-2 text-[15px] text-ink-2">
                   {next.subject.name}, aula {OUTLINE[next.subject.id].indexOf(next.lesson) + 1} de {OUTLINE[next.subject.id].length}
                 </p>
               </div>
