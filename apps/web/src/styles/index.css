@@ -69,7 +69,8 @@
   --color-accent-ink: #fdba74;
 }
 
-[data-theme='light'] {
+[data-theme='light'],
+.entry {
   color-scheme: light;
   --logo-ink: #0b0f1a;
   --scrollbar: #b6c0cd;
@@ -87,7 +88,8 @@
   /* O texto de destaque usa o tom do botão cheio, que já passa sobre branco */
   --color-accent-ink: color-mix(in srgb, var(--color-accent-solid) 88%, black);
 }
-[data-theme='light'][data-accent='blue'] {
+[data-theme='light'][data-accent='blue'],
+[data-accent] .entry {
   --color-accent: #0086bd;
   --color-accent-ink: #00648d;
 }
@@ -210,37 +212,411 @@ h2 {
   transform: none;
 }
 
-/* Abertura */
-.opening {
-  --logo-ink: #ffffff;
-  color: #ffffff;
-  background: linear-gradient(#020a14, #010206);
-  transition: opacity 0.7s ease-in-out;
+/* Entrada: sempre clara, com o robô no anel e uma coluna só de texto */
+.entry {
+  --night: #0b1a2c;
+  --column: clamp(24px, 7vw, 140px);
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  font-family: var(--font-display);
+  background: #eef2f6;
+  color: var(--night);
 }
-.opening[data-step='leave'] {
-  opacity: 0;
-}
-/* Cobre a tela, mas com limite: em tela muito larga ou quadrada o vídeo não corta o robô nem o logo */
-.opening video {
-  --cover: max(100vw, 100dvh * 16 / 9);
+.entry-board {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(var(--cover), 110vw, 118dvh * 16 / 9);
-  max-width: none;
-  aspect-ratio: 16 / 9;
-  transform: translate(-50%, -50%);
-  mask:
-    linear-gradient(to right, transparent, #000 5% 95%, transparent) intersect,
-    linear-gradient(transparent, #000 5% 95%, transparent);
+  inset: 0;
 }
-.opening video[data-tall='true'] {
-  --cover: max(100vw, 100dvh * 9 / 16);
-  width: min(var(--cover), 112vw, 135dvh * 9 / 16);
-  aspect-ratio: 9 / 16;
+.entry-board .trace {
+  fill: none;
+  stroke: #c3d0dd;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.5s;
 }
-.opening[data-step='load'] video {
+.entry-board circle.trace {
+  fill: #eef2f6;
+  stroke-width: 4;
+}
+.entry-board[data-lit='true'] .trace {
+  stroke: #00b0f0;
+}
+.entry-board .pulse {
+  fill: none;
+  stroke: #00b0f0;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0.1 1;
   opacity: 0;
+  animation: entry-pulse linear infinite;
+}
+@keyframes entry-pulse {
+  from {
+    stroke-dashoffset: 0.1;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+}
+.entry-robot {
+  position: absolute;
+  inset: 0 9vw 0 auto;
+  margin: auto 0;
+  height: min(76dvh, 45vw);
+  aspect-ratio: 1732 / 2149;
+  pointer-events: none;
+}
+.entry-robot div {
+  height: 100%;
+  animation: entry-float 5s ease-in-out infinite;
+}
+.entry-robot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.entry-robot .arm {
+  transform-origin: 81.24% 56.63%;
+  animation: entry-wave 6s ease-in-out infinite;
+}
+.entry-robot .eyes {
+  transform-origin: 46% 21%;
+  animation: entry-blink 5.2s infinite;
+}
+@keyframes entry-float {
+  50% {
+    transform: translateY(-1.6%);
+  }
+}
+@keyframes entry-wave {
+  0%,
+  38%,
+  100% {
+    transform: none;
+  }
+  5%,
+  15%,
+  25% {
+    transform: rotate(-7deg);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes entry-blink {
+  0%,
+  93%,
+  97%,
+  100% {
+    transform: none;
+  }
+  95% {
+    transform: scaleY(0.06);
+  }
+}
+/* A folga dos lados é para o contorno de foco não ser cortado */
+.entry-scroll {
+  position: absolute;
+  inset: 0 auto 0 calc(var(--column) - 8px);
+  width: calc(39.5vw + 16px);
+  padding: 0 8px;
+  scrollbar-width: thin;
+  overflow-y: auto;
+  display: flex;
+}
+.entry-column {
+  width: 100%;
+  margin: auto 0;
+  padding: 24px 0;
+  animation: entry-in 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+}
+@keyframes entry-in {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+}
+/* O traço do logo começa um pouco para dentro da caixa dele: recua para alinhar com o texto */
+.entry-logo {
+  --wide: clamp(170px, 15vw, 290px);
+  width: var(--wide);
+  margin: 0 0 clamp(20px, 4vh, 48px) calc(var(--wide) * -0.024);
+}
+.entry h1 {
+  font-size: min(5.9vw, 12.4vh);
+  font-stretch: 125%;
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+.entry h1 span {
+  display: block;
+  margin-left: -0.05em;
+  animation: entry-word 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes entry-word {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+.entry-welcome > p {
+  max-width: 34ch;
+  margin-top: clamp(16px, 2.8vh, 32px);
+  font-size: clamp(17px, max(1.4vw, 1.7vh), 26px);
+  line-height: 1.45;
+  color: #40536a;
+  text-wrap: pretty;
+}
+.entry-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: clamp(20px, 3.8vh, 44px);
+}
+.entry :is(.entry-go, .entry-other, [type='submit']) {
+  min-height: clamp(56px, 3.5vw, 74px);
+  padding: 0 1.6em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 99px;
+  font-size: clamp(18px, 1.2vw, 24px);
+  font-weight: 650;
+  font-stretch: 108%;
+  white-space: nowrap;
+}
+.entry :is(.entry-go, [type='submit']) {
+  background: var(--night) !important;
+  color: #ffffff !important;
+}
+.entry :is(.entry-go, [type='submit']):hover:not(:disabled) {
+  background: #00b0f0 !important;
+  color: #04121f !important;
+}
+.entry-other {
+  box-shadow: inset 0 0 0 2px var(--night);
+}
+.entry-other:hover {
+  background: #ffffff;
+}
+.entry-go svg {
+  transition: transform 0.25s;
+}
+.entry-go:hover svg {
+  transform: translateX(5px);
+}
+.entry :focus-visible {
+  outline: 3px solid #0082c4;
+  outline-offset: 3px;
+}
+
+/* Conta: tudo na mesma linha da esquerda e na mesma largura, um embaixo do outro */
+.entry-form {
+  max-width: min(35vw, 480px);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.entry-form .entry-logo {
+  margin-bottom: clamp(14px, 3vh, 32px);
+}
+.entry-form h2 {
+  margin-bottom: clamp(12px, 2.2vh, 24px);
+  font-size: clamp(27px, 2.5vw, 44px);
+  font-stretch: 120%;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+}
+.entry-form h3 {
+  font-weight: 700;
+}
+.entry-form form > label > span:first-child:not(:last-child) {
+  font-weight: 700;
+}
+.entry-form form > label:has([type='email'], [inputmode='numeric']) > span:first-child {
+  display: block;
+  font-size: clamp(19px, 1.45vw, 25px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.entry-form input:not([type='checkbox']) {
+  height: clamp(56px, 3.5vw, 68px);
+  padding: 0 16px;
+  border: 3px solid #00b0f0;
+  border-radius: 12px;
+  background: #ffffff;
+  font-size: 18px;
+  font-weight: 500;
+}
+.entry-form input::placeholder {
+  color: #566a80;
+}
+.entry-form [type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.entry-form [type='submit'] {
+  width: 100%;
+}
+.entry-form :is(.bg-raised, .text-danger-ink) {
+  min-height: 48px;
+}
+.entry-form form > div:has(> [type='submit']) {
+  flex-direction: column;
+}
+.entry-form > p {
+  margin-top: clamp(14px, 2.4vh, 24px);
+  font-size: clamp(16px, 1.15vw, 19px);
+  font-weight: 650;
+}
+.entry-code {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin: 8px 0;
+}
+.entry-code i {
+  height: clamp(34px, 5vh, 48px);
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--night);
+  animation: entry-digit 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.entry-code i::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5fd0ff;
+}
+@keyframes entry-digit {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.entry-link {
+  display: block;
+  min-height: 40px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Celular deitado: a abertura inteira cabe sem rolar */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .entry-scroll {
+    width: calc(45vw + 16px);
+  }
+  .entry-column {
+    padding: 12px 0;
+  }
+  .entry-logo {
+    --wide: 130px;
+    margin-bottom: 10px;
+  }
+  .entry h1 {
+    font-size: min(5.4vw, 10dvh);
+  }
+  .entry-welcome > p {
+    margin-top: 10px;
+    font-size: 16px;
+  }
+  .entry-buttons {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .entry .entry-buttons button {
+    min-height: 48px;
+    padding: 0 0.9em;
+    gap: 6px;
+    font-size: 15px;
+  }
+}
+/* Em pé: robô em cima, texto embaixo, e a página inteira rola se precisar */
+@media (max-aspect-ratio: 1/1) {
+  .entry {
+    --column: 24px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .entry-robot {
+    position: relative;
+    inset: auto;
+    flex: none;
+    height: min(31dvh, 86vw);
+    margin: 3.6dvh auto 5dvh;
+  }
+  .entry-scroll {
+    position: relative;
+    inset: auto;
+    flex: 1 0 auto;
+    width: 100%;
+    padding: 0 var(--column);
+    overflow: visible;
+  }
+  .entry-column {
+    margin: auto 0 0;
+    padding: 0 0 clamp(16px, 3.6dvh, 44px);
+  }
+  .entry-logo {
+    --wide: 140px;
+    margin-bottom: 14px;
+  }
+  .entry h1 {
+    font-size: min(13vw, 6.2dvh);
+  }
+  .entry-welcome > p {
+    max-width: none;
+    margin-top: 14px;
+  }
+  .entry-buttons {
+    margin-top: 20px;
+  }
+  .entry .entry-buttons button {
+    flex: 1 1 150px;
+    padding: 0 1em;
+  }
+  .entry-form {
+    max-width: 480px;
+    margin-inline: auto;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (min-width: 600px) {
+  .entry-robot {
+    height: 39dvh;
+  }
+  .entry-logo {
+    --wide: 200px;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 760px) {
+  .entry-robot {
+    height: 24dvh;
+    margin: 2.6dvh auto 3.4dvh;
+  }
+  .entry-form .entry-logo {
+    display: none;
+  }
+}
+/* Formulário no celular: o robô encolhe e a caixa do e-mail aparece sem rolar */
+@media (max-aspect-ratio: 1/1) and (max-width: 599px) {
+  .entry:has(.entry-form) .entry-robot {
+    height: 22dvh;
+  }
 }
 
 /* Abertura: logo parado e uma barra que corre enquanto carrega */
@@ -292,10 +668,10 @@ h2 {
   transition-duration: 0.01ms !important;
   transition-delay: 0s !important;
 }
-/* Desligadas no aparelho: o conteúdo ainda aparece aos poucos, sem se deslocar. A abertura é a exceção, e dá para pular */
-[data-motion='soft'] :not(.opening, .opening *, .reveal, .home-scene, .enter),
-[data-motion='soft'] :not(.opening, .opening *)::before,
-[data-motion='soft'] :not(.opening, .opening *)::after {
+/* Desligadas no aparelho: o conteúdo ainda aparece aos poucos, sem se deslocar. A entrada é a exceção */
+[data-motion='soft'] :not(.entry, .entry *, .reveal, .home-scene, .enter),
+[data-motion='soft'] :not(.entry, .entry *)::before,
+[data-motion='soft'] :not(.entry, .entry *)::after {
   animation-duration: 0.01ms !important;
   animation-delay: 0s !important;
   transition-duration: 0.01ms !important;
@@ -308,6 +684,9 @@ h2 {
 }
 [data-motion='calm'] .splash i {
   visibility: hidden;
+}
+[data-motion='calm'] .entry :is(.pulse, .entry-robot *) {
+  animation: none !important;
 }
 
 ::selection {

@@ -39,7 +39,7 @@ function Privacy() {
   );
 }
 
-function SignIn() {
+function SignIn({ label = 'E-mail do convite' }: { label?: string }) {
   const { sendCode, busy } = useCloudStore();
   const [email, setEmail] = useState('');
   const [own, setOwn] = useState(false);
@@ -51,12 +51,9 @@ function SignIn() {
         void sendCode(email, own);
       }}
     >
-      <p className="text-ink-2">
-        Entre com o e-mail que recebeu o convite. Mandamos um código para ele, sem senha para lembrar.
-      </p>
       <label className="block space-y-1">
-        <span>E-mail do convite</span>
-        <input type="email" name="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD} />
+        <span>{label}</span>
+        <input type="email" name="email" required placeholder="nome@escola.com" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD} />
       </label>
       <label className="flex gap-2">
         <input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} />
@@ -307,9 +304,9 @@ function Account() {
 }
 
 const TITLES = { signed_out: 'Entrar', code: 'Confira seu e-mail', terms: 'Antes de começar', waiting: 'Falta a autorização', ready: 'Minha conta' };
-const BODIES: Record<keyof typeof TITLES, () => ReactNode> = { signed_out: SignIn, code: Code, terms: Terms, waiting: Waiting, ready: Account };
+const BODIES: Record<keyof typeof TITLES, (props: { label?: string }) => ReactNode> = { signed_out: SignIn, code: Code, terms: Terms, waiting: Waiting, ready: Account };
 
-function Step() {
+function Step({ label }: { label?: string }) {
   const phase = useCloudStore((s) => s.phase);
   const message = useCloudStore((s) => s.message);
   const Body = BODIES[phase];
@@ -320,18 +317,19 @@ function Step() {
           {message}
         </p>
       )}
-      <Body />
+      <Body label={label} />
     </>
   );
 }
 
 /** Os passos da entrada na própria página, para quem ainda está do lado de fora. */
-export function AccountSteps() {
+export function AccountSteps({ title, label }: { title: string; label: string }) {
   const phase = useCloudStore((s) => s.phase);
+  const heading = phase === 'signed_out' ? title : TITLES[phase];
   return (
-    <section aria-label={TITLES[phase]} className="space-y-3">
-      <h2 className="text-[16px] font-medium">{TITLES[phase]}</h2>
-      <Step />
+    <section aria-label={heading} className="space-y-3">
+      <h2>{heading}</h2>
+      <Step label={label} />
     </section>
   );
 }
