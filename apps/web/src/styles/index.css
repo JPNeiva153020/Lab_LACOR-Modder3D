@@ -126,21 +126,25 @@ h2 {
   --logo-ink: #ffffff;
   background: radial-gradient(90% 85% at 50% 62%, #0c2138, #070b14 72%);
 }
-/* Atrás do título, a cena apaga aos poucos */
-@media (min-width: 640px) {
-  .night-text::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: linear-gradient(to right, rgb(7 14 25 / 0.94) 22%, rgb(7 14 25 / 0.7) 42%, transparent 62%);
-  }
-}
+/* O vídeo do robô: um quadrado inteiro, com as bordas sumindo no fundo escuro */
 .mascot {
+  aspect-ratio: 1;
+  position: relative;
   cursor: pointer;
+  mask: radial-gradient(closest-side, #000 80%, transparent);
 }
-.mascot canvas {
-  animation: appear 0.3s;
+.mascot :is(img, video) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mascot video {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.mascot video[data-on='true'] {
+  opacity: 1;
 }
 
 /* Cada tela e cada cartão chegam de leve */
@@ -210,12 +214,32 @@ h2 {
 .opening {
   --logo-ink: #ffffff;
   color: #ffffff;
+  background: linear-gradient(#020a14, #010206);
+  transition: opacity 0.7s ease-in-out;
 }
-.opening-back {
-  background: radial-gradient(90% 80% at 50% 60%, #0b1a2c, #05080f 70%);
-  transition: opacity 0.75s ease-in-out;
+.opening[data-step='leave'] {
+  opacity: 0;
 }
-.opening[data-step='leave'] .opening-back {
+/* Cobre a tela, mas com limite: em tela muito larga ou quadrada o vídeo não corta o robô nem o logo */
+.opening video {
+  --cover: max(100vw, 100dvh * 16 / 9);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(var(--cover), 110vw, 118dvh * 16 / 9);
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  transform: translate(-50%, -50%);
+  mask:
+    linear-gradient(to right, transparent, #000 5% 95%, transparent) intersect,
+    linear-gradient(transparent, #000 5% 95%, transparent);
+}
+.opening video[data-tall='true'] {
+  --cover: max(100vw, 100dvh * 9 / 16);
+  width: min(var(--cover), 112vw, 135dvh * 9 / 16);
+  aspect-ratio: 9 / 16;
+}
+.opening[data-step='load'] video {
   opacity: 0;
 }
 

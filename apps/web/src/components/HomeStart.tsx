@@ -171,7 +171,7 @@ export function HomeStart() {
   return (
     <>
       <section className="night relative rounded-2xl border border-line overflow-hidden text-white" data-testid="hero">
-        {wide ? <Mascot x={0.56} y={0.02} far={7.9} className="night-text absolute! inset-0" /> : <Mascot x={0} y={0.02} far={7.9} className="h-[230px]" />}
+        {wide ? <Mascot className="absolute! right-[2%] top-1/2 -translate-y-1/2 w-[min(44%,58svh,520px)]" /> : <Mascot className="mx-auto w-[min(300px,84%)]" />}
         <div className="relative pointer-events-none p-6 sm:p-9 max-sm:pt-0 sm:min-h-[min(520px,58svh)] sm:max-w-[62%] flex flex-col justify-center items-start">
           {name && <p className="text-[15px] font-medium text-[#51d1ff]">Olá, {name}</p>}
           <h1 className="big-title mt-2 text-[34px] sm:text-[44px] xl:text-[54px]">Seu laboratório de robótica no navegador</h1>
