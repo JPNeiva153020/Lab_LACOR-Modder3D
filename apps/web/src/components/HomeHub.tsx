@@ -19,8 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { pickProjectFile } from '../project/openFile.js';
-import { LACOR_PRESETS } from '@lacor/catalog';
 import { MISSIONS, readCompletedMissions } from '../project/missions.js';
+import { templatePreview } from '../project/previews.js';
 import { PROJECT_TEMPLATES, areasOf, type HomeArea, type ProjectTemplate } from '../project/templates.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { cloudAvailable } from '../cloud/config.js';
@@ -81,13 +81,13 @@ const AREAS: Record<HomeArea, { art: string; title: string; lead: string; start:
   },
 };
 
-/** O circuito do modelo em 3D; sem circuito, o ícone da categoria. */
+/** O modelo em 3D: circuito ou robô. O projeto em branco mostra só o ícone. */
 function TemplateThumb({ template }: { template: ProjectTemplate }) {
   const Icon = CATEGORY_ICONS[template.category];
   return (
     <Thumb
       cacheKey={template.circuitId ?? template.id}
-      load={() => LACOR_PRESETS.find((p) => p.id === template.circuitId)?.circuit ?? null}
+      load={() => templatePreview(template)}
       width={208}
       height={104}
       className="w-full mb-2"
