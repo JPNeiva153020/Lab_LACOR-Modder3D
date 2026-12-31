@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ThumbCircuit } from '../scene/thumbnails.js';
+import type { ThumbSource } from '../scene/thumbnails.js';
 
 interface ThumbProps {
   /** Muda quando o desenho deve ser refeito. */
   cacheKey: string;
-  load: () => ThumbCircuit | null | Promise<ThumbCircuit | null>;
+  load: () => ThumbSource | null | Promise<ThumbSource | null>;
   width: number;
   height: number;
   className?: string;
-  /** Aparece enquanto a imagem não existe ou quando o circuito está vazio. */
+  /** Aparece enquanto a imagem não existe ou quando não há o que mostrar. */
   fallback: ReactNode;
 }
 
@@ -28,7 +28,7 @@ export function Thumb({ cacheKey, load, width, height, className = '', fallback 
         if (!entry.isIntersecting) return;
         observer.disconnect();
         void import('../scene/thumbnails.js')
-          .then((m) => m.circuitThumb(cacheKey, () => loadRef.current(), width * 2, height * 2))
+          .then((m) => m.sourceThumb(cacheKey, () => loadRef.current(), width * 2, height * 2))
           .then((url) => alive && setSrc(url));
       },
       { rootMargin: '120px' },

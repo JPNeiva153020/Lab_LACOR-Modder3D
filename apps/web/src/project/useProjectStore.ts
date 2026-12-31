@@ -21,6 +21,8 @@ import {
   setDirtyListener,
   updateCurrentProject,
 } from './studioRegistry.js';
+import { projectPreview } from './previews.js';
+import type { ThumbSource } from '../scene/thumbnails.js';
 import { buildProjectFromTemplate, type ProjectTemplate } from './templates.js';
 import { fingerprint, mergeProjects } from '../cloud/mergeProjects.js';
 import type { SyncResult } from '../cloud/syncEngine.js';
@@ -63,7 +65,8 @@ interface ProjectState {
   dismissNotice: () => void;
   openProject: (projectId: string) => Promise<void>;
   /** Peças e fios de um projeto salvo, para a miniatura. */
-  loadCircuit: (projectId: string) => Promise<LacorProjectV2['electronics'] | null>;
+  /** O que a miniatura do projeto mostra. */
+  loadPreview: (projectId: string) => Promise<ThumbSource | null>;
   createFromTemplate: (template: ProjectTemplate) => Promise<void>;
   renameCurrent: (name: string) => void;
   setChallengePicks: (picks: ChallengeChoice['picks']) => void;
@@ -406,7 +409,7 @@ export const useProjectStore = create<ProjectState>((set, get) => {
         activate(await readProject(projectId));
       }),
 
-    loadCircuit: async (projectId) => (await repo.get(projectId))?.electronics ?? null,
+    loadPreview: async (projectId) => projectPreview(await repo.get(projectId)),
 
     createFromTemplate: (template) =>
       run(async () => {

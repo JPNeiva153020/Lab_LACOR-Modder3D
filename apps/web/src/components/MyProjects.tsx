@@ -94,7 +94,7 @@ export function MyProjects({ full }: { full: boolean }) {
                 >
                   <Thumb
                     cacheKey={`${p.projectId}:${p.updatedAt}`}
-                    load={() => useProjectStore.getState().loadCircuit(p.projectId)}
+                    load={() => useProjectStore.getState().loadPreview(p.projectId)}
                     width={56}
                     height={40}
                     className="w-14"

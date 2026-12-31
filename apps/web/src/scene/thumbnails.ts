@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CircuitPartInstance, Wire } from '@lacor/schema';
+import type { CircuitPartInstance, LegoSection, Wire } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { buildComponentMesh, getPartBaseYOffset } from './componentBuilders.js';
 import { disposeObjectTree } from './disposeUtils.js';
@@ -12,6 +12,9 @@ export interface ThumbCircuit {
   parts: CircuitPartInstance[];
   wires: Wire[];
 }
+
+/** Um circuito da bancada ou um robô EV3 ou SPIKE montado. */
+export type ThumbSource = ThumbCircuit | { lego: LegoSection };
 
 const VIEW = new THREE.Vector3(0.55, 0.85, 1).normalize();
 const IDLE_MS = 4000;
@@ -50,7 +53,7 @@ function closeLater(): void {
 }
 
 /** Afasta a câmera só o bastante para a caixa da peça caber no quadro. */
-function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, aspect: number): void {
+function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, aspect: number, margin: number): void {
   const center = box.getCenter(new THREE.Vector3());
   camera.aspect = aspect;
   camera.position.copy(center).add(VIEW);
@@ -69,7 +72,7 @@ function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, aspect: number)
     const spread = Math.max(Math.abs(corner.dot(up)) / tanY, Math.abs(corner.dot(right)) / (tanY * aspect));
     distance = Math.max(distance, spread + corner.dot(VIEW));
   }
-  camera.position.copy(center).addScaledVector(VIEW, distance * 1.06);
+  camera.position.copy(center).addScaledVector(VIEW, distance * margin);
   camera.updateProjectionMatrix();
 }
 
@@ -104,14 +107,27 @@ async function draw({ parts, wires }: ThumbCircuit, width: number, height: numbe
   return shoot(root, width, height);
 }
 
+/** O robô de frente e um pouco de lado, como nas fotos do kit. */
+async function drawRobot(lego: LegoSection, width: number, height: number): Promise<string | null> {
+  const [{ buildLegoRobot }, { layoutRobot }] = await Promise.all([import('./legoRobot.js'), import('../lego/parts.js')]);
+  const root = new THREE.Group();
+  const { root: robot, setArm } = buildLegoRobot(lego, 0);
+  // Braço à frente: levantado, ele deixaria o robô pequeno na foto
+  setArm(layoutRobot(lego).armLimitDeg * 0.75);
+  robot.rotation.y = Math.PI - 0.25;
+  root.add(robot);
+  // Os cantos da caixa do robô são vazios: dá para chegar mais perto
+  return shoot(root, width, height, 0.86);
+}
+
 /** Fotografa o objeto e o descarta. */
-async function shoot(root: THREE.Object3D, width: number, height: number): Promise<string | null> {
+async function shoot(root: THREE.Object3D, width: number, height: number, margin = 1.06): Promise<string | null> {
   const { renderer, scene, camera } = openStudio();
   try {
     await studioReady(renderer);
     scene.add(root);
     renderer.setSize(width, height, false);
-    frame(camera, new THREE.Box3().setFromObject(root), width / height);
+    frame(camera, new THREE.Box3().setFromObject(root), width / height, margin);
     await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);
     // A cópia sai neste mesmo instante; só a compactação da imagem fica para depois
@@ -138,15 +154,16 @@ function queued(id: string, make: () => Promise<string | null>): Promise<string 
   return result;
 }
 
-export const circuitThumb = (
+export const sourceThumb = (
   key: string,
-  load: () => ThumbCircuit | null | Promise<ThumbCircuit | null>,
+  load: () => ThumbSource | null | Promise<ThumbSource | null>,
   width: number,
   height: number,
 ): Promise<string | null> =>
   queued(`${key}@${width}x${height}`, async () => {
-    const circuit = await load();
-    return circuit && draw(circuit, width, height);
+    const source = await load();
+    if (!source) return null;
+    return 'lego' in source ? drawRobot(source.lego, width, height) : draw(source, width, height);
   });
 
 /** Miniatura de um objeto montado na hora. Ele não pode dividir materiais com a cena: é descartado depois da foto. */
