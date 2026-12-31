@@ -3,9 +3,9 @@ import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { whenCalm } from '../scene/frameLoop.js';
 import { applyStudioLight, studioReady } from '../scene/studioLight.js';
 import type { House } from './houseScene.js';
-import type { Device, SceneId } from './places.js';
+import type { Device, Fx, HouseState, SceneId } from './places.js';
 import { BUILD_SCENE } from './sceneBuild.js';
-import { ALL_CHALLENGES, sceneOf } from './scenes.js';
+import { findChallenge, sceneOf } from './scenes.js';
 import type { Challenge } from './types.js';
 
 /** Onde olhar em cada foto: o aparelho que o projeto liga, e nunca o lugar do sensor. */
@@ -35,6 +35,73 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   lixeira: [1.7, 0.8, 1.2],
   registro: [-1.8, 0.9, -0.6],
   tomada: [-0.5, 0.9, -0.8],
+  luzCeleiro: [-4.7, 1.4, -0.4],
+  porteiraGado: [-3.4, 0.8, 1.2],
+  bombaPoco: [2.3, 1.3, -1],
+  lampadaChoca: [-0.6, 0.8, 0.9],
+  regaMilho: [3.4, 0.8, 1.4],
+  aerador: [-1.3, 0.5, 2.2],
+  nevoaEstufa: [4.7, 1, -1],
+  ventEstufa: [5.4, 0.9, -0.9],
+  luzCultivo: [4.7, 1, -1],
+  aquecedorEstufa: [5, 0.8, -0.9],
+  comedouroGado: [-5.9, 0.8, 1.8],
+  farolTrator: [-0.8, 0.8, 1.5],
+  resfriador: [-3, 0.8, -0.7],
+  luzGalinheiro: [0.9, 1, -0.9],
+  coleira: [-3.2, 0.9, 1.1],
+  tampaTanque: [-3.1, 0.9, -0.7],
+  luzCabeceira: [-2.6, 1.4, -1],
+  luzCorredor: [0.2, 1.5, -0.6],
+  grade: [-3.2, 0.9, -0.3],
+  camaSobe: [-2.9, 1, -0.6],
+  gerador: [6, 0.9, 0.2],
+  valvulaO2: [5.6, 1, -1],
+  lampIncubadora: [-4, 0.9, 1.1],
+  arHosp: [3.2, 2.2, -0.9],
+  bombaHosp: [-3.1, 2.5, -1],
+  autoclave: [3.6, 0.8, 1.4],
+  gaveta: [-2.1, 0.8, 1.3],
+  luzEspera: [3.7, 1, 2],
+  regaJardim: [0.4, 0.6, 2.4],
+  portaIsolamento: [2.2, 1.2, 0.5],
+  exaustorIsolamento: [2.8, 1.5, -0.4],
+  luzIsolamento: [2.8, 1.3, -0.4],
+  posteLuz: [-3, 1.6, 0.2],
+  vagaLivre: [1.3, 0.8, -0.6],
+  vagaOcupada: [1.3, 0.8, -0.6],
+  luzPonto: [-5.8, 1, 2.6],
+  tampaLixo: [0.3, 0.7, 2.6],
+  regaCanteiro: [2.3, 0.6, 2.6],
+  bombaPredio: [-3.6, 3, -2],
+  ventPadaria: [-4, 1.2, -1.4],
+  portaoEscola: [2.1, 0.9, -1.2],
+  luzVitrine: [-2.3, 0.8, -1.3],
+  portaLoja: [-2.3, 0.8, -1.3],
+  carregadorLiga: [2.1, 0.8, -0.7],
+  luzFaixa: [-0.9, 1.1, 1.8],
+  painelGira: [1.4, 2, -2],
+  bombaBueiro: [-4.6, 0.7, 2.4],
+  botaoTreme: [-1.8, 1.1, 2.2],
+  fonte: [-5.6, 0.9, -1.2],
+  luzTrem: [4.4, 1.1, 0.8],
+  luzGalpao: [0.7, 2, -0.8],
+  bombaTanque: [-2.4, 1.1, -1.4],
+  fornoLiga: [-1.1, 1, -1.3],
+  exaustorFab: [-3.2, 2.4, -2],
+  elevador: [3.75, 1.2, -1.8],
+  bracoRobo: [-3.1, 0.9, 1.7],
+  luzCorredorFab: [-5.2, 1, 1.9],
+  valvulaGas: [0.75, 1.7, -2.2],
+  chuveiroFogo: [-1.4, 1.6, -1],
+  compressor: [4.9, 0.6, 2.2],
+  chaveGeral: [1.75, 1.2, -2.1],
+  pulseiraFab: [0.7, 1.2, 1.3],
+  prensa: [-4.4, 1.3, -0.8],
+  esteira: [0.4, 1, 0.6],
+  motorGrande: [5.2, 0.9, -1.2],
+  avisoMotor: [5.5, 1, -1.2],
+  cacambaCheia: [3, 0.8, 1.8],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
@@ -113,6 +180,35 @@ const ANGLE: Record<string, [number, number, number]> = {
   'fabrica-motor': [5, 1.1, -1.2],
 };
 
+/** Onde fica cada acontecimento: quando o aparelho é só um aviso, a foto mostra o motivo dele. */
+const HAPPENS: Partial<Record<Fx, [number, number, number]>> = {
+  leite: [-3.1, 0.9, -0.6], leiteQuente: [-3.1, 1, -0.6], bezerro: [-5.6, 0.9, 0.9], gado: [-3.3, 0.9, 1.1], caixaFaz: [2.5, 1.5, -1.2], choca: [-0.6, 0.8, 0.9], abelhas: [6.4, 0.9, 1.4],
+  lago: [-1.3, 0.5, 2.2], vento: [0.5, 1.4, 0.4], fumacaTrator: [-1.4, 0.9, 1.6], tombaTrator: [-1.4, 0.9, 1.6], cercaCaida: [-5.4, 0.7, 2.3], ovo: [1.7, 0.6, -0.6], racao: [-6, 0.8, 1.9],
+  milhoSeco: [3.6, 0.7, 1.5], mudaSeca: [4.7, 0.9, -1], vaqueiro: [-4.7, 1.2, -0.3], fogoPalha: [-4.9, 1.5, -0.5], geada: [3.6, 0.8, 1.5], galinhas: [0.9, 0.9, -0.6], calor: [4.7, 1.1, -0.9], grao: [-1.8, 1.5, -1.2], cocho: [-4.6, 0.8, 1.6],
+  soro: [-3, 1.5, -1], levanta: [-3.2, 0.9, -0.3], caido: [-3.6, 0.6, 0.4], batida: [-2.9, 1.1, -0.8], mao: [-0.6, 1.1, -1.2], vacinaQuente: [0.9, 1.1, -1.1], ambulancia: [-5.4, 1, 1.4], maca: [-4.7, 0.9, -0.4], visitante: [2.5, 1.2, 0],
+  vazaO2: [5.7, 1, -1], semLuz: [6, 0.9, 0.2], fumacaGerador: [6, 1, 0.2], espera: [3.6, 1, 2], cadeira: [-2.8, 0.8, 2.3], cadeiraAnda: [-2.6, 0.8, 2.3], sangueQuente: [4.5, 1, 1.3], vapor: [3.6, 0.9, 1.4], caixaHosp: [-3.4, 2.7, -1], jardimSeco: [0.4, 0.6, 2.4],
+  lixoHosp: [5.6, 0.8, 1.2], bebe: [-4, 1, 1.1], arRuim: [-2.9, 1.4, -0.9], calorHosp: [-2.9, 1.3, -0.9], barulho: [-2.7, 1.3, -0.7], enfermeira: [-1.7, 1.1, 0], chamando: [-2.5, 1, -0.5], goteira: [0.2, 1.2, -0.6],
+  onibus: [-5.6, 0.9, 2], passageiro: [-5.8, 1, 2.5], carroVaga: [1.5, 0.7, -0.6], lixoRua: [0.3, 0.7, 2.6], bicis: [3.7, 0.6, -0.4], ladrao: [-2.2, 0.9, -1.1], fumacaPadaria: [-4, 1.2, -1.3], gasBueiro: [-4.9, 0.6, 1.3], arCidade: [-1.4, 2.6, -1.4], caixaPredio: [-3.7, 3, -2],
+  canteiroSeco: [2.3, 0.6, 2.6], canoFurado: [-0.4, 0.6, 0.2], alunos: [2.7, 0.9, -1], posteBate: [-3, 1.4, 0.2], enchente: [-4, 0.7, 1.4], trem: [5, 1, -0.6], musica: [-5.8, 0.9, -1], pedestre: [-1.4, 1, 1.4], carro: [0.6, 0.7, 1.3],
+  tanqueFab: [-2.5, 1.1, -1.4], fogoFab: [-1.1, 1, -1.2], fornoQuente: [-1.1, 1, -1.3], empilhadeira: [-5.4, 0.8, 1.6], visitanteFab: [-2.8, 0.9, 1.9], vazaGas: [0.8, 1.6, -2.1], oleo: [4.8, 0.7, -0.7], cargaElevador: [3.75, 0.9, -1.8], poeiraFab: [-1.6, 1.8, -0.6], goteiraFab: [1.2, 1.4, 0.9],
+  maoPrensa: [-4.4, 1.2, -0.6], caixaGrande: [2, 1.1, 0.4], semEtiqueta: [0.6, 1.1, 0.4], caixa: [0.6, 1.1, 0.4], cheias: [2.9, 0.7, 1.7], fumaca: [5.3, 1.1, -1.2], treme: [5.3, 1, -1.2], operador: [0.9, 1, 1.6],
+};
+
+/** Para onde olhar quando nem o aparelho nem o acontecimento dizem onde olhar. */
+const CENTER: Record<SceneId, [number, number, number]> = { casa: [0, 1.3, 0], fazenda: [0.8, 1.1, 0], hospital: [0, 1.4, -0.4], cidade: [-0.4, 1.3, 0.4], fabrica: [0, 1.4, 0] };
+
+/** Para onde olhar e a que distância. Projetos no mesmo lugar ganham ângulos um pouco diferentes, sempre os mesmos. */
+function aim(c: Challenge, house: HouseState): { at: [number, number, number]; near: number } {
+  if (ANGLE[c.id]) return { at: ANGLE[c.id], near: 1 };
+  const event = (Object.keys(house.fx ?? {}) as Fx[]).map((k) => HAPPENS[k]).find(Boolean);
+  const place = c.outputs.map((o) => (o.device === 'sirene' ? undefined : LOOK[o.device])).find(Boolean) ?? event;
+  let h = 0;
+  for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  const center = CENTER[sceneOf(c)];
+  const [x, y, z] = place ?? [center[0] + ((h % 5) - 2) * 1.1, center[1], center[2]];
+  return { at: [x + ((h % 7) - 3) * 0.09, y + ((h % 5) - 2) * 0.05, z + ((h % 3) - 1) * 0.2], near: place && sceneOf(c) !== 'casa' ? 0.8 : 1 };
+}
+
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
 function highlight(c: Challenge) {
   const force = (want: (typeof c.phases)[number]['want']) => Object.values(want).reduce((n, w) => n + (w === 'on' ? 1 : Array.isArray(w) ? w[1] / 180 : 0), 0);
@@ -146,24 +242,28 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
     renderer.setSize(640, 320, false);
     const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     await studioReady(renderer);
-    const left = new Map(ALL_CHALLENGES.map((c) => [c.id, c]));
-    while (left.size) {
+    // Só as fotos pedidas. Sem pedidos por um tempo, a placa de vídeo é devolvida
+    for (let idle = 0; idle < 40; ) {
       await whenCalm();
-      // Quem já está na tela passa na frente
-      const asked = [...waiting.keys()].find((id) => left.has(id));
-      const c = left.get(asked ?? left.keys().next().value!)!;
-      left.delete(c.id);
+      const c = findChallenge(waiting.keys().next().value);
+      if (!c) {
+        idle += 1;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      idle = 0;
       const house = show(sceneOf(c));
       const { house: state, devices } = highlight(c);
       house.update(state, devices, 1, 1400);
       sun.intensity = house.sky.sun;
       scene.environmentIntensity = house.sky.ambient;
-      const target = new THREE.Vector3(...(ANGLE[c.id] ?? c.outputs.map((o) => LOOK[o.device]).find(Boolean) ?? [0, 1.3, 0]));
-      camera.position.copy(target).add(new THREE.Vector3(1.4, 1.5, 6.4));
+      const { at, near } = aim(c, state);
+      const target = new THREE.Vector3(...at);
+      camera.position.copy(target).add(new THREE.Vector3(1.4, 1.5, 6.4).multiplyScalar(near));
       camera.lookAt(target);
       renderer.render(scene, camera);
       const image = await new Promise<Blob | null>((resolve) => renderer.domElement.toBlob(resolve, 'image/webp', 0.88));
-      if (image) done(c.id, URL.createObjectURL(image));
+      done(c.id, image ? URL.createObjectURL(image) : '');
     }
   } finally {
     disposeObjectTree(scene);
@@ -176,6 +276,20 @@ const ready = new Map<string, string>();
 const waiting = new Map<string, Array<(url: string) => void>>();
 let started = false;
 
+function begin(): void {
+  started = true;
+  void shoot((made, src) => {
+    ready.set(made, src);
+    waiting.get(made)?.forEach((tell) => tell(src));
+    waiting.delete(made);
+  })
+    .catch(() => waiting.clear())
+    .finally(() => {
+      started = false;
+      if (waiting.size) begin();
+    });
+}
+
 /** Foto do cenário com o projeto funcionando. Todas saem de uma cena por cenário, uma por quadro, a começar pelas pedidas. */
 export function houseThumb(id: string): Promise<string> {
   const url = ready.get(id);
@@ -183,11 +297,6 @@ export function houseThumb(id: string): Promise<string> {
   return new Promise((resolve) => {
     waiting.set(id, [...(waiting.get(id) ?? []), resolve]);
     if (started) return;
-    started = true;
-    void shoot((made, src) => {
-      ready.set(made, src);
-      waiting.get(made)?.forEach((tell) => tell(src));
-      waiting.delete(made);
-    }).catch(() => undefined);
+    begin();
   });
 }

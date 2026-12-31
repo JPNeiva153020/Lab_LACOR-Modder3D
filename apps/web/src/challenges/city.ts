@@ -1,3 +1,7 @@
+import { CITY_START } from './cityMore.js';
+import { CITY_MIDDLE } from './cityMore2.js';
+import { CITY_HARD } from './cityMore3.js';
+import { byLevel } from './recipes.js';
 import { simple } from './houseMore6.js';
 import type { Challenge } from './types.js';
 
@@ -385,4 +389,4 @@ def loop():
   },
 ];
 
-export const CITY_CHALLENGES: Challenge[] = LIST.map((c) => ({ ...c, scene: 'cidade' }));
+export const CITY_CHALLENGES: Challenge[] = byLevel('cidade', LIST, CITY_START, CITY_MIDDLE, CITY_HARD);

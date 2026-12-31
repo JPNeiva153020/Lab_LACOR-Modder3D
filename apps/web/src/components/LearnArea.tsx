@@ -9,7 +9,7 @@ import type { SceneId } from '../challenges/places.js';
 import { LEVELS, type Level } from '../challenges/types.js';
 import { STUDY_MODULES, findModule } from '../learn/modules.js';
 import { PART_GUIDE } from '../learn/partGuide.js';
-import { PROJECT_LESSONS } from '../learn/projectLessons.js';
+import { lessonOf } from '../learn/projectLessons.js';
 import { PASS, useStudy } from '../learn/progress.js';
 import type { Lesson, StudyModule } from '../learn/types.js';
 import { MISSIONS } from '../project/missions.js';
@@ -411,7 +411,7 @@ function ProjectLessons() {
       id,
       lessons: ALL_CHALLENGES.filter((c) => {
         if (scene && sceneOf(c) !== scene) return false;
-        const { idea, text, real } = PROJECT_LESSONS[c.id];
+        const { idea, text, real } = lessonOf(c);
         const all = plain([c.title, c.summary, idea, text, real].join(' '));
         return c.level === id && words.every((w) => all.includes(w));
       }),
@@ -453,7 +453,7 @@ function ProjectLessons() {
                       {!scene && sceneOf(c) !== 'casa' && <span className="ml-2 font-normal text-[12px] text-ink-2">{SCENES[sceneOf(c)].name}</span>}
                       {done.includes(c.id) && <Check aria-label="Concluído" className="inline ml-1.5 w-4 h-4 text-ok-ink" />}
                     </span>
-                    <span className="block text-ink-2 leading-snug">{PROJECT_LESSONS[c.id].idea}</span>
+                    <span className="block text-ink-2 leading-snug">{lessonOf(c).idea}</span>
                   </span>
                   <ChevronRight className="w-4 h-4 shrink-0 text-ink-2" />
                 </button>

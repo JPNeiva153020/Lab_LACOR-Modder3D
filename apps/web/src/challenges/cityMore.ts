@@ -1,0 +1,198 @@
+import { abaixo, acima, chuva, dia, nao, noite, saida as O, sensor as S, sim, writer } from './recipes.js';
+
+const { inicial } = writer('cidade');
+
+/** Cidade, nível inicial. */
+export const CITY_START = [
+  inicial(['poste-anoitecer', 'Poste que acende sozinho', 'A luz da rua acende quando escurece.', 'O poste da minha rua fica aceso ao meio-dia e apagado às oito da noite. Alguém errou o horário.', 'A luz acende com menos de 20% de claridade.'],
+    S('luz', 'telhadoEscola', 'Quem sabe a hora de acender?', ['temp', 'botao'], 'No telhado ele vê o céu, sem a luz do próprio poste.'),
+    O('branco', 'posteLuz', 'Luz do poste'), abaixo(20),
+    [['Tarde.', 80, dia()], ['Nuvem escura: 35%.', 35, dia()], ['Noite.', 5, noite()], ['Manhã.', 65, dia()]],
+    ['Relógio ou sensor?', 'O horário do pôr do sol muda quase uma hora ao longo do ano em boa parte do Brasil. O relógio precisaria ser corrigido sempre. O sensor acerta todo dia, até em tempestade.', 'Cada poste tem seu próprio sensor, uma tampinha no topo. Repare em um deles.', 'Um passarinho pousa em cima do sensor ao meio-dia. O que acontece?']),
+
+  inicial(['vaga-livre', 'Tem vaga?', 'A luz verde mostra de longe que a vaga está livre.', 'Dou quatro voltas no quarteirão procurando lugar. Uma luz na vaga me pouparia três.', 'O verde acende quando não há nada a menos de 40 cm do sensor.'],
+    S('distancia', 'vagaRua', 'Como a vaga sabe que está vazia?', ['temp', 'som'], 'Do fundo da vaga, mede até o para-choque.'),
+    O('verde', 'vagaLivre', 'Vaga livre'), acima(40),
+    [['Um carro parado: 15 cm.', 15, dia({ carroVaga: 1 })], ['Ele sai: 75 cm.', 75, dia()], ['Alguém passa ao lado.', 70, dia({ alunos: 1 })], ['Outro carro estaciona.', 18, dia({ carroVaga: 1 })]],
+    ['Procurar vaga também polui', 'Em bairros cheios, boa parte dos carros está só dando voltas. Uma informação simples tira trânsito da rua sem alargar nada.', 'Shoppings usam um sensor destes no teto de cada vaga, com uma luz verde ou vermelha.', 'Uma moto ocupa a vaga, mas fica no canto. O sensor vê?']),
+
+  inicial(['lixeira-abre', 'Lixeira sem encostar', 'A tampa abre quando a mão chega perto.', 'Ninguém quer pôr a mão na tampa. Então o lixo fica no chão, ao lado da lixeira vazia.', 'A tampa abre (90°) com a mão a menos de 20 cm.'],
+    S('distancia', 'lixeiraRua', 'Como perceber quem traz lixo?', ['toque', 'solo'], 'O som vai, bate na mão e volta. Ninguém precisa encostar.'),
+    O('servo', 'tampaLixo', 'Tampa'), abaixo(20),
+    [['Ninguém perto.', 75, dia()], ['Alguém passa: 40 cm.', 40, dia()], ['A mão com o papel: 10 cm.', 10, dia({ lixoRua: 0.3 })], ['Foi embora.', 75, dia({ lixoRua: 0.3 })]],
+    ['O caminho mais fácil vence', 'As pessoas quase sempre fazem o que dá menos trabalho. Se jogar no lixo for mais fácil do que jogar no chão, a rua fica limpa sem multa nenhuma.', 'Uma cidade dinamarquesa pintou pegadas até as lixeiras, e o lixo no chão caiu quase pela metade.', 'Quanto tempo a tampa deveria ficar aberta depois que a mão sai?']),
+
+  inicial(['lixeira-cheia', 'Lixeira pedindo coleta', 'A luz vermelha acende quando o lixo chega à tampa.', 'O caminhão passa onde está vazio e pula onde transborda, porque ninguém sabe qual é qual.', 'O vermelho acende quando sobram menos de 15 cm até a tampa.'],
+    S('distancia', 'lixeiraRua', 'Como medir o lixo por cima?', ['chuva', 'vibra'], 'Da tampa para baixo, o espaço livre encolhe.'),
+    O('vermelho', 'cidVermelho', 'Coletar'), abaixo(15),
+    [['Vazia: 65 cm.', 65, dia({ lixoRua: 0 })], ['Metade: 35 cm.', 35, dia({ lixoRua: 0.5 })], ['Cheia: 10 cm.', 10, dia({ lixoRua: 1 })], ['Coletada.', 65, dia({ lixoRua: 0 })]],
+    ['Ir só aonde é preciso', 'Com o nível de cada lixeira, o caminhão desenha o caminho do dia. Menos quilômetros, menos barulho e menos fumaça para recolher o mesmo lixo.', 'Barcelona e outras cidades já fazem as rotas de coleta com sensores assim.', 'Com quanto espaço livre avisar, se o caminhão demora um dia para chegar?']),
+
+  inicial(['ponto-iluminado', 'Ponto de ônibus que cuida de você', 'A luz do ponto acende quando alguém chega.', 'Espero o ônibus das onze da noite em um ponto escuro. O motorista nem me vê.', 'A luz acende quando há alguém embaixo da cobertura.'],
+    S('presenca', 'ponto', 'Quem avisa que há alguém esperando?', ['agua', 'corrente'], 'Do teto, vê o calor de quem chega.'),
+    O('branco', 'luzPonto', 'Luz do ponto'), sim(),
+    [['Vazio.', false, noite({ passageiro: 0 })], ['Chega uma pessoa.', true, noite({ passageiro: 1 })], ['Mais uma.', true, noite({ passageiro: 2 })], ['O ônibus levou as duas.', false, noite({ onibus: 1 })]],
+    ['Ser visto é estar seguro', 'A luz serve para dois: quem espera enxerga em volta, e o motorista enxerga quem espera. Muitas vezes ela existe para os outros verem você.', 'Pedestres costumam achar que são vistos à noite de duas vezes mais longe do que são de verdade.', 'Se a pessoa ficar parada, a luz apaga. Procure o projeto do celeiro e resolva.']),
+
+  inicial(['bueiro-gas', 'Gás no esgoto', 'O alarme toca quando há gás embaixo da tampa.', 'Dois homens desceram para um conserto e não subiram mais. O gás não tem cor.', 'O alarme toca com gás acima de 30%.'],
+    S('gas', 'tampao', 'O que cheira o túnel antes de alguém descer?', ['som', 'luz'], 'Embaixo da tampa, no ar que ninguém renova.'),
+    O('buzzer', 'sirene', 'Não desça'), acima(30),
+    [['Ar comum: 5%.', 5, dia()], ['Um pouco de cheiro: 20%.', 20, dia({ gasBueiro: 0.2 })], ['Gás acumulado: 65%.', 65, dia({ gasBueiro: 1 })], ['Ventilaram o túnel.', 8, dia()]],
+    ['Espaço confinado', 'O lixo que apodrece solta metano, que explode, e gás sulfídrico, que mata. Lugar fechado e fundo exige medir o ar antes, durante e depois.', 'Muitas mortes nesses lugares são de quem desceu para ajudar. Por isso o resgate também precisa de equipamento.', 'O metano sobe e o gás sulfídrico desce. Onde você colocaria dois sensores?']),
+
+  inicial(['padaria-fumaca', 'Pão que virou carvão', 'O exaustor liga quando o forno solta fumaça.', 'Atendi um cliente, esqueci a fornada e a rua inteira sentiu o cheiro.', 'O exaustor liga com fumaça acima de 25%.'],
+    S('gas', 'padaria', 'O que nota a fumaça antes de você?', ['luz', 'toque'], 'No teto, em cima do forno.'),
+    O('vento', 'ventPadaria', 'Exaustor'), acima(25),
+    [['Assando bem: 8%.', 8, dia()], ['Cheiro de pão: 15%.', 15, dia()], ['Passou do ponto: 60%.', 60, dia({ fumacaPadaria: 1 })], ['Ar limpo.', 6, dia()]],
+    ['Do dourado ao queimado', 'O cheiro bom vem de açúcares e proteínas reagindo no calor. Alguns minutos a mais e a mesma reação vira carvão. O sensor não sabe o que é gostoso: você ensina com o limite.', 'Padeiros antigos jogavam farinha no forno e olhavam a cor para saber a temperatura.', 'O cheiro de pão pronto daria outra leitura? Teste com o limite em 12%.']),
+
+  inicial(['caixa-predio', 'Prédio sem água no chuveiro', 'A bomba enche a caixa do prédio quando ela baixa.', 'Moro no último andar. Sou o primeiro a ficar sem água, sempre com xampu no cabelo.', 'A bomba liga com a caixa abaixo de 30%.'],
+    S('agua', 'caixaPredio', 'O que avisa antes do chuveiro?', ['luz', 'ar'], 'Dentro da caixa, onde a falta aparece primeiro.'),
+    O('rele', 'bombaPredio', 'Bomba'), abaixo(30),
+    [['Com 80%.', 80, dia({ caixaPredio: 0.8 })], ['Manhã: 45%.', 45, dia({ caixaPredio: 0.45 })], ['Todos no banho: 18%.', 18, dia({ caixaPredio: 0.18 })], ['Cheia: 90%.', 90, dia({ caixaPredio: 0.9 })]],
+    ['A altura faz a pressão', 'A água desce da caixa sem motor: quem empurra é o próprio peso. Cada metro de altura dá um décimo da pressão do ar. Por isso o último andar tem o chuveiro mais fraco.', 'Nova York ainda tem mais de dez mil caixas de madeira nos telhados.', 'O consumo é maior às 7 da manhã. A que horas valeria encher?']),
+
+  inicial(['canteiro-sede', 'Canteiro da avenida', 'A rega liga quando a terra seca.', 'Plantamos com festa e foto no jornal. Um mês depois, tudo seco. Ninguém tinha ficado com a rega.', 'A rega liga com a terra abaixo de 30%.'],
+    S('solo', 'canteiroRua', 'Quem pergunta às plantas?', ['som', 'corrente'], 'Entre as raízes.'),
+    O('rele', 'regaCanteiro', 'Rega'), abaixo(30),
+    [['Úmida: 65%.', 65, dia()], ['Dia seco: 42%.', 42, dia({ canteiroSeco: 0.3 })], ['Uma semana sem chuva: 14%.', 14, dia({ canteiroSeco: 1 })], ['Regada.', 70, dia()]],
+    ['Plantar é fácil, manter é projeto', 'Quase toda obra pública pensa no dia da inauguração. A pergunta melhor é quem cuida no dia cem. Aqui, o programa cuida.', 'Árvores baixam a temperatura de uma rua em até 5 graus. Vale cuidar delas.', 'Quantos litros por semana este canteiro pede? Como medir?']),
+
+  inicial(['ar-da-cidade', 'O ar de hoje', 'A luz vermelha acende quando o ar da cidade fica ruim.', 'Minha filha tem asma. Só descubro que o dia era ruim quando ela já está sem ar.', 'O vermelho acende com poluição acima de 50%.'],
+    S('ar', 'antena', 'Onde medir o ar de todos?', ['botao', 'luz'], 'No alto, longe do escapamento de um carro só.'),
+    O('vermelho', 'cidVermelho', 'Ar ruim'), acima(50),
+    [['Depois da chuva: 10%.', 10, dia()], ['Trânsito: 35%.', 35, dia({ arCidade: 0.3 })], ['Dia parado e seco: 72%.', 72, dia({ arCidade: 1 })], ['Choveu.', 14, chuva()]],
+    ['A tampa invisível', 'Em dias frios sem vento, uma camada de ar quente fica em cima e prende a fumaça embaixo. A cidade respira o próprio escapamento até o tempo mudar.', 'No Brasil, a qualidade do ar das capitais é pública. Procure a da sua.', 'Meça na calçada e no alto do prédio. Qual é pior às 18 horas?']),
+
+  inicial(['vitrine-noite', 'Vitrine que economiza', 'A luz da vitrine acende quando alguém para na frente.', 'A vitrine fica acesa a noite toda para uma rua vazia. Mas apagada, ninguém vê a loja.', 'A luz acende quando alguém está na frente da vitrine.'],
+    S('presenca', 'loja', 'Quem está olhando a vitrine?', ['temp', 'agua'], 'Virado para a calçada, junto do vidro.'),
+    O('branco', 'luzVitrine', 'Vitrine'), sim(),
+    [['Rua vazia.', false, noite()], ['Alguém para.', true, noite({ ladrao: 0.7 })], ['Foi embora.', false, noite()], ['Outra pessoa.', true, noite({ ladrao: 0.7 })]],
+    ['Movimento chama movimento', 'Uma luz que acende quando você passa faz você olhar. O mesmo projeto economiza energia e vende mais, porque a mudança chama a atenção.', 'Desde 2013 a França manda apagar vitrines de madrugada, para economizar luz e devolver as estrelas.', 'O vidro bloqueia o calor. Por que o sensor precisa ficar do lado de fora?']),
+
+  inicial(['vidro-quebrado', 'Quebraram a vitrine', 'O alarme toca com a pancada no vidro.', 'De manhã, só cacos. Os vizinhos ouviram, mas acharam que era lixo caindo.', 'O alarme toca enquanto o vidro treme.'],
+    S('vibra', 'loja', 'O que sente a pancada no vidro?', ['luz', 'temp'], 'Colado no vidro, treme com ele.'),
+    O('buzzer', 'sirene', 'Alarme da loja'), sim(),
+    [['Noite calma.', false, noite()], ['Alguém se aproxima.', false, noite({ ladrao: 0.5 })], ['Pancada!', true, noite({ ladrao: 1 })], ['Fugiu.', false, noite()]],
+    ['Avisar no primeiro golpe', 'Quem quebra um vidro precisa de alguns segundos em silêncio. O barulho logo na primeira pancada tira isso. O alarme não prende ninguém, mas muda a conta de quem está decidindo.', 'Alarmes de carro usam este sensor. Por isso disparam com trovão.', 'Um caminhão passa e o vidro treme. Como separar isso de uma pancada?']),
+
+  inicial(['cano-estourado', 'Cano estourado na calçada', 'A luz vermelha acende quando a água sai do cano.', 'A água correu a noite inteira pela sarjeta. Perdemos em uma noite o que a rua gasta em um mês.', 'O vermelho acende com a placa molhada acima de 40%.'],
+    S('chuva', 'cano', 'O que nota água onde não deveria haver?', ['luz', 'som'], 'No chão, em cima do cano.'),
+    O('vermelho', 'cidVermelho', 'Vazamento'), acima(40),
+    [['Seco.', 0, dia()], ['Lavaram a calçada: 25%.', 25, dia()], ['O cano estourou: 90%.', 90, dia({ canoFurado: 1 })], ['Consertado.', 5, dia()]],
+    ['Água que some no caminho', 'No Brasil, quase 40% da água tratada se perde antes de chegar às casas. Cada vazamento achado cedo vale como um rio novo.', 'Equipes escutam os canos de madrugada com um microfone encostado no chão.', 'Quando chove, a placa também molha. Que segundo sensor desfaz a dúvida?']),
+
+  inicial(['bici-roubada', 'Mexeram na bicicleta', 'O alarme toca quando a bicicleta sai do suporte.', 'Entrei para comprar um pão. Três minutos. Quando voltei, só o cadeado.', 'O alarme toca quando a bicicleta não está encostada no suporte.'],
+    S('ima', 'bicicletario', 'Como o suporte sabe que ela está lá?', ['temp', 'ar'], 'Um ímã preso ao quadro encosta no sensor do suporte.'),
+    O('buzzer', 'sirene', 'Bicicleta saindo'), nao(),
+    [['No lugar.', true, dia({ bicis: 1 })], ['Alguém passa perto.', true, dia({ bicis: 1, alunos: 1 })], ['Levaram!', false, dia()], ['Devolvida.', true, dia({ bicis: 1 })]],
+    ['Medo também tira carro da rua', 'Muita gente deixa a bicicleta em casa por medo de roubo, e não por preguiça. Um lugar seguro para parar vale tanto quanto uma ciclovia.', 'A estação de Utrecht, na Holanda, guarda mais de doze mil bicicletas em um prédio só.', 'Como o dono retira a bicicleta sem tocar o alarme?']),
+
+  inicial(['carro-carregando', 'Carro na tomada', 'A luz verde fica acesa enquanto o carro carrega.', 'Volto uma hora depois e descubro que a tomada nem tinha encaixado.', 'O verde acende com corrente acima de 2 A.'],
+    S('corrente', 'carregador', 'Como saber que a energia está mesmo passando?', ['luz', 'ima'], 'No fio, só há corrente se o carro estiver recebendo.'),
+    O('verde', 'cidVerde', 'Carregando'), acima(2),
+    [['Sem carro.', 0, dia()], ['Encostou, mal encaixado.', 0.4, dia({ carroVaga: 1 })], ['Encaixou: 4,5 A.', 4.5, dia({ carroVaga: 1 })], ['Bateria cheia.', 0.3, dia({ carroVaga: 1 })]],
+    ['Conferir pelo efeito', 'O plugue no lugar é só a causa. A corrente é o efeito. Medir o efeito pega todos os defeitos de uma vez, até os que você não imaginou.', 'Os primeiros táxis de Nova York, em 1897, eram elétricos.', 'Uma luz amarela para “encostou, mas não carrega” ajudaria? Como seria?']),
+
+  inicial(['painel-sujo', 'Painel que não rende', 'A luz amarela acende quando o painel gera pouco.', 'O painel da escola parou de render. Era cocô de pombo, e levamos seis meses para subir e ver.', 'O amarelo acende com corrente abaixo de 1 A.'],
+    S('corrente', 'solar', 'O que mostra o trabalho do painel?', ['som', 'inclina'], 'No fio que desce do painel.'),
+    O('amarelo', 'cidAmarelo', 'Ver o painel'), abaixo(1),
+    [['Sol forte: 4 A.', 4, dia()], ['Tarde: 3 A.', 3, dia()], ['Sujo de poeira: 0,3 A.', 0.3, dia({ arCidade: 0.6 })], ['Limpo: 3,5 A.', 3.5, dia()]],
+    ['Defeito silencioso', 'Se a escola tem luz da rua, ninguém nota que o painel parou. Os piores defeitos são os que não incomodam: só a conta mostra, meses depois.', 'Poeira pode tirar um quinto da energia de um painel. Em desertos, robôs os escovam toda noite.', 'À noite a luz amarela também acende. Que pergunta falta fazer?']),
+
+  inicial(['fonte-seca', 'Fonte ficando seca', 'A luz amarela avisa que falta água na fonte.', 'A bomba da fonte puxou ar e queimou no domingo, com a praça cheia.', 'O amarelo acende com a água abaixo de 25%.'],
+    S('agua', 'chafariz', 'O que ver antes de a bomba puxar ar?', ['som', 'luz'], 'Na bacia, junto da entrada da bomba.'),
+    O('amarelo', 'cidAmarelo', 'Completar a fonte'), abaixo(25),
+    [['Cheia: 85%.', 85, dia({ musica: 0.4 })], ['Dia quente: 50%.', 50, dia({ musica: 0.5 })], ['Baixou: 15%.', 15, dia({ musica: 0.2 })], ['Completaram.', 90, dia({ musica: 0.4 })]],
+    ['A mesma água, muitas vezes', 'A fonte não gasta a água que joga: ela cai e sobe outra vez. O que se perde é o vento e o Sol que levam. Em um dia quente, pode ser um dedo inteiro da bacia.', 'As fontes de Roma funcionavam sem bomba, só com a altura dos aquedutos.', 'Compare: a mesma perda aparece mais em uma bacia rasa ou funda?']),
+
+  inicial(['portao-criancas', 'Portão da escola aberto', 'O alarme toca se o portão fica aberto.', 'O porteiro foi ao banheiro, o portão ficou aberto e um menino de cinco anos já estava na esquina.', 'O alarme toca enquanto o portão não está encostado.'],
+    S('ima', 'portaoEscola', 'O portão está fechado?', ['temp', 'dial'], 'O ímã no portão e o sensor no batente.'),
+    O('buzzer', 'sirene', 'Portão aberto'), nao(),
+    [['Fechado, hora da aula.', true, dia()], ['Abriram.', false, dia({ alunos: 1 })], ['Dois alunos perto dele.', false, dia({ alunos: 2 })], ['Fechado.', true, dia()]],
+    ['Atraso é distância', 'Uma criança anda um metro por segundo. Um minuto sem ver o portão são sessenta metros, a esquina e a avenida. O aviso na hora encurta essa distância.', 'Escolas japonesas avisam os pais por mensagem quando o aluno cruza o portão.', 'Na hora da saída o portão precisa ficar aberto. Como desligar o alarme sem esquecer de religar?']),
+
+  inicial(['rua-quente', 'Asfalto fervendo', 'A luz vermelha avisa que o chão queima.', 'Meu cachorro voltou do passeio com as patas em carne viva. Eu estava de tênis e nem notei.', 'O vermelho acende com o chão acima de 45 °C.'],
+    S('temp', 'asfalto', 'Quem sente o chão por nós?', ['luz', 'presenca'], 'Dentro do asfalto, que esquenta muito mais que o ar.'),
+    O('vermelho', 'cidVermelho', 'Chão quente'), acima(45),
+    [['Manhã: 28 °C.', 28, dia()], ['Meio-dia: 40 °C.', 40, dia()], ['Tarde de verão: 60 °C.', 60, dia({ arCidade: 0.3 })], ['Noite: 30 °C.', 30, noite()]],
+    ['Escuro engole luz', 'O asfalto absorve quase toda a luz do Sol e a transforma em calor. Com 30 °C no ar, o chão passa de 55 °C. É por isso que a cidade é mais quente que o campo.', 'Los Angeles pintou ruas de cinza claro e baixou até 6 graus na superfície.', 'Meça a calçada branca e o asfalto na mesma hora. Quanto dá de diferença?']),
+
+  inicial(['barulho-rua', 'Festa até tarde', 'A luz amarela acende quando o som passa do limite.', 'A banda da praça é ótima. Às onze da noite, nem tanto.', 'O amarelo acende com som acima de 70%.'],
+    S('som', 'coreto', 'O que mede o volume da festa?', ['luz', 'ima'], 'Ao lado da banda, onde o som nasce.'),
+    O('amarelo', 'cidAmarelo', 'Abaixe o som'), acima(70),
+    [['Praça calma: 15%.', 15, noite({ musica: 0.1 })], ['Violão: 50%.', 50, noite({ musica: 0.5 })], ['Caixa no máximo: 92%.', 92, noite({ musica: 1 })], ['Abaixaram.', 45, noite({ musica: 0.4 })]],
+    ['Alto para quem?', 'A cada vez que a distância dobra, o som perde 6 decibéis. Ao lado da caixa é ensurdecedor; na janela do vizinho, só irritante. O lugar do sensor decide de quem é a queixa.', 'Dez decibéis a mais soam como o dobro do volume, mas têm dez vezes a energia.', 'Ponha o sensor em uma janela distante. Que limite seria justo ali?']),
+
+  inicial(['travessia-escura', 'Faixa que se ilumina', 'A luz da faixa acende para quem vai atravessar.', 'Fui atropelado em cima da faixa. O motorista disse que não me viu, e eu acredito.', 'A luz da faixa acende quando há alguém no poste do semáforo.'],
+    S('presenca', 'semaforo', 'Quem vai atravessar?', ['agua', 'corrente'], 'Na calçada, virado para quem espera.'),
+    O('branco', 'luzFaixa', 'Luz da faixa'), sim(),
+    [['Ninguém.', false, noite()], ['Alguém chega à calçada.', true, noite({ pedestre: 0.1 })], ['Atravessando.', true, noite({ pedestre: 0.6 })], ['Já passou.', false, noite()]],
+    ['O olho leva tempo', 'A 50 km/h o carro anda 14 metros por segundo. O motorista leva um segundo para ver e mais dois para parar. Iluminar a pessoa dá a ele esses três segundos.', 'Mais da metade dos atropelamentos graves acontece à noite, com muito menos gente na rua.', 'A luz deveria acender antes de a pessoa pisar na rua. Onde colocar o sensor?']),
+
+  inicial(['botao-que-treme', 'Travessia para quem não enxerga', 'O botão treme quando há alguém pedindo passagem.', 'Sou cego. Aperto o botão e fico sem saber se ele funcionou.', 'O botão treme enquanto está sendo tocado.'],
+    S('toque', 'semaforo', 'Como receber o pedido?', ['luz', 'dial'], 'Um toque leve, sem precisar achar o centro do botão.'),
+    O('tremor', 'botaoTreme', 'Resposta na mão'), sim(),
+    [['Ninguém.', false, dia()], ['A mão procura o botão.', false, dia({ pedestre: 0.05 })], ['Encostou.', true, dia({ pedestre: 0.1 })], ['Soltou e atravessou.', false, dia({ pedestre: 0.8 })]],
+    ['Dizer com o tato', 'Quase toda resposta de máquina é luz ou som. Quem não vê e quem não ouve ficam de fora. A pele entende um tremor em qualquer lugar barulhento ou escuro.', 'O piso com bolinhas nas calçadas foi inventado no Japão, em 1965, e diz “pare” para os pés.', 'Que dois ritmos de tremor diriam “espere” e “pode ir”?']),
+
+  inicial(['rua-com-festa', 'Rua em festa', 'A placa acende quando a calçada vira pista de dança.', 'O bar da esquina ligou o rádio e a praça virou pista de dança. A rua precisa de um aviso.', 'A placa da rua acende com som acima de 60%.'],
+    S('som', 'posteRua', 'O que ouve a calçada?', ['temp', 'chuva'], 'No alto do poste, acima das conversas de cada um.'),
+    O('vermelho', 'placaRua', 'Rua com festa'), acima(60),
+    [['Rua quieta: 20%.', 20, noite()], ['Conversas: 45%.', 45, noite({ musica: 0.3 })], ['Festa: 85%.', 85, noite({ musica: 1 })], ['Acabou.', 15, noite()]],
+    ['A rua como lugar', 'Rua não é só para carros. Um aviso na entrada desvia o trânsito e deixa a festa segura. O sensor não proíbe: ele abre espaço.', 'Em São Paulo, a Avenida Paulista fecha para carros aos domingos e recebe dezenas de milhares de pessoas.', 'Que outro sinal mostraria que há muita gente, mesmo em silêncio?']),
+
+  inicial(['luz-queimada', 'Lâmpada queimada', 'A luz amarela acende quando o poste não puxa energia.', 'A lâmpada da minha rua queimou em março. Vieram trocar em agosto, depois do assalto.', 'O amarelo acende com corrente abaixo de 0,5 A no fio.'],
+    S('corrente', 'poste', 'Como saber que a lâmpada queimou, sem olhar?', ['som', 'solo'], 'Lâmpada queimada não deixa a corrente passar.'),
+    O('amarelo', 'cidAmarelo', 'Trocar lâmpada'), abaixo(0.5),
+    [['Acesa: 2 A.', 2, noite()], ['Fraca, mas acesa: 1 A.', 1, noite()], ['Queimou.', 0, noite({ ladrao: 0.4 })], ['Trocada.', 2, noite()]],
+    ['O caminho interrompido', 'Uma lâmpada é parte do circuito. Quando queima, é como cortar o fio: a energia não tem por onde voltar. O defeito aparece no fio antes de aparecer na rua.', 'Cidades com postes ligados em rede trocam a lâmpada antes de alguém reclamar.', 'De dia o poste também não puxa energia. Que outro sensor evita o alarme falso?']),
+
+  inicial(['batida-no-poste', 'Bateram no poste', 'O alarme toca quando um carro atinge o poste.', 'O carro bateu às quatro da manhã em uma rua deserta. Só foram ver às seis.', 'O alarme toca enquanto o poste treme.'],
+    S('vibra', 'poste', 'O que sente a batida?', ['luz', 'temp'], 'Preso ao poste, sente o que acontece com ele.'),
+    O('buzzer', 'sirene', 'Acidente'), sim(),
+    [['Rua vazia.', false, noite()], ['Um carro passa.', false, noite({ carro: -1 })], ['Bateu!', true, noite({ carro: -2.6, posteBate: 1 })], ['Silêncio.', false, noite({ carro: -2.6 })]],
+    ['A hora de ouro', 'Quem recebe socorro na primeira hora depois de um acidente grave tem muito mais chance. Quase sempre o que falta não é ambulância: é alguém avisar.', 'Carros novos na Europa ligam sozinhos para a emergência quando o airbag dispara.', 'O alarme para assim que o poste para de tremer. Isso é bom? Veja o próximo nível.']),
+
+  inicial(['tampa-inclinada', 'Bueiro sem tampa', 'O alarme toca quando a tampa do esgoto sai do lugar.', 'Roubaram a tampa para vender o ferro. Uma moto caiu no buraco na mesma noite.', 'O alarme toca enquanto a tampa estiver inclinada.'],
+    S('inclina', 'tampao', 'O que nota a tampa sendo levantada?', ['luz', 'som'], 'Preso por baixo da tampa, vira junto com ela.'),
+    O('buzzer', 'sirene', 'Tampa aberta'), sim(),
+    [['No lugar.', false, noite()], ['Um carro passa em cima.', false, noite({ carro: -4.6 })], ['Alguém levanta a tampa.', true, noite({ gasBueiro: 0.4 })], ['Recolocada.', false, noite()]],
+    ['Por que a tampa é redonda?', 'Um círculo tem a mesma largura em qualquer direção, então nunca cai no próprio buraco. Uma tampa quadrada, virada na diagonal, cairia.', 'Uma tampa de ferro pesa até 90 quilos. Algumas cidades trocaram o ferro por plástico, que ninguém rouba.', 'Desenhe outra forma que também não cai no buraco. Dica: ela tem três lados curvos.']),
+
+  inicial(['enchente-rapida', 'Bomba contra a enchente', 'A bomba liga quando a água sobe no bueiro.', 'Em vinte minutos de chuva a água entra na loja. A bomba existe, mas alguém precisa ligar.', 'A bomba liga com a água acima de 35%.'],
+    S('agua', 'bueiro', 'Onde a enchente começa?', ['luz', 'ar'], 'No ponto mais baixo da rua, ela chega primeiro ali.'),
+    O('rele', 'bombaBueiro', 'Bomba do bueiro'), acima(35),
+    [['Seco.', 4, dia()], ['Chuva fraca: 20%.', 20, chuva({ enchente: 0.1 })], ['Chuva forte: 65%.', 65, chuva({ enchente: 0.8 })], ['Baixou: 10%.', 10, dia()]],
+    ['Chão que não bebe', 'No mato, a terra absorve quase toda a chuva. No asfalto, quase tudo escorre, e chega ao bueiro ao mesmo tempo. A enchente é feita de chuva e de concreto.', 'Cidades-esponja, na China, trocam calçada por jardim para a água ter onde entrar.', 'Para onde a bomba manda a água? O problema acabou ou mudou de rua?']),
+
+  inicial(['sol-na-praca', 'Sombra na praça', 'O painel da escola se vira quando o sol está forte.', 'O painel fica virado para um lado só, e metade do dia ele olha para o nada.', 'O painel gira (90°) quando a claridade passa de 70%.'],
+    S('luz', 'telhadoEscola', 'De onde vem a melhor luz?', ['temp', 'som'], 'Ao lado do painel, sente o mesmo sol.'),
+    O('servo', 'painelGira', 'Painel solar'), acima(70),
+    [['Cedo: 40%.', 40, dia()], ['Meio da manhã: 60%.', 60, dia()], ['Sol cheio: 92%.', 92, dia()], ['Fim de tarde: 30%.', 30, noite()]],
+    ['Seguir o Sol', 'De frente, o painel recebe tudo. Inclinado, a mesma luz se espalha por uma área maior e rende menos. Acompanhar o Sol dá até um terço a mais de energia.', 'O girassol novo faz isso todo dia. Depois de adulto, ele para olhando para o leste.', 'Com dois sensores, um de cada lado, como o painel saberia para onde virar?']),
+
+  inicial(['trem-luz', 'Olhe para o trilho', 'O sinal da linha acende quando o trilho treme.', 'De fone de ouvido, a pessoa não escuta o trem. Precisa ver.', 'O sinal vermelho da linha acende enquanto o trilho treme.'],
+    S('vibra', 'trilho', 'Quem sabe do trem antes de todos?', ['luz', 'temp'], 'O aço leva o tremor muito mais longe que o ar.'),
+    O('vermelho', 'luzTrem', 'Sinal da linha'), sim(),
+    [['Linha livre.', false, dia({ trem: 0 })], ['O trilho treme.', true, dia({ trem: 0.3 })], ['O trem passa.', true, dia({ trem: 1 })], ['Foi embora.', false, dia({ trem: 2 })]],
+    ['O som corre no aço', 'No ar o som anda 340 metros por segundo. No aço, cinco mil. O trilho conta que o trem vem quinze vezes mais depressa que o apito.', 'Um trem a 80 km/h precisa de mais de um quilômetro para parar. Ele não tem como desviar de você.', 'Encoste o ouvido em uma ponta de um corrimão de ferro e peça a alguém para bater na outra.']),
+
+  inicial(['banco-de-tomada', 'Tomada só com sol', 'A tomada do carregador liga quando o painel está gerando.', 'O carregador da praça é de energia solar, mas ele liga à noite e gasta a da rua.', 'A tomada liga com o painel gerando mais de 3 A.'],
+    S('corrente', 'solar', 'Há sol de sobra agora?', ['temp', 'presenca'], 'No fio do painel, a corrente é o próprio sol.'),
+    O('rele', 'carregadorLiga', 'Tomada do carro'), acima(3),
+    [['Cedo: 1 A.', 1, dia({ carroVaga: 1 })], ['Nublado: 2 A.', 2, dia({ carroVaga: 1 })], ['Sol: 4,5 A.', 4.5, dia({ carroVaga: 1 })], ['Anoiteceu.', 0, noite({ carroVaga: 1 })]],
+    ['Usar na hora em que existe', 'Energia solar não espera. Guardar em bateria é caro. Mudar a hora do uso é de graça: carregar o carro, bombear água e lavar roupa podem esperar o sol.', 'Em dias de muito sol, alguns países chegam a ter preço de energia negativo.', 'E se o motorista precisa sair às sete da noite? Que botão resolveria?']),
+
+  inicial(['parada-pedida', 'Quero descer neste ônibus', 'A luz amarela avisa o motorista que há alguém no ponto.', 'De noite, com chuva, o ônibus passou direto. Eu estava com o braço levantado.', 'O amarelo acende enquanto o botão do ponto está apertado.'],
+    S('botao', 'ponto', 'Como pedir a parada?', ['ar', 'corrente'], 'No abrigo, a pessoa aperta sem sair da cobertura.'),
+    O('amarelo', 'cidAmarelo', 'Parar no ponto'), sim(),
+    [['Ponto vazio.', false, chuva({ passageiro: 0 })], ['Alguém chega.', false, chuva({ passageiro: 1 })], ['Aperta o botão.', true, chuva({ passageiro: 1, onibus: 0.4 })], ['O ônibus parou.', false, chuva({ onibus: 1 })]],
+    ['Dar o sinal mais cedo', 'O ônibus a 50 km/h precisa de quase trinta metros para parar, mais ainda na chuva. Se o motorista sabe antes da curva, ninguém freia de repente.', 'Pontos em estradas da Suécia têm um botão que pisca para o motorista ver de longe.', 'A luz apaga quando soltam o botão. Como fazer durar até o ônibus chegar?']),
+
+  inicial(['predio-treme', 'Prédio que balança', 'A luz vermelha acende quando o mastro do prédio treme.', 'Moro no décimo andar e a água do copo se mexe quando venta. É normal?', 'O vermelho acende enquanto o mastro treme.'],
+    S('vibra', 'antena', 'Onde o prédio mais se mexe?', ['temp', 'botao'], 'No topo, o balanço é sempre maior.'),
+    O('vermelho', 'cidVermelho', 'Vento forte'), sim(),
+    [['Dia calmo.', false, dia()], ['Brisa.', false, dia({ arCidade: 0.2 })], ['Ventania.', true, chuva()], ['Passou.', false, dia()]],
+    ['Balançar para não quebrar', 'Um prédio rígido demais racha. Os altos são feitos para balançar um pouco, como uma árvore. Nos maiores, o topo anda mais de meio metro.', 'O Taipei 101 tem uma bola de 660 toneladas pendurada, que balança ao contrário para acalmar o prédio.', 'Pendure um pêndulo em uma torre de papelão e balance a base. Ele ajuda?']),
+];

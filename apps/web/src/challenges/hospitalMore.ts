@@ -1,0 +1,198 @@
+import { abaixo, acima, chuva, dia, nao, noite, saida as O, sensor as S, sim, writer } from './recipes.js';
+
+const { inicial } = writer('hospital');
+
+/** Hospital, nível inicial. */
+export const HOSPITAL_START = [
+  inicial(['saiu-da-cama', 'Paciente saindo da cama', 'O alarme toca quando a grade da cama é baixada.', 'Seu Osvaldo, 84 anos, levanta de madrugada sem chamar ninguém. Na última vez, quebrou o fêmur.', 'O alarme toca enquanto a grade estiver baixada.'],
+    S('ima', 'grade', 'Como saber que a grade desceu?', ['temp', 'chuva'], 'O ímã na grade e o sensor na cama só se encontram com ela levantada.'),
+    O('buzzer', 'sirene', 'Paciente levantando'), nao(),
+    [['Grade levantada.', true, noite()], ['Ele baixa a grade.', false, noite({ levanta: 0.5 })], ['Já está de pé.', false, noite({ levanta: 1 })], ['A enfermeira levanta a grade.', true, noite({ enfermeira: 1 })]],
+    ['Avisar antes da queda', 'A queda dura menos de um segundo. Baixar a grade leva vários. O bom aviso procura o que acontece antes do acidente, e não o acidente.', 'Quedas estão entre os acidentes mais comuns em hospitais do mundo todo, e a maioria acontece ao lado da cama.', 'Que outro sinal vem ainda antes da grade? Pense no peso no colchão.']),
+
+  inicial(['tremor-na-cama', 'Cama que sente tremor', 'O LED vermelho acende se a cama começa a tremer.', 'Uma convulsão no meio da noite, com a porta fechada, pode passar sem ninguém ver.', 'O LED vermelho acende enquanto a cama treme.'],
+    S('vibra', 'grade', 'O que percebe a cama sacudindo?', ['luz', 'ima'], 'Preso na estrutura, ele sente o que mexe com a cama inteira.'),
+    O('vermelho', 'hospVermelho', 'Vá ao quarto'), sim(),
+    [['Dormindo tranquilo.', false, noite()], ['A cama começa a tremer.', true, noite({ batida: 1 })], ['A enfermeira chega.', true, noite({ enfermeira: 1, batida: 1 })], ['Passou.', false, noite({ enfermeira: 1 })]],
+    ['O sensor só conta que tremeu', 'Ele não sabe se foi uma convulsão, alguém virando na cama ou um carrinho batendo. Por isso acende uma luz para uma pessoa conferir, e não dá remédio sozinho.', 'Relógios inteligentes usam sensores de movimento parecidos para perceber quedas e convulsões.', 'Bata de leve na bancada e veja até que distância o sensor sente.']),
+
+  inicial(['bebe-aquecido', 'Calor para o recém-nascido', 'A lâmpada da incubadora acende quando ela esfria.', 'A Alice nasceu com um quilo e meio. Ela ainda não consegue se aquecer sozinha.', 'A lâmpada acende abaixo de 33 °C e apaga acima disso.'],
+    S('temp', 'incubadora', 'O que medir dentro da incubadora?', ['som', 'presenca'], 'É o ar em volta do bebê que precisa ficar morno.'),
+    O('branco', 'lampIncubadora', 'Lâmpada da incubadora'), abaixo(33),
+    [['Morna: 35 °C.', 35, dia()], ['Abriram a portinha: 31 °C.', 31, dia({ enfermeira: 1 })], ['Ainda fria: 29 °C.', 29, dia({ bebe: 1 })], ['Voltou a 34 °C.', 34, dia()]],
+    ['Pequeno perde calor depressa', 'Quanto menor o corpo, mais pele ele tem para cada grama. Um prematuro esfria muito mais rápido do que um adulto na mesma sala.', 'As primeiras incubadoras, no século 19, foram inspiradas nas chocadeiras de ovos.', 'Compare este projeto com a chocadeira da fazenda. O que mudou além do número?']),
+
+  inicial(['choro-na-incubadora', 'Choro que atravessa o vidro', 'A luz amarela acende quando o bebê chora.', 'O vidro da incubadora abafa o choro. Do corredor, não ouço nada.', 'O LED amarelo acende com som acima de 60%.'],
+    S('som', 'incubadora', 'Como ouvir através do vidro?', ['luz', 'agua'], 'Do lado de dentro, o som chega antes de o vidro abafar.'),
+    O('amarelo', 'hospAmarelo', 'Bebê chorando'), acima(60),
+    [['Dormindo: 15%.', 15, noite()], ['Um resmungo: 40%.', 40, noite({ bebe: 0.4 })], ['Choro forte: 85%.', 85, noite({ bebe: 1 })], ['No colo, calmo.', 20, noite({ enfermeira: 1 })]],
+    ['Trocar som por luz', 'Um alarme sonoro acordaria os outros bebês. A luz leva a mesma notícia em silêncio. Escolher a saída é tão importante quanto escolher o sensor.', 'Muitas UTIs têm uma orelha na parede que muda de verde para vermelho quando a equipe fala alto demais.', 'Que nível separa o resmungo do choro? Ajuste e teste.']),
+
+  inicial(['campainha-leito', 'Campainha ao alcance da mão', 'Um toque na lateral da cama chama a enfermagem.', 'Depois da cirurgia eu mal mexo o braço. O botão da parede fica longe demais.', 'O alarme toca enquanto o dedo encosta no sensor da cama.'],
+    S('toque', 'leito', 'Qual sensor não exige força?', ['inclina', 'dial'], 'Basta encostar a ponta do dedo, mesmo com a mão fraca.'),
+    O('buzzer', 'sirene', 'Chamado do leito'), sim(),
+    [['Descansando.', false, dia()], ['A mão se aproxima.', false, dia({ chamando: 0.6 })], ['Encostou.', true, dia({ chamando: 1 })], ['A enfermeira veio.', false, dia({ enfermeira: 1 })]],
+    ['O sensor que sente água', 'O corpo é quase todo água e conduz um pouco. Perto do dedo, a carga elétrica da plaquinha muda, e o circuito percebe. Não é preciso apertar.', 'A tela do celular funciona do mesmo jeito, com milhares de pontinhos invisíveis.', 'Coloque uma luva de plástico fino e depois uma grossa. Até onde o sensor alcança?']),
+
+  inicial(['quarto-abafado', 'Quarto abafado', 'O ar-condicionado liga quando o quarto esquenta.', 'No verão o quarto da tarde vira um forno. Quem está com febre sofre em dobro.', 'O ventilador do ar liga acima de 26 °C.'],
+    S('temp', 'quartoParede', 'Onde medir o calor que o paciente sente?', ['corrente', 'botao'], 'Na altura do rosto, longe da janela e da saída de ar.'),
+    O('vento', 'arHosp', 'Ar-condicionado'), acima(26),
+    [['Manhã: 23 °C.', 23, dia()], ['Perto do meio-dia: 25 °C.', 25, dia()], ['Tarde: 30 °C.', 30, dia({ calorHosp: 1 })], ['Refrescou: 24 °C.', 24, noite()]],
+    ['Medir onde a pessoa está', 'Ao lado da saída de ar o termômetro marca frio enquanto a cama continua quente. O lugar do sensor decide de quem é o conforto.', 'Em salas de cirurgia a temperatura fica entre 18 e 22 °C, por causa da equipe, coberta de roupas e luzes.', 'Meça a sala em três alturas. Quanto muda do chão ao teto?']),
+
+  inicial(['ar-seco-no-quarto', 'Ar parado no quarto', 'O exaustor liga quando o ar fica pesado.', 'Quatro visitas em um quarto fechado e em meia hora ninguém respira direito.', 'O exaustor liga quando a poluição do ar passa de 40%.'],
+    S('ar', 'quartoParede', 'O que percebe o ar gasto?', ['agua', 'ima'], 'Ele reage aos gases que se juntam em sala fechada.'),
+    O('rele', 'exaustorIsolamento', 'Exaustor'), acima(40),
+    [['Ar limpo.', 12, dia()], ['Chegou uma visita: 28%.', 28, dia({ enfermeira: 1 })], ['Sala cheia: 60%.', 60, dia({ arRuim: 1 })], ['Renovado: 15%.', 15, dia()]],
+    ['O ar que não se vê', 'Cada pessoa solta cerca de vinte litros de gás carbônico por hora. Sem troca, dá sono e dor de cabeça. E o que se respira passa de um para o outro.', 'Hospitais trocam todo o ar de um quarto de isolamento pelo menos doze vezes por hora.', 'Abra a janela em vez de ligar o exaustor. Qual dos dois limpa mais rápido?']),
+
+  inicial(['goteira-no-quarto', 'Goteira embaixo da cama', 'O LED vermelho acende quando pinga água no quarto.', 'O teto pingou a noite toda ao lado das tomadas dos aparelhos. Só vimos quando a poça chegou ao corredor.', 'O LED vermelho acende com a placa molhada acima de 15%.'],
+    S('chuva', 'batente', 'Que sensor mostra as primeiras gotas?', ['temp', 'luz'], 'A placa conduz assim que uma gota liga duas trilhas.'),
+    O('vermelho', 'hospVermelho', 'Goteira'), acima(15),
+    [['Seco.', 0, dia()], ['Chove lá fora, tudo seco aqui.', 2, chuva()], ['Começou a pingar.', 45, chuva({ goteira: 0.8 })], ['Consertaram e secou.', 3, dia()]],
+    ['Água e eletricidade no mesmo quarto', 'Um leito de UTI tem mais de dez aparelhos na tomada. A água é um problema muito antes de virar poça.', 'Centros de dados têm cabos sensíveis à água por baixo do piso, que dizem até em que metro está o vazamento.', 'Com um pano úmido sobre a placa, a leitura some ao secar. Quanto tempo demora?']),
+
+  inicial(['anoiteceu-no-corredor', 'Corredor que clareia sozinho', 'A luz do corredor acende quando escurece.', 'Entre um plantão e outro, ninguém lembra do interruptor. Já tropeçaram no carrinho duas vezes.', 'A luz do corredor acende com menos de 25% de claridade.'],
+    S('luz', 'telhadoHospital', 'Onde medir a luz do dia?', ['toque', 'solo'], 'Lá em cima ele vê o céu, e não a própria lâmpada.'),
+    O('branco', 'luzCorredor', 'Luz do corredor'), abaixo(25),
+    [['Meio-dia.', 90, dia()], ['Nublado: 45%.', 45, dia()], ['Anoiteceu.', 6, noite()], ['Manhã.', 70, dia()]],
+    ['O sensor não pode ver a lâmpada', 'Dentro do corredor, a luz acende, o sensor vê claridade e manda apagar. Aí escurece e ela acende de novo. No telhado, esse círculo não existe.', 'Postes de rua têm o sensor em cima, virado para o céu, pelo mesmo motivo.', 'Aponte o sensor para a própria lâmpada e veja o pisca-pisca.']),
+
+  inicial(['passos-no-corredor', 'Luz de quem passa à noite', 'A luz da cabeceira acende quando alguém entra.', 'Entro no quarto às três da manhã para medir a pressão. Acender tudo acorda os dois pacientes.', 'A luz da cabeceira acende quando há movimento na porta.'],
+    S('presenca', 'batente', 'Quem percebe a enfermeira entrando?', ['agua', 'corrente'], 'Virado para a porta, ele nota o calor de quem passa.'),
+    O('branco', 'luzCabeceira', 'Luz fraca'), sim(),
+    [['Quarto quieto.', false, noite()], ['A enfermeira entra.', true, noite({ enfermeira: 1 })], ['Ela sai.', false, noite()], ['Volta com o remédio.', true, noite({ enfermeira: 1 })]],
+    ['Luz de noite é remédio também', 'Quem dorme mal se recupera devagar. Luz fraca, baixa e só na hora certa ajuda a equipe sem atrapalhar o sono.', 'A luz azul é a que mais atrasa o sono. Por isso quartos novos têm luz noturna alaranjada.', 'Que cor de LED você usaria? Teste em um quarto escuro.']),
+
+  inicial(['oxigenio-vazando', 'Cheiro que ninguém sente', 'O alarme toca se vazar gás na central.', 'A central de gases fica atrás do prédio. Um vazamento ali pode passar dias sem ninguém perceber.', 'O alarme toca com gás acima de 35%.'],
+    S('gas', 'oxigenio', 'O que fareja a central o dia todo?', ['luz', 'botao'], 'Ao lado das válvulas, onde um vazamento começaria.'),
+    O('buzzer', 'sirene', 'Vazamento'), acima(35),
+    [['Tudo fechado.', 5, dia()], ['Trocaram um cilindro: 20%.', 20, dia({ vazaO2: 0.2 })], ['A mangueira soltou: 70%.', 70, dia({ vazaO2: 1 })], ['Válvula fechada.', 8, dia()]],
+    ['Cada gás pede um sensor', 'Este sensor reage a gases que queimam. Oxigênio puro não o ativa, e uma central de verdade usa sensores próprios para cada gás. Aqui ele vigia os gases combustíveis guardados no mesmo lugar.', 'O oxigênio não pega fogo, mas faz tudo em volta queimar muito mais rápido. Por isso é proibido fumar perto dele.', 'Pesquise o que faz um sensor de oxigênio e quanto ele dura.']),
+
+  inicial(['faltou-luz', 'Gerador que acorda sozinho', 'O gerador liga quando a energia da rua cai.', 'Faltou luz às duas da manhã. O respirador tem bateria para vinte minutos.', 'O gerador liga quando a corrente da rua fica abaixo de 1 A.'],
+    S('corrente', 'gerador', 'Como saber que a rua parou de mandar energia?', ['som', 'chuva'], 'No fio que vem da rua, ele percebe na hora quando nada passa.'),
+    O('rele', 'gerador', 'Gerador'), abaixo(1),
+    [['Rua normal: 4,5 A.', 4.5, noite()], ['Pouco uso: 4 A.', 4, noite()], ['Caiu a energia.', 0, noite({ semLuz: 1 })], ['Voltou.', 4.5, noite()]],
+    ['O sinal é a falta', 'Aqui o perigo é o zero. Um sensor na luz do teto erraria toda vez que alguém apagasse o interruptor. No fio de entrada, zero quer dizer uma coisa só.', 'Hospitais têm até dez segundos para o gerador assumir as áreas críticas.', 'Por que não basta ligar o gerador direto na rede da rua?']),
+
+  inicial(['remedio-na-mao', 'Gaveta que abre sem encostar', 'A gaveta de remédios abre quando a mão se aproxima.', 'Troco de luva a cada paciente. Se encosto na gaveta, sujo a luva limpa.', 'A gaveta abre (90°) com a mão a menos de 20 cm.'],
+    S('distancia', 'carrinho', 'Como pedir para abrir sem tocar?', ['toque', 'botao'], 'O eco do som mede a distância até a mão, de luva ou sem.'),
+    O('servo', 'gaveta', 'Gaveta'), abaixo(20),
+    [['Ninguém perto.', 75, dia()], ['Passa alguém: 45 cm.', 45, dia({ enfermeira: 0.5 })], ['A mão chega: 12 cm.', 12, dia({ enfermeira: 1 })], ['Ela se afasta.', 70, dia()]],
+    ['Tocar em menos coisas', 'Cada superfície tocada por muita gente vira ponte para germes. Tirar o toque de gavetas, torneiras e portas quebra essa ponte.', 'Torneiras de centro cirúrgico são acionadas com o joelho, o pé ou por sensor.', 'A gaveta fecha assim que a mão sai. Isso pode prender o braço? O que fazer?']),
+
+  inicial(['autoclave-quente', 'Não abra a autoclave', 'O LED vermelho fica aceso enquanto a autoclave está quente.', 'Abri cedo demais e o vapor pegou no meu braço. Por fora, ela parece igual, quente ou fria.', 'O LED vermelho acende acima de 50 °C.'],
+    S('temp', 'autoclave', 'O que os olhos não veem aqui?', ['luz', 'presenca'], 'Encostado na porta, ele mede o calor do metal.'),
+    O('vermelho', 'hospVermelho', 'Quente'), acima(50),
+    [['Fria: 24 °C.', 24, dia()], ['Aquecendo: 42 °C.', 42, dia()], ['Em uso: 95 °C.', 95, dia({ vapor: 1 })], ['Esfriou: 38 °C.', 38, dia()]],
+    ['Vapor que mata tudo', 'A 121 °C, sob pressão, o vapor destrói até os esporos que resistem à água fervendo. A luz só pode apagar quando a porta puder ser tocada.', 'A panela de pressão da sua cozinha faz quase a mesma coisa, por isso cozinha tão rápido.', 'Com metal a 50 °C a pele queima em cerca de três minutos. A 60 °C, em cinco segundos. Mudaria o limite?']),
+
+  inicial(['sangue-esquentando', 'Bolsas de sangue em risco', 'O alarme toca se o banco de sangue esquentar.', 'Cada bolsa veio de alguém que parou o dia para doar. Perder uma por porta aberta é inaceitável.', 'O alarme toca com a geladeira acima de 6 °C.'],
+    S('temp', 'sangue', 'O que o sangue guardado mais teme?', ['som', 'inclina'], 'Entre as bolsas, no mesmo frio que elas.'),
+    O('buzzer', 'sirene', 'Sangue fora do frio'), acima(6),
+    [['A 4 °C.', 4, dia()], ['Abriram um instante: 5 °C.', 5, dia({ enfermeira: 1 })], ['Porta mal fechada: 12 °C.', 12, dia({ sangueQuente: 1 })], ['De volta a 4 °C.', 4, dia()]],
+    ['Uma faixa estreita', 'O sangue fica entre 2 e 6 °C. Acima, bactérias crescem. Abaixo de zero, as células estouram. Nos dois casos a bolsa vai para o lixo.', 'Uma bolsa de glóbulos vermelhos dura até 42 dias. As plaquetas duram só cinco, e fora da geladeira.', 'Falta vigiar o frio demais. Que segunda pergunta você acrescentaria?']),
+
+  inicial(['caixa-do-hospital', 'Hospital sem água, nunca', 'A bomba liga quando a caixa do telhado baixa.', 'Sem água, a cirurgia para, a limpeza para e a cozinha para. Não dá para descobrir na torneira.', 'A bomba liga com a caixa abaixo de 40%.'],
+    S('agua', 'caixaTelhado', 'O que mostra a reserva de água?', ['chuva', 'ar'], 'Dentro da caixa, ele acompanha cada litro que sai.'),
+    O('rele', 'bombaHosp', 'Bomba d’água'), abaixo(40),
+    [['Caixa a 80%.', 80, dia({ caixaHosp: 0.8 })], ['Manhã de limpeza: 55%.', 55, dia({ caixaHosp: 0.55 })], ['Uso forte: 25%.', 25, dia({ caixaHosp: 0.25 })], ['Encheu: 85%.', 85, dia({ caixaHosp: 0.85 })]],
+    ['O limite conta quem depende', 'Na fazenda, 20% bastava. Aqui a bomba liga com 40%, porque ficar sem água custa muito mais. O mesmo projeto muda de número conforme a consequência.', 'Hospitais costumam guardar água para dois dias inteiros sem abastecimento.', 'Se o hospital gasta 10% por hora, quanto tempo sobra com 40%?']),
+
+  inicial(['flores-do-jardim', 'Jardim que se rega', 'A rega liga quando a terra das flores seca.', 'O jardim é o único lugar bonito que o paciente vê da janela. No fim de semana ninguém rega.', 'A rega liga com a terra abaixo de 30% de umidade.'],
+    S('solo', 'jardim', 'Como perguntar às flores se têm sede?', ['luz', 'temp'], 'Na terra, perto das raízes, ele sente a água que elas têm.'),
+    O('rele', 'regaJardim', 'Rega do jardim'), abaixo(30),
+    [['Terra úmida: 60%.', 60, dia()], ['Um dia de sol: 40%.', 40, dia({ jardimSeco: 0.3 })], ['Domingo à tarde: 15%.', 15, dia({ jardimSeco: 1 })], ['Regada: 65%.', 65, dia()]],
+    ['Olhar para o verde ajuda a sarar', 'Um estudo de 1984 comparou quartos iguais. Quem via árvores pela janela saiu mais cedo e pediu menos remédio para dor do que quem via uma parede.', 'Por isso muitos hospitais novos têm jardins internos.', 'Que planta aguentaria um fim de semana sem água?']),
+
+  inicial(['lixo-infectante', 'Lixo que não pode transbordar', 'A luz amarela acende quando o cesto enche.', 'Lixo de hospital tem agulha e sangue. Se o cesto transborda, alguém se machuca.', 'O LED amarelo acende quando o lixo chega a menos de 15 cm da tampa.'],
+    S('distancia', 'lixo', 'Como ver até onde o lixo subiu?', ['temp', 'toque'], 'Da tampa, olhando para baixo, a distância diminui conforme enche.'),
+    O('amarelo', 'hospAmarelo', 'Troque o cesto'), abaixo(15),
+    [['Vazio: 60 cm livres.', 60, dia({ lixoHosp: 0 })], ['Pela metade: 35 cm.', 35, dia({ lixoHosp: 0.4 })], ['Quase na tampa: 10 cm.', 10, dia({ lixoHosp: 1 })], ['Trocado.', 60, dia({ lixoHosp: 0 })]],
+    ['Quanto mais cheio, menor o número', 'O sensor mede o espaço vazio. Para saber o quanto está cheio, é preciso pensar ao contrário: pouca distância quer dizer muito lixo.', 'Caixas para agulhas têm uma linha a três quartos da altura. Passou dela, troca-se, mesmo com espaço.', 'E se um saco leve ficar em pé e enganar o sensor?']),
+
+  inicial(['cadeira-tombando', 'Cadeira de rodas inclinada', 'O alarme toca se a cadeira inclina demais.', 'A rampa da entrada é forte. Uma vez a cadeira virou para trás com minha mãe em cima.', 'O alarme toca enquanto a cadeira está inclinada além do seguro.'],
+    S('inclina', 'cadeira', 'O que percebe o risco de virar?', ['luz', 'chuva'], 'Preso embaixo do assento, ele se inclina junto.'),
+    O('buzzer', 'sirene', 'Cadeira inclinada'), sim(),
+    [['No plano.', false, dia({ cadeira: 1 })], ['Andando no piso liso.', false, dia({ cadeira: 1, cadeiraAnda: 0.5 })], ['Inclinou na rampa!', true, dia({ cadeira: 1, cadeiraAnda: 1 })], ['De volta ao plano.', false, dia({ cadeira: 1, cadeiraAnda: 0.3 })]],
+    ['O centro de gravidade', 'A cadeira vira quando o peso passa para trás do eixo das rodas. Um pequeno ângulo a mais basta, porque a pessoa fica no alto.', 'A norma brasileira pede rampas de no máximo 8,33%: um metro de altura para doze de comprimento.', 'Meça a rampa da sua escola com uma régua e um nível. Ela passa na norma?']),
+
+  inicial(['cadeira-ocupada', 'Tem alguém na cadeira?', 'A luz verde mostra que a cadeira está livre.', 'Corro o hospital atrás de uma cadeira livre. De longe não dá para saber se alguém só se levantou um instante.', 'O LED verde acende quando não há ninguém no assento.'],
+    S('botao', 'cadeira', 'Como o assento conta que há alguém?', ['temp', 'luz'], 'Embaixo do assento, o peso da pessoa aperta o botão.'),
+    O('verde', 'hospVerde', 'Cadeira livre'), nao(),
+    [['Alguém sentado.', true, dia({ cadeira: 1 })], ['Vai até o exame.', true, dia({ cadeira: 1, cadeiraAnda: 1 })], ['Levantou.', false, dia({ cadeiraAnda: 1 })], ['Outra pessoa sentou.', true, dia({ cadeira: 1, cadeiraAnda: 1 })]],
+    ['Botão que não é para o dedo', 'Um botão é só um contato que fecha com força. Embaixo do assento, a força vem do peso. Assim ele deixa de ser comando e vira sensor.', 'O carro avisa do cinto porque há um contato igual embaixo do banco do passageiro.', 'Um livro pesado engana o sensor? Que segunda pista ajudaria?']),
+
+  inicial(['chamar-recepcao', 'Campainha do balcão', 'A luz amarela acende quando alguém aperta o botão da recepção.', 'Enquanto busco uma ficha lá dentro, a pessoa espera sem saber se alguém vem.', 'O LED amarelo acende enquanto o botão está apertado.'],
+    S('botao', 'recepcao', 'Como a pessoa avisa que chegou?', ['som', 'solo'], 'Um botão no balcão todo mundo sabe usar.'),
+    O('amarelo', 'hospAmarelo', 'Alguém no balcão'), sim(),
+    [['Balcão vazio.', false, dia()], ['Alguém chega.', false, dia({ mao: 0.3 })], ['Aperta o botão.', true, dia({ mao: 1 })], ['Você volta e atende.', false, dia()]],
+    ['O fio que fica solto', 'Sem ninguém apertando, o pino não está ligado a nada e pode ler qualquer coisa. INPUT_PULLUP segura o pino em HIGH, e o botão o leva para LOW.', 'O interfone do seu prédio funciona com a mesma ideia desde os anos 1950.', 'Troque INPUT_PULLUP por INPUT e observe a luz sem apertar nada.']),
+
+  inicial(['sala-de-espera', 'Luz para quem espera', 'A luz da sala de espera acende quando chega alguém.', 'A sala fica vazia metade da noite com tudo aceso. E a conta chega todo mês.', 'A luz acende quando há alguém na sala.'],
+    S('presenca', 'espera', 'Como a sala sabe que tem gente?', ['corrente', 'agua'], 'Do alto da placa, virado para o banco.'),
+    O('branco', 'luzEspera', 'Luz da sala'), sim(),
+    [['Vazia.', false, noite({ espera: 0 })], ['Chega uma pessoa.', true, noite({ espera: 1 })], ['Mais duas.', true, noite({ espera: 3 })], ['Todos foram atendidos.', false, noite({ espera: 0 })]],
+    ['Calor em movimento', 'O sensor não vê pessoas: vê o calor mudando de lugar. Quem dorme no banco some para ele. Na vida real, o programa espera alguns minutos antes de apagar.', 'Banheiros de shopping apagam em você pelo mesmo motivo.', 'Sente bem parado na frente do sensor. Quanto tempo até ele esquecer você?']),
+
+  inicial(['barulho-na-uti', 'Silêncio na UTI', 'A luz vermelha acende quando o corredor fica barulhento.', 'Conversa, celular, carrinho batendo. Meu pai não dormiu nenhuma noite inteira.', 'O LED vermelho acende com som acima de 65%.'],
+    S('som', 'recepcao', 'O que ouve o corredor inteiro?', ['ar', 'dial'], 'No balcão, onde todos passam e conversam.'),
+    O('vermelho', 'hospVermelho', 'Mais baixo, por favor'), acima(65),
+    [['Silêncio: 15%.', 15, noite()], ['Conversa baixa: 45%.', 45, noite({ barulho: 0.3 })], ['Risada alta: 85%.', 85, noite({ barulho: 1 })], ['Perceberam a luz.', 25, noite()]],
+    ['Mostrar já resolve', 'Ninguém acha que está falando alto. Quando a luz acende, a própria pessoa se corrige, sem bronca. Dar o retorno na hora muda o comportamento.', 'Painéis que mostram a velocidade do carro reduzem acidentes mesmo sem multar.', 'Coloque três luzes em vez de uma. As pessoas reagem antes?']),
+
+  inicial(['luz-uv', 'Sala vazia, luz de limpeza', 'A luz de desinfecção só acende sem ninguém na antecâmara.', 'A luz que mata germes também queima a pele e os olhos. Não dá para confiar só no aviso da porta.', 'A luz vermelha de limpeza acende quando não há ninguém entre as portas.'],
+    S('presenca', 'antecamara', 'Como garantir que não há ninguém?', ['temp', 'solo'], 'Do teto ele vê a antecâmara inteira.'),
+    O('vermelho', 'luzIsolamento', 'Luz de limpeza'), nao(),
+    [['Alguém se veste.', true, dia({ visitante: 0.5 })], ['Saiu: começa a limpeza.', false, dia({ visitante: 1 })], ['Alguém entra de repente.', true, dia({ visitante: 0.5 })], ['Vazia outra vez.', false, dia({ visitante: 1 })]],
+    ['Luz que desmonta o vírus', 'A luz ultravioleta C quebra o material genético dos micróbios. O Sol também a produz, mas o ozônio da atmosfera a segura.', 'Hospitais usam robôs com lâmpadas UV que andam sozinhos pelo quarto vazio.', 'E se o sensor falhar? O estado seguro seria aceso ou apagado?']),
+
+  inicial(['porta-ambulancia', 'Chegou ambulância', 'O alarme toca quando a ambulância encosta na rampa.', 'Lá de dentro não se ouve nada. A equipe só corre quando o motorista entra gritando.', 'O alarme toca quando algo chega a menos de 40 cm da entrada.'],
+    S('distancia', 'rampa', 'O que nota um carro parando ali?', ['toque', 'agua'], 'Virado para a rampa, ele mede quanto falta para a ambulância encostar.'),
+    O('buzzer', 'sirene', 'Ambulância na porta'), abaixo(40),
+    [['Rampa vazia.', 78, dia()], ['Vem chegando: 60 cm.', 60, dia({ ambulancia: 0.6 })], ['Encostou: 20 cm.', 20, dia({ ambulancia: 1.6 })], ['Foi embora.', 78, dia()]],
+    ['Cada minuto conta', 'Em um infarto, músculo do coração morre a cada minuto sem sangue. Ganhar trinta segundos com um aviso não é detalhe.', 'O tempo entre a porta e o tratamento é medido em todo hospital e tem meta: noventa minutos para o infarto.', 'O sensor real mede até quatro metros. Onde você o colocaria?']),
+
+  inicial(['maca-passou', 'Maca entrando', 'A luz da urgência acende quando a maca cruza a porta.', 'De noite a passagem fica escura, e é quando mais chega gente.', 'A luz acende enquanto algo corta o feixe da porta.'],
+    S('feixe', 'urgencia', 'O que percebe a maca na hora exata?', ['som', 'temp'], 'De um lado ao outro da porta, ele nota tudo o que passa.'),
+    O('branco', 'luzUrgencia', 'Luz da urgência'), sim(),
+    [['Passagem livre.', false, noite()], ['A maca entra.', true, noite({ ambulancia: 2, maca: 0.5 })], ['Passou.', false, noite({ ambulancia: 2, maca: 1 })], ['Outra maca.', true, noite({ ambulancia: 2, maca: 0.5 })]],
+    ['Uma linha invisível', 'De um lado há uma luz que não vemos. Do outro, um olho que a espera. Quando algo entra no meio, o olho fica no escuro e avisa.', 'Portas de elevador têm dezenas de feixes assim, um em cima do outro.', 'Um vidro bem limpo corta o feixe? E um copo de água?']),
+
+  inicial(['geladeira-vacina-aberta', 'Porta da geladeira aberta', 'A luz amarela acende enquanto a geladeira está aberta.', 'A porta não faz barulho quando fica encostada sem fechar. A gente só descobre pelo calor.', 'O LED amarelo acende quando a porta das vacinas não está fechada.'],
+    S('luz', 'vacinas', 'Dentro da geladeira é sempre escuro. O que muda ao abrir?', ['som', 'botao'], 'Fechada, a claridade é zero. Uma fresta já deixa entrar luz.'),
+    O('amarelo', 'avisoVacina', 'Porta aberta'), acima(20),
+    [['Fechada, no escuro.', 1, dia()], ['Alguém abre.', 70, dia({ vacinaAberta: 1 })], ['Ficou uma fresta.', 35, dia({ vacinaAberta: 0.3 })], ['Fechada.', 1, dia()]],
+    ['Usar o sensor de outro jeito', 'Um ímã resolveria também. Mas a luz conta a mesma história e ainda percebe uma fresta pequena. Quase sempre há mais de um caminho.', 'Uma lenda diz que a luz da geladeira fica acesa com a porta fechada. Este sensor resolve a dúvida.', 'Teste o projeto de noite, com a sala apagada. Ele ainda funciona?']),
+
+  inicial(['frasco-vazando', 'Soro pingando no chão', 'O LED vermelho acende se o soro vaza no lençol.', 'O cateter soltou e o soro foi para o colchão. O paciente passou a noite sem o remédio.', 'O LED vermelho acende com a placa molhada acima de 20%.'],
+    S('chuva', 'leito', 'O que sente umidade no lençol?', ['agua', 'som'], 'Plana e fina, a placa fica embaixo do braço.'),
+    O('vermelho', 'luzQuarto', 'Soro vazando'), acima(20),
+    [['Lençol seco.', 0, noite()], ['Suor leve: 10%.', 10, noite()], ['Molhou: 60%.', 60, noite({ soro: 0.4 })], ['Trocaram o lençol.', 0, noite({ enfermeira: 1 })]],
+    ['Dois sensores de água, dois trabalhos', 'O sensor de nível precisa ficar mergulhado. A placa sente gotas em uma superfície. Os dois medem água, mas só um serve em cada lugar.', 'Fraldas com um fio que muda de cor usam o mesmo princípio da placa.', 'Água pura quase não conduz. Por que o soro acende a luz mais rápido?']),
+
+  inicial(['sol-no-rosto', 'Sol na cara do paciente', 'A cabeceira sobe quando o sol bate no leito.', 'Às quatro da tarde o sol entra direto no rosto dele, e ele não consegue se virar.', 'A cama levanta (90°) quando a claridade no leito passa de 75%.'],
+    S('luz', 'leito', 'O que sente o mesmo sol que o paciente?', ['temp', 'corrente'], 'Ao lado dele, recebe a mesma luz.'),
+    O('servo', 'camaSobe', 'Cabeceira da cama'), acima(75),
+    [['Manhã.', 45, dia()], ['Meio-dia, sol alto.', 60, dia()], ['O sol bate no leito: 90%.', 90, dia({ calorHosp: 0.6 })], ['O sol se foi.', 30, noite()]],
+    ['Mudar a pessoa ou mudar a luz', 'Dá para fechar a cortina, girar a cama ou levantar o encosto. Mudar de posição também evita feridas na pele de quem fica muito tempo deitado.', 'Pacientes acamados são virados de duas em duas horas por esse motivo.', 'Troque a cama por uma persiana. Que projeto da casa ajuda aqui?']),
+
+  inicial(['febre-no-peito', 'Febre de madrugada', 'A pulseira treme quando a febre sobe.', 'Durmo ao lado do meu filho e tenho medo de não acordar se a febre voltar.', 'A pulseira do acompanhante treme com a pele acima de 38 °C.'],
+    S('temp', 'peito', 'Onde medir a febre sem acordar ninguém?', ['luz', 'ima'], 'Encostado na pele, ele acompanha a noite inteira.'),
+    O('tremor', 'pulseira', 'Pulseira do acompanhante'), acima(38),
+    [['Dormindo: 36,5 °C.', 36.5, noite()], ['Um pouco quente: 37,4 °C.', 37.4, noite()], ['Febre: 39,5 °C.', 39.5, noite({ calorHosp: 1 })], ['O remédio fez efeito: 37 °C.', 37, noite()]],
+    ['Meio grau faz diferença', 'Este sensor muda pouco: cerca de dois passos por grau. É por isso que termômetros médicos usam peças mais sensíveis. Aqui a ideia é a mesma, com menos precisão.', 'A temperatura do corpo varia quase um grau por dia: mais baixa de madrugada, mais alta no fim da tarde.', 'Descubra na bancada a menor mudança que a leitura mostra.']),
+
+  inicial(['gaveta-esquecida', 'Remédio controlado sem dono', 'O alarme toca se o carrinho é mexido.', 'Dentro há morfina. O carrinho ficou no corredor um minuto e sumiram duas ampolas.', 'O alarme toca enquanto o carrinho estiver balançando.'],
+    S('vibra', 'carrinho', 'Como o carrinho denuncia quem mexe?', ['solo', 'ar'], 'Qualquer puxão na gaveta faz o carrinho tremer.'),
+    O('buzzer', 'sirene', 'Carrinho mexido'), sim(),
+    [['Parado.', false, noite()], ['Alguém passa ao lado.', false, noite({ enfermeira: 0.5 })], ['Forçam a gaveta!', true, noite({ enfermeira: 1 })], ['Largou e foi embora.', false, noite()]],
+    ['Guardar também é cuidar', 'Remédio forte cura na dose certa e mata na errada. Por isso cada ampola é contada, e cada retirada tem nome e hora.', 'Armários eletrônicos de hospital abrem só a gaveta certa, com a digital de quem retira.', 'Como o enfermeiro avisaria ao programa que é ele quem está mexendo?']),
+
+  inicial(['gerador-esquentando', 'Gerador pedindo água', 'A luz vermelha acende se o gerador esquenta demais.', 'O gerador aguentou três horas. Depois ferveu e nos deixou no escuro na pior hora.', 'O LED vermelho acende com o gerador acima de 80 °C.'],
+    S('temp', 'gerador', 'O que o gerador sente antes de parar?', ['presenca', 'solo'], 'No quadro, ele acompanha o calor do motor.'),
+    O('vermelho', 'hospVermelho', 'Gerador quente'), acima(80),
+    [['Desligado: 25 °C.', 25, dia()], ['Trabalhando: 65 °C.', 65, noite({ semLuz: 1, fumacaGerador: 0.5 })], ['Ficou sem água: 98 °C.', 98, noite({ semLuz: 1, fumacaGerador: 1 })], ['Esfriou.', 50, dia()]],
+    ['O plano B também quebra', 'Gerador, bateria e extintor ficam parados meses esperando um dia ruim. Quem não testa o plano B descobre o defeito justamente nesse dia.', 'Hospitais ligam o gerador uma vez por mês, mesmo sem faltar luz, só para ter certeza.', 'Que outras coisas você mediria no gerador durante o teste mensal?']),
+];

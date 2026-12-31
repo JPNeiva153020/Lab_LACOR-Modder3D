@@ -1,0 +1,198 @@
+import { abaixo, acima, chuva, dia, nao, noite, saida as O, sensor as S, sim, writer } from './recipes.js';
+
+const { inicial } = writer('fabrica');
+
+/** Fábrica, nível inicial. */
+export const FACTORY_START = [
+  inicial(['galpao-escuro', 'Galpão que se ilumina', 'A luz acende quando o sol deixa de entrar.', 'No inverno às cinco já está escuro aqui dentro. Ontem apertei o parafuso errado.', 'A luz do galpão acende com menos de 25% de claridade.'],
+    S('luz', 'janelao', 'Quem percebe que o sol foi embora?', ['temp', 'botao'], 'Na janela, ele vê a luz da rua e não a da lâmpada.'),
+    O('branco', 'luzGalpao', 'Luz do galpão'), abaixo(25),
+    [['Manhã.', 80, dia()], ['Nublado: 45%.', 45, dia()], ['Fim de tarde: 10%.', 10, noite()], ['Outro dia.', 75, dia()]],
+    ['Luz também é ferramenta', 'Para montar peças pequenas é preciso dez vezes mais luz do que para andar no corredor. Falta de luz cansa o olho, e olho cansado erra.', 'O telhado em dentes de serra foi criado para isso: o vidro deixa entrar o dia sem o sol direto.', 'Meça a claridade em três mesas da sua escola. Qual é a melhor para ler?']),
+
+  inicial(['tanque-vazio-fab', 'Água para esfriar as máquinas', 'A bomba liga quando o tanque baixa.', 'Sem água circulando, a prensa ferve em meia hora. E o tanque fica atrás dela, onde ninguém olha.', 'A bomba liga com o tanque abaixo de 30%.'],
+    S('agua', 'tanqueFab', 'Como saber o nível lá atrás?', ['som', 'luz'], 'Dentro do tanque.'),
+    O('rele', 'bombaTanque', 'Bomba do tanque'), abaixo(30),
+    [['Com 80%.', 80, dia({ tanqueFab: 0.8 })], ['Com 45%.', 45, dia({ tanqueFab: 0.45 })], ['Quase seco: 15%.', 15, dia({ tanqueFab: 0.15 })], ['Cheio.', 92, dia({ tanqueFab: 0.92 })]],
+    ['Por que água?', 'A água guarda quatro vezes mais calor que o ar para o mesmo peso. Por isso ela esfria motores, computadores e até o seu corpo.', 'Uma única peça de roupa jeans pode gastar milhares de litros até ficar pronta.', 'Esta água sai quente. Para que ela ainda serviria?']),
+
+  inicial(['forno-aceso', 'Forno no ponto', 'A luz verde avisa que o forno chegou à temperatura.', 'Abro a porta para ver se esquentou e perco todo o calor. Faço isso dez vezes.', 'O verde acende acima de 60 °C na boca do forno.'],
+    S('temp', 'fornoFab', 'Como saber sem abrir?', ['luz', 'ima'], 'Na boca do forno, sente o calor que sai.'),
+    O('verde', 'fabVerde', 'Forno pronto'), acima(60),
+    [['Frio: 25 °C.', 25, dia()], ['Aquecendo: 45 °C.', 45, dia({ fornoQuente: 0.4 })], ['Pronto: 80 °C.', 80, dia({ fornoQuente: 1 })], ['Desligado.', 30, dia()]],
+    ['Olhar também custa', 'Cada vez que você abre a porta para medir, muda aquilo que queria medir. Um sensor pequeno, parado no lugar, atrapalha muito menos.', 'Na física isso é levado a sério: observar uma partícula muda a partícula.', 'O forno por dentro está bem mais quente que a boca. Como descobrir a diferença?']),
+
+  inicial(['robo-e-gente', 'Gente perto do robô', 'O alarme toca quando alguém chega à cerca do robô.', 'O braço pesa duzentos quilos e não enxerga ninguém. Eu enxergo, mas não o dia todo.', 'O alarme toca quando há alguém na entrada da célula.'],
+    S('presenca', 'celula', 'Quem avisa que alguém chegou?', ['agua', 'chuva'], 'Na cerca, virado para fora.'),
+    O('buzzer', 'sirene', 'Afaste-se'), sim(),
+    [['Só o robô.', false, dia()], ['Alguém se aproxima.', true, dia({ visitanteFab: 0.8 })], ['Afastou-se.', false, dia()], ['Um curioso.', true, dia({ visitanteFab: 1 })]],
+    ['Forte, rápido e cego', 'O robô repete o movimento com precisão de um fio de cabelo, mas não sabe o que está no caminho. A cerca e o sensor são os olhos que ele não tem.', 'A palavra robô vem do tcheco “robota”, trabalho forçado, e nasceu em uma peça de teatro de 1920.', 'Robôs colaborativos param ao encostar em alguém. Que sensor daria isso a este braço?']),
+
+  inicial(['robo-chamado', 'Braço que pega a caixa', 'O braço gira quando uma caixa chega.', 'Levanto oitocentas caixas por dia. Minhas costas pedem um colega de ferro.', 'O braço gira (90°) quando a caixa está a menos de 15 cm do leitor.'],
+    S('distancia', 'etiqueta', 'Como o robô sabe que a caixa chegou?', ['som', 'temp'], 'Rente à esteira, mede até a lateral da caixa.'),
+    O('servo', 'bracoRobo', 'Braço robô'), abaixo(15),
+    [['Esteira vazia: 70 cm.', 70, dia()], ['Um operário passa: 35 cm.', 35, dia()], ['Uma caixa: 10 cm.', 10, dia({ caixa: -1.7 })], ['Já foi levada.', 70, dia()]],
+    ['O trabalho que machuca', 'Peso, repetição e posição ruim: os três juntos lesionam mais do que acidentes. Entregar ao robô o que machuca deixa para as pessoas o que exige pensar.', 'O primeiro robô de fábrica, de 1961, empilhava peças de metal quentes demais para as mãos.', 'Que tarefa repetitiva da sua escola um braço destes faria? E qual não deveria?']),
+
+  inicial(['elevador-chamado', 'Elevador de carga', 'A plataforma sobe quando a carga entra.', 'Subo a escada com a caixa no ombro porque o elevador precisa de alguém no andar de baixo para apertar.', 'O elevador sobe (90°) quando a carga está a menos de 25 cm do sensor.'],
+    S('distancia', 'elevadorCarga', 'Como saber que há carga em cima?', ['luz', 'som'], 'Do fundo do poço, mede até o que está em cima.'),
+    O('servo', 'elevador', 'Elevador'), abaixo(25),
+    [['Vazio: 75 cm.', 75, dia()], ['Alguém olha dentro: 45 cm.', 45, dia()], ['A caixa entrou: 12 cm.', 12, dia({ cargaElevador: 1 })], ['Retirada.', 75, dia()]],
+    ['O contrapeso escondido', 'Um elevador comum tem um peso do outro lado do cabo. O motor levanta só a diferença, e não a cabine inteira. Foi isso que permitiu os prédios altos.', 'Elisha Otis cortou o próprio cabo diante do público, em 1854, para provar que o freio funcionava.', 'Aqui o sensor sobe junto com a carga ou fica no fundo? O que muda na leitura?']),
+
+  inicial(['corredor-empilhadeira', 'Empilhadeira passando', 'A luz do corredor acende quando ela passa.', 'Ela anda de ré, com a carga na frente do rosto do motorista. E é silenciosa.', 'A luz acende quando a empilhadeira corta o feixe do corredor.'],
+    S('feixe', 'corredorFab', 'Como ver uma máquina silenciosa?', ['temp', 'gas'], 'Rente ao chão, ela não passa sem cortar o feixe.'),
+    O('branco', 'luzCorredorFab', 'Cuidado no corredor'), sim(),
+    [['Livre.', false, dia()], ['Vem uma empilhadeira.', true, dia({ empilhadeira: 1 })], ['Já passou.', false, dia()], ['Outra.', true, dia({ empilhadeira: 1.1 })]],
+    ['Pesada e curta', 'Uma empilhadeira pesa o mesmo que dois carros e vira no próprio eixo. O contrapeso atrás equilibra a carga, e é ele que atinge quem está perto na curva.', 'Muitas fábricas projetam um ponto azul no chão, metros à frente dela, para avisar quem vem.', 'Onde pôr a luz para que ela apareça antes da máquina na curva?']),
+
+  inicial(['gas-no-cano', 'Vazamento no cano', 'A válvula fecha quando sente gás.', 'Senti o cheiro, corri para fechar e a válvula ficava bem em cima do vazamento.', 'A válvula fecha (90°) com gás acima de 30%.'],
+    S('gas', 'tubulacao', 'O que sente o gás junto do cano?', ['luz', 'som'], 'Colado na emenda, onde o vazamento nasce.'),
+    O('servo', 'valvulaGas', 'Válvula'), acima(30),
+    [['Ar limpo: 4%.', 4, dia()], ['Acenderam o forno: 18%.', 18, dia({ fornoQuente: 0.4 })], ['Vazou: 65%.', 65, dia({ vazaGas: 1 })], ['Consertado.', 5, dia()]],
+    ['Cortar na fonte', 'Ventilar tira o gás que já saiu. Fechar a válvula impede que saia mais. Sempre que puder, resolva onde o problema começa, e depois limpe o que sobrou.', 'O gás de cozinha não tem cheiro nenhum. O fedor é acrescentado de propósito, para salvar vidas.', 'E se faltar energia no meio do vazamento? Como seria uma válvula que fecha sozinha sem luz?']),
+
+  inicial(['oleo-no-chao', 'Chão escorregadio', 'O alarme amarelo acende quando há líquido no piso.', 'Escorreguei no óleo com uma peça de quinze quilos na mão. A mancha estava ali desde cedo.', 'O amarelo acende com a placa do chão molhada acima de 35%.'],
+    S('chuva', 'chaoMotor', 'O que nota uma poça?', ['luz', 'som'], 'No piso, para onde o óleo escorre.'),
+    O('amarelo', 'fabAmarelo', 'Chão molhado'), acima(35),
+    [['Seco.', 0, dia()], ['Um respingo: 15%.', 15, dia({ oleo: 0.1 })], ['Poça: 75%.', 75, dia({ oleo: 1 })], ['Limpo.', 4, dia()]],
+    ['O tombo mais comum', 'Quedas no mesmo nível, sem escada nem altura, estão entre os acidentes que mais afastam gente do trabalho. Quase todas começam com alguma coisa no chão.', 'O óleo faz uma película tão fina que a sola nem toca o piso.', 'Esta placa sente água e falha com óleo puro, que não conduz. O que seria melhor?']),
+
+  inicial(['maquina-quente', 'Motor com febre', 'O aviso acende quando o motor passa da temperatura.', 'O cheiro de queimado é o alarme que temos hoje. Quando chega ao nariz, o motor já era.', 'O aviso do motor acende acima de 55 °C.'],
+    S('temp', 'mancal', 'O que sente a febre do motor?', ['luz', 'botao'], 'Colado na carcaça.'),
+    O('amarelo', 'avisoMotor', 'Motor quente'), acima(55),
+    [['Frio: 28 °C.', 28, dia()], ['Trabalhando: 45 °C.', 45, dia({ treme: 0.1 })], ['Forçado: 75 °C.', 75, dia({ fumaca: 1 })], ['Descansou.', 35, dia()]],
+    ['Para onde foi a energia?', 'Nenhum motor transforma toda a eletricidade em movimento. O que falta vira calor. Um motor mais quente que o normal está contando que alguma coisa o freia.', 'Cada 10 graus a mais cortam pela metade a vida do verniz que isola os fios.', 'O motor esquenta no verão mesmo sem defeito. Que segundo sensor separa as coisas?']),
+
+  inicial(['motor-tremendo', 'Tremor fora de hora', 'A luz acende quando o motor começa a tremer.', 'Um parafuso soltou na segunda. Na sexta, o motor saiu do lugar.', 'O aviso acende enquanto o motor treme.'],
+    S('vibra', 'mancal', 'O que sente o parafuso solto?', ['temp', 'luz'], 'Na carcaça, treme junto com ela.'),
+    O('amarelo', 'avisoMotor', 'Verificar motor'), sim(),
+    [['Girando liso.', false, dia()], ['Uma empilhadeira passa.', false, dia({ empilhadeira: 1 })], ['Parafuso solto.', true, dia({ treme: 1 })], ['Apertado.', false, dia()]],
+    ['Ouvir a máquina com a mão', 'Mecânicos antigos encostavam uma chave de fenda no motor e a orelha no cabo. Cada defeito tem seu próprio tremor. Hoje sensores fazem o mesmo, dia e noite.', 'Turbinas de avião mandam o tremor delas por satélite durante o voo.', 'O sensor diz se treme, mas não quanto. O que você ganharia com um que mede a força?']),
+
+  inicial(['quadro-sobrecarga', 'Fábrica ligada demais', 'A luz vermelha acende quando o consumo passa do limite.', 'Ligaram o forno, a prensa e o compressor ao mesmo tempo. A rua inteira ficou no escuro.', 'O vermelho acende com corrente acima de 3,5 A.'],
+    S('corrente', 'quadroForca', 'Onde ver o consumo de tudo?', ['luz', 'som'], 'No quadro, por onde passa a energia da fábrica toda.'),
+    O('vermelho', 'fabVermelho', 'Consumo alto'), acima(3.5),
+    [['Só as luzes: 0,5 A.', 0.5, dia()], ['Mais a esteira: 2,2 A.', 2.2, dia({ caixa: 0 })], ['Tudo ligado: 4,5 A.', 4.5, dia({ fornoQuente: 1 })], ['Desligaram o forno.', 2, dia()]],
+    ['O fio também tem limite', 'Corrente demais esquenta o fio. O disjuntor desliga antes de ele derreter. Este aviso chega antes do disjuntor e dá tempo de escolher o que desligar.', 'Fábricas pagam multa quando passam da energia combinada, mesmo que por quinze minutos.', 'Quais máquinas poderiam esperar a vez? Faça uma lista da mais para a menos urgente.']),
+
+  inicial(['quadro-aberto', 'Quadro de força aberto', 'O alarme toca quando a porta do quadro se abre.', 'Deixaram a porta aberta depois do conserto. Os fios ficaram na altura de quem passa.', 'O alarme toca quando a porta não está encostada.'],
+    S('ima', 'quadroForca', 'A porta está fechada?', ['temp', 'solo'], 'O ímã na porta, o sensor na caixa.'),
+    O('buzzer', 'sirene', 'Quadro aberto'), nao(),
+    [['Fechada.', true, dia()], ['Uma pessoa trabalha perto.', true, dia({ operador: 1 })], ['Aberta!', false, dia()], ['Fechada.', true, dia()]],
+    ['O perigo que não faz barulho', 'Fio com energia e fio sem energia são idênticos. Ninguém vê, ninguém ouve, ninguém cheira. Por isso a barreira é física: uma porta fechada.', 'Eletricistas trancam a chave com um cadeado próprio. Só quem está mexendo pode religar.', 'Durante um conserto autorizado o alarme atrapalha. Como resolver sem criar um atalho perigoso?']),
+
+  inicial(['cacamba-transborda', 'Caçamba no limite', 'A luz avisa quando a caçamba está cheia.', 'As caixas caíram no chão a tarde toda. A máquina não sabia que não cabia mais nada.', 'O vermelho da caçamba acende quando sobram menos de 25 cm.'],
+    S('distancia', 'sobreCacamba', 'Como ver dentro dela?', ['som', 'ima'], 'De cima, mede o espaço que sobra.'),
+    O('vermelho', 'cacambaCheia', 'Caçamba cheia'), abaixo(25),
+    [['Vazia: 75 cm.', 75, dia({ cheias: 0 })], ['Uma caixa: 45 cm.', 45, dia({ cheias: 1 })], ['Cheia: 15 cm.', 15, dia({ cheias: 3 })], ['Esvaziaram.', 75, dia({ cheias: 0 })]],
+    ['O fim da linha manda', 'Se o último lugar enche, tudo que vem antes precisa parar. Olhar para o fim mostra o ritmo verdadeiro da fábrica inteira.', 'A Toyota ficou famosa por deixar o fim da linha puxar o começo, com cartões chamados kanban.', 'A luz avisa, mas a esteira continua. Que saída você acrescentaria?']),
+
+  inicial(['caixa-esquecida', 'Caixa na ponta da esteira', 'O alarme toca quando uma caixa chega ao fim.', 'Virei para beber água e três caixas se jogaram da ponta.', 'O alarme toca quando a caixa corta o feixe da ponta.'],
+    S('feixe', 'fimEsteira', 'Como perceber a caixa na ponta?', ['luz', 'temp'], 'De um lado ao outro da ponta, nada passa sem cortar o feixe.'),
+    O('buzzer', 'sirene', 'Retire a caixa'), sim(),
+    [['Esteira livre.', false, dia()], ['Caixa no meio.', false, dia({ caixa: 0.5 })], ['Chegou à ponta!', true, dia({ caixa: 3.7 })], ['Retirada.', false, dia()]],
+    ['O limite que protege', 'Quase toda máquina que se move tem um sensor de fim de curso. Portões, impressoras 3D e elevadores param por causa dele, e não por sorte.', 'Uma impressora 3D encosta em três sensores destes antes de começar, para saber onde está.', 'O que é melhor aqui: tocar um alarme ou parar a esteira? Quando cada um?']),
+
+  inicial(['poeira-no-ar', 'Ar cheio de pó', 'O exaustor liga quando o ar fica empoeirado.', 'No fim do turno, meu lenço sai preto. O pulmão deve estar igual.', 'O exaustor liga com poluição acima de 40%.'],
+    S('ar', 'tetoFab', 'O que mede o que respiramos?', ['luz', 'ima'], 'No alto, para onde o ar quente leva o pó.'),
+    O('vento', 'exaustorFab', 'Exaustor'), acima(40),
+    [['Limpo: 10%.', 10, dia()], ['Serrando pouco: 28%.', 28, dia({ poeiraFab: 0.2 })], ['Pó por todo lado: 75%.', 75, dia({ poeiraFab: 1 })], ['Ar trocado.', 12, dia()]],
+    ['O pequeno é o pior', 'O grão grande para no nariz. O pequeno, que ninguém vê, chega ao fundo do pulmão e fica. O pó visível é só o anúncio do invisível.', 'Pó de madeira, de açúcar e até de leite pode explodir quando está suspenso no ar.', 'O exaustor joga o pó para a rua. O que faltou no projeto?']),
+
+  inicial(['goteira-na-linha', 'Goteira em cima da produção', 'A luz vermelha acende quando chove no telhado.', 'A telha tem um furo bem em cima das caixas de papelão. Só lembro disso quando já choveu.', 'O vermelho acende com chuva acima de 30% no telhado.'],
+    S('chuva', 'telhaFab', 'Como saber da chuva com as máquinas ligadas?', ['som', 'ar'], 'No telhado, a primeira gota cai nele.'),
+    O('vermelho', 'fabVermelho', 'Cubra as caixas'), acima(30),
+    [['Sol.', 0, dia()], ['Sereno: 12%.', 12, noite()], ['Chuva: 80%.', 80, chuva({ goteiraFab: 1 })], ['Secou.', 4, dia()]],
+    ['Avisar não é consertar', 'O projeto compra tempo, mas o furo continua. Soluções temporárias são boas quando alguém marcou a data da definitiva. Sem data, viram eternas.', 'Papelão molhado perde quase toda a força. Uma pilha inteira pode desabar por causa da caixa de baixo.', 'Quantas chuvas até a telha ser trocada? Faça o programa contar.']),
+
+  inicial(['telhado-solar-fab', 'Calor no telhado', 'O exaustor liga quando o calor se junta no alto.', 'Embaixo faz 28 graus. Em cima do andaime, onde trabalho, parece forno.', 'O exaustor liga acima de 38 °C no teto.'],
+    S('temp', 'tetoFab', 'Onde o calor se esconde?', ['luz', 'botao'], 'O ar quente sobe, então o teto sente primeiro.'),
+    O('vento', 'exaustorFab', 'Exaustor'), acima(38),
+    [['Manhã: 24 °C.', 24, dia()], ['Meio-dia: 33 °C.', 33, dia()], ['Forno ligado: 46 °C.', 46, dia({ fornoQuente: 1 })], ['Refrescou.', 27, dia()]],
+    ['Quente em cima, frio embaixo', 'O ar quente é mais leve e boia sobre o frio. Em galpões altos, a diferença do chão ao teto passa de 10 graus. O lugar do sensor muda a resposta.', 'Cupinzeiros usam túneis para o ar quente sair por cima, e mantêm a mesma temperatura o ano inteiro.', 'Pendure termômetros a 1, 2 e 3 metros de altura. Que curva aparece?']),
+
+  inicial(['botao-parada', 'Parada de emergência', 'Segurar o botão desliga a esteira.', 'A manga prendeu, e o interruptor ficava na outra ponta do galpão.', 'A esteira anda sempre, menos com o botão apertado.'],
+    S('botao', 'painelFabrica', 'Como parar tudo depressa?', ['luz', 'temp'], 'No painel, ao alcance da mão.'),
+    O('rele', 'esteira', 'Esteira'), nao(),
+    [['Andando.', false, dia({ caixa: 0 })], ['Preso! Aperta.', true, dia({ caixa: 0.5, operador: 1 })], ['Solto.', false, dia({ caixa: 0.6 })], ['Aperta outra vez.', true, dia({ caixa: 1, operador: 1 })]],
+    ['O botão mais importante', 'Na emergência ninguém lê instruções. Por isso o botão é grande, vermelho, com fundo amarelo, e funciona com um tapa. É igual no mundo inteiro.', 'De verdade, ele corta a energia por fio, sem passar por programa nenhum. Programa pode travar.', 'Ao soltar, a esteira volta sozinha. Isso é seguro? Veja o próximo nível.']),
+
+  inicial(['prensa-porta', 'Prensa só com a proteção', 'A prensa trabalha com a grade fechada.', 'A grade atrapalha a limpeza, então alguém tira. E esquece de pôr de volta.', 'A prensa liga só com a grade encostada.'],
+    S('ima', 'prensa', 'A grade está no lugar?', ['som', 'temp'], 'O ímã na grade e o sensor na prensa.'),
+    O('rele', 'prensa', 'Prensa'), sim(),
+    [['Grade aberta.', false, dia()], ['Fechada: trabalha.', true, dia()], ['Abriram para limpar.', false, dia({ maoPrensa: 0.6 })], ['Fechada.', true, dia()]],
+    ['Intertravamento', 'A máquina e a proteção ficam amarradas: uma não funciona sem a outra. Ninguém precisa lembrar nem ser cuidadoso. O micro-ondas faz isso com a porta.', 'O segredo é que o erro mais fácil de cometer também seja o mais seguro.', 'Alguém cola um ímã no sensor para burlar. Como você descobriria?']),
+
+  inicial(['cartao-ponto', 'Bom dia, com luz verde', 'O verde confirma o cartão de quem chega.', 'Encosto o cartão, nada pisca. Fico na dúvida e encosto de novo. No fim do mês, a conta não fecha.', 'O verde acende enquanto o cartão está encostado.'],
+    S('toque', 'pontoFab', 'O que percebe o cartão e a mão?', ['temp', 'agua'], 'No relógio de ponto, na entrada.'),
+    O('verde', 'fabVerde', 'Registrado'), sim(),
+    [['Ninguém.', false, dia()], ['Alguém passa sem encostar.', false, dia({ empilhadeira: 0.6 })], ['Encostou.', true, dia()], ['Entrou.', false, dia({ operador: 1 })]],
+    ['Toda ação merece resposta', 'Sem resposta, as pessoas repetem. É por isso que apertamos três vezes o botão do elevador. Um sinal claro evita o segundo aperto, e o erro que vem com ele.', 'O relógio de ponto foi inventado por um joalheiro, em 1888.', 'Que cor e que som diriam “cartão não reconhecido” sem envergonhar a pessoa?']),
+
+  inicial(['pulseira-treme', 'Aviso para quem usa protetor', 'A pulseira treme quando a caixa chega ao fim.', 'Com o protetor de ouvido, o alarme é só um filme mudo.', 'A pulseira treme quando algo está a menos de 20 cm da ponta da esteira.'],
+    S('distancia', 'fimEsteira', 'O que vê a caixa chegando?', ['som', 'temp'], 'Na ponta, olhando ao longo da esteira.'),
+    O('tremor', 'pulseiraFab', 'Pulseira'), abaixo(20),
+    [['Livre: 75 cm.', 75, dia({ operador: 1 })], ['A caixa vem: 40 cm.', 40, dia({ operador: 1, caixa: 2.5 })], ['Na ponta: 10 cm.', 10, dia({ operador: 1, caixa: 3.7 })], ['Retirada.', 75, dia({ operador: 1 })]],
+    ['Proteger sem isolar', 'O protetor tira o barulho ruim e leva junto o aviso bom. Quando uma proteção cria outro perigo, o projeto precisa de um segundo canal. A pele está livre.', 'Acima de 85 decibéis, oito horas por dia já fazem perder audição, e ela não volta.', 'Três avisos diferentes na mesma pulseira: que ritmos você usaria?']),
+
+  inicial(['barulho-fabrica', 'Hora do protetor de ouvido', 'O amarelo acende quando o barulho passa do limite.', 'Perdi parte da audição aos quarenta. Ninguém nunca me disse “agora está alto demais”.', 'O amarelo acende com som acima de 65%.'],
+    S('som', 'tetoFab', 'O que mede o barulho por todos?', ['luz', 'corrente'], 'No alto do galpão, ouve todas as máquinas.'),
+    O('amarelo', 'fabAmarelo', 'Use o protetor'), acima(65),
+    [['Parada: 15%.', 15, dia()], ['Esteira: 45%.', 45, dia({ caixa: 0 })], ['Prensa e motor: 90%.', 90, dia({ treme: 0.8 })], ['Intervalo.', 20, dia()]],
+    ['Dano que não dói', 'O ouvido não avisa. As células morrem uma a uma, sem dor, e não nascem de novo. Só anos depois a pessoa percebe que não entende as conversas.', 'Se você precisa gritar para alguém a um metro, o lugar já está acima do limite.', 'Meça a cantina na hora do lanche. Passa de 65%?']),
+
+  inicial(['fogo-no-forno', 'Chuveiros contra o fogo', 'A água cai do teto quando há fogo.', 'O extintor ficava ao lado do forno. Justo onde ninguém conseguia chegar.', 'Os chuveiros ligam quando a luz do fogo passa de 70% na boca do forno.'],
+    S('fogo', 'fornoFab', 'O que enxerga uma chama?', ['som', 'ima'], 'Ele vê a luz infravermelha que toda chama solta.'),
+    O('rele', 'chuveiroFogo', 'Chuveiros'), acima(70),
+    [['Apagado.', 3, dia()], ['Forno aceso: 35%.', 35, dia({ fornoQuente: 0.6 })], ['Fogo fora do forno!', 95, dia({ fogoFab: 1 })], ['Apagado.', 5, dia()]],
+    ['Só molha onde queima', 'Nos filmes, todos os chuveiros abrem juntos. De verdade, cada um tem um vidrinho com líquido que estoura no calor, e só molha embaixo de si.', 'Nove em cada dez incêndios em prédios com chuveiros são controlados por poucos deles.', 'Água em óleo pegando fogo piora tudo. O que usar perto do motor?']),
+
+  inicial(['caixa-torta', 'Caixa caindo do elevador', 'O alarme toca se a plataforma inclina.', 'A caixa escorregou para um lado, a plataforma virou e eu estava embaixo.', 'O alarme toca enquanto a plataforma está inclinada.'],
+    S('inclina', 'elevadorCarga', 'O que percebe a plataforma torta?', ['luz', 'temp'], 'Preso à plataforma, inclina junto com ela.'),
+    O('buzzer', 'sirene', 'Carga torta'), sim(),
+    [['Vazia.', false, dia()], ['Carga bem posta.', false, dia({ cargaElevador: 1 })], ['Escorregou!', true, dia({ cargaElevador: 1, operador: 1 })], ['Arrumada.', false, dia({ cargaElevador: 1 })]],
+    ['O ponto que decide', 'Tudo que é pesado tem um centro de gravidade. Enquanto ele fica em cima da base, a carga não vira. Passou da beirada, só uma questão de tempo.', 'Guindastes calculam isso sozinhos e se recusam a levantar uma carga que os derrubaria.', 'Equilibre uma régua com uma moeda em cima. Onde está o centro dos dois juntos?']),
+
+  inicial(['mesa-de-ajuste', 'Esteira na velocidade certa', 'O controle liga a esteira quando passa da metade.', 'Só quero um jeito de dizer “pode andar” girando, como o fogão da minha casa.', 'A esteira anda com o controle acima de 50%.'],
+    S('dial', 'painelFabrica', 'Que peça se gira?', ['botao', 'feixe'], 'No painel, girar é um gesto que todos conhecem.'),
+    O('rele', 'esteira', 'Esteira'), acima(50),
+    [['No zero.', 0, dia({ caixa: -1 })], ['Um pouco: 30%.', 30, dia({ caixa: -1, operador: 1 })], ['Passou da metade: 80%.', 80, dia({ caixa: 1, operador: 1 })], ['De volta ao zero.', 0, dia({ caixa: 1 })]],
+    ['Controles que conversam com a mão', 'Girar para a direita aumenta, quase no mundo inteiro. Quem respeita os costumes da mão não precisa escrever manual. Quem inventa um novo, precisa explicar todo dia.', 'Botões de caças têm formatos diferentes para o piloto reconhecer no escuro.', 'Repare nas torneiras da sua casa. Alguma vai contra o costume?']),
+
+  inicial(['esteira-escura', 'Sem etiqueta, sem embarque', 'A luz vermelha acende para a caixa sem código.', 'Uma caixa sem código deu a volta no país e voltou três meses depois.', 'O vermelho acende quando o leitor vê mais de 60% de brilho, sinal de papelão sem etiqueta escura.'],
+    S('luz', 'meioEsteira', 'Como distinguir a etiqueta?', ['som', 'temp'], 'A etiqueta preta devolve pouca luz, e o papelão claro devolve muita.'),
+    O('vermelho', 'fabVermelho', 'Caixa sem código'), acima(60),
+    [['Esteira vazia: 30%.', 30, dia()], ['Com etiqueta: 15%.', 15, dia({ caixa: 0.9 })], ['Sem etiqueta: 85%.', 85, dia({ caixa: 0.9, semEtiqueta: 1 })], ['Retirada.', 30, dia()]],
+    ['Ler é medir contraste', 'O leitor de código de barras faz isto milhares de vezes por segundo: claro, escuro, claro. A largura de cada faixa vira um número. O preto e o branco são só dois níveis de luz.', 'A primeira compra com código de barras foi um pacote de chicletes, em 1974.', 'Desenhe um código de três faixas e escreva o que cada largura significa.']),
+
+  inicial(['compressor-parado', 'Faltou ar comprimido', 'O amarelo acende se o compressor parar.', 'Sem ar, as pistolas de parafuso morrem. Fico olhando para a pistola, e o culpado está lá fora.', 'O amarelo acende com corrente abaixo de 1 A no compressor.'],
+    S('corrente', 'compressorAr', 'Como saber que ele trabalha?', ['luz', 'toque'], 'No fio, só há corrente com o motor girando.'),
+    O('amarelo', 'fabAmarelo', 'Compressor parado'), abaixo(1),
+    [['Trabalhando: 4,5 A.', 4.5, dia()], ['Leve: 3 A.', 3, dia()], ['Parou.', 0, dia({ operador: 1 })], ['Voltou.', 4.5, dia()]],
+    ['Energia em forma de ar', 'O compressor espreme o ar, e ele guarda a força como uma mola. É ótimo para ferramentas, mas caro: de cada dez partes de energia, só uma chega ao parafuso.', 'Um furinho de 3 milímetros no cano de ar pode custar milhares de reais por ano.', 'À noite, com tudo parado, o compressor liga sozinho. O que isso denuncia?']),
+
+  inicial(['prensa-mao-luz', 'A sombra da mão', 'A luz verde diz que a prensa está livre.', 'Antes de baixar a prensa quero ver, de longe, um sinal de que não há mão nenhuma ali.', 'O verde acende quando nada está a menos de 30 cm do sensor da prensa.'],
+    S('distancia', 'prensa', 'O que mede o vão da prensa?', ['gas', 'solo'], 'Na boca, qualquer coisa no vão encurta a medida.'),
+    O('verde', 'fabVerde', 'Prensa livre'), acima(30),
+    [['Com a mão dentro: 12 cm.', 12, dia({ maoPrensa: 1 })], ['Livre: 75 cm.', 75, dia()], ['A mão voltou: 15 cm.', 15, dia({ maoPrensa: 1 })], ['Livre.', 70, dia()]],
+    ['O verde que se apaga', 'Este projeto mostra quando é seguro, e não quando é perigoso. Se o fio partir ou a lâmpada queimar, o verde some, e ninguém baixa a prensa. O defeito cai para o lado certo.', 'Trens usam a mesma lógica há 150 anos: sinal apagado vale como sinal fechado.', 'Quais dos seus projetos ficam perigosos se a lâmpada queimar?']),
+
+  inicial(['visita-fabrica', 'Alguém no escuro do corredor', 'A luz do corredor acende para quem entra.', 'Sou o primeiro a chegar, às cinco. Atravesso o galpão tateando a parede.', 'A luz do corredor acende quando há alguém no relógio de ponto.'],
+    S('presenca', 'pontoFab', 'Quem percebe o primeiro a chegar?', ['agua', 'corrente'], 'Na entrada, todos passam por ele.'),
+    O('branco', 'luzCorredorFab', 'Luz do corredor'), sim(),
+    [['Fechada.', false, noite()], ['Chega alguém.', true, noite()], ['Já entrou.', false, noite({ operador: 1 })], ['Mais um.', true, noite({ operador: 1 })]],
+    ['O caminho antes do trabalho', 'Projetos olham para a máquina e esquecem o caminho até ela. Muitos acidentes acontecem na chegada e na saída, com o corpo ainda dormindo.', 'O sensor de presença vê calor em movimento. Uma pedra quente parada não o engana.', 'Quem fica parado no corredor perde a luz. Que recurso do próximo nível resolve?']),
+
+  inicial(['vento-na-telha', 'Telha solta', 'O alarme toca quando o vento balança o telhado.', 'O temporal levou duas telhas e elas caíram no pátio, na hora do almoço.', 'O alarme toca enquanto o telhado treme.'],
+    S('vibra', 'telhaFab', 'Quem sente a telha bater?', ['luz', 'temp'], 'Preso na telha, bate junto com ela.'),
+    O('buzzer', 'sirene', 'Saiam do pátio'), sim(),
+    [['Calmo.', false, dia()], ['Brisa.', false, dia({ poeiraFab: 0.1 })], ['Ventania!', true, chuva({ goteiraFab: 1 })], ['Passou.', false, dia()]],
+    ['O vento puxa para cima', 'O vento que passa rápido em cima do telhado diminui a pressão ali, e o ar de dentro empurra a telha para fora. Ela não é soprada: é sugada.', 'É a mesma ideia que ajuda a asa do avião a subir.', 'Sopre por cima de uma tira de papel segura pela ponta. Para onde ela vai?']),
+
+  inicial(['gota-no-quadro', 'Água perto da energia', 'A chave geral desliga com água no quadro.', 'A goteira andou pela viga e pingou bem no quadro de força. Saiu faísca.', 'A chave geral fica ligada só com a placa do quadro abaixo de 20% de água.'],
+    S('chuva', 'quadroForca', 'O que nota a primeira gota?', ['luz', 'som'], 'Embaixo do quadro, a gota passa por ele.'),
+    O('rele', 'chaveGeral', 'Energia da fábrica'), abaixo(20),
+    [['Molhado: 60%.', 60, chuva({ goteiraFab: 1 })], ['Seco.', 0, dia()], ['Só umidade: 8%.', 8, chuva()], ['Pingou outra vez: 70%.', 70, chuva({ goteiraFab: 1 })]],
+    ['Água pura não conduz', 'O que leva a corrente são os sais dissolvidos nela. Como a água de verdade nunca é pura, água e energia são sempre perigosas juntas.', 'Tomadas de banheiro têm um disjuntor que corta em centésimos de segundo se a corrente escapar.', 'Ao desligar tudo, a luz também apaga. O que deveria continuar aceso?']),
+];

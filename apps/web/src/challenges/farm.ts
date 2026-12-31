@@ -1,4 +1,8 @@
+import { FARM_START } from './farmMore.js';
+import { FARM_MIDDLE } from './farmMore2.js';
+import { FARM_HARD } from './farmMore3.js';
 import { simple } from './houseMore6.js';
+import { byLevel } from './recipes.js';
 import type { Challenge } from './types.js';
 
 const LIST: Challenge[] = [
@@ -351,4 +355,4 @@ def loop():
   },
 ];
 
-export const FARM_CHALLENGES: Challenge[] = LIST.map((c) => ({ ...c, scene: 'fazenda' }));
+export const FARM_CHALLENGES: Challenge[] = byLevel('fazenda', LIST, FARM_START, FARM_MIDDLE, FARM_HARD);

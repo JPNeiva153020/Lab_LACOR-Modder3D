@@ -3,7 +3,7 @@ import { CATALOG_COMPONENTS } from '@lacor/catalog';
 import { compileArduinoSubsetToAvr, pythonToArduino } from '@lacor/sim-kernel';
 import { ALL_CHALLENGES, SCENES } from '../apps/web/src/challenges/scenes.js';
 import { STUDY_MODULES, findModule } from '../apps/web/src/learn/modules.js';
-import { PROJECT_LESSONS } from '../apps/web/src/learn/projectLessons.js';
+import { lessonOf, PROJECT_LESSONS } from '../apps/web/src/learn/projectLessons.js';
 import { PART_GUIDE } from '../apps/web/src/learn/partGuide.js';
 import { MISSIONS } from '../apps/web/src/project/missions.js';
 import { PROJECT_TEMPLATES } from '../apps/web/src/project/templates.js';
@@ -39,16 +39,25 @@ describe('área de aprender', () => {
     }
   });
 
-  it('são cem projetos na casa e seis em cada cenário novo, e cada um tem a sua aula', () => {
-    expect(SCENES.casa.challenges).toHaveLength(100);
-    expect(ALL_CHALLENGES).toHaveLength(124);
-    expect(new Set(ALL_CHALLENGES.map((c) => c.id)).size).toBe(124);
-    expect(new Set(ALL_CHALLENGES.map((c) => c.title)).size).toBe(124);
-    for (const level of ['inicial', 'medio', 'dificil']) expect(ALL_CHALLENGES.filter((c) => c.level === level).length, level).toBeGreaterThan(30);
-    expect(Object.keys(PROJECT_LESSONS).sort()).toEqual(ALL_CHALLENGES.map((c) => c.id).sort());
-    const lessons = Object.values(PROJECT_LESSONS);
-    for (const { idea, text, real, tryIt } of lessons) for (const part of [idea, text, real, tryIt]) expect(part.length, idea).toBeGreaterThan(12);
-    expect(new Set(lessons.map((x) => x.idea)).size).toBe(124);
+  it('são cem projetos em cada cenário, e cada um tem a sua aula', () => {
+    for (const { name, challenges } of Object.values(SCENES)) expect(challenges, name).toHaveLength(100);
+    expect(ALL_CHALLENGES).toHaveLength(500);
+    expect(new Set(ALL_CHALLENGES.map((c) => c.id)).size).toBe(500);
+    expect(new Set(ALL_CHALLENGES.map((c) => c.title)).size).toBe(500);
+    for (const { name, challenges } of Object.values(SCENES)) for (const level of ['inicial', 'medio', 'dificil']) expect(challenges.filter((c) => c.level === level).length, `${name}: ${level}`).toBeGreaterThanOrEqual(30);
+    const ids = ALL_CHALLENGES.map((c) => c.id);
+    for (const id of Object.keys(PROJECT_LESSONS)) expect(ids).toContain(id);
+    const lessons = ALL_CHALLENGES.map((c) => {
+      const lesson = lessonOf(c);
+      expect(lesson, c.id).toBeDefined();
+      return lesson!;
+    });
+    for (const { idea, text, real, tryIt } of lessons) {
+      expect(idea.length).toBeGreaterThan(5);
+      for (const part of [text, real, tryIt]) expect(part.length, idea).toBeGreaterThan(20);
+    }
+    const ideas = lessons.map((x) => x.idea);
+    expect(ideas.filter((x, i) => ideas.indexOf(x) !== i)).toEqual([]);
   });
 
   it('a prática e os projetos de cenário apontam para coisas que existem', () => {

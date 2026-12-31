@@ -5,7 +5,7 @@ import { nextChallenge, sceneOf, SCENES } from '../challenges/scenes.js';
 import { LEVELS, type Challenge } from '../challenges/types.js';
 import { findModule } from '../learn/modules.js';
 import { PART_GUIDE } from '../learn/partGuide.js';
-import { PROJECT_LESSONS } from '../learn/projectLessons.js';
+import { lessonOf } from '../learn/projectLessons.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { PartThumb } from './ChallengeStage.js';
 import { HousePhoto } from './HousePhoto.js';
@@ -34,7 +34,7 @@ function PartRow({ part, device }: { part: PartKey; device?: string }) {
 /** Aula de um projeto: as peças em jogo, a ideia, onde ela existe e o que experimentar. */
 export function ProjectLessonPage({ challenge }: { challenge: Challenge }) {
   const done = useChallengeProgress((s) => s.done.includes(challenge.id));
-  const lesson = PROJECT_LESSONS[challenge.id];
+  const lesson = lessonOf(challenge);
   const study = findModule(challenge.study)!;
   const next = nextChallenge(challenge);
   const place = SCENES[sceneOf(challenge)];

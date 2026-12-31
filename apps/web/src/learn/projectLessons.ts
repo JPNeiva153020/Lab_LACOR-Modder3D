@@ -13,6 +13,9 @@ export interface ProjectLesson {
 
 const l = (idea: string, text: string, real: string, tryIt: string): ProjectLesson => ({ idea, text, real, tryIt });
 
+/** A aula vem junto com o projeto ou, nos mais antigos, desta lista. */
+export const lessonOf = (c: { id: string; lesson?: ProjectLesson }): ProjectLesson => c.lesson ?? PROJECT_LESSONS[c.id];
+
 export const PROJECT_LESSONS: Record<string, ProjectLesson> = {
   ...SCENE_LESSONS,
   // Inicial

@@ -1,0 +1,186 @@
+import { abaixo, acima, acompanha, ajuste, alterna, chuva, dia, espera, faixas, folga, juntos, nao, noite, pisca, porUmTempo, prioridade, qualquer, saida as O, segura, sensor as S, sim, trava, writer } from './recipes.js';
+
+const { medio } = writer('fabrica');
+
+/** Fábrica, nível médio. */
+export const FACTORY_MIDDLE = [
+  medio(['tanque-folga', 'Tanque sem liga e desliga', 'A bomba enche tudo e só volta quando está quase vazio.', 'O contato do relé soltava faísca a cada minuto. Durou um mês.', 'A bomba liga abaixo de 25% e só desliga acima de 85%.'],
+    S('agua', 'tanqueFab', 'O que manda na bomba?', ['som', 'luz'], 'O nível, medido lá dentro.'),
+    O('rele', 'bombaTanque', 'Bomba'), folga(abaixo(25), acima(85)),
+    [['60%.', 60, 0, dia({ tanqueFab: 0.6 })], ['15%.', 15, 1, dia({ tanqueFab: 0.15 })], ['Enchendo: 55%.', 55, 1, dia({ tanqueFab: 0.55 })], ['94%.', 94, 0, dia({ tanqueFab: 0.94 })], ['Gastando: 55%.', 55, 0, dia({ tanqueFab: 0.55 })]],
+    ['Contato tem vida contada', 'Um relé comum aguenta cerca de cem mil acionamentos. Uma vez por minuto, dura dez semanas. Uma vez por hora, dura onze anos. O programa decide qual.', 'A faísca do contato é tão quente que derrete um pouquinho do metal a cada vez.', 'Conte quantas vezes a geladeira da sua casa liga em um dia. Quantos anos o relé dela duraria?']),
+
+  medio(['forno-termostato', 'Forno que segura o calor', 'O forno liga no frio e desliga no quente, com folga.', 'A peça precisa ficar entre 50 e 70 graus. O operador fica ali, ligando e desligando.', 'O forno liga abaixo de 50 °C e só desliga acima de 70 °C.'],
+    S('temp', 'fornoFab', 'O que controla o forno?', ['som', 'botao'], 'Na boca do forno.'),
+    O('rele', 'fornoLiga', 'Forno'), folga(abaixo(50), acima(70)),
+    [['Frio: 30 °C.', 30, 1, dia()], ['Subindo: 60 °C.', 60, 1, dia({ fornoQuente: 0.6 })], ['Quente: 80 °C.', 80, 0, dia({ fornoQuente: 1 })], ['Descendo: 60 °C.', 60, 0, dia({ fornoQuente: 0.6 })], ['Esfriou: 42 °C.', 42, 1, dia({ fornoQuente: 0.3 })]],
+    ['O mesmo 60, duas respostas', 'Com 60 graus o forno está ligado em um momento e desligado em outro. O número é igual, mas o caminho até ele não. O programa se lembra de onde veio.', 'O nome disso é histerese, do grego “chegar atrasado”.', 'Se a peça só aceita variar 5 graus, o que você faria com a folga? E com o relé?']),
+
+  medio(['exaustor-dosado', 'Exaustor na medida do pó', 'O vento cresce junto com a poeira.', 'No máximo, ele leva o calor do inverno embora. Desligado, leva meu pulmão.', 'O exaustor fica parado até 15% de poeira e chega ao máximo aos 75%.'],
+    S('ar', 'tetoFab', 'Quanto pó há no ar?', ['luz', 'toque'], 'No alto do galpão.'),
+    O('vento', 'exaustorFab', 'Exaustor'), acompanha(0, [15, 75], [0, 255]),
+    [['Limpo: 10%.', 10, [0, 0.06], dia()], ['Lixando: 45%.', 45, [0.35, 0.65], dia({ poeiraFab: 0.5 })], ['Serrando: 80%.', 80, [0.94, 1], dia({ poeiraFab: 1 })], ['Baixando: 30%.', 30, [0.12, 0.4], dia({ poeiraFab: 0.3 })]],
+    ['Metade da força, um oitavo da conta', 'Em ventiladores, a energia cresce com o cubo da velocidade. Rodar na metade gasta oito vezes menos. Quase nunca vale a pena usar o máximo.', 'É por isso que ciclistas sofrem tanto para ir só um pouco mais rápido.', 'Dois exaustores na metade ou um no máximo? Faça a conta do ar e a da energia.']),
+
+  medio(['luz-galpao-completa', 'Só a luz que falta', 'A luz sobe conforme o dia escurece.', 'As luzes ficam no máximo com o sol entrando pelo telhado. Pago duas vezes pela mesma claridade.', 'Com 60% de claridade a luz apaga. Com 10%, fica no máximo.'],
+    S('luz', 'janelao', 'Quanto o sol já está dando?', ['temp', 'ima'], 'Na janela, longe da lâmpada.'),
+    O('branco', 'luzGalpao', 'Luz do galpão'), acompanha(0, [60, 10], [0, 255]),
+    [['Sol: 90%.', 90, [0, 0.06], dia()], ['Tarde: 35%.', 35, [0.3, 0.7], dia()], ['Noite: 5%.', 5, [0.94, 1], noite()], ['Sol.', 80, [0, 0.06], dia()]],
+    ['Somar o que falta', 'O objetivo não é a lâmpada, é a mesa bem iluminada. O sol dá uma parte e ela completa. Pense no resultado que você quer, e a máquina passa a ser só um meio.', 'Prédios assim gastam até 60% menos com iluminação.', 'O sensor vê a janela. E se estivesse na mesa, vendo sol e lâmpada juntos? O que mudaria na regra?']),
+
+  medio(['caixa-travada', 'Caixa presa na esteira', 'O alarme toca se a caixa não anda.', 'Uma caixa enroscou e as outras foram empilhando atrás, até a pilha cair.', 'O alarme toca depois de 2 segundos com o feixe cortado.'],
+    S('feixe', 'meioEsteira', 'A caixa passou ou parou?', ['temp', 'luz'], 'No meio da linha: passar é rápido, parar é o problema.'),
+    O('buzzer', 'sirene', 'Esteira travada'), espera(sim(), 2000),
+    [['Livre.', false, 0, dia({ caixa: -2 })], ['Uma caixa passa.', true, 0, dia({ caixa: 0.9 }), 1, 0.1], ['Passou.', false, 0, dia({ caixa: 3 })], ['Esta parou aqui.', true, 1, dia({ caixaGrande: 1, caixa: 0.95 }), 3.4, 2.4], ['Soltaram.', false, 0, dia({ caixa: 3 })]],
+    ['Normal também tem duração', 'Você só sabe que a caixa travou porque sabe quanto tempo ela deveria levar. Medir o normal, com paciência, é o primeiro passo para achar o estranho.', 'Em fábricas de bebida, uma garrafa caída por três segundos já para a linha toda.', 'A esteira pode andar em três velocidades. Como o prazo deveria acompanhar?']),
+
+  medio(['operador-ausente', 'Ninguém no comando', 'O alarme toca se o posto fica vazio.', 'Fui buscar uma caneta e a linha rodou sozinha quinze minutos.', 'O alarme toca depois de 2 segundos sem ninguém no painel.'],
+    S('presenca', 'painelFabrica', 'O operador está no posto?', ['agua', 'chuva'], 'No painel, virado para quem trabalha.'),
+    O('buzzer', 'sirene', 'Posto vazio'), espera(nao(), 2000),
+    [['No posto.', true, 0, dia({ operador: 1 })], ['Abaixou para pegar uma peça.', false, 0, dia({ operador: 1 }), 1.2, 0.1], ['De volta.', true, 0, dia({ operador: 1 })], ['Saiu de verdade.', false, 1, dia(), 3.4, 2.4], ['Voltou.', true, 0, dia({ operador: 1 })]],
+    ['O homem morto', 'Trens têm um pedal que o maquinista precisa manter apertado. Se ele desmaia, o trem para. O nome é assustador: dispositivo do homem morto.', 'Cortadores de grama têm o mesmo: soltou a barra, a lâmina para.', 'O alarme chama alguém, mas a linha continua. O que seria mais seguro parar primeiro?']),
+
+  medio(['luz-corredor-dura', 'Luz até o fim do corredor', 'A luz continua um pouco depois que a empilhadeira passa.', 'A luz apagava no instante em que ela saía do feixe, e o corredor tem vinte metros.', 'A luz acende quando algo passa e apaga 2 segundos depois.'],
+    S('feixe', 'corredorFab', 'Algo entrou no corredor?', ['temp', 'gas'], 'Rente ao chão, na entrada.'),
+    O('branco', 'luzCorredorFab', 'Corredor'), segura(sim(), 2000),
+    [['Livre.', false, 0, noite()], ['Entrou.', true, 1, noite({ empilhadeira: 1 })], ['Ainda andando.', false, 1, noite({ empilhadeira: 1.3 }), 1.6, 0.1], ['Outra atrás.', true, 1, noite({ empilhadeira: 1 })], ['Vazio.', false, 0, noite(), 3.2, 2.3]],
+    ['Do ponto ao caminho', 'O sensor vê só um ponto. O tempo a mais cobre o resto do caminho que ele não vê. Com a velocidade e a distância, dá para calcular esse tempo em vez de adivinhar.', 'A 10 km/h uma empilhadeira anda quase 3 metros por segundo.', 'Para 20 metros, quantos segundos? Que sobra você daria?']),
+
+  medio(['exaustor-extra', 'Limpar mesmo depois', 'O exaustor continua um pouco depois da fumaça.', 'Ele desligava assim que o sensor limpava, mas no resto do galpão a fumaça continuava.', 'O exaustor liga com gás acima de 35% e desliga 2 segundos depois que baixa.'],
+    S('gas', 'tetoFab', 'Há fumaça no alto?', ['som', 'ima'], 'No teto, onde ela se junta.'),
+    O('vento', 'exaustorFab', 'Exaustor'), segura(acima(35), 2000),
+    [['Limpo.', 6, 0, dia()], ['Solda: 60%.', 60, 1, dia({ poeiraFab: 0.7 })], ['Parou de soldar.', 12, 1, dia({ poeiraFab: 0.3 }), 1.6, 0.1], ['Mais solda.', 65, 1, dia({ poeiraFab: 0.7 })], ['Tudo limpo.', 6, 0, dia(), 3.2, 2.3]],
+    ['Um sensor, um lugar', 'O sensor fala só do ar que encosta nele. O galpão tem mil vezes mais ar. O tempo extra é uma forma humilde de dizer: “eu não vejo tudo”.', 'Banheiros de avião e de hotel usam o mesmo truque no exaustor.', 'Com três sensores pelo galpão, como você decidiria a hora de desligar?']),
+
+  medio(['elevador-programado', 'Sobe, espera e desce', 'O botão sobe a plataforma por um tempo e ela volta.', 'Mando subir, tiro a carga, e preciso descer a escada para chamar de volta.', 'O botão sobe o elevador (90°) por 3 segundos. Depois ele desce sozinho.'],
+    S('botao', 'painelFabrica', 'Quem pede o elevador?', ['luz', 'temp'], 'No painel da linha.'),
+    O('servo', 'elevador', 'Elevador'), porUmTempo(sim(), 3000),
+    [['Embaixo.', false, 0, dia({ cargaElevador: 1 })], ['Botão.', true, 1, dia({ cargaElevador: 1, operador: 1 }), 1, 0.6], ['Em cima: descarregue.', false, 1, dia({ cargaElevador: 0 }), 1.4, 0.1], ['Desceu.', false, 0, dia(), 2, 1.3]],
+    ['Voltar para casa', 'Boas máquinas têm uma posição de descanso e voltam para ela sozinhas. Quem chega sempre encontra tudo do mesmo jeito, e o próximo uso começa certo.', 'O elevador do seu prédio talvez volte ao térreo de manhã, porque é onde as pessoas estão.', 'Se alguém ainda está tirando a carga aos 3 segundos, o que o programa deveria perguntar?']),
+
+  medio(['prensa-um-golpe', 'Um golpe por vez', 'Cada aperto faz a prensa trabalhar por um tempo.', 'Seguro o botão um pouco mais e ela bate duas vezes na mesma peça.', 'Cada aperto liga a prensa por 1,5 segundo, mesmo que o dedo continue ali.'],
+    S('botao', 'painelFabrica', 'Quem manda o golpe?', ['ar', 'luz'], 'No painel, longe da boca da prensa.'),
+    O('rele', 'prensa', 'Prensa'), porUmTempo(sim(), 1500),
+    [['Parada.', false, 0, dia({ operador: 1 })], ['Aperta e segura.', true, 1, dia({ operador: 1 }), 1.1, 0.1], ['Ainda segurando: já parou.', true, 0, dia({ operador: 1 }), 1.6, 0.9], ['Solta.', false, 0, dia({ operador: 1 })], ['Outro golpe.', true, 1, dia({ operador: 1 }), 1.1, 0.1]],
+    ['Contar a vontade, e não o tempo', 'O que importa é que você quis uma vez. O programa procura a passagem de solto para apertado, a borda do sinal, e ignora o resto.', 'Prensas de verdade pedem dois botões, um para cada mão. Assim não sobra mão para a boca da máquina.', 'Escreva a versão de dois botões que precisam ser apertados quase juntos.']),
+
+  medio(['liga-desliga-linha', 'Um botão para a linha inteira', 'Um toque liga a esteira, outro desliga.', 'Para a esteira andar, eu precisava ficar com o dedo no botão. Oito horas.', 'Cada toque troca a esteira entre ligada e desligada.'],
+    S('toque', 'painelFabrica', 'Como mandar com um toque?', ['temp', 'solo'], 'No painel do operador.'),
+    O('rele', 'esteira', 'Esteira'), alterna(sim()),
+    [['Parada.', false, 0, dia({ caixa: -1 })], ['Toque: anda.', true, 1, dia({ caixa: 0, operador: 1 }), 1], ['Continua.', false, 1, dia({ caixa: 1.5 })], ['Outro toque: para.', true, 0, dia({ caixa: 2, operador: 1 }), 1], ['Parada.', false, 0, dia({ caixa: 2 })]],
+    ['Partida e parada', 'Na indústria, ligar e desligar costumam ter botões separados, para ninguém se confundir no susto. Um botão só economiza espaço, mas exige que a pessoa saiba o estado atual.', 'Celulares desligam a tela com o mesmo botão que liga, e ninguém confunde, porque a tela já diz o estado.', 'Refaça com dois botões, um verde e um vermelho. Se apertarem juntos, quem ganha?']),
+
+  medio(['robo-em-pausa', 'Pausa para o braço robô', 'Cada aperto manda o braço trabalhar ou descansar.', 'Preciso trocar uma peça da garra e não quero desligar a fábrica por isso.', 'Cada aperto troca o braço entre trabalho (90°) e descanso (0°).'],
+    S('botao', 'celula', 'De onde vem a ordem?', ['luz', 'ar'], 'Na cerca, do lado de fora da célula.'),
+    O('servo', 'bracoRobo', 'Braço robô'), alterna(sim()),
+    [['Descansando.', false, 0, dia()], ['Aperto: trabalha.', true, 1, dia({ visitanteFab: 0.5 }), 1.2], ['Trabalhando.', false, 1, dia({ caixa: -2.4 })], ['Aperto: descansa.', true, 0, dia({ visitanteFab: 0.5 }), 1.2], ['Descansando.', false, 0, dia()]],
+    ['Parado não é desligado', 'O braço descansando ainda tem energia e pode se mover. Quem entra na célula precisa saber a diferença. Por isso a pausa e o desligamento têm nomes, luzes e travas diferentes.', 'Robôs têm um terceiro modo, bem lento, só para quem está ensinando os movimentos.', 'Que luz você poria para cada modo? Quem precisa vê-la, e de onde?']),
+
+  medio(['consumo-tres-cores', 'O semáforo da energia', 'Três luzes mostram quanto a fábrica está puxando.', 'A conta chega um mês depois. Quero ver agora, enquanto ainda dá para desligar alguma coisa.', 'Até 1,5 A acende o verde. De 1,5 a 3,5 A, o amarelo. Acima, o vermelho.'],
+    S('corrente', 'quadroForca', 'Quanto estamos puxando?', ['luz', 'som'], 'No quadro geral.'),
+    [O('verde', 'fabVerde', 'Tranquilo'), O('amarelo', 'fabAmarelo', 'Atenção'), O('vermelho', 'fabVermelho', 'Desligue algo')], faixas(0, 1.5, 3.5),
+    [['Só as luzes: 0,8 A.', 0.8, [1, 0, 0], dia()], ['Esteira e compressor: 2,5 A.', 2.5, [0, 1, 0], dia({ caixa: 0 })], ['Mais o forno: 4,5 A.', 4.5, [0, 0, 1], dia({ fornoQuente: 1 })], ['Sem a esteira: 2,8 A.', 2.8, [0, 1, 0], dia({ fornoQuente: 0.6 })], ['Fim do dia.', 0.5, [1, 0, 0], noite()]],
+    ['O que se vê, se economiza', 'Casas com um mostrador de consumo na parede gastam menos, sem trocar nenhum aparelho. A informação na hora certa muda o que a gente faz.', 'O efeito diminui depois de alguns meses, quando o mostrador vira parte da parede.', 'Quem deveria ver estas luzes? O chefe, o operador ou todos? Por quê?']),
+
+  medio(['temperatura-peca', 'A peça já pode ser tocada?', 'Verde, amarelo ou vermelho para o calor na saída do forno.', 'Peça quente e peça fria têm a mesma cor. Descobri com a palma da mão.', 'Até 40 °C acende o verde. De 40 a 60 °C, o amarelo. Acima, o vermelho.'],
+    S('temp', 'fornoFab', 'O que sente por nós?', ['som', 'ima'], 'Onde a peça sai.'),
+    [O('verde', 'fabVerde', 'Pode tocar'), O('amarelo', 'fabAmarelo', 'Só com luva'), O('vermelho', 'fabVermelho', 'Não toque')], faixas(0, 40, 60),
+    [['Fria: 25 °C.', 25, [1, 0, 0], dia()], ['Saiu do forno: 85 °C.', 85, [0, 0, 1], dia({ fornoQuente: 1 })], ['Esfriando: 50 °C.', 50, [0, 1, 0], dia({ fornoQuente: 0.4 })], ['Pronta: 32 °C.', 32, [1, 0, 0], dia()]],
+    ['O metal parece mais quente', 'Madeira a 70 graus incomoda, e metal a 70 graus queima. O metal entrega o calor muito mais depressa para a pele. A temperatura é a mesma, a pressa é que muda.', 'Aço só começa a brilhar vermelho perto de 500 graus. Muito antes disso, já queima.', 'Os limites deveriam mudar com o material da peça. Como o programa saberia qual é?']),
+
+  medio(['emergencia-trava', 'Emergência que não volta sozinha', 'O alarme continua até alguém liberar.', 'Soltei o botão de emergência e a esteira voltou com meu colega ainda lá dentro.', 'O botão do painel dispara o alarme. Só o toque no relógio de ponto libera.'],
+    [S('botao', 'painelFabrica', 'Houve emergência?', ['luz', 'temp'], 'No painel, ao alcance de um tapa.'), S('toque', 'pontoFab', 'Quem libera?', ['som', 'agua'], 'Longe da máquina, para obrigar a olhar antes.')],
+    O('buzzer', 'sirene', 'Linha parada'), trava(sim(0), sim(1)),
+    [['Trabalhando.', [false, false], 0, dia({ caixa: 0 })], ['Emergência!', [true, false], 1, dia({ caixa: 0.5, operador: 1 })], ['Soltou o botão. Continua parado.', [false, false], 1, dia({ caixa: 0.5, operador: 1 })], ['Conferiram e liberaram.', [false, true], 0, dia({ caixa: 0.5 })], ['Trabalhando.', [false, false], 0, dia({ caixa: 1 })]],
+    ['Recomeçar é uma decisão', 'Parar deve ser fácil e rápido. Voltar deve ser difícil e pensado. As normas exigem: depois de uma emergência, a máquina nunca religa sozinha.', 'O botão de emergência verdadeiro fica preso embaixo e precisa ser girado para soltar.', 'O que mais a pessoa deveria conferir antes de liberar? Transforme em sensores.']),
+
+  medio(['invasao-celula', 'Quem entrou na célula?', 'O robô só volta quando alguém confere a célula vazia.', 'O sensor viu a pessoa entrar. Depois ela se abaixou, ele achou que tinha saído, e o braço andou.', 'O alarme dispara quando alguém entra e só para com o botão do painel.'],
+    [S('presenca', 'celula', 'Alguém entrou?', ['chuva', 'solo'], 'Na única entrada.'), S('botao', 'painelFabrica', 'Alguém conferiu?', ['luz', 'som'], 'No painel, de onde se vê a célula inteira.')],
+    O('buzzer', 'sirene', 'Célula invadida'), trava(sim(0), sim(1)),
+    [['Vazia.', [false, false], 0, dia()], ['Alguém entrou.', [true, false], 1, dia({ visitanteFab: 1 })], ['Abaixou-se, e o sensor não vê.', [false, false], 1, dia({ visitanteFab: 1 })], ['Saiu, e conferiram.', [false, true], 0, dia({ operador: 1 })], ['Vazia.', [false, false], 0, dia()]],
+    ['Não ver não é não haver', 'O sensor parado diz “não vejo ninguém”, e não “não há ninguém”. São frases diferentes. Quando uma vida depende disso, exija uma confirmação de quem olhou.', 'Boa parte dos acidentes com robôs acontece com técnicos que a máquina não percebeu.', 'Conte quem entra e quem sai pela porta. Isso resolveria? Em que caso falharia?']),
+
+  medio(['limite-do-motor', 'Limite que muda com a peça', 'Um controle ajusta a temperatura de aviso do motor.', 'No verão o motor trabalha mais quente e o aviso não apaga nunca. Preciso ajustar sem programar.', 'O controle vai de 40 a 80 °C. O aviso acende quando o motor passa do escolhido.'],
+    [S('temp', 'mancal', 'Quanto o motor está quente?', ['luz', 'ima'], 'Na carcaça.'), S('dial', 'painelFabrica', 'Qual o limite de hoje?', ['som', 'botao'], 'No painel, com quem conhece a máquina.')],
+    O('amarelo', 'avisoMotor', 'Motor quente'), ajuste(0, '>', 1, [40, 80]),
+    [['50 °C, limite de 60 °C.', [50, 50], 0, dia()], ['Subiu para 70 °C.', [70, 50], 1, dia({ fumaca: 0.4 })], ['No verão, limite de 78 °C.', [70, 95], 0, dia({ fumaca: 0.3 })], ['Motor novo: limite de 44 °C.', [55, 10], 1, dia({ treme: 0.2 })]],
+    ['Quanto poder dar ao botão?', 'O controle vai só até 80 porque acima disso o motor queima, com qualquer opinião. O programador decide os limites do limite. O operador escolhe lá dentro.', 'Fornos de casa também não deixam você passar de um máximo, por mais que gire.', 'Alguém deixou no máximo para o aviso parar de incomodar. Como o programa contaria isso ao chefe?']),
+
+  medio(['nivel-de-pressa', 'Ajuste da claridade', 'O operador escolhe com quanta luz quer trabalhar.', 'O João enxerga bem com pouca luz. Eu, aos sessenta, preciso do dobro. Não estamos errados.', 'O controle vai de 15 a 70%. A luz acende quando a claridade fica abaixo do escolhido.'],
+    [S('luz', 'janelao', 'Quanta luz há?', ['temp', 'som'], 'Na janela.'), S('dial', 'pontoFab', 'Quanta luz a pessoa quer?', ['toque', 'ar'], 'Na entrada, cada turno ajusta ao chegar.')],
+    O('branco', 'luzGalpao', 'Luz do galpão'), ajuste(0, '<', 1, [15, 70]),
+    [['Claridade de 60%, escolha de 42%.', [60, 50], 0, dia()], ['Nublou: 30%.', [30, 50], 1, dia()], ['Quem chega escolhe 18%.', [30, 6], 0, dia({ operador: 1 })], ['Outro turno escolhe 67%.', [50, 95], 1, dia({ operador: 1 })]],
+    ['A média não serve para ninguém', 'Nos anos 1950, a força aérea americana mediu 4 mil pilotos para desenhar o assento médio. Nenhum deles tinha todas as medidas da média. A solução foi o banco que se ajusta.', 'Aos 60 anos, o olho deixa passar só um terço da luz que deixava aos 20.', 'Que outra coisa da sua escola foi feita para a média e deveria ter um ajuste?']),
+
+  medio(['gas-piscando', 'Vazamento que pisca', 'A luz pisca enquanto há gás no ar.', 'Uma faísca do alarme elétrico pode ser a última. Quero um aviso que se veja de longe.', 'O vermelho pisca com gás acima de 30%.'],
+    S('gas', 'tubulacao', 'O que vigia o cano?', ['luz', 'ima'], 'Na emenda.'),
+    O('vermelho', 'fabVermelho', 'Gás! Saia'), pisca(acima(30)),
+    [['Limpo.', 4, 0, dia()], ['Um cheirinho: 18%.', 18, 0, dia({ vazaGas: 0.2 })], ['Vazamento: 70%.', 70, [0.3, 0.7], dia({ vazaGas: 1 }), 2.2], ['Fechado.', 5, 0, dia()]],
+    ['Mistura perigosa', 'Gás demais não explode, porque falta ar. Gás de menos também não. O perigo mora no meio. Por isso, ventilar um lugar cheio de gás passa pela zona perigosa.', 'Equipamentos para esses lugares são fechados para que nenhuma faísca saia. São chamados à prova de explosão.', 'Por que nunca se deve acender a luz ao sentir cheiro de gás?']),
+
+  medio(['sobrecarga-pisca', 'O quadro pede calma', 'A luz pisca enquanto o consumo passa do limite.', 'Uma luz acesa vira paisagem. Quando pisca, alguém levanta da cadeira.', 'O amarelo pisca com corrente acima de 3,5 A.'],
+    S('corrente', 'quadroForca', 'O consumo passou?', ['som', 'dial'], 'No quadro geral.'),
+    O('amarelo', 'fabAmarelo', 'Consumo alto'), pisca(acima(3.5), 500),
+    [['1,2 A.', 1.2, 0, dia()], ['2,8 A.', 2.8, 0, dia({ fornoQuente: 0.4 })], ['4,6 A!', 4.6, [0.3, 0.7], dia({ fornoQuente: 1 }), 2.2], ['Desligaram o forno.', 1.5, 0, dia()]],
+    ['O olho caça mudança', 'Seu cérebro ignora o que não muda: a roupa na pele, o zumbido da geladeira. O que pisca volta a ser novidade a cada vez. É assim que um aviso fura a distração.', 'Luzes piscando de 3 a 30 vezes por segundo podem causar convulsão em algumas pessoas. Aqui são 2.', 'Meça a que ritmo a luz deixa de chamar atenção e passa a irritar.']),
+
+  medio(['esteira-segura', 'Esteira com duas permissões', 'Anda só com alguém no posto e a ponta livre.', 'A esteira não sabe se há alguém olhando nem se há lugar para a próxima caixa.', 'A esteira liga com o operador no painel e nada cortando o feixe da ponta.'],
+    [S('presenca', 'painelFabrica', 'Há alguém no comando?', ['agua', 'solo'], 'No painel.'), S('feixe', 'fimEsteira', 'A ponta está livre?', ['luz', 'temp'], 'Na ponta da linha.')],
+    O('rele', 'esteira', 'Esteira'), juntos(sim(0), nao(1)),
+    [['Ninguém no posto.', [false, false], 0, dia({ caixa: 0 })], ['Operador no posto.', [true, false], 1, dia({ operador: 1, caixa: 1 })], ['Uma caixa chegou à ponta.', [true, true], 0, dia({ operador: 1, caixa: 3.7 })], ['Retirada.', [true, false], 1, dia({ operador: 1, caixa: 0 })]],
+    ['Tudo pronto, na frente e atrás', 'Uma etapa só deve andar se tem quem cuide dela e se a próxima pode receber. Linhas que ignoram isso produzem pilhas, e não produtos.', 'Uma fábrica de carros moderna entrega um carro por minuto porque nenhuma etapa corre mais que a outra.', 'Falta uma terceira permissão: haver caixa para levar. Vale a pena acrescentar?']),
+
+  medio(['prensa-dupla-guarda', 'Prensa com dois guardas', 'Só bate com a grade fechada e sem mão no caminho.', 'A grade estava fechada. Mas por baixo dela ainda passava uma mão.', 'A prensa liga com a grade encostada e o feixe livre.'],
+    [S('ima', 'prensa', 'A grade está fechada?', ['temp', 'som'], 'Na grade da prensa.'), S('feixe', 'meioEsteira', 'Há algo no caminho?', ['luz', 'ar'], 'No lado por onde a peça e a mão entram.')],
+    O('rele', 'prensa', 'Prensa'), juntos(sim(0), nao(1)),
+    [['Grade aberta.', [false, false], 0, dia()], ['Tudo certo.', [true, false], 1, dia()], ['Algo no caminho!', [true, true], 0, dia({ maoPrensa: 1 })], ['Livre.', [true, false], 1, dia()], ['Abriram a grade.', [false, false], 0, dia({ maoPrensa: 0.5 })]],
+    ['Defesas em camadas', 'Imagine fatias de queijo suíço: cada proteção tem furos. Com várias fatias, é raro os furos se alinharem. Acidentes acontecem quando todos se alinham de uma vez.', 'O modelo do queijo suíço é usado em aviões, hospitais e usinas nucleares.', 'Que furo estas duas proteções ainda têm em comum?']),
+
+  medio(['alerta-de-oleo', 'Óleo ou calor, pare o motor', 'O motor só gira com o chão seco e sem esquentar.', 'Vazou óleo, o motor rodou seco e travou. O conserto custou mais que um motor novo.', 'O motor fica ligado com menos de 65 °C e a placa do chão abaixo de 30%.'],
+    [S('temp', 'mancal', 'O motor está quente?', ['luz', 'som'], 'Na carcaça.'), S('chuva', 'chaoMotor', 'Vazou alguma coisa?', ['ima', 'dial'], 'No piso, embaixo dele.')],
+    O('rele', 'motorGrande', 'Motor'), juntos(abaixo(65, 0), abaixo(30, 1)),
+    [['Quente demais.', [80, 0], 0, dia({ fumaca: 1 })], ['Tudo bem.', [40, 0], 1, dia()], ['Poça no chão!', [40, 80], 0, dia({ oleo: 1 })], ['Limpo e consertado.', [35, 0], 1, dia()]],
+    ['O óleo é uma peça', 'Entre duas partes de metal que giram há um filme de óleo mais fino que um cabelo. Elas quase nunca se tocam. Sem ele, o motor se solda sozinho em minutos.', 'O primeiro defeito aparece no chão, muito antes de aparecer no motor.', 'Este motor para sem avisar por quê. Que duas luzes contariam o motivo?']),
+
+  medio(['fogo-ou-fumaca', 'Fogo ou fumaça', 'Qualquer um dos dois liga a água.', 'Chama sem fumaça o sensor de fumaça não vê. Fumaça sem chama, o de chama não vê.', 'Os chuveiros ligam com luz de fogo acima de 70% ou fumaça acima de 60%.'],
+    [S('fogo', 'fornoFab', 'Há chama?', ['som', 'dial'], 'De frente para o forno.'), S('gas', 'tetoFab', 'Há fumaça?', ['luz', 'botao'], 'No teto, para onde ela sobe.')],
+    O('rele', 'chuveiroFogo', 'Chuveiros'), qualquer(acima(70, 0), acima(60, 1)),
+    [['Normal.', [10, 5], 0, dia()], ['Chama!', [95, 10], 1, dia({ fogoFab: 1 })], ['Apagou.', [5, 20], 0, dia({ poeiraFab: 0.2 })], ['Fumaça sem chama.', [5, 85], 1, dia({ poeiraFab: 1 })], ['Tudo limpo.', [5, 6], 0, dia()]],
+    ['Álcool queima quase invisível', 'Cada material queima do seu jeito. Álcool faz chama azul e nenhuma fumaça. Borracha faz fumaça preta e pouca chama. Um sensor só conhece uma parte dos incêndios.', 'Corridas de automóvel já tiveram pilotos em chamas que ninguém via, por causa do metanol.', 'O “ou” dispara mais. Uma solda acenderia os chuveiros? Onde você usaria “e”?']),
+
+  medio(['parada-de-qualquer-lugar', 'Dois botões de socorro', 'Do painel ou da célula, qualquer um chama ajuda.', 'O botão ficava no painel. O acidente, na outra ponta do galpão.', 'O alarme toca com o botão do painel ou com o toque na célula do robô.'],
+    [S('botao', 'painelFabrica', 'Ajuda no painel?', ['luz', 'temp'], 'No comando da linha.'), S('toque', 'celula', 'Ajuda na célula?', ['som', 'agua'], 'Na cerca do robô, onde o risco é maior.')],
+    O('buzzer', 'sirene', 'Socorro'), qualquer(sim(0), sim(1)),
+    [['Normal.', [false, false], 0, dia({ operador: 1 })], ['Do painel.', [true, false], 1, dia({ operador: 1 })], ['Resolvido.', [false, false], 0, dia({ operador: 1 })], ['Da célula.', [false, true], 1, dia({ visitanteFab: 1 })], ['Resolvido.', [false, false], 0, dia()]],
+    ['A que distância fica a ajuda?', 'Em algumas máquinas, um cordão corre pela esteira inteira. Puxar em qualquer ponto para tudo. A regra é simples: ninguém deve precisar andar para pedir socorro.', 'A Toyota deixa qualquer operário parar a fábrica com um cordão desses. E agradece.', 'Como saber de qual dos dois lugares veio o pedido?']),
+
+  medio(['gas-antes-do-forno', 'Gás primeiro, forno depois', 'Com gás no ar, a válvula fecha e o forno não acende.', 'O forno acendeu sozinho no horário de sempre. Só que naquele dia havia um vazamento.', 'Com gás acima de 30%, a válvula fecha (90°) e o forno fica desligado. Sem gás, o forno liga abaixo de 50 °C.'],
+    [S('gas', 'tubulacao', 'Está vazando gás?', ['luz', 'som'], 'Na emenda do cano.'), S('temp', 'fornoFab', 'O forno está frio?', ['ima', 'solo'], 'Na boca do forno.')],
+    [O('servo', 'valvulaGas', 'Válvula'), O('rele', 'fornoLiga', 'Forno')], prioridade(acima(30, 0), abaixo(50, 1)),
+    [['Quente, sem gás.', [4, 70], [0, 0], dia({ fornoQuente: 0.8 })], ['Esfriou: acende.', [4, 30], [0, 1], dia()], ['Vazou gás!', [70, 30], [1, 0], dia({ vazaGas: 1 })], ['Consertado.', [5, 30], [0, 1], dia()]],
+    ['O segundo pedido precisa esperar', 'O forno frio pede para acender, e está certo. Mas há uma regra acima dele. Escrever a ordem das perguntas é escrever quem manda em quem.', 'Aquecedores a gás conferem a chama várias vezes por segundo e cortam o gás se ela some.', 'Depois do vazamento, o forno deveria esperar antes de acender. Quanto tempo, e por quê?']),
+
+  medio(['robo-cede-a-vez', 'Robô que cede a vez', 'Com gente na célula, o alarme toca e o braço para.', 'O braço vê a caixa. Não vê o meu colega ao lado dela.', 'Com alguém na célula, o alarme toca e o braço fica parado. Sem ninguém, ele gira quando há caixa a menos de 15 cm.'],
+    [S('presenca', 'celula', 'Há alguém na célula?', ['agua', 'corrente'], 'Na entrada da célula.'), S('distancia', 'etiqueta', 'Há uma caixa esperando?', ['temp', 'gas'], 'Rente à esteira.')],
+    [O('buzzer', 'sirene', 'Saia da célula'), O('servo', 'bracoRobo', 'Braço robô')], prioridade(sim(0), abaixo(15, 1)),
+    [['Nada a fazer.', [false, 70], [0, 0], dia()], ['Chegou uma caixa.', [false, 10], [0, 1], dia({ caixa: -1.7 })], ['Alguém entrou com a caixa ali!', [true, 10], [1, 0], dia({ caixa: -1.7, visitanteFab: 1 })], ['Saiu.', [false, 10], [0, 1], dia({ caixa: -1.7 })]],
+    ['As leis da robótica', 'O escritor Isaac Asimov imaginou, em 1942, que a primeira lei de um robô seria não ferir ninguém, e que obedecer viria depois. Seu programa acaba de escrever isso com um “se”.', 'As normas reais dizem mais: que força, que velocidade e que distância são aceitáveis.', 'O braço estava no meio do giro quando a pessoa entrou. Voltar é seguro? O que seria melhor?']),
+
+  medio(['bomba-e-chuva', 'Chuva que enche o tanque', 'A bomba só liga se não estiver chovendo.', 'Chovia forte, a calha enchia o tanque de graça, e a bomba puxava água paga.', 'A bomba liga com o tanque abaixo de 35% e o telhado com menos de 20% de chuva.'],
+    [S('agua', 'tanqueFab', 'O tanque está baixo?', ['som', 'temp'], 'Dentro do tanque.'), S('chuva', 'telhaFab', 'Está chovendo?', ['luz', 'ima'], 'No telhado, de onde vem a calha.')],
+    O('rele', 'bombaTanque', 'Bomba'), juntos(abaixo(35, 0), abaixo(20, 1)),
+    [['Cheio, sol.', [80, 0], 0, dia({ tanqueFab: 0.8 })], ['Baixo, mas chove.', [20, 85], 0, chuva({ tanqueFab: 0.2, goteiraFab: 1 })], ['Baixo e sem chuva.', [20, 2], 1, dia({ tanqueFab: 0.2 })], ['Cheio.', [90, 0], 0, dia({ tanqueFab: 0.9 })]],
+    ['O telhado como fonte', 'Um milímetro de chuva em um metro quadrado dá um litro. Um galpão de mil metros quadrados recebe mil litros a cada milímetro. Quase toda fábrica joga isso fora.', 'Em Bermudas, toda casa é obrigada por lei a guardar a chuva do telhado.', 'Garoa fina com o tanque a 5%: vale esperar? Que terceiro limite você criaria?']),
+
+  medio(['compressor-pausado', 'Compressor que não dispara à toa', 'Liga no pedido e continua um pouco para encher a reserva.', 'Ele liga e desliga a cada parafuso. A partida gasta mais que o trabalho.', 'O compressor liga com o botão e desliga 2 segundos depois de soltar.'],
+    S('botao', 'painelFabrica', 'Quem pede ar?', ['luz', 'som'], 'No painel, junto da ferramenta.'),
+    O('rele', 'compressor', 'Compressor'), segura(sim(), 2000),
+    [['Parado.', false, 0, dia({ operador: 1 })], ['Um parafuso.', true, 1, dia({ operador: 1 })], ['Pausa curta: continua.', false, 1, dia({ operador: 1 }), 1.6, 0.1], ['Outro parafuso.', true, 1, dia({ operador: 1 })], ['Acabou.', false, 0, dia(), 3.2, 2.3]],
+    ['Emendar os pedidos', 'Dez pedidos curtos com pausas pequenas viram um trabalho só. O programa espera um pouco antes de desligar, apostando que vem outro. Quase sempre vem.', 'Seu celular faz isso com a antena: fica ligada uns segundos depois de cada mensagem, caso chegue outra.', 'Com que pausa média entre parafusos vale mais a pena desligar logo?']),
+
+  medio(['forno-lento-aviso', 'Quente por tempo demais', 'O vermelho acende se o calor alto não passar.', 'Abrir a porta do forno solta uma onda de calor, e tudo bem. O problema é quando ela não vai embora.', 'O vermelho acende depois de 2 segundos com a boca do forno acima de 60 °C.'],
+    S('temp', 'fornoFab', 'O calor passou ou ficou?', ['luz', 'toque'], 'Na boca do forno.'),
+    O('vermelho', 'fabVermelho', 'Forno aberto'), espera(acima(60), 2000),
+    [['Fechado: 35 °C.', 35, 0, dia()], ['Abriu para tirar a peça.', 80, 0, dia({ fornoQuente: 1 }), 1.2, 0.1], ['Fechou.', 38, 0, dia()], ['A porta não fechou.', 85, 1, dia({ fornoQuente: 1 }), 3.4, 2.4], ['Fechada.', 36, 0, dia()]],
+    ['Calor foge por três caminhos', 'Pela parede, por contato. Pela porta, com o ar que sai. E pela luz invisível que tudo que é quente solta. Uma porta aberta abre os dois últimos de uma vez.', 'Fornos de pizza têm a boca baixa para prender o ar quente em cima.', 'Quanto custa um minuto de porta aberta? Que medidas você precisaria?']),
+];

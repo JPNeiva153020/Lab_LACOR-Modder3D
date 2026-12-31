@@ -12,6 +12,8 @@ export interface Now {
   fx: (key: Fx, speed?: number, oneWay?: boolean) => number;
   dev: (key: Device, speed?: number) => number;
   has: (key: Fx) => boolean;
+  /** O projeto comanda este aparelho? */
+  uses: (key: Device) => boolean;
   dt: number;
   t: number;
 }
@@ -29,6 +31,39 @@ export interface Stage {
   drops: (count: number, color: string, show: (now: Now) => boolean, line: (seed: V3, t: number) => [V3, V3]) => void;
   puffs: (count: number, color: string, radius: number, level: (now: Now) => number, at: (seed: number, q: number) => V3, opacity?: number, speed?: number) => void;
   person: (shirt: string) => THREE.Group;
+}
+
+/** Ventoinha que gira na velocidade do aparelho. */
+export function fan({ add, each }: Stage, at: V3, device: Device, r: number): void {
+  const hub = add(new THREE.Group());
+  hub.position.set(...at);
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2;
+    arm.add(box([r * 0.42, r, 0.02], [0, r * 0.5, 0], mat('#e9edef', 0.4), 0.008));
+    hub.add(arm);
+  }
+  each(({ dev, dt }) => {
+    const on = dev(device, 5);
+    hub.rotation.z += on * dt * 14;
+    return on > 0.02;
+  });
+}
+
+/** Coluna que sobe e desce com um acontecimento de 0 a 1. at é o centro da base. */
+export function gauge({ add, each }: Stage, at: V3, size: V3, color: string, key: Fx, rest: number): void {
+  const bar = add(box([size[0], 1, size[2]], at, live(color, { emissive: color, emissiveIntensity: 0.25 })));
+  each(({ fx, has }) => {
+    const level = Math.max(0.03, has(key) ? fx(key, 2) : rest) * size[1];
+    bar.scale.y = level;
+    bar.position.y = at[1] + level / 2;
+  });
+}
+
+/** Três luzes de aviso em uma placa. */
+export function trio({ root, led }: Stage, [x, y, z]: V3, devices: [Device, Device, Device]): void {
+  root.add(box([0.52, 0.22, 0.07], [x, y, z], mat('#20262d'), 0.02));
+  (['#37d67a', '#ffc62e', '#ff3b2e'] as const).forEach((color, i) => led(devices[i], [x - 0.15 + i * 0.15, y, z + 0.05], color, 0.055));
 }
 
 /** Monta um cenário: céu, chuva e o que a cena acrescenta. roof diz a altura do telhado em cada ponto. */
@@ -164,6 +199,7 @@ export function buildStage(build: (s: Stage) => void, roof: (x: number, z: numbe
         dt,
         t: ms / 1000,
         has: (key) => state.fx?.[key] !== undefined,
+        uses: (key) => devices[key] !== undefined,
         fx: (key, speed = 3, oneWay = false) => smooth(key, state.fx?.[key] ?? 0, speed, oneWay),
         dev: (key, speed = 6) => smooth(`${key}!`, devices[key] ?? 0, speed),
       };
