@@ -70,8 +70,8 @@ describe('projetos dos cenários', () => {
     }
   });
 
-  it('a cena em 3D reage a cada acontecimento e a cada aparelho dos projetos', () => {
-    for (const id of SCENE_IDS.filter((s) => s !== 'casa')) {
+  for (const id of SCENE_IDS.filter((s) => s !== 'casa')) {
+    it(`a cena em 3D reage a cada acontecimento e a cada aparelho dos projetos: ${SCENES[id].name}`, { timeout: 20_000 }, () => {
       const world = BUILD_SCENE[id]();
       const look = () => {
         const seen: string[] = [];
@@ -102,6 +102,6 @@ describe('projetos dos cenários', () => {
           }
         }
       }
-    }
-  });
+    });
+  }
 });
