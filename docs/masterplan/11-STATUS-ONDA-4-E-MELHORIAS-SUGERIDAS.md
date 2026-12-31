@@ -333,3 +333,12 @@ Ordenado pelo que mais muda o uso em cada grupo.
 
 - `docs/publication/LACOR_AUTHORIZATION_CHECKLIST.md` está em 0 de 6 e diz que não pode haver publicação antes disso, mas o repositório está público. Recomenda-se torná-lo privado até resolver.
 - Titularidade do código e uso da marca precisam estar por escrito antes de vender assinatura.
+
+## Caixa de peças da montagem livre
+
+A separação por kit (SPIKE, EV3, compra à parte) veio dos cartazes oficiais de peças da LEGO Education, lidos em 31/12/2026:
+
+- [SPIKE Prime 45678 e expansão 45680](https://assets.education.lego.com/v3/assets/blt293eea581807678a/blt28cad37f1f002fd3/5f8801b982eaa522ca601c89/le_spike_prime_element_overview.pdf)
+- [EV3 Education 45544](https://assets.education.lego.com/v3/assets/blt293eea581807678a/blt2245ffdcf12b6bf6/5f880486f4c5ce0e93db15c7/36x24in_poster_03_core_set.pdf)
+
+As medidas saem do módulo de 8 mm. Peso sem ficha nem catálogo leva `estimated: true` e aparece com ≈ na tela.

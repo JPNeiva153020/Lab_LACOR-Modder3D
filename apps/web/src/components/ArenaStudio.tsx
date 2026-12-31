@@ -33,6 +33,11 @@ import {
   MOTOR_PRESETS,
   SUMO_RIVALS,
   TILE_TEMPLATES,
+  TILE_TEMPLATE_GROUPS,
+  encodeTiles,
+  roundUp,
+  tileTemplate,
+  type TileTemplateGroup,
   decodeTiles,
   getTrackLayout,
   getTrackStartPose,
@@ -80,6 +85,7 @@ import { VisionPanel } from './VisionPanel.js';
 import { PinScope, SerialPlot } from './SignalPlots.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
+import { ObrScoreSheet } from './ObrScoreSheet.js';
 import { TileEditor } from './TileEditor.js';
 
 type ArenaCameraMode = 'follow' | 'free' | 'top';
@@ -138,6 +144,13 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const [trackLog] = useState(() => new TrackLog());
   const recordLap = useArenaStore((s) => s.recordLap);
   const [editingTrack, setEditingTrack] = useState<'tiles' | 'free' | null>(null);
+  const [judging, setJudging] = useState(false);
+  /** Pista por ladrilhos que veio da coleção, se for uma delas. */
+  const readyTrack = useMemo(() => {
+    const tiles = config.lineTrackTemplate === 'custom' ? config.customTrack?.tiles : undefined;
+    const code = tiles && encodeTiles(tiles);
+    return code ? TILE_TEMPLATES.find((t) => t.code === code) : undefined;
+  }, [config.lineTrackTemplate, config.customTrack]);
   const cadEvalResult = useCadStore((s) => s.evalResult);
   const cadPresetId = useCadStore((s) => s.presetId);
   const cadDocName = useCadStore((s) => s.visualDoc.name);
@@ -820,8 +833,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 <span className="text-ink-2">Pista</span>
                 <select
                   data-testid="arena-track-template"
-                  value={config.lineTrackTemplate ?? 'chicane_s'}
-                  onChange={(e) => updateCfg('lineTrackTemplate', e.target.value as LineTrackTemplateId)}
+                  value={readyTrack ? `obr:${readyTrack.id}` : (config.lineTrackTemplate ?? 'chicane_s')}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    if (id.startsWith('obr:')) {
+                      const tiles = decodeTiles(tileTemplate(id.slice(4)).code)!;
+                      setConfig((prev) => ({ ...prev, customTrack: { points: [], tiles }, lineTrackTemplate: 'custom' }));
+                    } else updateCfg('lineTrackTemplate', id as LineTrackTemplateId);
+                  }}
                   className="w-full h-7 bg-input border border-line rounded px-2 text-ink"
                 >
                   {LINE_ONLY_TRACKS.map((tpl) => (
@@ -829,7 +848,16 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                       {tpl.name}
                     </option>
                   ))}
-                  {config.customTrack && <option value="custom">Minha pista</option>}
+                  {(Object.keys(TILE_TEMPLATE_GROUPS) as TileTemplateGroup[]).map((g) => (
+                    <optgroup key={g} label={TILE_TEMPLATE_GROUPS[g]}>
+                      {TILE_TEMPLATES.filter((t) => t.group === g).map((t) => (
+                        <option key={t.id} value={`obr:${t.id}`}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                  {config.customTrack && !readyTrack && <option value="custom">Minha pista</option>}
                 </select>
               </label>
               <button
@@ -839,6 +867,9 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 className="mt-1 w-full min-h-8 rounded text-[12px] text-accent-ink hover:bg-raised"
               >
                 {config.customTrack ? 'Editar minha pista' : 'Montar pista da OBR por ladrilhos'}
+              </button>
+              <button type="button" data-testid="arena-sheet" onClick={() => setJudging(true)} className="w-full min-h-8 rounded text-[12px] text-accent-ink hover:bg-raised">
+                Súmula do juiz
               </button>
               {(!config.customTrack || !config.customTrack.tiles) && (
                 <button
@@ -1398,7 +1429,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         <div ref={containerRef} className="w-full h-full" />
         {editingTrack === 'tiles' && active && (
           <TileEditor
-            initial={config.customTrack?.tiles ?? decodeTiles(TILE_TEMPLATES[0].code)!}
+            initial={config.customTrack?.tiles ?? decodeTiles(tileTemplate('facil').code)!}
             onClose={() => setEditingTrack(null)}
             onFreeDraw={() => setEditingTrack('free')}
             onApply={(tiles) => {
@@ -1407,6 +1438,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             }}
           />
         )}
+        {judging && active && <ObrScoreSheet board={config.lineTrackTemplate === 'custom' ? (config.customTrack?.tiles ?? null) : null} onClose={() => setJudging(false)} />}
         {editingTrack === 'free' && active && (
           <TrackEditor
             initial={config.customTrack && !config.customTrack.tiles ? config.customTrack : toCustomTrack(config.lineTrackTemplate ?? 'chicane_s')}
@@ -1681,11 +1713,12 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 <div data-testid="obr-score" className="space-y-1">
                   <div className="text-ink">
                     Pontos da OBR: {telemetry.obr.points}
-                    {telemetry.objects.some((o) => o.rescued) && ` × ${rescueMultiplier(telemetry.objects).toFixed(2).replace('.', ',')} = ${Math.round(telemetry.obr.points * rescueMultiplier(telemetry.objects))}`}
+                    {telemetry.objects.some((o) => o.rescued) && ` × ${rescueMultiplier(telemetry.objects).toFixed(2).replace('.', ',')} = ${roundUp(telemetry.obr.points * rescueMultiplier(telemetry.objects))}`}
                   </div>
                   <div className="text-ink-2">
                     Ladrilho {telemetry.obr.step + 1} de {telemetry.obr.steps}
                   </div>
+                  <div className="text-ink-2">Partida e marcadores: {telemetry.obr.tilePoints}</div>
                   {telemetry.obr.failures > 0 && <div className="text-ink-2">Falhas de progresso: {telemetry.obr.failures}</div>}
                   {telemetry.obr.finishWaitSec !== null && <div className="text-warn-ink">Na chegada: fique parado por {Math.ceil(telemetry.obr.finishWaitSec)} s</div>}
                   {telemetry.obr.finished && <div className="text-ok-ink">Prova completa</div>}

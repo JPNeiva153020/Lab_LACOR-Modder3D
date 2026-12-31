@@ -65,7 +65,7 @@ describe('montagem com peças reais', () => {
 
   it('valores fora do possível são trazidos para o que as peças permitem', () => {
     const tight = buildOf({ ...defaultLego('ev3'), build: { wheel: 'w88', axleTrackMm: 60, colorHeightMm: 60 } });
-    expect(tight).toMatchObject({ wheelId: 'w56', trackMm: 108, colorHeightMm: 24 });
+    expect(tight).toMatchObject({ wheelId: 'w88', trackMm: 94, colorHeightMm: 24 });
     expect(LegoSectionSchema.safeParse({ ...defaultLego('spike'), build: { wheel: 'w999' } }).success).toBe(false);
     // Projeto salvo antes dos ajustes continua abrindo
     expect(LegoSectionSchema.parse(defaultLego('spike')).build).toBeUndefined();

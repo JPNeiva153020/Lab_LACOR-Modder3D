@@ -2,13 +2,14 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
-import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, TILE_TEMPLATES, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, type ArenaTelemetry } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, TILE_TEMPLATES, TILE_TEMPLATE_GROUPS, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, roundUp, tileTemplate, type ArenaTelemetry, type TileTemplateGroup } from '@lacor/physics-arena';
 import { LEGO_HUBS, type LegoDevice } from '@lacor/schema';
 import type { PythonStatus } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, trackOf, type LegoProgram, type ProgramId } from '../lego/config.js';
 import { LegoRobot } from '../lego/robot.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
+import { ObrScoreSheet } from './ObrScoreSheet.js';
 import { TileEditor } from './TileEditor.js';
 import { buildArenaStageMesh, buildVictim, poseSeesaws } from '../scene/robotArenaBuilder.js';
 import { mergeStatic } from '../scene/mergeStatic.js';
@@ -53,6 +54,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const config = useLegoStore((s) => s.config);
   const { update, setHub, plug, toggleCamera, loadProgram, recordProgress } = useLegoStore.getState();
   const [tiling, setTiling] = useState(false);
+  const [judging, setJudging] = useState(false);
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
   const { hub, ports, camera, track, mode, code, build } = config;
@@ -456,19 +458,24 @@ export function LegoStudio({ active }: { active: boolean }) {
                   {tpl.name}
                 </option>
               ))}
-              <optgroup label="Por ladrilhos, regras da OBR 2026">
-                {TILE_TEMPLATES.map((t) => (
-                  <option key={t.id} value={t.code}>
-                    {t.name}
-                  </option>
-                ))}
-              </optgroup>
+              {(Object.keys(TILE_TEMPLATE_GROUPS) as TileTemplateGroup[]).map((g) => (
+                <optgroup key={g} label={TILE_TEMPLATE_GROUPS[g]}>
+                  {TILE_TEMPLATES.filter((t) => t.group === g).map((t) => (
+                    <option key={t.id} value={t.code}>
+                      {t.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
               {ownTrack && <option value={ownTrack}>Minha pista da Arena</option>}
               {typeof trackRef !== 'string' && track !== ownTrack && !TILE_TEMPLATES.some((t) => t.code === track) && <option value={track}>Pista do projeto</option>}
             </select>
           </label>
           <button type="button" data-testid="lego-tiles" onClick={() => setTiling(true)} className="w-full min-h-8 rounded text-accent-ink hover:bg-raised">
             Montar pista por ladrilhos
+          </button>
+          <button type="button" data-testid="lego-sheet" onClick={() => setJudging(true)} className="w-full min-h-8 rounded text-accent-ink hover:bg-raised">
+            Súmula do juiz
           </button>
 
           <label className="block space-y-1">
@@ -496,9 +503,10 @@ export function LegoStudio({ active }: { active: boolean }) {
 
       <div className="studio-view relative flex-1 min-w-0 order-2">
         <div ref={containerRef} className="absolute inset-0" />
+        {judging && active && <ObrScoreSheet board={(typeof trackRef !== 'string' && trackRef.tiles) || null} onClose={() => setJudging(false)} />}
         {tiling && active && (
           <TileEditor
-            initial={(typeof trackRef !== 'string' && trackRef.tiles) || decodeTiles(TILE_TEMPLATES[0].code)!}
+            initial={(typeof trackRef !== 'string' && trackRef.tiles) || decodeTiles(tileTemplate('facil').code)!}
             onClose={() => setTiling(false)}
             onApply={(tiles) => {
               update({ track: encodeTiles(tiles) });
@@ -573,7 +581,7 @@ export function LegoStudio({ active }: { active: boolean }) {
               ['Velocidade', `${Math.round(t.speedMs * 1000)} mm/s`],
               ...(t.obr
                 ? [
-                    ['Pontos da OBR', String(t.obr.points)],
+                    ['Pontos da OBR', victims.some((o) => o.rescued) ? `${t.obr.points} × ${rescueMultiplier(victims).toFixed(2).replace('.', ',')} = ${roundUp(t.obr.points * rescueMultiplier(victims))}` : String(t.obr.points)],
                     ['Ladrilho', `${t.obr.step + 1} de ${t.obr.steps}`],
                   ]
                 : []),

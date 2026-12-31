@@ -328,6 +328,8 @@ export function getTrackStartPose(track: TrackRef = 'chicane_s'): {
   return { xMm: from.x, zMm: from.z, yawRad: Math.atan2(from.x - to.x, from.z - to.z) };
 }
 
+/** O mesmo limite que o projeto salvo aceita. */
+export const MAX_TRACK_TEXT = 2000;
 export const MIN_TRACK_POINTS = 4;
 export const MAX_TRACK_POINTS = 40;
 /** Até onde a linha pode ir, para o robô não bater na borda da mesa. */
@@ -343,7 +345,7 @@ export const encodeTrack = ({ points, tiles }: CustomTrack): string =>
   tiles ? encodeTiles(tiles) : points.map((p) => `${Math.round(p.x)},${Math.round(p.z)}${p.sharp ? 'c' : ''}${p.gap ? 'g' : ''}${p.obstacle ? 'o' : ''}${p.green ? 'v' : ''}${p.ramp ? 'r' : ''}`).join(' ');
 
 export function decodeTrack(text: string): CustomTrack | null {
-  if (text.length > 1000) return null;
+  if (text.length > MAX_TRACK_TEXT) return null;
   if (text.trim().startsWith('obr')) {
     const tiles = decodeTiles(text);
     return tiles && { points: [], tiles };

@@ -13,4 +13,7 @@ export * from './sumoFronts.js';
 export * from './sumoDuel.js';
 export * from './sumoMounts.js';
 export * from './trackTiles.js';
+export * from './tileDraw.js';
+export * from './tileTemplates.js';
+export * from './scoreSheet.js';
 export { SEESAW_PIVOT_MM } from './tileBodies.js';

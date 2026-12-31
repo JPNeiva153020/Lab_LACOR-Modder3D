@@ -1,6 +1,9 @@
 import { VICTIM } from '@lacor/physics-arena';
-import type { LegoBuild, LegoDevice, LegoPiece, LegoSection, LegoSlot } from '@lacor/schema';
+import type { LegoBuild, LegoDevice, LegoSection, LegoSlot } from '@lacor/schema';
 import { SLOT_NAME, clampMove, extraSize, overlap } from './freeBuild.js';
+import { CASTER, PIECES, axleGrams, beamGrams } from './pieces.js';
+
+export { CASTER, PIECES, beamGrams };
 
 export type LegoHub = LegoSection['hub'];
 export type WheelId = NonNullable<LegoBuild['wheel']>;
@@ -48,17 +51,23 @@ export const MOTORS: Record<LegoHub, Record<MotorSize, MotorSpec>> = {
   },
 };
 
-export const WHEELS: Record<LegoHub, Partial<Record<WheelId, WheelSpec>>> = {
-  spike: {
-    w56: { name: '56 × 14 mm', diameter: 56, width: 14, grams: 14.3 },
-    w88: { name: '88 × 14 mm', diameter: 88, width: 14, grams: 27.2 },
-  },
-  ev3: {
-    w43: { name: '43,2 × 22 mm', diameter: 43.2, width: 22, grams: 17.5 },
-    w56: { name: '56 × 28 mm', diameter: 56, width: 28, grams: 23 },
-    w69: { name: '68,8 × 36 mm', diameter: 68.8, width: 36, grams: 39 },
-  },
+// O eixo em cruz é o mesmo nos dois kits: as equipes misturam as rodas
+const SPIKE_WHEELS = {
+  w56: { name: '56 × 14 mm', diameter: 56, width: 14, grams: 14.3 },
+  w88: { name: '88 × 14 mm', diameter: 88, width: 14, grams: 27.2 },
 };
+const EV3_WHEELS = {
+  w43: { name: '43,2 × 22 mm', diameter: 43.2, width: 22, grams: 17.5 },
+  w56: { name: '56 × 28 mm', diameter: 56, width: 28, grams: 23 },
+  w69: { name: '68,8 × 36 mm', diameter: 68.8, width: 36, grams: 39 },
+};
+const from = (kit: string, wheel: WheelSpec): WheelSpec => ({ ...wheel, name: `${wheel.name}, do ${kit}` });
+export const WHEELS: Record<LegoHub, Partial<Record<WheelId, WheelSpec>>> = {
+  spike: { ...SPIKE_WHEELS, w43: from('EV3', EV3_WHEELS.w43), w69: from('EV3', EV3_WHEELS.w69) },
+  ev3: { ...EV3_WHEELS, w88: from('SPIKE', SPIKE_WHEELS.w88) },
+};
+/** Pneu fino do SPIKE ou pneu largo do EV3. */
+export const isSpikeWheel = (hub: LegoHub, id: WheelId): boolean => id === 'w88' || (id === 'w56' && hub === 'spike');
 
 export const HUB_PARTS: Record<LegoHub, { hub: PartSpec; battery: PartSpec }> = {
   spike: {
@@ -71,55 +80,15 @@ export const HUB_PARTS: Record<LegoHub, { hub: PartSpec; battery: PartSpec }> = 
     battery: { name: 'Bateria', size: [68.8, 29, 88.8], grams: 131.3 },
   },
 };
-export const CASTER: PartSpec = { name: 'Esfera de apoio', size: [24, 26, 24], grams: 27.8 };
 /** Medidas da OpenMV Cam H7 Plus, uma câmera programável em Python que cabe em robôs deste tamanho. */
 export const CAMERA_PART: PartSpec = { name: 'Câmera (OpenMV H7 Plus)', size: [36, 45, 29], grams: 17 };
 
-/** Peso de uma viga pelo número de furos: catálogo BrickLink, com os tamanhos intermediários interpolados. */
-const BEAM_GRAMS = [[2, 0.4], [3, 0.7], [5, 1.25], [7, 1.74], [9, 2.59], [11, 2.8], [13, 3.3], [15, 4]] as const;
-export function beamGrams(holes: number): number {
-  // Acima de 15 furos não existe peça única: são duas emendadas
-  if (holes > 15) return beamGrams(15) + beamGrams(Math.max(2, holes - 15));
-  const i = Math.max(1, BEAM_GRAMS.findIndex(([h]) => h >= holes));
-  const [[h0, g0], [h1, g1]] = [BEAM_GRAMS[i - 1], BEAM_GRAMS[i]];
-  return g0 + ((g1 - g0) * (Math.max(2, holes) - h0)) / (h1 - h0);
-}
 const PIN_GRAMS = 0.2;
 /** Cada viga é presa por dois pinos em cada ponta. */
 const PINS_PER_BEAM = 4;
 const beamsGrams = (holes: number[]) => holes.reduce((sum, h) => sum + beamGrams(h) + PINS_PER_BEAM * PIN_GRAMS, 0);
-/** Eixo em cruz: 1,3 g nos 9 módulos (72 mm). */
-const axleGrams = (mm: number) => (mm / 8) * 0.145;
 /** Cabos avulsos do EV3. No SPIKE o cabo faz parte do motor e do sensor. */
 const cableGrams = (mm: number) => (mm <= 200 ? 5.5 : mm <= 350 ? 10 : 13);
-
-const beamPiece = (holes: number): PartSpec => ({ name: `Viga de ${holes} furos`, size: [8, 8, holes * 8], grams: beamGrams(holes) + 2 * PIN_GRAMS });
-/** Peças da montagem livre, deitadas e apontadas para a frente. As vigas já contam dois pinos. */
-export const PIECES: Record<LegoPiece, PartSpec> = {
-  beam3: beamPiece(3),
-  beam5: beamPiece(5),
-  beam7: beamPiece(7),
-  beam9: beamPiece(9),
-  beam11: beamPiece(11),
-  beam13: beamPiece(13),
-  beam15: beamPiece(15),
-  axle8: { name: 'Eixo de 8 módulos', size: [4.8, 4.8, 64], grams: axleGrams(64) },
-  panel: { name: 'Placa de 5 × 11 módulos', size: [40, 8, 88], grams: 8, estimated: true },
-  weight50: { name: 'Contrapeso de aço de 50 g', size: [24, 12, 24], grams: 50 },
-  caster: CASTER,
-  axle4: { name: 'Eixo de 4 módulos', size: [4.8, 4.8, 32], grams: axleGrams(32) },
-  axle12: { name: 'Eixo de 12 módulos', size: [4.8, 4.8, 96], grams: axleGrams(96) },
-  // Sem ficha do fabricante: peso pela quantidade de furos de uma viga reta
-  beamL: { name: 'Viga em L de 3 × 5 furos', size: [24, 8, 40], grams: beamGrams(7) + 2 * PIN_GRAMS, estimated: true },
-  beamT: { name: 'Viga em T de 3 × 3 furos', size: [24, 8, 24], grams: beamGrams(5) + 2 * PIN_GRAMS, estimated: true },
-  frame7: { name: 'Quadro de 5 × 7 furos', size: [40, 8, 56], grams: 2 * beamGrams(7) + 2 * beamGrams(3) + 4 * PIN_GRAMS, estimated: true },
-  frame11: { name: 'Quadro de 5 × 11 furos', size: [40, 8, 88], grams: 2 * beamGrams(11) + 2 * beamGrams(3) + 4 * PIN_GRAMS, estimated: true },
-  gear24: { name: 'Engrenagem de 24 dentes', size: [8, 26, 26], grams: 1.9, estimated: true },
-  gear40: { name: 'Engrenagem de 40 dentes', size: [8, 42, 42], grams: 3.6, estimated: true },
-  pulley: { name: 'Roda livre de 24 mm', size: [8, 24, 24], grams: 2.5, estimated: true },
-  panel7: { name: 'Placa de 3 × 7 módulos', size: [24, 8, 56], grams: 3.5, estimated: true },
-  weight100: { name: 'Contrapeso de aço de 100 g', size: [24, 24, 24], grams: 100 },
-};
 
 /** Braço de vigas. O comprimento cresce com a altura do motor, para sempre alcançar o chão à frente. */
 const armPart = (reach: number): PartSpec => {
