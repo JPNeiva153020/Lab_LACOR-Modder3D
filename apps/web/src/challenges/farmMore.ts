@@ -1,0 +1,198 @@
+import { abaixo, acima, chuva, dia, nao, noite, saida as O, sensor as S, sim, writer } from './recipes.js';
+
+const { inicial } = writer('fazenda');
+
+/** Fazenda, nível inicial. */
+export const FARM_START = [
+  inicial(['leite-quente', 'Leite que não pode esquentar', 'Uma luz vermelha acende quando o leite passa de 8 °C.', 'O caminhão só leva leite gelado. Semana passada o resfriador parou de madrugada e joguei fora trezentos litros.', 'O LED vermelho acende com o leite acima de 8 °C e apaga quando ele volta a gelar.'],
+    S('temp', 'tanque', 'Como saber se o leite ainda está gelado?', ['agua', 'som'], 'Encostado no leite, ele mede o próprio leite, e não o ar do lado de fora.'),
+    O('vermelho', 'fazVermelho', 'Aviso do leite'), acima(8),
+    [['Leite a 4 °C.', 4, dia()], ['Sol forte lá fora, leite a 6 °C.', 6, dia()], ['O resfriador parou: 14 °C.', 14, noite({ leiteQuente: 1 })], ['Voltou a gelar: 5 °C.', 5, noite()]],
+    ['O frio é o que segura as bactérias', 'O leite sai da vaca a 37 °C, a temperatura preferida das bactérias. Gelado, elas quase param. O sensor não vê bactéria nenhuma, mas vigia a condição que as deixa crescer.', 'No Brasil, o leite cru precisa ficar guardado a no máximo 4 °C na fazenda, em tanques com termômetro.', 'Baixe o limite para 5 °C. O aviso dá mais tempo de agir ou passa a incomodar à toa?']),
+
+  inicial(['tanque-transborda', 'Tanque quase transbordando', 'O alarme toca antes de o leite derramar.', 'Ligo a ordenha e vou cuidar dos bezerros. Quando volto, tem leite escorrendo até a estrada.', 'O alarme toca com o tanque acima de 90% e para quando ele é esvaziado.'],
+    S('agua', 'tanque', 'Como medir até onde o leite subiu?', ['solo', 'temp'], 'De pé dentro do tanque, ele mede a altura de qualquer líquido.'),
+    O('buzzer', 'sirene', 'Alarme do leite'), acima(90),
+    [['Tanque pela metade.', 50, dia({ leite: 0.5 })], ['Subindo: 80%.', 80, dia({ leite: 0.8 })], ['Quase na borda: 97%.', 97, dia({ leite: 0.97 })], ['O caminhão levou o leite.', 10, dia({ leite: 0.1 })]],
+    ['Avisar antes da borda, e não nela', 'Se o alarme tocar com 100%, já derramou. A distância entre o limite e a borda é o tempo que você tem para chegar. Quanto mais rápido enche, mais folga é preciso.', 'Postos de combustível têm um sensor parecido no tanque do subsolo, que corta a bomba antes do fim.', 'Se o tanque enche 10% por minuto e você está a três minutos dali, qual deve ser o limite?']),
+
+  inicial(['torre-vazia', 'Torre ficando sem água', 'Uma luz amarela avisa que a caixa da fazenda está no fim.', 'A caixa alimenta o cocho, a estufa e a casa. Quando ela seca, seca tudo junto.', 'O LED amarelo acende com a caixa abaixo de 20% e apaga quando ela enche.'],
+    S('agua', 'torre', 'Como ver a água lá em cima sem subir?', ['luz', 'vibra'], 'Dentro da caixa ele mede o nível, e o fio traz o número para baixo.'),
+    O('amarelo', 'fazAmarelo', 'Aviso da caixa'), abaixo(20),
+    [['Caixa com 75%.', 75, dia({ caixaFaz: 0.75 })], ['Depois da rega: 35%.', 35, dia({ caixaFaz: 0.35 })], ['Quase seca: 8%.', 8, dia({ caixaFaz: 0.08 })], ['A bomba encheu tudo.', 90, dia({ caixaFaz: 0.9 })]],
+    ['Levar o número até quem precisa dele', 'A água está no alto e você está embaixo. O sensor transforma o nível em tensão, e a tensão desce por um fio. É a base de todo painel: medir longe e mostrar perto.', 'Companhias de água acompanham dezenas de reservatórios em uma tela só, sem mandar ninguém subir.', 'Mude o limite para 40% e veja se o aviso aparece depois da rega.']),
+
+  inicial(['porteira-aberta', 'Porteira mal fechada', 'O alarme toca se a porteira do curral se abre.', 'Meu sobrinho passou e não travou a porteira. Achei as vacas na estrada, a dois quilômetros daqui.', 'O alarme toca enquanto a porteira não está encostada no batente.'],
+    S('ima', 'porteira', 'Como saber se a porteira encostou de verdade?', ['presenca', 'luz'], 'O ímã vai na porteira e o sensor no batente. Só há sinal quando os dois se encontram.'),
+    O('buzzer', 'sirene', 'Alarme da porteira'), nao(),
+    [['Porteira fechada.', true, dia()], ['Alguém passa e deixa aberta.', false, dia({ vaqueiro: 1 })], ['Uma vaca já percebeu.', false, dia({ gado: 1 })], ['Você fecha a porteira.', true, dia()]],
+    ['Desconfie do fio cortado', 'Aqui o normal é ter sinal, e o alarme nasce da falta dele. Se alguém arrancar o fio, o sinal some e o alarme toca também. É mais seguro do que esperar um sinal de perigo que talvez nunca chegue.', 'Alarmes de casa e portas de elevador usam essa mesma lógica: na dúvida, considere aberto.', 'Solte o fio do sensor com a porteira fechada. O que acontece?']),
+
+  inicial(['ovos-frios', 'Ovos passando frio', 'A lâmpada da chocadeira acende quando a temperatura cai.', 'Pus vinte ovos para chocar e só nasceram quatro. À noite a caixa esfriava e eu nem desconfiava.', 'A lâmpada acende com menos de 37 °C e apaga a partir daí.'],
+    S('temp', 'chocadeira', 'Como saber se os ovos estão aquecidos?', ['luz', 'ar'], 'Dentro da caixa ele sente o mesmo calor que os ovos sentem.'),
+    O('branco', 'lampadaChoca', 'Lâmpada da chocadeira'), abaixo(37),
+    [['Ovos a 38 °C.', 38, dia()], ['A noite esfria a caixa: 34 °C.', 34, noite()], ['Mais fria ainda: 31 °C.', 31, noite()], ['Aqueceu de novo: 38 °C.', 38, noite()]],
+    ['Uma lâmpada também aquece', 'Lâmpadas antigas gastam quase toda a energia em calor. O que é defeito para iluminar vira qualidade aqui. O programa só decide a hora de ligar.', 'Chocadeiras de verdade ficam perto de 37,7 °C por 21 dias, o mesmo calor da galinha deitada sobre os ovos.', 'Com um só limite, a lâmpada pode piscar perto de 37 °C. Como você evitaria isso?']),
+
+  inicial(['geada', 'Geada chegando', 'O alarme acorda você quando o ar chega perto de zero.', 'A geada queima o milho em uma noite. Se eu acordar a tempo, consigo ligar a rega e salvar.', 'O alarme toca com o ar abaixo de 3 °C.'],
+    S('temp', 'estacao', 'Onde medir o frio que ameaça a roça?', ['chuva', 'som'], 'No mastro, a céu aberto, ele sente o ar que passa pela plantação.'),
+    O('buzzer', 'sirene', 'Alarme de geada'), abaixo(3),
+    [['Noite fresca: 14 °C.', 14, noite()], ['Esfriando: 7 °C.', 7, noite()], ['Madrugada: 1 °C.', 1, noite({ geada: 1 })], ['O sol volta: 9 °C.', 9, dia()]],
+    ['Um limite acima do desastre', 'A geada se forma perto de 0 °C, mas o alarme toca a 3 °C. Esses três graus são o tempo de levantar, vestir a bota e abrir a água.', 'Produtores de café e uva acompanham estações que mandam mensagem quando a temperatura se aproxima de zero.', 'Olhe a previsão da sua cidade. Com este limite, quantas vezes o alarme tocaria nesta semana?']),
+
+  inicial(['milho-sede', 'Milho com sede', 'Uma luz mostra que a terra do milharal secou.', 'Por cima a terra parece seca todo dia. Eu regava sem precisar, e a conta da bomba não parava de subir.', 'O LED amarelo acende com a terra abaixo de 30% de umidade.'],
+    S('solo', 'milharal', 'O que diz se as raízes têm água?', ['chuva', 'temp'], 'Enterrado, ele mede onde a raiz bebe, e não a poeira de cima.'),
+    O('amarelo', 'fazAmarelo', 'Hora de regar'), abaixo(30),
+    [['Terra úmida: 65%.', 65, dia()], ['Dois dias de sol: 42%.', 42, dia()], ['Terra seca: 15%.', 15, dia({ milhoSeco: 1 })], ['Choveu: 70%.', 70, chuva()]],
+    ['A superfície engana', 'O sol seca os primeiros centímetros em poucas horas, mas a água continua embaixo. Medir no lugar certo evita regar à toa e também evita esquecer de regar.', 'Fazendas irrigadas enterram sensores em várias profundidades para saber até onde a água desceu.', 'Neste sensor, terra seca dá número maior. Imprima a leitura e confirme.']),
+
+  inicial(['trator-tombou', 'Trator tombou', 'O alarme toca se o trator se inclina demais.', 'Meu avô trabalha sozinho no morro. Se o trator virar, ninguém fica sabendo até a hora do jantar.', 'O alarme toca enquanto o trator está tombado.'],
+    S('inclina', 'trator', 'Como perceber que o trator virou?', ['vibra', 'presenca'], 'Preso ao capô, ele se inclina junto. O motor pode tremer à vontade que ele não confunde.'),
+    O('buzzer', 'sirene', 'Pedido de socorro'), sim(),
+    [['Trator no plano.', false, dia()], ['Trabalhando.', false, dia({ fumacaTrator: 0.6 })], ['Ele tombou no barranco!', true, dia({ tombaTrator: 1 })], ['De pé outra vez.', false, dia()]],
+    ['Um contato que obedece à gravidade', 'Dentro da peça há uma bolinha de metal. De pé, ela encosta em dois contatos e fecha o circuito. Inclinada, ela rola e o circuito abre. Sem conta nenhuma, só gravidade.', 'O capotamento é a principal causa de morte com tratores. Por isso existem o arco de proteção e o cinto.', 'O sensor avisa depois. O que poderia avisar antes, ainda subindo o morro?']),
+
+  inicial(['trator-quente', 'Motor do trator fervendo', 'Uma luz acende quando o motor passa de 95 °C.', 'O ponteiro do painel quebrou faz tempo. Rodei com o motor fervendo e fundi o cabeçote.', 'O LED vermelho acende com o motor acima de 95 °C.'],
+    S('temp', 'trator', 'Como saber que o motor passou do ponto?', ['gas', 'som'], 'Preso ao capô, ele recebe o calor do motor pelo metal.'),
+    O('vermelho', 'fazVermelho', 'Pare o trator'), acima(95),
+    [['Motor frio: 30 °C.', 30, dia()], ['Trabalhando: 88 °C.', 88, dia({ fumacaTrator: 0.4 })], ['Radiador entupido: 108 °C.', 108, dia({ fumacaTrator: 1 })], ['Motor parado e esfriando: 60 °C.', 60, dia()]],
+    ['Quente não é defeito, quente demais é', 'Um motor trabalha bem perto de 90 °C. O perigo começa pouco acima, quando a água ferve e para de levar o calor embora. O limite separa o calor normal do perigoso.', 'Todo carro tem esse sensor. É ele que acende a luz do termômetro no painel.', 'Troque a luz pelo alarme sonoro. Com o barulho do trator, qual dos dois você perceberia?']),
+
+  inicial(['cerca-empurrada', 'Alguém força a cerca', 'Uma luz avisa quando o arame balança.', 'Os bois coçam as costas na cerca até o mourão cair. Só descubro quando falta bicho.', 'O LED amarelo acende enquanto a cerca treme.'],
+    S('vibra', 'cerca', 'Como sentir um empurrão no arame?', ['luz', 'temp'], 'O arame leva o tremor por metros. Preso nele, o sensor sente até o que acontece longe.'),
+    O('amarelo', 'fazAmarelo', 'Olhe a cerca'), sim(),
+    [['Cerca parada.', false, dia()], ['Um boi se coça nela.', true, dia({ cercaCaida: 0.4 })], ['Ele empurra com força.', true, dia({ cercaCaida: 1 })], ['Você conserta o arame.', false, dia()]],
+    ['O arame como mensageiro', 'Uma pancada em um ponto do arame anda por ele como onda. O sensor não precisa estar onde o boi está, e um só cuida de um bom pedaço da cerca.', 'Presídios e aeroportos têm cercas com um cabo que sente tremores e diz em que trecho alguém tentou subir.', 'O vento também balança a cerca. Como você separaria o vento do boi?']),
+
+  inicial(['luz-celeiro', 'Celeiro que acende sozinho', 'A luz acende quando alguém chega à porta.', 'Chego com um saco de ração em cada braço e preciso achar o interruptor com o cotovelo.', 'A luz do celeiro fica acesa enquanto há alguém se mexendo na porta.'],
+    S('presenca', 'celeiro', 'Como a luz sabe que você chegou?', ['toque', 'dial'], 'Do alto da porta ele sente o calor de quem se aproxima, mesmo com as mãos ocupadas.'),
+    O('branco', 'luzCeleiro', 'Luz do celeiro'), sim(),
+    [['Celeiro vazio.', false, noite()], ['Você chega com a ração.', true, noite({ vaqueiro: 1 })], ['Você vai embora.', false, noite()]],
+    ['Mãos livres', 'Um interruptor pede uma ação. Um sensor de presença usa o que você já estava fazendo: chegar. O melhor controle às vezes é o que ninguém percebe.', 'Corredores de prédios economizam muita energia assim: a luz só existe onde há gente.', 'Fique parado na frente do sensor. A luz apaga? O que isso diz sobre como ele enxerga?']),
+
+  inicial(['fumaca-palha', 'Fumaça na palha', 'O alarme toca com o primeiro sinal de fumaça no celeiro.', 'Palha úmida esquenta sozinha e pega fogo. Aconteceu com o vizinho, e em vinte minutos não sobrou nada.', 'O alarme toca com mais de 30% de fumaça no ar.'],
+    S('gas', 'celeiro', 'O que aparece antes da chama?', ['luz', 'fogo'], 'A fumaça sobe e chega ao alto da porta antes de haver fogo para ver.'),
+    O('buzzer', 'sirene', 'Alarme de incêndio'), acima(30),
+    [['Ar limpo: 4%.', 4, dia()], ['Poeira da ração: 15%.', 15, dia({ vaqueiro: 1 })], ['A palha começa a queimar: 65%.', 65, dia({ fogoPalha: 1 })], ['Você apagou a tempo.', 6, dia()]],
+    ['A fumaça chega primeiro', 'A palha empilhada úmida fermenta e esquenta por dentro. Antes da chama vem a fumaça, às vezes por horas. O sensor de chama só veria o fogo já aceso e de frente para ele.', 'Fazendas medem a temperatura do meio dos fardos com uma haste comprida depois da colheita.', 'Onde mais no celeiro você colocaria um segundo sensor?']),
+
+  inicial(['peixes-raso', 'Peixes no raso', 'Uma luz avisa que o tanque dos peixes está baixando.', 'Um tatu furou a borda do tanque. De manhã os peixes estavam pulando na lama.', 'O LED vermelho acende com o tanque abaixo de 50%.'],
+    S('agua', 'lago', 'Como notar que a água está indo embora?', ['temp', 'inclina'], 'Mergulhado na beira, ele acompanha a altura da água.'),
+    O('vermelho', 'fazVermelho', 'Tanque baixando'), abaixo(50),
+    [['Tanque com 85%.', 85, dia({ lago: 0.85 })], ['Um dia quente: 65%.', 65, dia({ lago: 0.65 })], ['Vazando: 25%.', 25, dia({ lago: 0.25 })], ['Furo tapado e tanque cheio.', 90, dia({ lago: 0.9 })]],
+    ['Perder água é normal, até certo ponto', 'Todo tanque perde água por evaporação. O programa não precisa saber o motivo. Ele só precisa saber quanto os peixes aguentam.', 'Criadouros medem também o oxigênio da água, que acaba em poucas horas se a bomba de ar parar.', 'Anote de quanto em quanto o nível cai em um dia normal. Que limite separa o sol do furo?']),
+
+  inicial(['racao-acabando', 'Ração no fim', 'Uma luz mostra que o depósito está quase vazio.', 'Descobri domingo à noite que a ração tinha acabado. A loja só abria na segunda.', 'O LED amarelo acende quando a ração está a mais de 50 cm da tampa.'],
+    S('distancia', 'comedouro', 'Como medir a ração sem abrir a tampa?', ['agua', 'corrente'], 'Olhando de cima, ele mede o vazio. Quanto menos ração, mais longe ela está.'),
+    O('amarelo', 'fazAmarelo', 'Comprar ração'), acima(50),
+    [['Depósito cheio: 15 cm.', 15, dia({ racao: 0.9 })], ['Pela metade: 35 cm.', 35, dia({ racao: 0.5 })], ['No fundo: 70 cm.', 70, dia({ racao: 0.08 })], ['Chegou ração nova.', 15, dia({ racao: 0.9 })]],
+    ['Medir o que falta para saber o que tem', 'O sensor não vê a ração, vê o espaço acima dela. Medida grande quer dizer pouca ração. Trocar um pelo outro é um erro comum, e a leitura impressa mostra na hora.', 'Fábricas de ração usam radar no teto dos silos, porque a poeira atrapalha a luz.', 'Converta a distância em porcentagem com map e imprima.']),
+
+  inicial(['colmeia-quente', 'Colmeia com calor', 'Uma luz avisa que as abelhas não estão dando conta do calor.', 'Em um janeiro muito quente a cera derreteu. Perdi a colmeia inteira.', 'O LED vermelho acende com a colmeia acima de 36 °C.'],
+    S('temp', 'colmeia', 'Onde medir o calor que derrete a cera?', ['chuva', 'dial'], 'Entre os favos ele mede o ninho, que as abelhas tentam manter sempre igual.'),
+    O('vermelho', 'fazVermelho', 'Dê sombra à colmeia'), acima(36),
+    [['Ninho a 34 °C.', 34, dia({ abelhas: 0.5 })], ['Dia quente, mas elas ventilam: 35 °C.', 35, dia({ abelhas: 0.8 })], ['Quente demais: 41 °C.', 41, dia({ abelhas: 1 })], ['Na sombra: 34 °C.', 34, dia({ abelhas: 0.5 })]],
+    ['As abelhas já têm um termostato', 'Elas mantêm o ninho perto de 35 °C. No calor, trazem água e batem as asas na entrada. No frio, se juntam e tremem. O sensor mostra quando nem isso basta.', 'Apicultores usam colmeias com termômetro e balança para cuidar delas sem abrir a caixa.', 'Se a temperatura do ninho cair para 20 °C, o que isso pode querer dizer?']),
+
+  inicial(['enxame-agitado', 'Zumbido diferente', 'Uma luz avisa quando a colmeia fica agitada.', 'Dias antes de ir embora, o enxame canta mais alto. Se eu souber, preparo uma caixa nova.', 'O LED amarelo acende com o zumbido acima de 70%.'],
+    S('som', 'colmeia', 'Como perceber a agitação sem abrir a caixa?', ['luz', 'solo'], 'Dentro da caixa, o zumbido é o que mais muda quando elas se preparam para sair.'),
+    O('amarelo', 'fazAmarelo', 'Enxame agitado'), acima(70),
+    [['Zumbido calmo: 30%.', 30, dia({ abelhas: 0.3 })], ['Manhã de trabalho: 55%.', 55, dia({ abelhas: 0.6 })], ['O enxame se prepara: 88%.', 88, dia({ abelhas: 1 })], ['Caixa nova, calma de novo.', 30, dia({ abelhas: 0.3 })]],
+    ['O som como sintoma', 'Um médico escuta o pulmão sem abrir o peito. Aqui é igual: o volume do zumbido conta o que acontece lá dentro. O sensor mede só a força do som, e não o tom.', 'Pesquisadores gravam colmeias e treinam programas para reconhecer o canto da rainha.', 'Imprima a leitura enquanto fala perto do sensor. A sua voz passaria do limite?']),
+
+  inicial(['estufa-escura', 'Luz para as mudas', 'A luz de cultivo acende nos dias escuros.', 'Uma semana nublada e as mudas esticam, finas e fracas, procurando sol.', 'A luz de cultivo acende com menos de 25% de claridade na estufa.'],
+    S('luz', 'estufaDentro', 'Como saber se há sol suficiente?', ['temp', 'ar'], 'Entre as mudas ele recebe a mesma luz que as folhas.'),
+    O('branco', 'luzCultivo', 'Luz de cultivo'), abaixo(25),
+    [['Sol na estufa: 80%.', 80, dia()], ['Nuvens leves: 45%.', 45, dia()], ['Tempestade: 12%.', 12, chuva()], ['O sol volta.', 75, dia()]],
+    ['Planta come luz', 'A folha usa a luz para montar açúcar com água e ar. Com pouca luz, ela gasta a energia crescendo para cima, atrás de mais. A lâmpada devolve o que a nuvem tirou.', 'Hortas dentro de prédios usam LEDs roxos: a planta aproveita mais o vermelho e o azul.', 'À noite a luz também acende. Isso é bom para a planta e para a conta de energia?']),
+
+  inicial(['mudas-secas', 'Névoa nas mudas', 'A névoa liga quando a terra das mudas seca.', 'Muda pequena não aguenta uma tarde sem água. E regador forte arranca todas da terra.', 'A névoa liga com a terra abaixo de 40% e desliga quando ela molha.'],
+    S('solo', 'canteiro', 'O que mostra que a muda precisa de água?', ['luz', 'gas'], 'Enterrado no canteiro, ele mede os poucos centímetros onde ficam as raízes novas.'),
+    O('rele', 'nevoaEstufa', 'Bomba da névoa'), abaixo(40),
+    [['Terra úmida: 70%.', 70, dia()], ['Manhã de sol: 50%.', 50, dia()], ['Tarde quente: 22%.', 22, dia({ mudaSeca: 1 })], ['Molhou: 75%.', 75, dia()]],
+    ['O relé separa dois mundos', 'A placa trabalha com 5 volts e pouca corrente. A bomba pede muito mais. O relé é uma chave que a placa aperta: um lado comanda, o outro aguenta a força.', 'A névoa também enraíza estacas de flores, que ainda não têm raiz para beber.', 'Este relé liga com LOW. O que acontece com a bomba no instante em que a placa inicia?']),
+
+  inicial(['estufa-abafada', 'Estufa abafada', 'O ventilador liga quando o ar passa de 35 °C.', 'O plástico deixa o sol entrar e não deixa o calor sair. Ao meio-dia ninguém aguenta lá dentro, nem o tomate.', 'O ventilador liga acima de 35 °C e desliga abaixo disso.'],
+    S('temp', 'estufaDentro', 'Onde o calor está preso?', ['luz', 'solo'], 'Dentro da estufa o ar fica muito mais quente do que no pasto.'),
+    O('vento', 'ventEstufa', 'Ventilador da estufa'), acima(35),
+    [['Manhã: 24 °C.', 24, dia({ calor: 0.1 })], ['Dez horas: 31 °C.', 31, dia({ calor: 0.4 })], ['Meio-dia: 42 °C.', 42, dia({ calor: 1 })], ['Fim de tarde: 27 °C.', 27, dia({ calor: 0.1 })]],
+    ['Por que a estufa esquenta', 'A luz atravessa o plástico e aquece a terra. O ar quente quer subir e ir embora, mas o teto segura. O ventilador faz o que o vento faria do lado de fora.', 'O mesmo acontece com um carro fechado no sol. Por isso ninguém deve ficar esperando dentro dele.', 'Ponha o termômetro no mastro do tempo. Por que o projeto para de funcionar?']),
+
+  inicial(['estufa-fria', 'Noite fria na estufa', 'O aquecedor liga quando a estufa esfria demais.', 'O tomate para de crescer com menos de 12 graus. Uma noite ruim atrasa a colheita em uma semana.', 'O aquecedor liga abaixo de 12 °C e desliga acima.'],
+    S('temp', 'estufaDentro', 'Como saber se as plantas estão com frio?', ['som', 'agua'], 'No meio das mudas ele sente o ar que elas sentem.'),
+    O('rele', 'aquecedorEstufa', 'Aquecedor'), abaixo(12),
+    [['Tarde: 23 °C.', 23, dia()], ['Anoitece: 16 °C.', 16, noite()], ['Madrugada: 8 °C.', 8, noite()], ['Aquecida: 15 °C.', 15, noite()]],
+    ['Dois inimigos, um termômetro', 'O mesmo sensor pode cuidar do calor e do frio: só muda o lado da comparação. Trocar > por < transforma um projeto no outro.', 'Produtores de flores calculam se o aquecimento custa menos do que a colheita perdida.', 'Junte este projeto com o do ventilador em um código só.']),
+
+  inicial(['feno-chuva', 'Chuva no feno', 'O alarme toca com as primeiras gotas.', 'O feno leva três dias para secar no pasto. Uma chuva de dez minutos estraga tudo se eu não cobrir.', 'O alarme toca com mais de 25% da placa molhada.'],
+    S('chuva', 'estacao', 'Onde a primeira gota cai?', ['agua', 'temp'], 'No alto do mastro, sem telhado por cima, ele pega a primeira gota.'),
+    O('buzzer', 'sirene', 'Cubra o feno'), acima(25),
+    [['Céu limpo.', 0, dia()], ['Orvalho na placa: 12%.', 12, dia()], ['Começa a chover: 60%.', 60, chuva({ vaqueiro: 1 })], ['Passou e secou.', 3, dia()]],
+    ['Deixe o orvalho passar', 'De manhã a placa amanhece úmida sem ter chovido. O limite de 25% perdoa essa umidade. Sem ele, o alarme tocaria todo dia, e você aprenderia a ignorá-lo.', 'Um alarme que mente muito deixa de ser ouvido. Hospitais estudam isso e chamam de fadiga de alarme.', 'Diminua o limite para 5%. Em que momento ele toca à toa?']),
+
+  inicial(['ventania-pulveriza', 'Vento demais para pulverizar', 'Uma luz manda parar quando o vento balança o mastro.', 'Passei o produto em um dia de vento e ele foi parar na horta do vizinho.', 'O LED vermelho acende enquanto o vento faz o mastro tremer.'],
+    S('vibra', 'estacao', 'Como sentir o vento forte?', ['temp', 'luz'], 'Vento fraco só gira as conchas. O forte faz o mastro inteiro tremer.'),
+    O('vermelho', 'fazVermelho', 'Não pulverize'), sim(),
+    [['Ar parado.', false, dia()], ['Brisa leve.', false, dia({ vento: 0.2 })], ['Ventania!', true, dia({ vento: 1 })], ['O vento acalma.', false, dia({ vento: 0.1 })]],
+    ['Medir por um efeito', 'Não há peça de vento neste projeto. Há um tremor que só existe quando venta muito. Medir o efeito no lugar da causa é um truque comum e barato.', 'A regra geral é não pulverizar com vento acima de 10 km/h, que já balança as folhas finas.', 'O que mais poderia fazer o mastro tremer e enganar o sensor?']),
+
+  inicial(['luz-poleiro', 'Luz do poleiro', 'Uma luz fraca acende no galinheiro ao anoitecer.', 'As galinhas brigam no escuro procurando o poleiro. Uma luz pequena já resolve.', 'A luz do galinheiro acende com menos de 20% de claridade no pasto.'],
+    S('luz', 'mourao', 'Onde medir o anoitecer?', ['presenca', 'som'], 'No meio do pasto não há lâmpada por perto. No galinheiro, a própria luz enganaria o sensor.'),
+    O('branco', 'luzGalinheiro', 'Luz do galinheiro'), abaixo(20),
+    [['Tarde clara: 80%.', 80, dia({ galinhas: 0 })], ['O sol baixa: 35%.', 35, dia({ galinhas: 1 })], ['Anoitece: 8%.', 8, noite({ galinhas: 3 })], ['Amanhece.', 70, dia({ galinhas: 0 })]],
+    ['O sensor que se enganava com a própria luz', 'Se o sensor ficasse ao lado da lâmpada, ela acenderia, ele veria claridade e mandaria apagar. Escureceria, e tudo recomeçaria: um pisca-pisca sem fim. Longe dela, isso não acontece.', 'Postes de rua têm o sensor virado para cima, de costas para a lâmpada, pelo mesmo motivo.', 'Aponte a luz para o sensor na bancada e veja o pisca-pisca.']),
+
+  inicial(['ovo-novo', 'Ovo novo no cesto', 'Uma luz pisca verde a cada ovo que rola.', 'As crianças abrem o galinheiro dez vezes por manhã para ver se tem ovo. As galinhas não têm sossego.', 'O LED verde acende enquanto um ovo passa pela calha.'],
+    S('feixe', 'ninho', 'Como notar um ovo passando?', ['som', 'presenca'], 'Na calha estreita, o ovo corta o feixe. Ovo não emite calor que se mova, então o sensor de presença não ajuda.'),
+    O('verde', 'fazVerde', 'Tem ovo'), sim(),
+    [['Ninho quieto.', false, dia()], ['Um ovo rola na calha.', true, dia({ ovo: 1 }), 1.2], ['Já está no cesto.', false, dia({ ovo: 1 })], ['Mais um!', true, dia({ ovo: 2 }), 1.2], ['Dois no cesto.', false, dia({ ovo: 2 })]],
+    ['Uma sombra diz tudo', 'De um lado há uma luz invisível, do outro um olho. Quando algo passa no meio, o olho fica no escuro. Não importa a cor nem a temperatura, só importa que tampe a luz.', 'Granjas com milhares de galinhas contam cada ovo assim, na esteira que sai do galpão.', 'Um ovo rápido pode passar entre duas leituras. Quanto tempo o seu programa fica sem olhar?']),
+
+  inicial(['sino-almoco', 'Sino do almoço', 'Um botão no celeiro toca o sino da fazenda.', 'Grito da cozinha e ninguém escuta do milharal. Quando chegam, a comida já esfriou.', 'O sino toca enquanto o botão está apertado.'],
+    S('botao', 'celeiro', 'Como chamar com um dedo?', ['som', 'luz'], 'Um botão só responde a quem quer chamar, e nunca ao barulho do trator.'),
+    O('buzzer', 'sirene', 'Sino'), sim(),
+    [['Manhã de trabalho.', false, dia()], ['Alguém aperta o botão.', true, dia({ vaqueiro: 1 })], ['Soltou, e todos já ouviram.', false, dia({ vaqueiro: 1 })]],
+    ['Apertado é zero', 'Este botão entrega LOW quando apertado e HIGH quando solto. Parece trocado, mas é proposital: um resistor puxa o fio para 5 V, e o aperto o leva ao GND. Assim o fio nunca fica solto, lendo qualquer coisa.', 'Quase todo teclado e controle remoto funciona com botões que ligam ao GND.', 'Troque LOW por HIGH no código e ouça o que acontece.']),
+
+  inicial(['bomba-ligada', 'A bomba está ligada?', 'Uma luz verde mostra que a bomba do poço trabalha.', 'O poço fica longe da casa. Já deixei a bomba ligada a noite toda sem saber.', 'O LED verde acende quando a bomba puxa mais de 1 A.'],
+    S('corrente', 'bomba', 'Como saber de longe se ela trabalha?', ['agua', 'botao'], 'Motor ligado puxa corrente. O fio conta isso mesmo que ninguém ouça a bomba.'),
+    O('verde', 'fazVerde', 'Bomba ligada'), acima(1),
+    [['Bomba parada: 0 A.', 0, dia()], ['Só a luzinha dela: 0,3 A.', 0.3, dia()], ['Bombeando: 3 A.', 3, dia({ caixaFaz: 0.9 })], ['Desligada.', 0, dia()]],
+    ['Escutar o fio', 'Toda corrente cria um campo magnético em volta do fio. O sensor mede esse campo e entrega uma tensão: 2,5 V para zero, e mais conforme a corrente cresce. Por isso a leitura parada já é 512.', 'Medidores de energia inteligentes reconhecem a geladeira e o chuveiro só pela corrente de cada um.', 'Imprima a leitura com a bomba parada. Por que ela não é zero?']),
+
+  inicial(['javali', 'Javali na roça', 'O farol acende quando um bicho entra no milho à noite.', 'Os javalis comem meia roça em uma noite. Eles detestam luz na cara.', 'O farol do trator acende enquanto algo se mexe no milharal.'],
+    S('presenca', 'roca', 'Como ver um bicho no escuro?', ['luz', 'solo'], 'O calor do bicho aparece para o sensor mesmo na noite mais escura.'),
+    O('branco', 'farolTrator', 'Farol'), sim(),
+    [['Roça tranquila.', false, noite()], ['Um javali entra no milho.', true, noite({ milhoSeco: 0.4 })], ['Ele foge da luz.', false, noite()]],
+    ['Assustar sem machucar', 'A luz repentina parece um perigo, e o bicho vai embora por conta própria. Bom projeto resolve o problema com a menor força possível.', 'Na África, crianças de aldeias criaram luzes que piscam nos cercados para manter os leões longe do gado.', 'Bichos se acostumam. Que variação você faria para a surpresa durar?']),
+
+  inicial(['galinhas-calor', 'Galinhas com calor', 'O alarme toca quando o galinheiro esquenta demais.', 'Galinha não sua. Em um dia de 40 graus, perdi metade das poedeiras em uma tarde.', 'O alarme toca com o galinheiro acima de 32 °C.'],
+    S('temp', 'ninhada', 'Onde medir o calor que elas sentem?', ['presenca', 'solo'], 'Lá dentro, com o telhado baixo, é bem mais quente do que no pasto.'),
+    O('buzzer', 'sirene', 'Calor no galinheiro'), acima(32),
+    [['Manhã: 22 °C.', 22, dia({ galinhas: 3 })], ['Onze horas: 29 °C.', 29, dia({ galinhas: 3 })], ['Três da tarde: 37 °C.', 37, dia({ galinhas: 3 })], ['Você abriu tudo: 28 °C.', 28, dia({ galinhas: 0 })]],
+    ['Cada bicho tem o seu limite', 'Nós suamos, e o suor leva o calor embora. A galinha só pode ofegar de bico aberto. O limite do programa vem da biologia, e não do que parece quente para você.', 'Granjas grandes têm paredes de ventiladores e cortinas de água controladas por termômetros.', 'Pesquise o limite para coelhos e mude o número.']),
+
+  inicial(['pintinhos-piam', 'Pintinhos piando', 'O alarme chama quando a gritaria aumenta.', 'Quando os pintinhos piam alto demais, ou é fome, ou é frio, ou é bicho. De qualquer jeito eu preciso ir.', 'O alarme toca com o barulho acima de 65%.'],
+    S('som', 'ninhada', 'Como ouvir o galinheiro de longe?', ['temp', 'ima'], 'Dentro do galinheiro o piado chega forte, e o barulho do pasto chega fraco.'),
+    O('buzzer', 'sirene', 'Vá ao galinheiro'), acima(65),
+    [['Silêncio: 15%.', 15, noite({ galinhas: 3 })], ['Conversa baixa: 45%.', 45, noite({ galinhas: 3 })], ['Gritaria: 85%.', 85, noite({ galinhas: 3, raposa: 0.6 })], ['Tudo calmo.', 20, noite({ galinhas: 3 })]],
+    ['O próprio alarme faz barulho', 'O sensor escuta tudo, até o buzzer. Se a sirene ficar colada nele, ela mesma mantém o alarme ligado. Por isso a distância entre os dois importa.', 'É o mesmo motivo da microfonia: o microfone ouve a caixa de som, que repete o microfone.', 'Troque o alarme por uma luz. O problema some?']),
+
+  inicial(['cheiro-forte', 'Ar pesado no galinheiro', 'Uma luz avisa a hora de limpar o galinheiro.', 'O cheiro arde o olho quando chego. Se arde o meu, imagine o delas, que moram lá.', 'O LED amarelo acende com o ar acima de 40%.'],
+    S('ar', 'ninhada', 'O que mede o cheiro forte?', ['temp', 'chuva'], 'A amônia da sujeira faz a leitura dele subir, e ela se acumula lá dentro.'),
+    O('amarelo', 'fazAmarelo', 'Hora da limpeza'), acima(40),
+    [['Recém-limpo: 8%.', 8, dia({ galinhas: 2 })], ['Três dias: 28%.', 28, dia({ galinhas: 2 })], ['Uma semana: 62%.', 62, dia({ galinhas: 3 })], ['Você limpou tudo.', 10, dia({ galinhas: 0 })]],
+    ['O nariz cansa, o sensor não', 'Quem fica no mau cheiro para de senti-lo em minutos. O nariz se acostuma. O sensor dá o mesmo número hoje e amanhã, e por isso serve de lembrete.', 'O MQ-135 sente vários gases de uma vez e não diz qual é. Para saber o nome, é preciso um sensor específico.', 'Anote quantos dias o ar leva para passar do limite. O número muda com mais galinhas?']),
+
+  inicial(['bateria-trator', 'Bateria fraca do trator', 'Uma luz avisa antes de o trator não pegar.', 'No dia da colheita o trator não deu partida. Perdi a manhã atrás de um cabo.', 'O LED vermelho acende com a bateria abaixo de 11,8 V.'],
+    S('tensao', 'trator', 'Como medir a saúde da bateria?', ['corrente', 'temp'], 'Ligado aos polos, ele mede os volts, que caem conforme a carga acaba.'),
+    O('vermelho', 'fazVermelho', 'Carregue a bateria'), abaixo(11.8),
+    [['Bateria boa: 12,7 V.', 12.7, dia()], ['Uma semana parado: 12,2 V.', 12.2, dia()], ['Um mês parado: 11 V.', 11, dia()], ['Depois da carga: 12,8 V.', 12.8, dia({ fumacaTrator: 0.5 })]],
+    ['Doze volts não entram em cinco', 'A placa só aguenta 5 V em cada pino. O módulo divide a tensão por cinco antes de entregar: 12 V viram 2,4 V. O programa mede o pedaço e sabe o todo.', 'Uma bateria de 12 V com 11,8 V já perdeu quase toda a carga, embora o número pareça alto.', 'Mostre no monitor a tensão real: leitura × 5 ÷ 1023 × 5.']),
+
+  inicial(['grao-quente', 'Grão esquentando no silo', 'O alarme toca quando a pilha de grãos esquenta por dentro.', 'Guardei o milho um pouco úmido. Ele fermentou, esquentou e virou carvão no meio do silo.', 'O alarme toca com mais de 40 °C no silo.'],
+    S('temp', 'siloTopo', 'Como descobrir o calor escondido no grão?', ['distancia', 'presenca'], 'O calor da pilha sobe até a tampa. O ar de cima conta o que acontece embaixo.'),
+    O('buzzer', 'sirene', 'Grão esquentando'), acima(40),
+    [['Grão seco: 25 °C.', 25, dia({ grao: 0.7 })], ['Verão: 34 °C.', 34, dia({ grao: 0.7 })], ['Fermentando: 52 °C.', 52, dia({ grao: 0.7, calor: 0.6 })], ['Grão mexido e arejado: 28 °C.', 28, dia({ grao: 0.7 })]],
+    ['Grão guardado está vivo', 'A semente respira devagar. Com umidade, fungos crescem, respiram muito mais e soltam calor. O calor acelera os fungos, e a pilha esquenta sozinha.', 'Silos têm cabos pendurados com termômetros a cada dois metros, porque o calor nasce em um ponto só.', 'Por que um único termômetro na tampa pode avisar tarde?']),
+];

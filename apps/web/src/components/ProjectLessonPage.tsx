@@ -34,7 +34,7 @@ function PartRow({ part, device }: { part: PartKey; device?: string }) {
 /** Aula de um projeto: as peças em jogo, a ideia, onde ela existe e o que experimentar. */
 export function ProjectLessonPage({ challenge }: { challenge: Challenge }) {
   const done = useChallengeProgress((s) => s.done.includes(challenge.id));
-  const lesson = PROJECT_LESSONS[challenge.id];
+  const lesson = challenge.lesson ?? PROJECT_LESSONS[challenge.id];
   const study = findModule(challenge.study)!;
   const next = nextChallenge(challenge);
   const place = SCENES[sceneOf(challenge)];

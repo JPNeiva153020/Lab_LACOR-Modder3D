@@ -1,4 +1,5 @@
 import type { FirmwareLanguage } from '@lacor/schema';
+import type { ProjectLesson } from '../learn/projectLessons.js';
 import type { PartKey } from './parts.js';
 import type { Device, HouseState, SceneId, SpotId } from './places.js';
 
@@ -51,7 +52,10 @@ export interface Challenge {
   language: { best: FirmwareLanguage; why: string };
   /** Módulo da área de aprender. */
   study: string;
-  solution: { cpp: string; python: string };
+  /** Sem o C++, vale o que o Python vira. */
+  solution: { cpp?: string; python: string };
+  /** Nos projetos antigos a aula fica em learn/projectLessons. */
+  lesson?: ProjectLesson;
 }
 
 export interface Pick {

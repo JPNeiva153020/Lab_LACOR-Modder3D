@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ball, box, DARK, live, mat, mesh, tube, WOOD, type V3 } from './houseKit.js';
 import type { House } from './houseScene.js';
+import { buildFarmYard } from './farmYard.js';
 import { buildStage, tree } from './stageKit.js';
 
 const RED = '#a63b32';
@@ -36,7 +37,8 @@ const roof = (x: number, z: number): number => {
 };
 
 export const buildFarm = (): House =>
-  buildStage(({ root, add, each, led, siren, drops, puffs, person }) => {
+  buildStage((stage) => {
+    const { root, add, each, led, siren, drops, puffs, person } = stage;
     root.add(box([14.3, 0.12, 6.4], [0.15, -0.07, -0.1], mat('#7fa650', 0.95), 0.06));
     root.add(box([5.6, 0.03, 0.9], [-0.6, 0, -0.1], mat('#c2a476')));
 
@@ -163,7 +165,7 @@ export const buildFarm = (): House =>
     puffs(12, '#ffd9b0', 0.11, ({ fx }) => fx('calor', 3), (seed, q) => [gx - 1.2 + seed * 2.4, 0.6 + q * 1.5, -1.6 + Math.sin(seed * 40) * 0.5], 0.35, 0.3);
 
     // Curral com vacas e cocho
-    for (const [x, z, w, d] of [[-5.1, 0.45, 3.5, 0.06], [-5.1, 2.75, 3.5, 0.06], [-6.85, 1.6, 0.06, 2.3], [-3.35, 1.6, 0.06, 2.3]] as const) for (const y of [0.32, 0.62]) root.add(box([w, 0.07, d], [x, y, z], mat('#d6cbb4')));
+    for (const [x, z, w, d] of [[-5.1, 0.45, 3.5, 0.06], [-5.1, 2.75, 3.5, 0.06], [-6.85, 1.6, 0.06, 2.3], [-3.35, 2.42, 0.06, 0.7]] as const) for (const y of [0.32, 0.62]) root.add(box([w, 0.07, d], [x, y, z], mat('#d6cbb4')));
     for (const x of [-6.85, -5.7, -4.5, -3.35]) for (const z of [0.45, 2.75]) root.add(box([0.1, 0.8, 0.1], [x, 0.4, z], mat('#c5b89d')));
     const cows = [cow('#3a332e'), cow('#8a5230')].map(add);
     cows[0].position.set(-5.9, 0, 1.05);
@@ -227,18 +229,20 @@ export const buildFarm = (): House =>
     });
 
     // Trator parado e árvores
+    const tractor = add(new THREE.Group());
     const green = mat('#3f8f4a', 0.4);
-    root.add(box([0.95, 0.36, 0.46], [-1.45, 0.62, 1.8], green, 0.06), box([0.5, 0.62, 0.52], [-1.95, 0.98, 1.8], live('#bcd9e0', { roughness: 0.2 }), 0.04), box([0.58, 0.07, 0.6], [-1.95, 1.32, 1.8], green, 0.02), tube(0.03, 0.4, [-1.15, 0.98, 1.8], mat(DARK)));
+    tractor.add(box([0.95, 0.36, 0.46], [-1.45, 0.62, 1.8], green, 0.06), box([0.5, 0.62, 0.52], [-1.95, 0.98, 1.8], live('#bcd9e0', { roughness: 0.2 }), 0.04), box([0.58, 0.07, 0.6], [-1.95, 1.32, 1.8], green, 0.02), tube(0.03, 0.4, [-1.15, 0.98, 1.8], mat(DARK)));
     for (const z of [1.46, 2.14]) for (const [x, r] of [[-1.98, 0.4], [-1.13, 0.24]] as const) {
       const w = tube(r, 0.17, [x, r, z], mat('#2a2d31'));
       w.rotation.x = Math.PI / 2;
       const hub = tube(r * 0.45, 0.19, [x, r, z], mat('#e8c23a', 0.4));
       hub.rotation.x = Math.PI / 2;
-      root.add(w, hub);
+      tractor.add(w, hub);
     }
     tree(root, 2.6, -2.6, 1.3);
     tree(root, 6.75, 0.2, 1.1);
     const farmer = person('#c98a2e');
     farmer.position.set(-3.0, 0, 1.4);
     farmer.rotation.y = -0.6;
+    buildFarmYard(stage, cow, tractor);
   }, roof);

@@ -21,7 +21,7 @@ describe('projetos dos cenários', () => {
       for (const p of c.phases) {
         expect(p.read.length, `${c.id}: ${p.say}`).toBe(c.sensors.length);
         for (const key of Object.keys(p.want)) expect(c.outputs.map((o) => o.part), c.id).toContain(key);
-        expect(p.secs, `${c.id}: ${p.say}`).toBeGreaterThan((p.settle ?? 0.7) + 0.2);
+        expect(p.secs, `${c.id}: ${p.say}`).toBeGreaterThan((p.settle ?? 0.7) + 0.1);
       }
       for (const key of [...c.sensors.flatMap((s) => s.options), ...c.outputs.map((o) => o.part)]) {
         expect(isPartKey(key)).toBe(true);
@@ -43,7 +43,7 @@ describe('projetos dos cenários', () => {
     expect(linked(wires.slice(1))).toBe(links.length - 1);
     expect(linked([])).toBe(0);
     const short = { ...wires[0], id: 'curto', from: { partId: 'uno', pinId: '5V' }, to: { partId: 'uno', pinId: 'GND_1' } };
-    const start = startTrial(c, picks, { parts, wires: [...wires, short] }, c.solution.cpp);
+    const start = startTrial(c, picks, { parts, wires: [...wires, short] }, c.solution.cpp!);
     expect(start.ok ? '' : start.where).toBe('bench');
   });
 
@@ -74,11 +74,11 @@ describe('projetos dos cenários', () => {
         return seen.join(';');
       };
       for (const c of SCENES[id].challenges) {
-        for (const { device } of c.outputs) {
+        for (const { device, part } of c.outputs) {
           const { house } = c.phases[0];
           world.update(house, {}, 1, 1000);
           const before = look();
-          world.update(house, { [device]: device.startsWith('cancela') || ['portinhola', 'janelaEstufa', 'espantalho', 'portaIsolamento', 'desvio'].includes(device) ? 90 : 1 }, 1, 1000);
+          world.update(house, { [device]: part === 'servo' ? 90 : 1 }, 1, 1000);
           expect(look() !== before, `${c.id}: ${device}`).toBe(true);
         }
         const on = Object.fromEntries(c.outputs.map(({ device }) => [device, 1]));

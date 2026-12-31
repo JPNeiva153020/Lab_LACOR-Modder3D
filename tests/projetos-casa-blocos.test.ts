@@ -64,12 +64,21 @@ const SOLVED: Record<string, BlockLike> = {
   'casa-terra-encharcada': when(analog('<', 325), pin('11', 'HIGH'), pin('11', 'LOW')),
 };
 
+/** Nos projetos novos, monta os blocos a partir da solução: a pergunta e o que ela liga. */
+function blocksOf(python: string): BlockLike {
+  const ask = /(analogRead\(A0\) ([<>]) (\d+)|digitalRead\(2\) == (HIGH|LOW))/.exec(python)!;
+  const write = /digitalWrite\((\d+), (HIGH|LOW) if/.exec(python);
+  const [on, off] = write ? [pin(write[1], write[2]), pin(write[1], write[2] === 'HIGH' ? 'LOW' : 'HIGH')] : [tone('ON'), tone('OFF')];
+  if (ask[2]) return when(analog(ask[2], Number(ask[3])), on, off);
+  return ask[4] === 'HIGH' ? when(digital, on, off) : when(digital, off, on);
+}
+
 describe('projetos iniciais em Blocos', () => {
   for (const c of ALL_CHALLENGES.filter((x) => x.level === 'inicial')) {
     it(c.title, { timeout: 20_000 }, () => {
       const picks = c.sensors.map((s) => ({ part: s.part, spot: s.spots[0] }));
       const { parts, links } = benchFor(c, picks);
-      const start = startTrial(c, picks, { parts, wires: toWires(links) }, generateLacorCpp(SOLVED[c.id]));
+      const start = startTrial(c, picks, { parts, wires: toWires(links) }, generateLacorCpp(SOLVED[c.id] ?? blocksOf(c.solution.python)));
       if (!start.ok) throw new Error(start.error);
       while (!start.trial.done) start.trial.advance(200);
       expect(start.trial.frame.results.flatMap((r) => r.problems)).toEqual([]);

@@ -55,6 +55,21 @@ export const FARM_SPOTS = {
   roca: s('Poste no meio da roça', [3.75, 1.15, 1.15], 'fica virado para as fileiras de milho'),
   siloTopo: s('Tampa do silo, por dentro', [-2.1, 2.95, -1.35], 'olha de cima para a pilha de grãos'),
   roscaMotor: s('Fio do motor da rosca', [-0.85, 0.75, -1.75], 'fica no fio que alimenta o motor que sobe os grãos'),
+  tanque: s('Tanque de leite', [-3.22, 1.12, -0.7], 'fica encostado no leite, dentro do tanque'),
+  porteira: s('Porteira do curral', [-3.35, 0.9, 1.05], 'fica no batente por onde o gado sai para o pasto'),
+  torre: s('Caixa d’água da torre', [2.6, 2.3, -1.3], 'fica mergulhado na água que abastece a fazenda'),
+  chocadeira: s('Dentro da chocadeira', [-0.6, 0.86, 0.95], 'fica fechado com os ovos, no ar parado e morno'),
+  colmeia: s('Dentro da colmeia', [6.8, 0.75, 1.8], 'fica entre os favos, no meio das abelhas'),
+  lago: s('Beira do tanque de peixes', [-0.3, 0.2, 2.78], 'fica mergulhado na água dos peixes'),
+  estacao: s('Mastro do tempo', [0.55, 1.8, 0.45], 'fica a céu aberto, no alto, onde o vento bate primeiro'),
+  trator: s('Capô do trator', [-1.35, 1.0, 1.9], 'fica preso ao trator, e se inclina e esquenta junto com ele'),
+  cerca: s('Arame da cerca', [-5.6, 0.8, 2.85], 'fica preso à cerca e se mexe junto com ela'),
+  ninho: s('Calha dos ovos', [1.95, 0.55, -0.95], 'fica no caminho estreito por onde rola um ovo de cada vez'),
+  canteiro: s('Terra da estufa', [4.1, 0.55, -1.0], 'fica enterrado, junto das raízes das mudas'),
+  comedouro: s('Depósito de ração', [-6.45, 1.0, 2.35], 'olha de cima para a ração que cai no cocho'),
+  milharal: s('Terra do milharal', [5.7, 0.25, 1.6], 'fica enterrado entre as fileiras de milho'),
+  celeiro: s('Porta do celeiro', [-5.1, 1.62, -0.65], 'fica no alto da porta e vê quem chega ao celeiro'),
+  bomba: s('Fio da bomba do poço', [2.05, 0.6, -0.95], 'fica no fio que alimenta a bomba de água'),
 } satisfies Record<string, Spot>;
 
 export const HOSPITAL_SPOTS = {
@@ -104,14 +119,16 @@ export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjunto
   | 'avisoCocho' | 'espantalho' | 'janelaEstufa' | 'roscaSilo' | 'roscaTravada' | 'portinhola'
   | 'bombaGel' | 'avisoVacina' | 'luzQuarto' | 'cancelaRampa' | 'luzUrgencia' | 'portaIsolamento' | 'exaustorIsolamento' | 'luzIsolamento'
   | 'placaRua' | 'cancelaTrem' | 'luzTrem' | 'fonte' | 'sinalVerde' | 'sinalAmarelo' | 'sinalVermelho' | 'radarVerde' | 'radarVermelho'
-  | 'prensa' | 'luzEtiqueta' | 'esteira' | 'loteCheio' | 'desvio' | 'cacambaCheia' | 'motorGrande' | 'avisoMotor';
+  | 'prensa' | 'luzEtiqueta' | 'esteira' | 'loteCheio' | 'desvio' | 'cacambaCheia' | 'motorGrande' | 'avisoMotor'
+  | 'luzCeleiro' | 'porteiraGado' | 'bombaPoco' | 'lampadaChoca' | 'regaMilho' | 'aerador' | 'nevoaEstufa' | 'ventEstufa' | 'luzCultivo' | 'aquecedorEstufa' | 'comedouroGado' | 'fazVerde' | 'fazAmarelo' | 'fazVermelho' | 'farolTrator' | 'resfriador' | 'luzGalinheiro' | 'coleira' | 'tampaTanque';
 
 /** O que acontece nos cenários além da casa. Cada cena diz o que faz com o número. */
 export type Fx =
   | 'cocho' | 'raposa' | 'galinhas' | 'passaros' | 'calor' | 'grao' | 'pedra'
   | 'soro' | 'chamando' | 'enfermeira' | 'mao' | 'vacinaAberta' | 'vacinaQuente' | 'ambulancia' | 'maca' | 'visitante'
   | 'enchente' | 'trem' | 'musica' | 'pedestre' | 'carro'
-  | 'maoPrensa' | 'caixa' | 'semEtiqueta' | 'pecas' | 'caixaGrande' | 'cheias' | 'operador' | 'treme' | 'fumaca';
+  | 'maoPrensa' | 'caixa' | 'semEtiqueta' | 'pecas' | 'caixaGrande' | 'cheias' | 'operador' | 'treme' | 'fumaca'
+  | 'leite' | 'leiteQuente' | 'bezerro' | 'gado' | 'caixaFaz' | 'choca' | 'abelhas' | 'lago' | 'vento' | 'fumacaTrator' | 'tombaTrator' | 'cercaCaida' | 'ovo' | 'racao' | 'milhoSeco' | 'mudaSeca' | 'vaqueiro' | 'fogoPalha' | 'geada';
 
 /** Como o cenário está em um momento do teste. */
 export interface HouseState {

@@ -1,3 +1,6 @@
+import { FARM_START } from './farmMore.js';
+import { FARM_MIDDLE } from './farmMore2.js';
+import { FARM_HARD } from './farmMore3.js';
 import { simple } from './houseMore6.js';
 import type { Challenge } from './types.js';
 
@@ -351,4 +354,5 @@ def loop():
   },
 ];
 
-export const FARM_CHALLENGES: Challenge[] = LIST.map((c) => ({ ...c, scene: 'fazenda' }));
+const by = (level: Challenge['level']): Challenge[] => LIST.filter((c) => c.level === level).map((c) => ({ ...c, scene: 'fazenda' }));
+export const FARM_CHALLENGES: Challenge[] = [...by('inicial'), ...FARM_START, ...by('medio'), ...FARM_MIDDLE, ...by('dificil'), ...FARM_HARD];

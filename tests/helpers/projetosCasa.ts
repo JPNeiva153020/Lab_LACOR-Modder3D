@@ -25,16 +25,19 @@ const python = (source: string) => {
   return made.code;
 };
 
+/** Nos projetos novos só o Python está escrito; o C++ sai dele. */
+const cpp = (c: Challenge) => c.solution.cpp ?? python(c.solution.python);
+
 /** Testes completos dos projetos de um nível, repartidos em arquivos que rodam ao mesmo tempo. */
 export const testLevel = (level: Level, part = 0, parts = 1, scene: SceneId = 'casa') =>
   describe(`${SCENES[scene].name}: ${level}`, () => {
   for (const c of SCENES[scene].challenges.filter((x) => x.level === level).filter((_, i) => i % parts === part)) {
     describe(c.title, () => {
-      it('a solução em C++ passa em todas as situações', { timeout: 20_000 }, () => {
+      it.runIf(c.solution.cpp)('a solução em C++ passa em todas as situações', { timeout: 20_000 }, () => {
         for (const spot of c.sensors[0].spots) {
           const picks = right(c);
           picks[0].spot = spot;
-          expect(live(c, picks, c.solution.cpp).flatMap((r) => r.problems)).toEqual([]);
+          expect(live(c, picks, cpp(c)).flatMap((r) => r.problems)).toEqual([]);
         }
       });
 
@@ -46,17 +49,17 @@ export const testLevel = (level: Level, part = 0, parts = 1, scene: SceneId = 'c
         for (const language of ['cpp', 'python', 'blocks'] as const) {
           expect(passes(c, right(c), starterCode(c, right(c), language).code), language).toBe(false);
         }
-        expect(passes(c, right(c), c.solution.cpp, false)).toBe(false);
+        expect(passes(c, right(c), cpp(c), false)).toBe(false);
         c.sensors.forEach((s, i) => {
           for (const wrong of s.options.filter((o) => o !== s.part)) {
             const picks = right(c);
             picks[i].part = wrong;
-            expect(passes(c, picks, c.solution.cpp), wrong).toBe(false);
+            expect(passes(c, picks, cpp(c)), wrong).toBe(false);
             expect(pickProblems(c, picks)).toHaveLength(1);
           }
           const picks = right(c);
           picks[i].spot = spotsIn(sceneOf(c)).find((spot) => !s.spots.includes(spot))!;
-          expect(passes(c, picks, c.solution.cpp), picks[i].spot).toBe(false);
+          expect(passes(c, picks, cpp(c)), picks[i].spot).toBe(false);
           expect(pickProblems(c, picks)).toHaveLength(1);
         });
         expect(pickProblems(c, right(c))).toEqual([]);

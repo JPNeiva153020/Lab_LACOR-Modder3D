@@ -3,9 +3,9 @@ import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { whenCalm } from '../scene/frameLoop.js';
 import { applyStudioLight, studioReady } from '../scene/studioLight.js';
 import type { House } from './houseScene.js';
-import type { Device, SceneId } from './places.js';
+import type { Device, Fx, HouseState, SceneId } from './places.js';
 import { BUILD_SCENE } from './sceneBuild.js';
-import { ALL_CHALLENGES, sceneOf } from './scenes.js';
+import { findChallenge, sceneOf } from './scenes.js';
 import type { Challenge } from './types.js';
 
 /** Onde olhar em cada foto: o aparelho que o projeto liga, e nunca o lugar do sensor. */
@@ -35,6 +35,22 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   lixeira: [1.7, 0.8, 1.2],
   registro: [-1.8, 0.9, -0.6],
   tomada: [-0.5, 0.9, -0.8],
+  luzCeleiro: [-4.7, 1.4, -0.4],
+  porteiraGado: [-3.4, 0.8, 1.2],
+  bombaPoco: [2.3, 1.3, -1],
+  lampadaChoca: [-0.6, 0.8, 0.9],
+  regaMilho: [3.4, 0.8, 1.4],
+  aerador: [-1.3, 0.5, 2.2],
+  nevoaEstufa: [4.7, 1, -1],
+  ventEstufa: [5.4, 0.9, -0.9],
+  luzCultivo: [4.7, 1, -1],
+  aquecedorEstufa: [5, 0.8, -0.9],
+  comedouroGado: [-5.9, 0.8, 1.8],
+  farolTrator: [-0.8, 0.8, 1.5],
+  resfriador: [-3, 0.8, -0.7],
+  luzGalinheiro: [0.9, 1, -0.9],
+  coleira: [-3.2, 0.9, 1.1],
+  tampaTanque: [-3.1, 0.9, -0.7],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
@@ -113,6 +129,23 @@ const ANGLE: Record<string, [number, number, number]> = {
   'fabrica-motor': [5, 1.1, -1.2],
 };
 
+/** Onde fica cada acontecimento: quando o aparelho é só um aviso, a foto mostra o motivo dele. */
+const HAPPENS: Partial<Record<Fx, [number, number, number]>> = {
+  leite: [-3.1, 0.9, -0.6], leiteQuente: [-3.1, 1, -0.6], bezerro: [-5.6, 0.9, 0.9], gado: [-3.3, 0.9, 1.1], caixaFaz: [2.5, 1.5, -1.2], choca: [-0.6, 0.8, 0.9], abelhas: [6.4, 0.9, 1.4],
+  lago: [-1.3, 0.5, 2.2], vento: [0.5, 1.4, 0.4], fumacaTrator: [-1.4, 0.9, 1.6], tombaTrator: [-1.4, 0.9, 1.6], cercaCaida: [-5.4, 0.7, 2.3], ovo: [1.7, 0.6, -0.6], racao: [-6, 0.8, 1.9],
+  milhoSeco: [3.6, 0.7, 1.5], mudaSeca: [4.7, 0.9, -1], vaqueiro: [-4.7, 1.2, -0.3], fogoPalha: [-4.9, 1.5, -0.5], geada: [3.6, 0.8, 1.5], galinhas: [0.9, 0.9, -0.6], calor: [4.7, 1.1, -0.9], grao: [-1.8, 1.5, -1.2], cocho: [-4.6, 0.8, 1.6],
+};
+
+/** Projetos no mesmo lugar ganham ângulos um pouco diferentes, sempre os mesmos. */
+function aim(c: Challenge, house: HouseState): [number, number, number] {
+  if (ANGLE[c.id]) return ANGLE[c.id];
+  const event = (Object.keys(house.fx ?? {}) as Fx[]).map((k) => HAPPENS[k]).find(Boolean);
+  const [x, y, z] = c.outputs.map((o) => LOOK[o.device]).find(Boolean) && !c.outputs.every((o) => o.device === 'sirene') ? c.outputs.map((o) => LOOK[o.device]).find(Boolean)! : (event ?? [0, 1.3, 0]);
+  let h = 0;
+  for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return [x + ((h % 7) - 3) * 0.09, y + ((h % 5) - 2) * 0.05, z + ((h % 3) - 1) * 0.2];
+}
+
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
 function highlight(c: Challenge) {
   const force = (want: (typeof c.phases)[number]['want']) => Object.values(want).reduce((n, w) => n + (w === 'on' ? 1 : Array.isArray(w) ? w[1] / 180 : 0), 0);
@@ -146,24 +179,27 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
     renderer.setSize(640, 320, false);
     const camera = new THREE.PerspectiveCamera(30, 2, 0.1, 60);
     await studioReady(renderer);
-    const left = new Map(ALL_CHALLENGES.map((c) => [c.id, c]));
-    while (left.size) {
+    // Só as fotos pedidas. Sem pedidos por um tempo, a placa de vídeo é devolvida
+    for (let idle = 0; idle < 40; ) {
       await whenCalm();
-      // Quem já está na tela passa na frente
-      const asked = [...waiting.keys()].find((id) => left.has(id));
-      const c = left.get(asked ?? left.keys().next().value!)!;
-      left.delete(c.id);
+      const c = findChallenge(waiting.keys().next().value);
+      if (!c) {
+        idle += 1;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      idle = 0;
       const house = show(sceneOf(c));
       const { house: state, devices } = highlight(c);
       house.update(state, devices, 1, 1400);
       sun.intensity = house.sky.sun;
       scene.environmentIntensity = house.sky.ambient;
-      const target = new THREE.Vector3(...(ANGLE[c.id] ?? c.outputs.map((o) => LOOK[o.device]).find(Boolean) ?? [0, 1.3, 0]));
+      const target = new THREE.Vector3(...aim(c, state));
       camera.position.copy(target).add(new THREE.Vector3(1.4, 1.5, 6.4));
       camera.lookAt(target);
       renderer.render(scene, camera);
       const image = await new Promise<Blob | null>((resolve) => renderer.domElement.toBlob(resolve, 'image/webp', 0.88));
-      if (image) done(c.id, URL.createObjectURL(image));
+      done(c.id, image ? URL.createObjectURL(image) : '');
     }
   } finally {
     disposeObjectTree(scene);
@@ -176,6 +212,20 @@ const ready = new Map<string, string>();
 const waiting = new Map<string, Array<(url: string) => void>>();
 let started = false;
 
+function begin(): void {
+  started = true;
+  void shoot((made, src) => {
+    ready.set(made, src);
+    waiting.get(made)?.forEach((tell) => tell(src));
+    waiting.delete(made);
+  })
+    .catch(() => waiting.clear())
+    .finally(() => {
+      started = false;
+      if (waiting.size) begin();
+    });
+}
+
 /** Foto do cenário com o projeto funcionando. Todas saem de uma cena por cenário, uma por quadro, a começar pelas pedidas. */
 export function houseThumb(id: string): Promise<string> {
   const url = ready.get(id);
@@ -183,11 +233,6 @@ export function houseThumb(id: string): Promise<string> {
   return new Promise((resolve) => {
     waiting.set(id, [...(waiting.get(id) ?? []), resolve]);
     if (started) return;
-    started = true;
-    void shoot((made, src) => {
-      ready.set(made, src);
-      waiting.get(made)?.forEach((tell) => tell(src));
-      waiting.delete(made);
-    }).catch(() => undefined);
+    begin();
   });
 }
