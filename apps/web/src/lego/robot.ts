@@ -13,6 +13,7 @@ import {
   findLine,
   nameColor,
   renderFrame,
+  viewAheadMm,
   thresholdMask,
   type ColorName,
   type Frame,
@@ -266,7 +267,7 @@ export class LegoRobot {
     if (!this.frame || nowMs - this.frame.at >= 50) {
       const labels = new Uint8Array(FRAME_W * FRAME_H);
       const { pose, objects = [] } = this.now();
-      this.frame = { at: nowMs, pixels: renderFrame(this.track, pose, this.config.camera, objects, labels), labels, objects };
+      this.frame = { at: nowMs, pixels: renderFrame(this.track, pose, this.config.camera, objects, labels, viewAheadMm(this.layout.cameraAheadMm)), labels, objects };
     }
     return this.frame;
   }

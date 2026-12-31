@@ -17,6 +17,7 @@ export function VisionPanel({
   track,
   pose,
   objects,
+  aheadMm,
   reading,
   onChange,
 }: {
@@ -25,6 +26,8 @@ export function VisionPanel({
   pose: Pose;
   /** Vítimas da Sala de Resgate. */
   objects: ArenaObject[];
+  /** Quanto a câmera fica à frente do centro do robô. */
+  aheadMm?: number;
   /** O que a câmera responde, quando não é a biblioteca Python. */
   reading?: string;
   onChange: (camera: LegoCamera) => void;
@@ -32,7 +35,7 @@ export function VisionPanel({
   const photoRef = useRef<HTMLCanvasElement | null>(null);
   const resultRef = useRef<HTMLCanvasElement | null>(null);
   const labels = new Uint8Array(FRAME_W * FRAME_H);
-  const frame = renderFrame(track, pose, camera, objects, labels);
+  const frame = renderFrame(track, pose, camera, objects, labels, aheadMm);
   const ball = findBall(labels, objects);
   const mask = thresholdMask(frame, camera.threshold);
   const line = findLine(mask);
