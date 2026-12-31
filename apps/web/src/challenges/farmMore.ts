@@ -68,7 +68,7 @@ export const FARM_START = [
     S('presenca', 'celeiro', 'Como a luz sabe que você chegou?', ['toque', 'dial'], 'Do alto da porta ele sente o calor de quem se aproxima, mesmo com as mãos ocupadas.'),
     O('branco', 'luzCeleiro', 'Luz do celeiro'), sim(),
     [['Celeiro vazio.', false, noite()], ['Você chega com a ração.', true, noite({ vaqueiro: 1 })], ['Você vai embora.', false, noite()]],
-    ['Mãos livres', 'Um interruptor pede uma ação. Um sensor de presença usa o que você já estava fazendo: chegar. O melhor controle às vezes é o que ninguém percebe.', 'Corredores de prédios economizam muita energia assim: a luz só existe onde há gente.', 'Fique parado na frente do sensor. A luz apaga? O que isso diz sobre como ele enxerga?']),
+    ['Mãos livres para outra coisa', 'Um interruptor pede uma ação. Um sensor de presença usa o que você já estava fazendo: chegar. O melhor controle às vezes é o que ninguém percebe.', 'Corredores de prédios economizam muita energia assim: a luz só existe onde há gente.', 'Fique parado na frente do sensor. A luz apaga? O que isso diz sobre como ele enxerga?']),
 
   inicial(['fumaca-palha', 'Fumaça na palha', 'O alarme toca com o primeiro sinal de fumaça no celeiro.', 'Palha úmida esquenta sozinha e pega fogo. Aconteceu com o vizinho, e em vinte minutos não sobrou nada.', 'O alarme toca com mais de 30% de fumaça no ar.'],
     S('gas', 'celeiro', 'O que aparece antes da chama?', ['luz', 'fogo'], 'A fumaça sobe e chega ao alto da porta antes de haver fogo para ver.'),

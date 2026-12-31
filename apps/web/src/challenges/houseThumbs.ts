@@ -197,14 +197,16 @@ const HAPPENS: Partial<Record<Fx, [number, number, number]>> = {
 /** Para onde olhar quando nem o aparelho nem o acontecimento dizem onde olhar. */
 const CENTER: Record<SceneId, [number, number, number]> = { casa: [0, 1.3, 0], fazenda: [0.8, 1.1, 0], hospital: [0, 1.4, -0.4], cidade: [-0.4, 1.3, 0.4], fabrica: [0, 1.4, 0] };
 
-/** Projetos no mesmo lugar ganham ângulos um pouco diferentes, sempre os mesmos. */
-function aim(c: Challenge, house: HouseState): [number, number, number] {
-  if (ANGLE[c.id]) return ANGLE[c.id];
+/** Para onde olhar e a que distância. Projetos no mesmo lugar ganham ângulos um pouco diferentes, sempre os mesmos. */
+function aim(c: Challenge, house: HouseState): { at: [number, number, number]; near: number } {
+  if (ANGLE[c.id]) return { at: ANGLE[c.id], near: 1 };
   const event = (Object.keys(house.fx ?? {}) as Fx[]).map((k) => HAPPENS[k]).find(Boolean);
-  const [x, y, z] = c.outputs.map((o) => LOOK[o.device]).find(Boolean) && !c.outputs.every((o) => o.device === 'sirene') ? c.outputs.map((o) => LOOK[o.device]).find(Boolean)! : (event ?? CENTER[sceneOf(c)]);
+  const place = c.outputs.map((o) => (o.device === 'sirene' ? undefined : LOOK[o.device])).find(Boolean) ?? event;
   let h = 0;
   for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) % 997;
-  return [x + ((h % 7) - 3) * 0.09, y + ((h % 5) - 2) * 0.05, z + ((h % 3) - 1) * 0.2];
+  const center = CENTER[sceneOf(c)];
+  const [x, y, z] = place ?? [center[0] + ((h % 5) - 2) * 1.1, center[1], center[2]];
+  return { at: [x + ((h % 7) - 3) * 0.09, y + ((h % 5) - 2) * 0.05, z + ((h % 3) - 1) * 0.2], near: place && sceneOf(c) !== 'casa' ? 0.8 : 1 };
 }
 
 /** A situação mais movimentada do projeto: a que liga mais coisas. */
@@ -255,8 +257,9 @@ async function shoot(done: (id: string, url: string) => void): Promise<void> {
       house.update(state, devices, 1, 1400);
       sun.intensity = house.sky.sun;
       scene.environmentIntensity = house.sky.ambient;
-      const target = new THREE.Vector3(...aim(c, state));
-      camera.position.copy(target).add(new THREE.Vector3(1.4, 1.5, 6.4));
+      const { at, near } = aim(c, state);
+      const target = new THREE.Vector3(...at);
+      camera.position.copy(target).add(new THREE.Vector3(1.4, 1.5, 6.4).multiplyScalar(near));
       camera.lookAt(target);
       renderer.render(scene, camera);
       const image = await new Promise<Blob | null>((resolve) => renderer.domElement.toBlob(resolve, 'image/webp', 0.88));

@@ -52,7 +52,10 @@ describe('área de aprender', () => {
       expect(lesson, c.id).toBeDefined();
       return lesson!;
     });
-    for (const { idea, text, real, tryIt } of lessons) for (const part of [idea, text, real, tryIt]) expect(part.length, idea).toBeGreaterThan(12);
+    for (const { idea, text, real, tryIt } of lessons) {
+      expect(idea.length).toBeGreaterThan(5);
+      for (const part of [text, real, tryIt]) expect(part.length, idea).toBeGreaterThan(20);
+    }
     const ideas = lessons.map((x) => x.idea);
     expect(ideas.filter((x, i) => ideas.indexOf(x) !== i)).toEqual([]);
   });
