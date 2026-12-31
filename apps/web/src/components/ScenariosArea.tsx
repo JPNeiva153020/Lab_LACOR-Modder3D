@@ -2,7 +2,7 @@ import { AreaBanner } from './AreaBanner.js';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useOf } from '../challenges/parts.js';
-import { lastScene, rememberScene } from '../challenges/lastScene.js';
+import { lastLevel, lastScene, rememberLevel, rememberScene } from '../challenges/lastScene.js';
 import type { SceneId } from '../challenges/places.js';
 import { useChallengeProgress } from '../challenges/progress.js';
 import { ALL_CHALLENGES, findChallenge, SCENE_IDS, sceneOf, SCENES } from '../challenges/scenes.js';
@@ -29,7 +29,11 @@ export function ScenariosArea() {
     const recent = findChallenge(done[done.length - 1]);
     return lastScene() ?? (recent ? sceneOf(recent) : 'casa');
   });
-  const [level, setLevel] = useState<Level | null>(null);
+  const [level, pickLevel] = useState<Level | null>(lastLevel);
+  const setLevel = (id: Level | null) => {
+    rememberLevel(id);
+    pickLevel(id);
+  };
   const [search, setSearch] = useState('');
   const { setStage } = useUiStore.getState();
   const info = SCENES[scene];

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookOpen, Check, CircleDashed, Play, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, CircleDashed, Play, RotateCcw, X, House } from 'lucide-react';
 import type { FirmwareLanguage } from '@lacor/schema';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { isPartKey, useOf, type PartKey } from '../challenges/parts.js';
@@ -11,6 +11,7 @@ import { pickProblems, type Trial, type TrialFrame, type TrialStart } from '../c
 import { LEVELS, type Challenge, type Pick } from '../challenges/types.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { audioEngine } from '../sim/audioEngine.js';
+import { goStart } from '../project/trail.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { HouseView } from './HouseView.js';
 import { Thumb } from './Thumb.js';
@@ -350,7 +351,11 @@ export function ChallengeStage() {
       <header className="h-13 shrink-0 px-2 bg-panel border-b border-line flex items-center gap-2">
         <button type="button" data-testid="stage-close" onClick={close} className="h-10 px-3 rounded-md flex items-center gap-2 text-[13px] text-ink-2 hover:bg-raised hover:text-ink">
           <ArrowLeft className="w-4 h-4" />
-          {mine ? 'Bancada' : 'Projetos'}
+          Voltar
+        </button>
+        <button type="button" data-testid="stage-start" aria-label="Início" title="Início" onClick={() => void goStart()} className="h-10 px-3 rounded-md flex items-center gap-2 text-[13px] text-ink-2 hover:bg-raised hover:text-ink">
+          <House className="w-4 h-4" />
+          <span className="max-sm:hidden">Início</span>
         </button>
         <h1 className="flex-1 min-w-0 truncate text-[15px] font-medium">{challenge.title}</h1>
         <span className="px-2 text-[13px] text-ink-2">{LEVELS[challenge.level]}</span>

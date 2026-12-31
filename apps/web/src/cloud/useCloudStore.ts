@@ -90,7 +90,7 @@ export const viewLink = (token: string) => `${location.origin}${location.pathnam
 async function openViewLink(): Promise<void> {
   const token = /^#ver=([0-9a-f]{32})$/.exec(location.hash)?.[1];
   if (!token) return;
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(history.state, '', location.pathname + location.search);
   try {
     const doc = await (await cloud()).view(token);
     if (doc) await useProjectStore.getState().viewProject(doc, 'um projeto compartilhado');

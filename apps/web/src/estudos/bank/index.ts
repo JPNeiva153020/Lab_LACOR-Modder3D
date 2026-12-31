@@ -3,13 +3,15 @@ import { AULAS } from './aulas.js';
 import { FACTS } from './facts.js';
 import { FUNDAMENTOS } from './fundamentos.js';
 import { GENERATORS } from './generators.js';
+import { REFORCO } from './reforco.js';
+import { REFORCO_CURSOS } from './reforcoCursos.js';
 import { SISTEMAS } from './sistemas.js';
 import { SUBJECTS, isSubject } from './subjects.js';
 import type { Lang, Level, Question, Raw, Rng, SubjectId } from './types.js';
 
 const WRITTEN = { ...FUNDAMENTOS, ...SISTEMAS, ...APLICADA } as Partial<Record<SubjectId, Raw[]>>;
 /** Questões escritas mais as que cada aula traz para a conferência. */
-export const RAW = Object.fromEntries(SUBJECTS.map(({ id }) => [id, [...(WRITTEN[id] ?? []), ...AULAS[id]]])) as Record<SubjectId, Raw[]>;
+export const RAW = Object.fromEntries(SUBJECTS.map(({ id }) => [id, [...(WRITTEN[id] ?? []), ...AULAS[id], ...(REFORCO[id] ?? []), ...(REFORCO_CURSOS[id] ?? [])]])) as Record<SubjectId, Raw[]>;
 
 /** Sorteio que se repete igual para a mesma semente. */
 export function rng(seed: number): Rng {

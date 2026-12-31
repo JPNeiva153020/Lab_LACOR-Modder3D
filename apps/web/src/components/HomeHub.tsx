@@ -35,6 +35,8 @@ import { ART } from '../art/index.js';
 import { Logo } from './Logo.js';
 import { MyProjects } from './MyProjects.js';
 import { Thumb } from './Thumb.js';
+import { WayBack } from './WayBack.js';
+import { goBack, goStart, useTrail } from '../project/trail.js';
 import { UsageNotice, UsageSwitch } from './UsageNotice.js';
 
 const AdminArea = lazy(() => import('./AdminArea.js').then((m) => ({ default: m.AdminArea })));
@@ -197,6 +199,8 @@ export function HomeHub() {
   const siteAdmin = useCloudStore((s) => s.phase === 'ready' && s.profile?.siteAdmin === true);
   const allowed = (id: HomePage) => (id === 'classes' ? signedIn : id === 'admin' ? siteAdmin : true);
   const page = allowed(picked) ? picked : 'start';
+  const from = useTrail((s) => s.from);
+  const way = (end: boolean) => page !== 'start' && <WayBack from={from} onBack={goBack} onStart={() => void goStart()} end={end} />;
   useEffect(() => {
     document.querySelector('[data-testid="home-page"]')?.scrollTo(0, 0);
     document.querySelector('nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -257,6 +261,7 @@ export function HomeHub() {
 
       <main data-testid="home-page" className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-5 lg:px-8 py-5 lg:py-8">
+          {way(false)}
           <div key={page} className="enter">
           {!persistent && (
             <p role="alert" className="mb-5 text-[13px] text-warn-ink">
@@ -288,6 +293,7 @@ export function HomeHub() {
           {page === 'start' && hasProjects && <MyProjects full={false} />}
 
           </div>
+          {way(true)}
           <footer className="mt-12 pt-4 border-t border-line text-[12px] text-ink-2">
             © 2026{sealMark} João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema. <UsageSwitch />
           </footer>

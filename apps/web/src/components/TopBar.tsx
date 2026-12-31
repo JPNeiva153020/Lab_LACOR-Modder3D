@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Blocks,
   Box,
   Cable,
@@ -29,6 +30,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useProjectStore, type SaveStatus } from '../project/useProjectStore.js';
+import { goBack, goStart, useTrail } from '../project/trail.js';
 import { redoStudio, undoStudio, useStudioHistory } from '../project/studioRegistry.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
@@ -74,6 +76,10 @@ function IconButton({
     </button>
   );
 }
+
+const GO = 'h-8 min-w-8 px-2 shrink-0 rounded flex items-center justify-center gap-1.5 text-[12px] text-ink-2 hover:bg-raised hover:text-ink';
+/** Some onde a barra fica cheia: no celular e com tudo em uma linha só. */
+const GO_TEXT = 'max-[640px]:hidden min-[1441px]:max-[1759px]:hidden';
 
 function ProjectName() {
   const name = useProjectStore((s) => s.currentName);
@@ -238,7 +244,7 @@ export function TopBar() {
   const toggleRight = useLabStore((s) => s.toggleRight);
   const saveStatus = useProjectStore((s) => s.saveStatus);
   const persistent = useProjectStore((s) => s.persistent);
-  const openHome = useProjectStore((s) => s.openHome);
+  const from = useTrail((s) => s.from);
   const exportCurrent = useProjectStore((s) => s.exportCurrent);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
@@ -251,9 +257,14 @@ export function TopBar() {
   return (
     <header className="min-h-11 shrink-0 bg-panel border-b border-line px-1.5 flex max-[1440px]:flex-wrap items-center gap-x-2 select-none">
       <div className="flex items-center gap-0.5 min-w-0">
-        <IconButton label="Projetos" data-testid="btn-home" onClick={() => void openHome()}>
-          <Home className="w-4 h-4" />
-        </IconButton>
+        <button type="button" data-testid="go-back" aria-label={from ? `Voltar: ${from}` : 'Voltar'} title={from ? `Voltar: ${from}` : 'Voltar'} onClick={goBack} className={GO}>
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span className={GO_TEXT}>Voltar</span>
+        </button>
+        <button type="button" data-testid="btn-home" aria-label="Início" title="Início" onClick={() => void goStart()} className={GO}>
+          <Home className="w-4 h-4 shrink-0" />
+          <span className={GO_TEXT}>Início</span>
+        </button>
         <ProjectName />
         <span
           data-testid="save-status"
