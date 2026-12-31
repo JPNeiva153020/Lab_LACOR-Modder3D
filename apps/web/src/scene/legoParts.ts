@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { LegoColor, LegoPiece } from '@lacor/schema';
-import type { LegoHub, MotorSize, WheelId } from '../lego/parts.js';
+import { isSpikeWheel, type LegoHub, type MotorSize, type WheelId } from '../lego/parts.js';
+import { PIECES, type PieceShape } from '../lego/pieces.js';
 import { can, rbox, tire } from './partShapes.js';
 
 // Peças do EV3 e do SPIKE desenhadas do zero, em mm, nas medidas de lego/parts.ts.
@@ -339,7 +340,7 @@ export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: nu
   const paint = color && LEGO_HEX[color];
   const wheel = new THREE.Group();
   const [r, w] = [diameter / 2, width / 2];
-  if (hub === 'spike') {
+  if (isSpikeWheel(hub, id)) {
     // Borracha azul-clara arredondada sobre um disco preto com vigas em cruz
     const rim = r - 5;
     const profile = [[rim, -w + 1], [r - 2.4, -w], [r - 0.7, -w * 0.62], [r, 0], [r - 0.7, w * 0.62], [r - 2.4, w], [rim, w - 1], [rim, -w + 1]];
@@ -389,17 +390,218 @@ export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: nu
 }
 
 /** Esfera de aço de 18 mm no suporte. */
+/** Peças de catálogo, desenhadas pelas medidas. A caixa de cada uma é `size`. */
+function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color: string): THREE.Group {
+  const root = new THREE.Group();
+  const [GRAY, DARKER, BLACK, RUBBER] = ['#6b7178', '#4b5158', '#2a2e33', '#1b1d20'];
+  const spots = (n: number, r: number, x: number): Vec[] => Array.from({ length: n }, (_, i) => [x, Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r] as const);
+  /** Dentes em volta do eixo X. */
+  const teeth = (n: number, r: number, width: number, tall: number, paint: string, at = 0) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      kit.box(root, [width, tall, 1.7], paint, [at, Math.cos(a) * r, Math.sin(a) * r], 0.3).rotation.x = a;
+    }
+  };
+  const cross = (length: number, paint = BLACK) => {
+    kit.box(root, [4.8, 1.8, length], paint, [0, 0, 0], 0.3);
+    kit.box(root, [1.8, 4.8, length], paint, [0, 0, 0], 0.3);
+  };
+  switch (shape.kind) {
+    case 'arms':
+      for (const { holes, at: [x, z], deg = 0, side } of shape.arms) {
+        const arm = kit.beam(holes, 'z', side ? 'x' : 'y', color);
+        arm.position.set(x, 0, z);
+        arm.rotation.y = (deg * Math.PI) / 180;
+        if (shape.thin) arm.scale.y = 0.5;
+        root.add(arm);
+      }
+      break;
+    case 'axle':
+      cross(d);
+      if (shape.stop) kit.disc(root, 3, 1, 'z', DARKER, [0, 0, d / 2 - 0.5], 0.2);
+      break;
+    case 'gear': {
+      const r = shape.teeth / 2;
+      const paint = shape.bevel ? '#c9b98f' : GRAY;
+      kit.disc(root, r - 1, 6, 'x', paint, [0, 0, 0], shape.bevel ? 1.4 : 0.4);
+      teeth(shape.teeth, r, shape.bevel ? 4.4 : 6, 2, paint);
+      kit.disc(root, 4, 8, 'x', paint, [0, 0, 0], 0.4);
+      if (shape.teeth >= 20) kit.pins(root, 'x', [-1, 1].flatMap((s) => spots(shape.teeth >= 36 ? 8 : 4, shape.teeth >= 36 ? r * 0.62 : 8, s * 3)), DARK);
+      for (const s of [-1, 1]) kit.cross(root, 'x', [s * 4, 0, 0]);
+      break;
+    }
+    case 'knob':
+      kit.disc(root, 5, 8, 'x', RUBBER, [0, 0, 0], 0.4);
+      for (const [, y, z] of spots(4, 8, 0)) {
+        kit.box(root, [6, Math.abs(y) > 1 ? 10 : 5, Math.abs(z) > 1 ? 10 : 5], RUBBER, [0, y * 0.6, z * 0.6], 0.8);
+        kit.disc(root, 3.8, 8, 'x', RUBBER, [0, y, z], 1.2);
+      }
+      for (const s of [-1, 1]) kit.cross(root, 'x', [s * 4, 0, 0], '#5b626a');
+      break;
+    case 'worm':
+      kit.disc(root, 3.4, d, 'z', GRAY, [0, 0, 0], 0.3);
+      kit.add(
+        root,
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 61 }, (_, i) => new THREE.Vector3(Math.cos((i / 60) * Math.PI * 9) * 4, Math.sin((i / 60) * Math.PI * 9) * 4, (i / 60 - 0.5) * (d - 2)))), 120, 1, 6),
+        kit.mat(GRAY),
+      );
+      for (const s of [-1, 1]) kit.cross(root, 'z', [0, 0, (s * d) / 2]);
+      break;
+    case 'rack':
+      root.add(kit.beam(d / 8, 'z', 'x', GRAY).translateY(-1));
+      for (let z = -d / 2 + 2; z < d / 2; z += Math.PI) kit.box(root, [7, 2.2, 1.6], GRAY, [0, 3.8, z], 0.3);
+      break;
+    case 'turntable':
+      kit.disc(root, 11, 8, 'y', DARKER, [0, -4, 0], 0.6);
+      kit.disc(root, 13, 7, 'y', GRAY, [0, 3.6, 0], 0.4);
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        kit.box(root, [2, 5, 1.7], GRAY, [Math.cos(a) * 14, 3.4, Math.sin(a) * 14], 0.3).rotation.y = -a;
+      }
+      kit.pins(root, 'y', [[8, 7.2, 0], [-8, 7.2, 0], [0, 7.2, 8], [0, 7.2, -8]], DARK);
+      kit.cross(root, 'y', [0, 7.2, 0]);
+      break;
+    case 'bush':
+    case 'joiner':
+      kit.disc(root, 3.9, d, 'z', shape.kind === 'bush' ? '#c9ced2' : GRAY, [0, 0, 0], 0.5);
+      if (shape.kind === 'joiner') for (const s of [-1, 1]) kit.disc(root, 4, 1.6, 'z', GRAY, [0, 0, s * (d / 2 - 1)], 0.3);
+      for (const s of [-1, 1]) kit.cross(root, 'z', [0, 0, (s * d) / 2]);
+      break;
+    case 'pin':
+      kit.disc(root, 2.4, d, 'z', BLACK, [0, 0, 0], 0.5);
+      kit.disc(root, 3, 1.4, 'z', BLACK, [0, 0, d === 16 ? 0 : -4], 0.2);
+      break;
+    case 'crossBlock': {
+      // Um furo de eixo atravessado e os outros de pino, virados para cima
+      const n = Math.round(d / 8);
+      const pins = kit.beam(n - 1, 'z', 'y', color);
+      pins.position.z = -4;
+      root.add(pins);
+      kit.disc(root, 3.8, 7.6, 'x', color, [0, 0, d / 2 - 4], 0.4);
+      for (const s of [-1, 1]) kit.cross(root, 'x', [s * 3.8, 0, d / 2 - 4]);
+      break;
+    }
+    case 'angle':
+      kit.disc(root, 3.9, 8, 'y', color, [-4, 0, 4], 0.4);
+      kit.disc(root, 3.6, 8, 'x', color, [4, 0, 4], 0.4);
+      kit.disc(root, 3.6, 8, 'z', color, [-4, 0, -4], 0.4);
+      kit.pins(root, 'y', [[-4, 4, 4]], DARK);
+      kit.cross(root, 'x', [8, 0, 4]);
+      kit.cross(root, 'z', [-4, 0, -8]);
+      break;
+    case 'cube':
+      kit.box(root, [w, h, d], color, [0, 0, 0], 1.2);
+      kit.pins(root, 'y', [-8, 0, 8].flatMap((x) => [-8, 0, 8].flatMap((z) => [[x, h / 2, z], [x, -h / 2, z]] as Vec[])), DARK);
+      kit.pins(root, 'x', [-8, 8].flatMap((z) => [[w / 2, 0, z], [-w / 2, 0, z]] as Vec[]), DARK);
+      break;
+    case 'plate': {
+      kit.box(root, [w - 0.6, 3.2, d - 0.6], color, [0, 2.2, 0], 1);
+      const [across, along] = [w / 8, d / 8];
+      for (const s of [-1, 1]) {
+        const rail = kit.beam(across, 'x', 'y', color);
+        rail.position.z = s * (along - 1) * 4;
+        root.add(rail);
+        if (across > 5) {
+          const side = kit.beam(along - 2, 'z', 'y', color);
+          side.position.x = s * (across - 1) * 4;
+          root.add(side);
+        }
+      }
+      break;
+    }
+    case 'cover': {
+      const curve = new THREE.Shape();
+      curve.moveTo(-w / 2, -h / 2);
+      curve.quadraticCurveTo(-w / 2, h / 2, w / 2, h / 2);
+      curve.lineTo(w / 2, h / 2 - 2.4);
+      curve.quadraticCurveTo(-w / 2 + 2.6, h / 2 - 2.4, -w / 2 + 2.4, -h / 2);
+      const made = new THREE.ExtrudeGeometry(curve, { depth: d - 1, bevelEnabled: false, curveSegments: 16 });
+      made.translate(0, 0, -(d - 1) / 2);
+      kit.add(root, made, kit.mat(color));
+      const rail = kit.beam(Math.round(d / 8), 'z', 'y', color);
+      rail.position.set(w / 2 - 4, h / 2 - 6, 0);
+      root.add(rail);
+      break;
+    }
+    case 'weight':
+      kit.disc(root, w / 2, h, 'y', '#aeb4ba', [0, 0, 0], 0.8);
+      kit.pins(root, 'y', [[0, h / 2, 0]], '#7d848b');
+      break;
+    case 'tyre': {
+      const r = h / 2;
+      const rim = r * 0.68;
+      kit.add(root, tire(r, w, rim).rotateY(Math.PI / 2), kit.mat(RUBBER, 0.85));
+      kit.disc(root, rim, w - 3, 'x', '#aeb4b9', [0, 0, 0], 1);
+      for (const s of [-1, 1]) {
+        kit.disc(root, 4.4, 1.4, 'x', '#c3c8cc', [s * (w / 2 - 1.2), 0, 0], 0.2);
+        kit.cross(root, 'x', [s * (w / 2 - 0.5), 0, 0]);
+      }
+      break;
+    }
+    case 'handle':
+      for (const s of [-1, 1]) {
+        const leg = kit.beam(5, 'y', 'z', color);
+        leg.position.set(s * (w / 2 - 4), -4, 0);
+        root.add(leg);
+      }
+      kit.disc(root, 3.9, w, 'x', RUBBER, [0, h / 2 - 4, 0], 1.6);
+      break;
+    case 'shade': {
+      const wall = 1.6;
+      for (const s of [-1, 1]) {
+        kit.box(root, [wall, h, d], RUBBER, [s * (w / 2 - wall / 2), 0, 0], 0.4);
+        kit.box(root, [w, h, wall], RUBBER, [0, 0, s * (d / 2 - wall / 2)], 0.4);
+      }
+      break;
+    }
+    case 'bumper': {
+      const bar = kit.beam(w / 8, 'x', 'z', color);
+      bar.position.set(0, 4, 0);
+      root.add(bar);
+      kit.box(root, [w, 9, d - 1], RUBBER, [0, -3.5, 0], 3);
+      break;
+    }
+    case 'shovel': {
+      // Lâmina inclinada, com as laterais que não deixam a vítima escapar
+      const blade = kit.box(root, [w - 4, 2, d + 4], color, [0, -2, 0], 0.6);
+      blade.rotation.x = Math.atan2(h - 6, d);
+      for (const s of [-1, 1]) {
+        const side = new THREE.Shape([new THREE.Vector2(-d / 2, -h / 2), new THREE.Vector2(d / 2, h / 2 - 4), new THREE.Vector2(d / 2, h / 2), new THREE.Vector2(-d / 2 + 12, h / 2)]);
+        const made = new THREE.ExtrudeGeometry(side, { depth: 2, bevelEnabled: false });
+        made.rotateY(-Math.PI / 2);
+        made.translate(s * (w / 2 - 1) + 1, 0, 0);
+        kit.add(root, made, kit.mat(color));
+      }
+      break;
+    }
+    case 'finger': {
+      const base = kit.beam(3, 'z', 'x', color);
+      base.position.set(0, 0, d / 2 - 12);
+      root.add(base);
+      kit.box(root, [5, h, d - 26], color, [0, 0, -12], 1.4);
+      for (let z = -d / 2 + 5; z < d / 2 - 28; z += 5) kit.box(root, [1.8, h - 2, 2.4], RUBBER, [3.2, 0, z], 0.5);
+      break;
+    }
+    case 'basket':
+      kit.box(root, [w, 2.4, d], color, [0, -h / 2 + 1.2, 0], 0.6);
+      for (const s of [-1, 1]) {
+        kit.box(root, [2.4, h, d], color, [s * (w / 2 - 1.2), 0, 0], 0.6);
+        kit.box(root, [w, s > 0 ? h : 12, 2.4], color, [0, s > 0 ? 0 : -h / 2 + 6, s * (d / 2 - 1.2)], 0.6);
+      }
+      break;
+  }
+  return root;
+}
+
 /** Peça da montagem livre, deitada e apontada para a frente. */
 export function buildPiece(kit: LegoKit, piece: LegoPiece, color: string): THREE.Group {
+  const { shape, size } = PIECES[piece];
+  if (shape) return drawShape(kit, shape, size, color);
   const root = new THREE.Group();
   const holes = /^beam(\d+)$/.exec(piece);
   if (holes) root.add(kit.beam(Number(holes[1]), 'z', 'y', color));
   else if (piece === 'caster') root.add(buildCaster(kit));
-  else if (piece.startsWith('axle')) {
-    const length = Number(piece.slice(4)) * 8;
-    kit.box(root, [4.8, 1.8, length], '#2a2e33', [0, 0, 0], 0.3);
-    kit.box(root, [1.8, 4.8, length], '#2a2e33', [0, 0, 0], 0.3);
-  } else if (piece === 'panel' || piece === 'panel7') {
+  else if (piece === 'panel' || piece === 'panel7') {
     const [across, along] = piece === 'panel' ? [5, 11] : [3, 7];
     kit.box(root, [across * 8 - 0.6, 3.2, along * 8 - 0.6], color, [0, 2.2, 0], 1);
     // Bordas com furos, por onde ela é presa
@@ -423,18 +625,6 @@ export function buildPiece(kit: LegoKit, piece: LegoPiece, color: string): THREE
     const short = kit.beam(3, 'x', 'y', color);
     short.position.z = piece === 'beamL' ? 16 : 8;
     root.add(long, short);
-  } else if (piece === 'gear24' || piece === 'gear40') {
-    const teeth = piece === 'gear24' ? 24 : 40;
-    const r = teeth / 2;
-    kit.disc(root, r - 1, 6, 'x', '#6b7178', [0, 0, 0], 0.4);
-    for (let i = 0; i < teeth; i++) {
-      const a = (i / teeth) * Math.PI * 2;
-      const tooth = kit.box(root, [6, 2, 1.7], '#6b7178', [0, Math.cos(a) * r, Math.sin(a) * r], 0.3);
-      tooth.rotation.x = a;
-    }
-    kit.disc(root, 4, 8, 'x', '#6b7178', [0, 0, 0], 0.4);
-    const holes = teeth === 24 ? 4 : 8;
-    kit.pins(root, 'x', Array.from({ length: holes }, (_, i) => [3, Math.cos((i / holes) * Math.PI * 2) * r * 0.62, Math.sin((i / holes) * Math.PI * 2) * r * 0.62] as [number, number, number]), DARK);
   } else if (piece === 'pulley') {
     kit.disc(root, 12, 7, 'x', '#1d2024', [0, 0, 0], 0.9);
     kit.disc(root, 7.5, 8, 'x', '#c9ced2', [0, 0, 0], 0.4);

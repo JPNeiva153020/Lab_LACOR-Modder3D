@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
-import { LEGO_PIECES, MAX_LEGO_EXTRAS, type LegoColor, type LegoExtra, type LegoPiece, type LegoSection } from '@lacor/schema';
+import { MAX_LEGO_EXTRAS, type LegoColor, type LegoExtra, type LegoSection } from '@lacor/schema';
 import { SLOT_LIMITS, SLOT_NAME, addTurn, clampMove, newExtra, restingY, type Pick } from '../lego/freeBuild.js';
 import { PIECES, layoutRobot, solidsOf } from '../lego/parts.js';
 import { FRAME_COLOR } from '../scene/legoParts.js';
 import { isTyping } from '../scene/directEdit.js';
 import { useLegoStore } from '../store/useLegoStore.js';
+import { PiecePicker } from './PiecePicker.js';
 import { Swatches } from './RobotSetup.js';
 
 type Vec = [number, number, number];
@@ -64,7 +65,6 @@ export function FreeBuildPanel({
   const past = useLegoStore((s) => s.past.length);
   const future = useLegoStore((s) => s.future.length);
   const layout = useMemo(() => layoutRobot(config), [config]);
-  const [piece, setPiece] = useState<LegoPiece>('beam7');
   const extras = config.build?.extras ?? [];
   const moves = config.build?.moves ?? {};
   const part = pick === null ? undefined : layout.parts.find((p) => (typeof pick === 'number' ? p.extra === pick : p.slot === pick));
@@ -121,30 +121,7 @@ export function FreeBuildPanel({
 
       {building && (
         <>
-          <div className="flex gap-1.5">
-            <select
-              data-testid="free-piece"
-              aria-label="Peça para pôr"
-              value={piece}
-              onChange={(e) => setPiece(e.target.value as LegoPiece)}
-              className="flex-1 min-w-0 h-8 bg-input border border-line rounded px-2 text-ink"
-            >
-              {LEGO_PIECES.map((id) => (
-                <option key={id} value={id}>
-                  {PIECES[id].name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              data-testid="free-add"
-              disabled={extras.length >= MAX_LEGO_EXTRAS}
-              onClick={() => put(newExtra(piece, solidsOf(layout), PIECES[piece].size))}
-              className="h-8 px-3 rounded bg-accent-solid hover:bg-accent-solid/85 text-white disabled:opacity-50"
-            >
-              Pôr
-            </button>
-          </div>
+          <PiecePicker hub={config.hub} full={extras.length >= MAX_LEGO_EXTRAS} onPut={(piece) => put(newExtra(piece, solidsOf(layout), PIECES[piece].size))} />
 
           <div className="flex items-center gap-1">
             <span className="flex-1 text-ink-2">Passo (mm)</span>

@@ -138,7 +138,7 @@ export const MAX_CODE_VERSIONS = 20;
 
 export const SavedLapSchema = z.object({
   /** Pista em que a volta foi feita: tempos de pistas diferentes não se comparam. */
-  track: z.string().max(1000),
+  track: z.string().max(2000),
   attempt: z.number().int().positive(),
   lap: z.number().int().positive(),
   driver: z.enum(['auto', 'manual', 'firmware']),
@@ -189,7 +189,14 @@ export const LEGO_COLORS = ['azure', 'yellow', 'red', 'orange', 'green', 'blue',
 export const LEGO_WHEELS = ['w43', 'w56', 'w69', 'w88'] as const;
 
 /** Peças soltas que a equipe põe onde quiser. O tamanho e o peso de cada uma ficam no estúdio. */
-export const LEGO_PIECES = ['beam3', 'beam5', 'beam7', 'beam9', 'beam11', 'beam13', 'beam15', 'axle8', 'panel', 'weight50', 'caster', 'axle4', 'axle12', 'beamL', 'beamT', 'frame7', 'frame11', 'gear24', 'gear40', 'pulley', 'panel7', 'weight100'] as const;
+export const LEGO_PIECES = [
+  'beam3', 'beam5', 'beam7', 'beam9', 'beam11', 'beam13', 'beam15', 'axle8', 'panel', 'weight50', 'caster', 'axle4', 'axle12', 'beamL', 'beamT', 'frame7', 'frame11', 'gear24', 'gear40', 'pulley', 'panel7', 'weight100',
+  'beam2', 'thin2', 'thin3', 'thin4', 'thin5', 'thin7', 'beamL24', 'thinL', 'bent44', 'bent46', 'bent37', 'bentDouble', 'beamH', 'frame711',
+  'frame1115', 'cube3', 'panel11', 'plate1119', 'curved37', 'curved311', 'pin2', 'pin3', 'cross2', 'cross3', 'cross4', 'angle', 'bush', 'bushHalf',
+  'joiner', 'axle2', 'axle3', 'axle5', 'axle6', 'axle7', 'axle9', 'axle10', 'axle11', 'axle4s', 'axle8s', 'gear8', 'gear12', 'gear16',
+  'gear20', 'gear28', 'gear36', 'knob', 'worm', 'rack', 'turntable', 'tyre30', 'tyre43', 'tyre56', 'weight25', 'handle', 'shade', 'bumper',
+  'shovel', 'finger', 'basket',
+] as const;
 /** Peças do robô que podem sair do lugar de fábrica. */
 export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro'] as const;
 export const MAX_LEGO_EXTRAS = 80;
@@ -239,7 +246,7 @@ export const LegoSectionSchema = z.object({
     .default(null),
   build: LegoBuildSchema.optional(),
   /** Id de uma pista pronta ou uma pista desenhada em texto. */
-  track: z.string().max(1000),
+  track: z.string().max(2000),
   mode: z.enum(['blocks', 'python']),
   code: z.string().max(50_000),
   blocks: z.string().max(1_000_000).optional(),

@@ -156,7 +156,9 @@ function getLineTrackTexture(
     lastCustomTrackKey = key;
   }
   const { board, tiles } = getTrackLayout(track);
-  const [texW, texH] = tiles ? [2560, Math.round((2560 * board.depth) / board.width)] : [2048, 1400];
+  // Mesa grande pede mais pontos para a linha não borrar
+  const wide = board.width > 2600 ? 3072 : 2560;
+  const [texW, texH] = tiles ? [wide, Math.round((wide * board.depth) / board.width)] : [2048, 1400];
   return makeTex(key, texW, texH, (ctx, w, h) => {
     ctx.fillStyle = floorHex;
     ctx.fillRect(0, 0, w, h);

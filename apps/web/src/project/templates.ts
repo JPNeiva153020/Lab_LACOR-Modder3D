@@ -7,7 +7,7 @@ import {
   type ProjectStamp,
 } from '@lacor/schema';
 import { isSimulatedBoard, LACOR_PRESETS } from '@lacor/catalog';
-import { TILE_TEMPLATES } from '@lacor/physics-arena';
+import { tileTemplate } from '@lacor/physics-arena';
 import { FIRMWARE_PRESETS } from '@lacor/sim-kernel';
 import { DEFAULT_CAMERA, PROGRAMS, defaultLego } from '../lego/config.js';
 import { toCadDocument } from './cadSection.js';
@@ -102,7 +102,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
     firmwareId: 'fw-obr-completo',
     arenaScenario: 'line_follower',
     arenaControl: 'firmware',
-    arenaConfig: { lineTrackTemplate: 'custom', customTrack: TILE_TEMPLATES[1].code },
+    arenaConfig: { lineTrackTemplate: 'custom', customTrack: tileTemplate('medio').code },
   },
   {
     id: 'line-camera',

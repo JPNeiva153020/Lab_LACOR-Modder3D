@@ -63,3 +63,6 @@ desktop.ini
 
 # Local public showcase staging (never commit inside private repo)
 public-staging/
+
+# Saída do Vitest
+.vitest/

@@ -1,7 +1,7 @@
 import { Fragment, Suspense, lazy, useEffect } from 'react';
-import { Award, BookOpen, Briefcase, CalendarDays, ChartColumn, Check, CloudOff, Code2, FlaskConical, House, ListChecks, LoaderCircle, Moon, NotebookPen, Repeat, Search, Sun, Timer, Users, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Briefcase, CalendarDays, ChartColumn, Check, CloudOff, Code2, House, ListChecks, LoaderCircle, Moon, NotebookPen, Repeat, Search, Sun, Timer, Users, type LucideIcon } from 'lucide-react';
 import { Logo } from '../components/Logo.js';
-import { NAV, NAV_FOOT, NAV_GROUP, NAV_HEAD, NAV_SHELL, NAV_TOOL, navItem } from '../components/navStyle.js';
+import { NAV, NAV_BACK, NAV_BACK_FOOT, NAV_FOOT, NAV_GROUP, NAV_HEAD, NAV_SHELL, NAV_TOOL, navItem } from '../components/navStyle.js';
 import { cloudAvailable } from '../cloud/config.js';
 import { device, visitorOf } from '../cloud/visitor.js';
 import { sealMark } from '../seal/seal.js';
@@ -107,6 +107,13 @@ export function App() {
           <Logo className="w-[clamp(4.5rem,25vw,7rem)] lg:w-40" />
           <span className="block pl-1 text-[12px] lg:text-[13px] lg:pt-1 text-ink-2">Estudos</span>
         </a>
+        <a href="/" data-testid="back-start" className={NAV_BACK}>
+          <ArrowLeft className="w-5 h-5 shrink-0" />
+          <span>
+            Início do Lab
+            <span className="block text-[12px] font-normal opacity-85">Sair dos estudos</span>
+          </span>
+        </a>
         <nav aria-label="Estudos" className={NAV}>
           {GROUPS.filter(([, ids]) => ids.some(allowed)).map(([group, ids]) => (
             <Fragment key={group}>
@@ -128,9 +135,10 @@ export function App() {
             <ThemeIcon className="w-[18px] h-[18px] shrink-0" />
             <span className="max-lg:hidden">{dark ? 'Tema claro' : 'Tema escuro'}</span>
           </button>
-          <a href="/" data-testid="back-lab" aria-label="Voltar ao laboratório" className={NAV_TOOL}>
-            <FlaskConical className="w-[18px] h-[18px] shrink-0" />
+          <a href="/" data-testid="back-lab" aria-label="Voltar ao laboratório" className={NAV_BACK_FOOT}>
+            <ArrowLeft className="w-[18px] h-[18px] shrink-0" />
             <span className="max-lg:hidden">Voltar ao laboratório</span>
+            <span className="lg:hidden">Início</span>
           </a>
           <button type="button" role="status" data-testid="sync" disabled={sync !== 'offline'} onClick={() => void push()} title={text} className="px-3 py-2 flex items-start gap-2.5 text-left text-[12px] leading-snug text-ink-2 max-lg:hidden">
             <SyncIcon className={`w-4 h-4 shrink-0 ${sync === 'saving' ? 'animate-spin' : ''}`} />

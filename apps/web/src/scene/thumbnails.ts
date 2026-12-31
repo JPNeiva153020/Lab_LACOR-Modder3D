@@ -76,7 +76,6 @@ function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, aspect: number)
 async function draw({ parts, wires }: ThumbCircuit, width: number, height: number): Promise<string | null> {
   const known = parts.filter((p) => CATALOG_BY_ID[p.componentId]);
   if (known.length === 0) return null;
-  const { renderer, scene, camera } = openStudio();
   const root = new THREE.Group();
   for (const part of known) {
     const mesh = buildComponentMesh({
@@ -102,7 +101,12 @@ async function draw({ parts, wires }: ThumbCircuit, width: number, height: numbe
     });
     if (mesh) root.add(mesh);
   });
+  return shoot(root, width, height);
+}
 
+/** Fotografa o objeto e o descarta. */
+async function shoot(root: THREE.Object3D, width: number, height: number): Promise<string | null> {
+  const { renderer, scene, camera } = openStudio();
   try {
     await studioReady(renderer);
     scene.add(root);
@@ -121,22 +125,30 @@ async function draw({ parts, wires }: ThumbCircuit, width: number, height: numbe
 }
 
 /** Desenha uma por vez, entre quadros, para a tela não travar. */
-export function circuitThumb(
-  key: string,
-  load: () => ThumbCircuit | null | Promise<ThumbCircuit | null>,
-  width: number,
-  height: number,
-): Promise<string | null> {
-  const id = `${key}@${width}x${height}`;
+function queued(id: string, make: () => Promise<string | null>): Promise<string | null> {
   let result = cache.get(id);
   if (!result) {
     result = queue.then(async () => {
       await whenCalm();
-      const circuit = await load();
-      return circuit && (await draw(circuit, width, height));
+      return make();
     }).catch(() => null);
     queue = result;
     cache.set(id, result);
   }
   return result;
 }
+
+export const circuitThumb = (
+  key: string,
+  load: () => ThumbCircuit | null | Promise<ThumbCircuit | null>,
+  width: number,
+  height: number,
+): Promise<string | null> =>
+  queued(`${key}@${width}x${height}`, async () => {
+    const circuit = await load();
+    return circuit && draw(circuit, width, height);
+  });
+
+/** Miniatura de um objeto montado na hora. Ele não pode dividir materiais com a cena: é descartado depois da foto. */
+export const objectThumb = (key: string, build: () => THREE.Object3D, width: number, height: number): Promise<string | null> =>
+  queued(`${key}@${width}x${height}`, () => shoot(build(), width, height));

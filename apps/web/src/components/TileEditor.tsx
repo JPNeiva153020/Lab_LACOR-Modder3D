@@ -1,41 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Eraser, RotateCw } from 'lucide-react';
+import { Download, Eraser, LayoutGrid, Pencil, Plus, Redo2, RotateCw, Undo2, X } from 'lucide-react';
 import {
-  FINISH_STRIPE_MM,
+  OBR_RULES,
   RAMP_DEGREES,
   ROOM_COLS,
   ROOM_ROWS,
   TILES,
   TILE_GRID,
   TILE_MM,
-  TILE_TEMPLATES,
-  TRACK_GREEN_MM,
-  TRACK_LINE_WIDTH_MM,
   boardSize,
   cellName,
   decodeTiles,
   emptyBoard,
   encodeTiles,
   inRoom,
-  layoutTiles,
   maxTilePoints,
   roomFits,
+  ruleWarnings,
   tileCenter,
   tileRoute,
   tileWarnings,
   type Heading,
+  type ObrRule,
+  type OwnPath,
   type Tile,
   type TileBoard,
   type TileKind,
 } from '@lacor/physics-arena';
+import { BoardArt, TilePicture } from './TileArt.js';
+import { OwnTileEditor } from './OwnTileEditor.js';
+import { TrackGallery } from './TrackGallery.js';
+import { downloadPicture, readOwnTiles, readRule, saveOwnTiles, saveRule } from './trackShelf.js';
 
 const GROUPS: { name: string; kinds: TileKind[] }[] = [
-  { name: 'Começo e fim', kinds: ['start', 'finish'] },
-  { name: 'Linha', kinds: ['straight', 'curve', 'corner', 'wave', 'zigzag', 'detour', 'arch', 'spike', 'saw'] },
-  { name: 'Perigos', kinds: ['gap', 'gaps', 'gapCurve', 'bump', 'bumps', 'bumpSkew', 'bumpCurve', 'debris', 'obstacle', 'gate', 'corridor'] },
-  { name: 'Altura', kinds: ['ramp', 'seesaw'] },
-  { name: 'Cruzamentos', kinds: ['cross', 'tee'] },
+  { name: 'Retas', kinds: ['straight', 'wave', 'weave', 'zigSoft', 'zigzag', 'zigTight', 'detour', 'sharpS', 'stairs', 'crenel', 'arrow', 'arch', 'spike', 'saw'] },
+  { name: 'Curvas', kinds: ['curve', 'corner', 'chamfer', 'diagonal', 'step', 'longWay', 'twinCurve', 'twinDiagonal', 'twinMix'] },
+  { name: 'Gaps', kinds: ['gapShort', 'gap', 'gapLong', 'gapMax', 'gaps', 'gaps3', 'gapOff', 'gapCurve'] },
+  { name: 'Cruzamentos', kinds: ['cross', 'tee', 'roundRight', 'roundAhead', 'roundLong', 'plaza'] },
+  { name: 'Perigos', kinds: ['obstacle', 'seesaw', 'ramp', 'rampGap', 'bump', 'bumps', 'bumpSkew', 'bumpsSkew', 'bumpCurve', 'gate', 'debris', 'debrisCurve', 'corridor'] },
 ];
+const OWN = 'Criados';
 const HALF = TILE_MM / 2;
 const MOVES: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 /** Cantos do cruzamento, sem girar: cima-direita, baixo-direita, baixo-esquerda, cima-esquerda. */
@@ -43,99 +47,6 @@ const CORNERS = [[1, -1], [1, 1], [-1, 1], [-1, -1]] as const;
 const button = 'min-h-8 px-2.5 rounded text-[12px] text-ink bg-raised hover:bg-raised/70 disabled:opacity-40';
 
 type Tool = TileKind | 'room' | 'erase' | 'pick';
-
-/** Desenho da pista vista de cima, com o que cada ladrilho tem. */
-function BoardArt({ board }: { board: TileBoard }) {
-  const layout = useMemo(() => layoutTiles(board), [board]);
-  const { tiles, obstacles, greens, branches, room } = layout;
-  const line = useMemo(() => {
-    let d = '';
-    layout.points.forEach((p, i) => {
-      if (!layout.visible[i]) return;
-      const next = layout.points[(i + 1) % layout.points.length];
-      if (i === 0 || !layout.visible[i - 1]) d += `M${p.x} ${p.z}`;
-      d += `L${next.x} ${next.z}`;
-    });
-    for (const [a, b] of branches) d += `M${a.x} ${a.z}L${b.x} ${b.z}`;
-    return d;
-  }, [layout, branches]);
-  const at = ({ x, z, yawRad }: { x: number; z: number; yawRad: number }) => `translate(${x} ${z}) rotate(${(-yawRad * 180) / Math.PI})`;
-  return (
-    <g pointerEvents="none">
-      {tiles.raised.map((t) => (
-        <g key={`${t.x},${t.z}`} transform={at({ ...t, yawRad: (-t.heading * Math.PI) / 2 })}>
-          <rect x={-HALF} y={-HALF} width={TILE_MM} height={TILE_MM} fill={t.from === t.to ? '#e6d3b8' : '#d3b48c'} />
-          {t.from !== t.to && [-90, 0, 90].map((y) => <path key={y} d={t.to > t.from ? `M-110 ${y + 22}L-85 ${y - 22}L-60 ${y + 22}` : `M-110 ${y - 22}L-85 ${y + 22}L-60 ${y - 22}`} fill="none" stroke="#7c5a2e" strokeWidth={9} />)}
-        </g>
-      ))}
-      {tiles.seesaws.map((t) => (
-        <g key={`${t.x},${t.z}`} transform={at(t)}>
-          <rect x={-HALF + 8} y={-HALF + 8} width={TILE_MM - 16} height={TILE_MM - 16} fill="#c9dcf2" />
-          <path d={`M${-HALF + 8} 0H${HALF - 8}`} stroke="#1d4ed8" strokeWidth={8} strokeDasharray="22 12" />
-        </g>
-      ))}
-      <path d={line} fill="none" stroke="#14171c" strokeWidth={TRACK_LINE_WIDTH_MM} strokeLinecap="round" strokeLinejoin="round" />
-      {tiles.bumps.map((t) => (
-        <rect key={`${t.x},${t.z}`} x={-120} y={-18} width={240} height={36} rx={14} transform={at(t)} fill="#fff" stroke="#64748b" strokeWidth={5} />
-      ))}
-      {tiles.sticks.map((t) => (
-        <rect key={`${t.x},${t.z}`} x={-30} y={-5} width={60} height={10} rx={4} transform={at(t)} fill="#b98d5b" stroke="#7c5a2e" strokeWidth={3} />
-      ))}
-      {tiles.walls.map((t) => (
-        <rect key={`${t.x},${t.z}`} x={-8} y={-HALF + 2} width={16} height={TILE_MM - 4} transform={at(t)} fill="#94a3b8" stroke="#475569" strokeWidth={4} />
-      ))}
-      {greens.map((g) => (
-        <rect key={`${g.x},${g.z}`} x={g.x - TRACK_GREEN_MM / 2} y={g.z - TRACK_GREEN_MM / 2} width={TRACK_GREEN_MM} height={TRACK_GREEN_MM} fill="#15803d" />
-      ))}
-      {obstacles.map((o) => (
-        <rect key={`${o.x},${o.z}`} x={-50} y={-50} width={100} height={100} transform={at(o)} fill="#ea580c" />
-      ))}
-      {tiles.gates.map((g) => (
-        <g key={`${g.x},${g.z}`} transform={at(g)} fill="#ea580c">
-          <rect x={-145} y={-10} width={290} height={20} opacity={0.45} />
-          <rect x={-145} y={-14} width={24} height={28} />
-          <rect x={121} y={-14} width={24} height={28} />
-        </g>
-      ))}
-      {tiles.finish && <rect x={-HALF} y={-FINISH_STRIPE_MM / 2} width={TILE_MM} height={FINISH_STRIPE_MM} transform={at(tiles.finish)} fill="#c51f1f" />}
-      {tiles.checkpoints.map((c) => (
-        <circle key={`${c.x},${c.z}`} cx={c.x} cy={c.z} r={17} fill="#ea580c" stroke="#7c2d12" strokeWidth={4} />
-      ))}
-      {room && (
-        <g>
-          <rect x={room.minX - 6} y={room.minZ - 6} width={room.maxX - room.minX + 12} height={room.maxZ - room.minZ + 12} fill="#fff" stroke="#64748b" strokeWidth={12} />
-          {room.zones.map((z) => (
-            <path key={z.color} d={`M${z.x} ${z.z}h-300L${z.x} ${z.z + 300 * z.opensZ}Z`} fill={z.color === 'green' ? '#15803d' : '#c51f1f'} />
-          ))}
-          {room.doors.map((d) => (
-            <g key={d.tape}>
-              <rect x={room.minX - 18} y={d.z - 125} width={30} height={250} fill={d.tape === 'silver' ? '#aab4c0' : '#14171c'} />
-              <text x={room.minX + 40} y={d.z + 14} fontSize={44} fill="#334155">
-                {d.tape === 'silver' ? 'Entrada' : 'Saída'}
-              </text>
-            </g>
-          ))}
-          <text x={(room.minX + room.maxX) / 2} y={(room.minZ + room.maxZ) / 2} textAnchor="middle" fontSize={54} fill="#334155">
-            Sala de Resgate
-          </text>
-        </g>
-      )}
-    </g>
-  );
-}
-
-const sample = (kind: TileKind): TileBoard => ({ cols: 1, rows: 1, rampDeg: 15, room: null, cells: [{ kind, rot: 0 }] });
-const SAMPLES = Object.fromEntries((Object.keys(TILES) as TileKind[]).map((k) => [k, sample(k)])) as Record<TileKind, TileBoard>;
-
-function TilePicture({ kind }: { kind: TileKind }) {
-  return (
-    <svg viewBox="-150 -150 300 300" className="w-9 h-9 shrink-0 rounded-sm" aria-hidden="true">
-      <rect x={-150} y={-150} width={300} height={300} fill="#f8fafc" />
-      <BoardArt board={SAMPLES[kind]} />
-      {kind === 'start' && <path d="M0 -70L-46 20H46Z" fill="#0284c7" />}
-    </svg>
-  );
-}
 
 /** Copia a pista para outro tamanho de mesa, sem mudar os ladrilhos de lugar. */
 function resize(b: TileBoard, cols: number, rows: number): TileBoard {
@@ -160,6 +71,14 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
   const [board, setBoard] = useState(initial);
   const [past, setPast] = useState<TileBoard[]>([]);
   const [tool, setTool] = useState<Tool>('pick');
+  const [future, setFuture] = useState<TileBoard[]>([]);
+  const [group, setGroup] = useState(GROUPS[0].name);
+  const [gallery, setGallery] = useState(false);
+  const [own, setOwn] = useState<OwnPath[]>(readOwnTiles);
+  /** Qual ladrilho criado está na mão. */
+  const [ownAt, setOwnAt] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [rule, setRule] = useState<ObrRule>(readRule);
   const [cell, setCell] = useState(() => Math.max(0, initial.cells.findIndex((t) => t?.kind === 'start')));
   const [code, setCode] = useState<string | null>(null);
   const [codeError, setCodeError] = useState(false);
@@ -168,14 +87,27 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
   useEffect(() => rootRef.current?.focus(), []);
 
   const route = tileRoute(board);
-  const warnings = useMemo(() => tileWarnings(board), [board]);
+  const warnings = useMemo(() => [...ruleWarnings(board, rule), ...tileWarnings(board)], [board, rule]);
   const size = boardSize(board);
   const tile = inRoom(board, cell) ? null : board.cells[cell];
   const [col, row] = [cell % board.cols, Math.floor(cell / board.cols)];
 
   const update = (next: TileBoard) => {
     setPast((old) => [...old.slice(-49), board]);
+    setFuture([]);
     setBoard(next);
+  };
+  const undo = () => {
+    if (past.length === 0) return;
+    setFuture([board, ...future]);
+    setBoard(past.at(-1)!);
+    setPast(past.slice(0, -1));
+  };
+  const redo = () => {
+    if (future.length === 0) return;
+    setPast([...past, board]);
+    setBoard(future[0]);
+    setFuture(future.slice(1));
   };
   const setTile = (at: number, next: Tile | null) => {
     const cells = board.cells.map((t, i) => (i === at ? next : next?.kind === 'start' && t?.kind === 'start' ? null : t));
@@ -187,13 +119,14 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
   };
   /** Gira a peça nova para encaixar no fim da linha, se ela for o próximo ladrilho. */
   const fitting = (at: number, kind: TileKind): Tile => {
-    const made: Tile = { kind, rot: 0 };
+    const shape = kind === 'own' ? { path: own[ownAt] } : {};
+    const made: Tile = { kind, rot: 0, ...shape };
     if (kind === 'start') return made;
     const tries = ([0, 1, 2, 3] as Heading[]).map((rot): [Tile, number] => {
-      const cells = board.cells.map((t, i) => (i === at ? { kind, rot } : t));
+      const cells = board.cells.map((t, i) => (i === at ? { kind, rot, ...shape } : t));
       const { steps, closed } = tileRoute({ ...board, cells });
       // Cada giro que avança mais na linha é um encaixe melhor
-      return [{ kind, rot }, steps.length + (closed ? 100 : 0)];
+      return [{ kind, rot, ...shape }, steps.length + (closed ? 100 : 0)];
     });
     const best = Math.max(...tries.map(([, n]) => n));
     return best > route.steps.length ? tries.find(([, n]) => n === best)![0] : (tries.find(([t]) => t.rot === (board.cells[at]?.rot ?? 0))![0] ?? made);
@@ -238,6 +171,21 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
   const select = 'h-8 bg-input border border-line rounded px-2 text-ink';
   const onPalette = (on: boolean) => `flex items-center gap-2 p-1 pr-2 rounded border text-left ${on ? 'border-accent bg-accent/15 text-accent-ink' : 'border-line bg-raised text-ink'}`;
 
+  const keepOwn = (list: OwnPath[]) => {
+    setOwn(list);
+    saveOwnTiles(list);
+  };
+  const piece = (k: TileKind) => (
+    <button key={k} type="button" data-testid={`tile-tool-${k}`} aria-pressed={tool === k} onClick={() => setTool(k)} className={onPalette(tool === k)}>
+      <TilePicture kind={k} />
+      <span className="min-w-0">
+        <span className="block leading-tight">{TILES[k].name}</span>
+        {TILES[k].points > 0 && <span className="text-[11px] text-ink-2">{TILES[k].points} pontos</span>}
+        {TILES[k].training && <span className="block text-[11px] text-ink-2">só treino</span>}
+      </span>
+    </button>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -248,32 +196,18 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape') onClose();
-        if ((e.ctrlKey || e.metaKey) && e.key === 'z' && past.length > 0 && !(e.target instanceof HTMLInputElement)) {
-          setBoard(past.at(-1)!);
-          setPast(past.slice(0, -1));
-        }
+        if (!(e.ctrlKey || e.metaKey) || e.target instanceof HTMLInputElement) return;
+        const key = e.key.toLowerCase();
+        if (key === 'z') (e.shiftKey ? redo : undo)();
+        else if (key === 'y') redo();
       }}
       className="absolute inset-0 z-20 bg-panel flex flex-col p-3 gap-2 text-[12px] overflow-y-auto focus:outline-none"
     >
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-[14px] font-medium text-ink mr-auto">Montar pista da OBR</h2>
-        <select
-          aria-label="Começar de um modelo"
-          data-testid="tile-template"
-          value=""
-          onChange={(e) => load(e.target.value === 'vazia' ? emptyBoard(board.cols, board.rows) : decodeTiles(TILE_TEMPLATES.find((t) => t.id === e.target.value)!.code)!)}
-          className={select}
-        >
-          <option value="" disabled>
-            Começar de um modelo
-          </option>
-          <option value="vazia">Mesa vazia</option>
-          {TILE_TEMPLATES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+        <button type="button" data-testid="tile-gallery" onClick={() => setGallery(true)} className="min-h-8 px-3 rounded text-[12px] font-medium text-accent-ink bg-accent/15 hover:bg-accent/25 inline-flex items-center gap-1.5">
+          <LayoutGrid className="w-3.5 h-3.5" /> Pistas prontas e sorteio
+        </button>
         {onFreeDraw && (
           <button type="button" onClick={onFreeDraw} className={button}>
             Desenho livre
@@ -303,28 +237,41 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
               <Eraser className="w-3.5 h-3.5" /> Apagar
             </button>
           </div>
-          {GROUPS.map((g) => (
-            <div key={g.name} className="space-y-1">
-              <h3 className="text-ink-2">{g.name}</h3>
-              <div className="grid grid-cols-2 gap-1.5">
-                {g.kinds.map((k) => (
-                  <button key={k} type="button" data-testid={`tile-tool-${k}`} aria-pressed={tool === k} onClick={() => setTool(k)} className={onPalette(tool === k)}>
-                    <TilePicture kind={k} />
-                    <span className="min-w-0">
-                      <span className="block leading-tight">{TILES[k].name}</span>
-                      {TILES[k].points > 0 && <span className="text-[11px] text-ink-2">{TILES[k].points} pontos</span>}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          <div className="space-y-1">
-            <h3 className="text-ink-2">Resgate</h3>
-            <button type="button" data-testid="tile-tool-room" disabled={!roomPossible} aria-pressed={tool === 'room'} onClick={() => setTool('room')} className={`${onPalette(tool === 'room')} w-full px-2 py-1.5 disabled:opacity-50`}>
-              {roomPossible ? 'Sala de Resgate, 3 × 4 ladrilhos' : 'A Sala de Resgate precisa de uma mesa de 4 × 4 ou maior'}
-            </button>
+          <div className="grid grid-cols-2 gap-1.5">{(['start', 'finish'] as const).map(piece)}</div>
+          <div role="tablist" aria-label="Tipos de ladrilho" className="flex flex-wrap gap-1">
+            {[...GROUPS.map((g) => g.name), OWN].map((name) => (
+              <button key={name} type="button" role="tab" data-testid={`tile-group-${name}`} aria-selected={group === name} onClick={() => setGroup(name)} className={`min-h-7 px-2.5 rounded-full ${group === name ? 'bg-accent-solid text-white' : 'bg-raised text-ink-2 hover:text-ink'}`}>
+                {name}
+              </button>
+            ))}
           </div>
+          <div role="tabpanel" className="grid grid-cols-2 gap-1.5">
+            {GROUPS.find((g) => g.name === group)?.kinds.map(piece)}
+            {group === OWN &&
+              own.map((path, i) => {
+                const on = tool === 'own' && ownAt === i;
+                return (
+                  <div key={i} className="relative">
+                    <button type="button" data-testid={`tile-own-${i}`} aria-pressed={on} onClick={() => { setOwnAt(i); setTool('own'); }} className={`${onPalette(on)} w-full`}>
+                      <TilePicture kind="own" path={path} />
+                      <span>Meu {i + 1}</span>
+                    </button>
+                    <button type="button" aria-label={`Tirar meu ladrilho ${i + 1} da lista`} onClick={() => { keepOwn(own.filter((_, k) => k !== i)); if (tool === 'own') setTool('pick'); setOwnAt(0); }} className="absolute top-0.5 right-0.5 p-1 rounded text-ink-2 hover:text-ink">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            {group === OWN && (
+              <button type="button" data-testid="tile-create" onClick={() => setCreating(true)} className={`${onPalette(false)} min-h-11 border-dashed justify-center`}>
+                <Plus className="w-4 h-4" /> Criar ladrilho
+              </button>
+            )}
+          </div>
+          {group === OWN && <p className="text-ink-2">Desenhe a linha como quiser. O ladrilho fica guardado neste aparelho e vai junto no texto da pista.</p>}
+          <button type="button" data-testid="tile-tool-room" disabled={!roomPossible} aria-pressed={tool === 'room'} onClick={() => setTool('room')} className={`${onPalette(tool === 'room')} w-full px-2 py-1.5 disabled:opacity-50`}>
+            {roomPossible ? 'Sala de Resgate, 3 × 4 ladrilhos' : 'A Sala de Resgate precisa de uma mesa de 4 × 4 ou maior'}
+          </button>
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col gap-2 min-h-[320px]">
@@ -409,6 +356,11 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
                     Marcador laranja (checkpoint)
                   </label>
                 )}
+                {tile.kind === 'own' && tile.path && (
+                  <button type="button" onClick={() => setCreating(true)} className={`${button} inline-flex items-center gap-1.5`}>
+                    <Pencil className="w-3.5 h-3.5" /> Copiar e mudar
+                  </button>
+                )}
                 {crossing && <span className="text-ink-2">Clique nos quadrados tracejados para pôr a marca verde.</span>}
               </>
             )}
@@ -418,6 +370,12 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
               </button>
             )}
             <span className="ml-auto flex flex-wrap items-center gap-2 text-ink-2">
+              <label className="flex items-center gap-1.5">
+                Prova
+                <select data-testid="tile-rule" value={rule} onChange={(e) => { const next = e.target.value as ObrRule; setRule(next); saveRule(next); }} className={select}>
+                  {(Object.keys(OBR_RULES) as ObrRule[]).map((id) => <option key={id} value={id}>{OBR_RULES[id].name}</option>)}
+                </select>
+              </label>
               <label className="flex items-center gap-1.5">
                 Mesa
                 <select aria-label="Colunas" value={board.cols} onChange={(e) => { setCell(0); update(resize(board, Number(e.target.value), board.rows)); }} className={select}>
@@ -434,8 +392,14 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
                   {RAMP_DEGREES.map((d) => <option key={d} value={d}>{d}°</option>)}
                 </select>
               </label>
-              <button type="button" disabled={past.length === 0} onClick={() => { setBoard(past.at(-1)!); setPast(past.slice(0, -1)); }} className={button}>
-                Desfazer
+              <button type="button" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled={past.length === 0} onClick={undo} className={button}>
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" data-testid="tile-redo" aria-label="Refazer" title="Refazer (Ctrl+Y)" disabled={future.length === 0} onClick={redo} className={button}>
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" data-testid="tile-picture" title="Baixar a pista como imagem" onClick={() => svgRef.current && void downloadPicture(svgRef.current, size)} className={`${button} inline-flex items-center gap-1.5`}>
+                <Download className="w-3.5 h-3.5" /> Imagem
               </button>
               <button type="button" onClick={() => { setCode(code === null ? encodeTiles(board) : null); setCodeError(false); }} className={button}>
                 {code === null ? 'Compartilhar' : 'Fechar texto'}
@@ -474,6 +438,27 @@ export function TileEditor({ initial, onApply, onClose, onFreeDraw }: TileEditor
           </div>
         </div>
       </div>
+      {gallery && (
+        <TrackGallery
+          current={route.problem ? null : board}
+          onClose={() => setGallery(false)}
+          onEmpty={() => { load(emptyBoard(board.cols, board.rows)); setGallery(false); }}
+          onPick={(next) => { load(next); setGallery(false); }}
+        />
+      )}
+      {creating && (
+        <OwnTileEditor
+          initial={tile?.path}
+          onClose={() => setCreating(false)}
+          onSave={(path) => {
+            keepOwn([...own, path]);
+            setOwnAt(own.length);
+            setGroup(OWN);
+            setTool('own');
+            setCreating(false);
+          }}
+        />
+      )}
     </div>
   );
 }
