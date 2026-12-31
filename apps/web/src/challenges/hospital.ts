@@ -1,4 +1,8 @@
+import { HOSPITAL_START } from './hospitalMore.js';
+import { HOSPITAL_MIDDLE } from './hospitalMore2.js';
+import { HOSPITAL_HARD } from './hospitalMore3.js';
 import { simple } from './houseMore6.js';
+import { byLevel } from './recipes.js';
 import type { Challenge } from './types.js';
 
 const LIST: Challenge[] = [
@@ -402,4 +406,4 @@ def loop():
   },
 ];
 
-export const HOSPITAL_CHALLENGES: Challenge[] = LIST.map((c) => ({ ...c, scene: 'hospital' }));
+export const HOSPITAL_CHALLENGES: Challenge[] = byLevel('hospital', LIST, HOSPITAL_START, HOSPITAL_MIDDLE, HOSPITAL_HARD);

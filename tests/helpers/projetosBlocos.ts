@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { generateLacorCpp, type BlockLike } from '../apps/web/src/blocks/generateCpp.js';
-import { benchFor, toWires } from '../apps/web/src/challenges/bench.js';
-import { ALL_CHALLENGES } from '../apps/web/src/challenges/scenes.js';
-import { startTrial } from '../apps/web/src/challenges/trial.js';
+import { generateLacorCpp, type BlockLike } from '../../apps/web/src/blocks/generateCpp.js';
+import { benchFor, toWires } from '../../apps/web/src/challenges/bench.js';
+import type { SceneId } from '../../apps/web/src/challenges/places.js';
+import { SCENES } from '../../apps/web/src/challenges/scenes.js';
+import { startTrial } from '../../apps/web/src/challenges/trial.js';
 
 /** Bloco como o Blockly entrega ao gerador. */
 const b = (type: string, fields: Record<string, unknown> = {}, inputs: Record<string, BlockLike> = {}, next: BlockLike | null = null): BlockLike => ({
@@ -16,6 +17,7 @@ const analog = (op: string, limit: number) => b('lacor_compare', { OP: op }, { A
 const when = (COND: BlockLike, DO: BlockLike, ELSE: BlockLike) => b('lacor_setup_loop', {}, { LOOP: b('lacor_if', {}, { COND, DO, ELSE }) });
 const tone = (MODE: string) => b('lacor_tone', { PIN: '8', MODE });
 const pin = (PIN: string, STATE: string) => b('lacor_digital_write', { PIN, STATE });
+const turn = (ANGLE: string) => b('lacor_servo_write', { ANGLE });
 const digital = b('lacor_digital_read', { PIN: '2' });
 
 /** Os projetos iniciais sugerem Blocos: eles precisam ter saída só com blocos. */
@@ -68,13 +70,16 @@ const SOLVED: Record<string, BlockLike> = {
 function blocksOf(python: string): BlockLike {
   const ask = /(analogRead\(A0\) ([<>]) (\d+)|digitalRead\(2\) == (HIGH|LOW))/.exec(python)!;
   const write = /digitalWrite\((\d+), (HIGH|LOW) if/.exec(python);
-  const [on, off] = write ? [pin(write[1], write[2]), pin(write[1], write[2] === 'HIGH' ? 'LOW' : 'HIGH')] : [tone('ON'), tone('OFF')];
+  const servo = /write\((\d+) if .* else (\d+)\)/.exec(python);
+  const [on, off] = servo ? [turn(servo[1]), turn(servo[2])] : write ? [pin(write[1], write[2]), pin(write[1], write[2] === 'HIGH' ? 'LOW' : 'HIGH')] : [tone('ON'), tone('OFF')];
   if (ask[2]) return when(analog(ask[2], Number(ask[3])), on, off);
   return ask[4] === 'HIGH' ? when(digital, on, off) : when(digital, off, on);
 }
 
-describe('projetos iniciais em Blocos', () => {
-  for (const c of ALL_CHALLENGES.filter((x) => x.level === 'inicial')) {
+/** Sem o delay dos outros projetos, cada volta do programa é simulada: por isso a lista é repartida em arquivos. */
+export const testBlocks = (scene: SceneId, part = 0, parts = 1) =>
+  describe(`projetos iniciais em Blocos: ${SCENES[scene].name}`, () => {
+  for (const c of SCENES[scene].challenges.filter((x) => x.level === 'inicial').filter((_, i) => i % parts === part)) {
     it(c.title, { timeout: 20_000 }, () => {
       const picks = c.sensors.map((s) => ({ part: s.part, spot: s.spots[0] }));
       const { parts, links } = benchFor(c, picks);

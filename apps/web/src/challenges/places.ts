@@ -82,6 +82,22 @@ export const HOSPITAL_SPOTS = {
   isolamento: s('Porta do isolamento', [2.02, 1.2, 0.72], 'fica do lado de fora, na altura da mão'),
   rampa: s('Entrada das ambulâncias', [-4.85, 1.1, 1.75], 'fica virado para a rampa por onde a ambulância chega'),
   urgencia: s('Porta da urgência', [-4.75, 0.75, -0.9], 'fica na passagem estreita por onde entra a maca'),
+  peito: s('Peito do paciente', [-2.95, 1.0, -0.95], 'fica encostado em quem está deitado e sente cada batida'),
+  grade: s('Grade da cama', [-3.42, 0.95, 0.0], 'fica na beirada por onde o paciente desce da cama'),
+  quartoParede: s('Parede do quarto', [-3.35, 1.5, -1.88], 'fica na altura do rosto, no ar que o paciente respira'),
+  incubadora: s('Dentro da incubadora', [-4.0, 1.12, 1.25], 'fica fechado com o bebê, no ar morno'),
+  carrinho: s('Carrinho de remédios', [-2.1, 1.05, 1.5], 'fica na frente das gavetas, à mão de quem pega o remédio'),
+  cadeira: s('Cadeira de rodas', [-2.95, 0.72, 2.5], 'fica embaixo do assento e vai junto com a cadeira'),
+  recepcao: s('Balcão da recepção', [0.0, 1.2, 1.2], 'fica ao alcance da mão de quem chega e de quem atende'),
+  espera: s('Placa da sala de espera', [3.85, 1.25, 2.3], 'fica virado para o banco onde as pessoas esperam'),
+  jardim: s('Terra do jardim', [0.4, 0.42, 2.65], 'fica enterrado, junto das raízes das flores'),
+  autoclave: s('Porta da autoclave', [3.6, 1.05, 1.55], 'fica encostado na máquina que esteriliza com vapor'),
+  sangue: s('Geladeira do banco de sangue', [4.55, 1.05, 1.5], 'fica fechado no frio, junto das bolsas'),
+  oxigenio: s('Central de oxigênio', [5.75, 1.25, -1.0], 'fica ao lado dos cilindros e das válvulas'),
+  gerador: s('Quadro do gerador', [6.35, 1.15, 0.25], 'fica nos fios que trazem a energia da rua e a do gerador'),
+  lixo: s('Tampa do lixo hospitalar', [5.7, 0.95, 1.35], 'olha de cima para dentro do cesto de lixo'),
+  caixaTelhado: s('Caixa d’água do hospital', [-3.4, 3.35, -0.95], 'fica mergulhado na água que abastece o prédio'),
+  telhadoHospital: s('Telhado do hospital', [-1.2, 2.85, -0.75], 'fica a céu aberto, em cima do prédio'),
 } satisfies Record<string, Spot>;
 
 export const CITY_SPOTS = {
@@ -120,7 +136,8 @@ export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjunto
   | 'bombaGel' | 'avisoVacina' | 'luzQuarto' | 'cancelaRampa' | 'luzUrgencia' | 'portaIsolamento' | 'exaustorIsolamento' | 'luzIsolamento'
   | 'placaRua' | 'cancelaTrem' | 'luzTrem' | 'fonte' | 'sinalVerde' | 'sinalAmarelo' | 'sinalVermelho' | 'radarVerde' | 'radarVermelho'
   | 'prensa' | 'luzEtiqueta' | 'esteira' | 'loteCheio' | 'desvio' | 'cacambaCheia' | 'motorGrande' | 'avisoMotor'
-  | 'luzCeleiro' | 'porteiraGado' | 'bombaPoco' | 'lampadaChoca' | 'regaMilho' | 'aerador' | 'nevoaEstufa' | 'ventEstufa' | 'luzCultivo' | 'aquecedorEstufa' | 'comedouroGado' | 'fazVerde' | 'fazAmarelo' | 'fazVermelho' | 'farolTrator' | 'resfriador' | 'luzGalinheiro' | 'coleira' | 'tampaTanque';
+  | 'luzCeleiro' | 'porteiraGado' | 'bombaPoco' | 'lampadaChoca' | 'regaMilho' | 'aerador' | 'nevoaEstufa' | 'ventEstufa' | 'luzCultivo' | 'aquecedorEstufa' | 'comedouroGado' | 'fazVerde' | 'fazAmarelo' | 'fazVermelho' | 'farolTrator' | 'resfriador' | 'luzGalinheiro' | 'coleira' | 'tampaTanque'
+  | 'luzCabeceira' | 'luzCorredor' | 'grade' | 'camaSobe' | 'hospVerde' | 'hospAmarelo' | 'hospVermelho' | 'gerador' | 'valvulaO2' | 'lampIncubadora' | 'arHosp' | 'bombaHosp' | 'autoclave' | 'gaveta' | 'pulseira' | 'luzEspera' | 'bombaInfusao' | 'umidificador' | 'regaJardim';
 
 /** O que acontece nos cenários além da casa. Cada cena diz o que faz com o número. */
 export type Fx =
@@ -128,7 +145,8 @@ export type Fx =
   | 'soro' | 'chamando' | 'enfermeira' | 'mao' | 'vacinaAberta' | 'vacinaQuente' | 'ambulancia' | 'maca' | 'visitante'
   | 'enchente' | 'trem' | 'musica' | 'pedestre' | 'carro'
   | 'maoPrensa' | 'caixa' | 'semEtiqueta' | 'pecas' | 'caixaGrande' | 'cheias' | 'operador' | 'treme' | 'fumaca'
-  | 'leite' | 'leiteQuente' | 'bezerro' | 'gado' | 'caixaFaz' | 'choca' | 'abelhas' | 'lago' | 'vento' | 'fumacaTrator' | 'tombaTrator' | 'cercaCaida' | 'ovo' | 'racao' | 'milhoSeco' | 'mudaSeca' | 'vaqueiro' | 'fogoPalha' | 'geada';
+  | 'leite' | 'leiteQuente' | 'bezerro' | 'gado' | 'caixaFaz' | 'choca' | 'abelhas' | 'lago' | 'vento' | 'fumacaTrator' | 'tombaTrator' | 'cercaCaida' | 'ovo' | 'racao' | 'milhoSeco' | 'mudaSeca' | 'vaqueiro' | 'fogoPalha' | 'geada'
+  | 'levanta' | 'caido' | 'batida' | 'vazaO2' | 'semLuz' | 'fumacaGerador' | 'espera' | 'cadeira' | 'cadeiraAnda' | 'sangueQuente' | 'vapor' | 'caixaHosp' | 'jardimSeco' | 'barulho' | 'calorHosp' | 'lixoHosp' | 'bebe' | 'arRuim' | 'goteira';
 
 /** Como o cenário está em um momento do teste. */
 export interface HouseState {

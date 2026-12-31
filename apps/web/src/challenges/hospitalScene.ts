@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ball, box, DARK, live, mat, mesh, tube } from './houseKit.js';
 import type { House } from './houseScene.js';
+import { buildHospitalWard } from './hospitalWard.js';
 import { buildStage, tree } from './stageKit.js';
 
 const PALE = '#e9f0f1';
@@ -15,7 +16,8 @@ function bed(root: THREE.Group, x: number, z: number): void {
 const roof = (x: number, z: number): number => (x > -4.7 && x < 5.2 && z > -2.1 ? (z < -0.35 ? 3 : 5.2) : x < -4.7 && z > -2.1 && z < 0.4 ? 2.3 : 0);
 
 export const buildHospital = (): House =>
-  buildStage(({ root, add, each, led, lamp, siren, puffs, drops, person }) => {
+  buildStage((stage) => {
+    const { root, add, each, led, lamp, siren, puffs, drops, person } = stage;
     root.add(box([14.3, 0.12, 6.4], [0.15, -0.07, -0.1], mat('#8aa77a', 0.95), 0.06), box([9.9, 0.1, 3.7], [0.2, 0.02, -0.2], mat('#c9ced1')));
     for (let i = 0; i < 16; i++) for (let j = 0; j < 6; j++) root.add(box([0.6, 0.02, 0.58], [-4.42 + i * 0.615, 0.08, -1.7 + j * 0.6], mat((i + j) % 2 ? '#dfe7ea' : '#d2dde1', 0.35)));
     // Paredes, com faixa azul
@@ -163,4 +165,5 @@ export const buildHospital = (): House =>
     tree(root, 6.3, 1.7, 1.0);
     root.add(box([1.5, 0.08, 0.4], [2.9, 0.42, 2.35], mat('#a9744a'), 0.02));
     for (const x of [2.35, 3.45]) root.add(box([0.08, 0.4, 0.36], [x, 0.2, 2.35], mat(DARK)));
+    buildHospitalWard(stage);
   }, roof);

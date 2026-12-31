@@ -68,8 +68,8 @@ describe('projetos dos cenários', () => {
       const look = () => {
         const seen: string[] = [];
         world.root.traverse((o) => {
-          const m = (o as { material?: { emissiveIntensity?: number; opacity?: number } }).material;
-          seen.push([o.visible, ...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z, o.scale.y, m?.emissiveIntensity, m?.opacity].join());
+          const m = (o as { material?: { emissiveIntensity?: number; opacity?: number; color?: { getHex: () => number } } }).material;
+          seen.push([o.visible, ...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z, o.scale.y, m?.emissiveIntensity, m?.opacity, m?.color?.getHex()].join());
         });
         return seen.join(';');
       };

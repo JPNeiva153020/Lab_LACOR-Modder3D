@@ -563,3 +563,9 @@ export const writer = (scene: SceneId) => {
     dificil: make('dificil'),
   };
 };
+
+/** A lista de um cenário, do nível mais simples ao mais difícil. */
+export function byLevel(scene: SceneId, ...lists: Challenge[][]): Challenge[] {
+  const all = lists.flat();
+  return (['inicial', 'medio', 'dificil'] as const).flatMap((level) => all.filter((c) => c.level === level)).map((c) => ({ ...c, scene }));
+}

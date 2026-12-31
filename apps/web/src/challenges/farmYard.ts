@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { ball, box, DARK, live, mat, mesh, tube, WOOD, type V3 } from './houseKit.js';
-import type { Stage } from './stageKit.js';
+import { fan, type Stage } from './stageKit.js';
 
 /** A parte da fazenda que chegou depois: leite, água, ovos, abelhas, peixes e tempo. */
-export function buildFarmYard({ root, add, each, led, lamp, drops, puffs, person }: Stage, cow: (patch: string) => THREE.Group, tractor: THREE.Group): void {
+export function buildFarmYard(stage: Stage, cow: (patch: string) => THREE.Group, tractor: THREE.Group): void {
+  const { root, add, each, led, lamp, drops, puffs, person } = stage;
   const steel = mat('#c3cbd1', 0.3, 0.6);
 
   // Tanque de leite, com visor e ventoinha
@@ -17,24 +18,8 @@ export function buildFarmYard({ root, add, each, led, lamp, drops, puffs, person
   puffs(8, '#ffb27a', 0.08, ({ fx }) => fx('leiteQuente', 3), (seed, q) => [-3.3 + seed * 0.3, 1.1 + q * 0.6, -0.95], 0.5, 0.4);
   const lid = add(box([0.3, 0.04, 0.3], [-3.22, 1.11, -1.05], mat('#e8a33a', 0.4), 0.01));
   each(({ dev }) => void (lid.position.y = 1.11 + Math.min(1, dev('tampaTanque', 5) / 90) * 0.35));
-  const blades = (at: V3, device: 'resfriador' | 'ventEstufa', r: number) => {
-    const fan = add(new THREE.Group());
-    fan.position.set(...at);
-    for (let i = 0; i < 4; i++) {
-      const b = box([r * 0.42, r, 0.02], [0, r * 0.5, 0], mat('#e9edef', 0.4), 0.008);
-      const arm = new THREE.Group();
-      arm.rotation.z = (i * Math.PI) / 2;
-      arm.add(b);
-      fan.add(arm);
-    }
-    each(({ dev, dt }) => {
-      const on = dev(device, 5);
-      fan.rotation.z += on * dt * 14;
-      return on > 0.02;
-    });
-  };
   root.add(box([0.36, 0.36, 0.06], [-3.05, 0.35, -0.7], mat(DARK), 0.02));
-  blades([-3.05, 0.35, -0.65], 'resfriador', 0.16);
+  fan(stage, [-3.05, 0.35, -0.65], 'resfriador', 0.16);
 
   // Porteira do curral e a vaca que sai por ela
   const gate = add(new THREE.Group());
@@ -205,7 +190,7 @@ export function buildFarmYard({ root, add, each, led, lamp, drops, puffs, person
   lamp('luzCultivo', [4.8, 1.3, -1.3], '#e86bd8', 5);
   lamp('aquecedorEstufa', [5.95, 0.65, -0.95], '#ff7a2e', 3);
   root.add(box([0.36, 0.36, 0.06], [6.32, 0.9, -1.2], mat(DARK), 0.02));
-  blades([6.32, 0.9, -1.15], 'ventEstufa', 0.17);
+  fan(stage, [6.32, 0.9, -1.15], 'ventEstufa', 0.17);
   puffs(16, '#f4fbff', 0.13, ({ dev }) => dev('nevoaEstufa', 5), (seed, q) => [3.7 + seed * 2.3, 1.25 - q * 0.6, -1.7 + Math.sin(seed * 50) * 0.6], 0.5, 0.5);
   const dry = new THREE.MeshStandardMaterial({ color: '#c9a26d', transparent: true, opacity: 0, roughness: 1 });
   for (const z of [-2.2, -1.3]) add(box([2.52, 0.05, 0.44], [4.8, 0.37, z], dry));
