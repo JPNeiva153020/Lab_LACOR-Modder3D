@@ -1,0 +1,192 @@
+import { abaixo, acima, acompanha, ajuste, alterna, chuva, dia, espera, faixas, folga, juntos, nao, noite, pisca, porUmTempo, prioridade, qualquer, saida as O, segura, sensor as S, sim, trava, writer } from './recipes.js';
+
+const { medio } = writer('cidade');
+
+/** Cidade, nível médio. */
+export const CITY_MIDDLE = [
+  medio(['poste-indeciso', 'Poste que não pisca no pôr do sol', 'A luz acende no escuro e só apaga com o dia bem claro.', 'No fim da tarde o poste acende, apaga, acende, apaga. Parece filme de terror.', 'A luz acende abaixo de 20% de claridade e só apaga acima de 50%.'],
+    S('luz', 'telhadoEscola', 'O que decide a noite?', ['som', 'corrente'], 'O céu, visto do telhado.'),
+    O('branco', 'posteLuz', 'Poste'), folga(abaixo(20), acima(50)),
+    [['Dia.', 80, 0, dia()], ['Entardece: 35%.', 35, 0, dia()], ['Noite: 8%.', 8, 1, noite()], ['Lua cheia e faróis: 30%.', 30, 1, noite({ carro: -1 })], ['Amanheceu: 65%.', 65, 0, dia()]],
+    ['Teimosia na medida', 'No limite exato, qualquer nuvem muda a resposta. Com dois limites, o poste precisa de uma boa razão para mudar de ideia. Um farol que passa não basta.', 'O Schmitt trigger, um circuito de 1934, faz isso sem programa. Ele copiou os nervos da lula.', 'Que carro com farol alto enganaria este poste? Calcule a folga que resiste a ele.']),
+
+  medio(['bomba-da-enchente', 'Bomba que seca o bueiro de vez', 'Liga com a água alta e só para quando quase secou.', 'Com um limite só, a bomba ligava e desligava a cada onda. Queimou no meio do temporal.', 'A bomba liga acima de 50% de água e só desliga abaixo de 10%.'],
+    S('agua', 'bueiro', 'O que manda na bomba?', ['temp', 'luz'], 'No fundo do bueiro.'),
+    O('rele', 'bombaBueiro', 'Bomba'), folga(acima(50), abaixo(10)),
+    [['Chuva fraca: 25%.', 25, 0, chuva({ enchente: 0.2 })], ['Temporal: 75%.', 75, 1, chuva({ enchente: 1 })], ['Baixando: 25%.', 25, 1, chuva({ enchente: 0.2 })], ['Quase seco: 4%.', 4, 0, dia()], ['Outra chuva: 25%.', 25, 0, chuva({ enchente: 0.2 })]],
+    ['Abrir espaço para a próxima', 'Parar no meio deixaria o bueiro meio cheio. Se a chuva volta, falta espaço. Secar até o fim é preparar o próximo temporal enquanto há tempo.', 'Tóquio tem um reservatório debaixo da terra do tamanho de uma catedral só para isso.', 'A bomba leva 10 minutos para secar. E se a água entrar mais rápido do que sai?']),
+
+  medio(['exaustor-na-medida', 'Exaustor na medida da fumaça', 'O exaustor acelera conforme a fumaça aumenta.', 'No máximo, ele esfria o pão e assusta o cliente. No mínimo, a fumaça ganha.', 'O exaustor fica parado até 10% de fumaça e chega ao máximo aos 70%.'],
+    S('gas', 'padaria', 'O que decide a força?', ['luz', 'botao'], 'Em cima do forno.'),
+    O('vento', 'ventPadaria', 'Exaustor'), acompanha(0, [10, 70], [0, 255]),
+    [['Ar limpo: 8%.', 8, [0, 0.06], dia()], ['Fornada: 40%.', 40, [0.35, 0.65], dia({ fumacaPadaria: 0.4 })], ['Queimou: 75%.', 75, [0.94, 1], dia({ fumacaPadaria: 1 })], ['Limpando: 25%.', 25, [0.12, 0.4], dia({ fumacaPadaria: 0.2 })]],
+    ['A resposta que não assusta', 'Quem sai de zero para cem chama atenção e gasta mais. Quem acompanha o problema quase não é notado. Bons sistemas são os que você esquece que existem.', 'Exaustores de cozinha de restaurante mudam sozinhos com o calor da chapa.', 'Meça quanta fumaça uma torrada solta. Seu limite de baixo a ignora?']),
+
+  medio(['luz-da-faixa-suave', 'Luz que dorme com a rua', 'A luz da faixa fica mais forte conforme escurece.', 'Uma luz forte no fim da tarde não ajuda ninguém. De madrugada, faz toda a diferença.', 'Com 50% de claridade a luz apaga. Com 5%, fica no máximo.'],
+    S('luz', 'posteRua', 'Quanta luz falta na rua?', ['temp', 'ima'], 'Na altura da calçada, sente a luz que as pessoas têm.'),
+    O('branco', 'luzFaixa', 'Luz da faixa'), acompanha(0, [50, 5], [0, 255]),
+    [['Dia: 85%.', 85, [0, 0.06], dia()], ['Entardecer: 28%.', 28, [0.2, 0.6], dia({ pedestre: 0.3 })], ['Madrugada: 3%.', 3, [0.94, 1], noite({ pedestre: 0.6 })], ['Dia.', 80, [0, 0.06], dia()]],
+    ['Contraste, e não claridade', 'O olho não mede luz como o sensor. Ele compara. Uma lâmpada fraca no escuro salta à vista; a mesma lâmpada ao meio-dia some.', 'Cidades que escurecem os postes de madrugada economizam até metade da energia da iluminação.', 'Dobre a luz medida pelo sensor. Para o seu olho, parece o dobro?']),
+
+  medio(['portao-esquecido', 'Portão que alguém esqueceu', 'O alarme toca se o portão fica aberto tempo demais.', 'Na entrada, o portão abre duzentas vezes. O alarme tocava duzentas vezes.', 'O alarme toca depois de 2 segundos com o portão aberto.'],
+    S('ima', 'portaoEscola', 'O portão encostou?', ['som', 'dial'], 'O ímã conta se ele voltou ao lugar.'),
+    O('buzzer', 'sirene', 'Portão aberto'), espera(nao(), 2000),
+    [['Fechado.', true, 0, dia()], ['Um aluno entra.', false, 0, dia({ alunos: 1 }), 1.2, 0.1], ['Fechou.', true, 0, dia()], ['Ficou aberto.', false, 1, dia({ alunos: 2 }), 3.4, 2.4], ['Fechado.', true, 0, dia()]],
+    ['O prazo certo vem da rua', 'Conte quanto tempo uma pessoa leva para passar com mochila e guarda-chuva. O prazo é esse tempo com uma sobra. Número bom nasce de olhar, e não de chutar.', 'Portas de metrô são ajustadas assim, estação por estação.', 'Na saída passam cem alunos seguidos. Como o alarme deveria se comportar?']),
+
+  medio(['carro-abandonado', 'Parou ou estacionou?', 'A luz vermelha só acende se o carro ficar na vaga.', 'Quem para dez segundos para deixar alguém não ocupou a vaga. O painel achava que sim.', 'O vermelho acende depois de 2 segundos com algo a menos de 40 cm.'],
+    S('distancia', 'vagaRua', 'Há um carro ali?', ['temp', 'toque'], 'Do fundo da vaga.'),
+    O('vermelho', 'vagaOcupada', 'Vaga ocupada'), espera(abaixo(40), 2000),
+    [['Livre.', 75, 0, dia()], ['Parou só para deixar alguém.', 20, 0, dia({ carroVaga: 1, alunos: 1 }), 1.2, 0.1], ['Saiu.', 75, 0, dia()], ['Estacionou.', 18, 1, dia({ carroVaga: 1 }), 3.4, 2.4], ['Saiu.', 75, 0, dia()]],
+    ['Definir antes de medir', '“Ocupada” parece uma palavra óbvia até você precisar programá-la. Um segundo? Um minuto? O computador obriga a gente a decidir o que quer dizer.', 'Leis fazem o mesmo: no Brasil, parar e estacionar são coisas diferentes, com placas diferentes.', 'E quem fica dentro do carro, na vaga, esperando? Está ocupada?']),
+
+  medio(['luz-do-ponto-paciente', 'O ponto não apaga em você', 'A luz do ponto espera um pouco antes de apagar.', 'Sento quietinha no banco e a luz me abandona no escuro.', 'A luz acende com movimento e apaga 2 segundos depois do último.'],
+    S('presenca', 'ponto', 'Há alguém no abrigo?', ['chuva', 'solo'], 'Do teto.'),
+    O('branco', 'luzPonto', 'Luz do ponto'), segura(sim(), 2000),
+    [['Vazio.', false, 0, noite({ passageiro: 0 })], ['Alguém chega.', true, 1, noite({ passageiro: 1 })], ['Sentada, quieta.', false, 1, noite({ passageiro: 1 }), 1.6, 0.1], ['Pegou o celular.', true, 1, noite({ passageiro: 1 })], ['O ônibus levou.', false, 0, noite({ onibus: 1 }), 3.2, 2.3]],
+    ['Memória curta, de propósito', 'O programa lembra só do último movimento. Não guarda quem foi nem quantas vezes veio. Para acender uma luz, ele não precisa saber mais. Guardar só o necessário também protege as pessoas.', 'A lei brasileira de proteção de dados pede exatamente isso: colete o mínimo.', 'Que dados uma câmera no ponto guardaria a mais? Vale a pena?']),
+
+  medio(['farol-de-pedestre', 'Tempo para atravessar', 'O verde fica aceso o tempo de uma travessia.', 'O sinal fecha quando estou no meio da rua. Ando de bengala, e não de tênis de corrida.', 'O botão acende a luz da faixa por 3 segundos, mesmo que seja solto antes.'],
+    S('botao', 'semaforo', 'Como pedir?', ['luz', 'temp'], 'No poste, na altura da mão.'),
+    O('branco', 'luzFaixa', 'Pode atravessar'), porUmTempo(sim(), 3000),
+    [['Esperando.', false, 0, dia({ pedestre: 0.02 })], ['Apertou.', true, 1, dia({ pedestre: 0.2 }), 0.8, 0.2], ['No meio da rua.', false, 1, dia({ pedestre: 0.6 }), 1.6, 0.1], ['Chegou.', false, 0, dia({ pedestre: 1 }), 1.8, 1]],
+    ['Para quem a cidade é feita?', 'O tempo do sinal costuma supor 1,2 metro por segundo. Muitos idosos andam a 0,8. Um número escolhido em um escritório decide quem consegue atravessar.', 'Em Singapura, idosos encostam um cartão no poste e ganham até 13 segundos a mais.', 'Meça a largura de uma rua e cronometre alguém mais velho. O sinal de lá é justo?']),
+
+  medio(['farol-toque', 'Loja que fecha com um toque', 'Um toque desce a porta de aço, outro sobe.', 'A porta pesa trinta quilos e meu ombro já reclama. Quero só encostar o dedo.', 'Cada toque troca a porta entre aberta (0°) e fechada (90°).'],
+    S('toque', 'loja', 'Como mandar na porta?', ['luz', 'ar'], 'Do lado de dentro do vidro, onde só você alcança.'),
+    O('servo', 'portaLoja', 'Porta de aço'), alterna(sim()),
+    [['Loja aberta.', false, 0, dia()], ['Um toque: fecha.', true, 1, noite(), 1.2], ['Noite, fechada.', false, 1, noite({ ladrao: 0.5 })], ['Outro toque: abre.', true, 0, dia(), 1.2], ['Aberta.', false, 0, dia()]],
+    ['Estado é o que fica', 'O toque dura um instante. A porta fica fechada a noite toda. O que liga os dois é uma variável que guarda em que estado estamos. Quase todo programa grande é feito de estados.', 'Portas automáticas de aço têm um sensor no chão que inverte o movimento se achar um pé.', 'Falta energia e a variável se perde. Em que estado a porta deveria acordar?']),
+
+  medio(['ventilador-botao', 'Exaustor no comando do padeiro', 'Cada aperto liga ou desliga o exaustor.', 'O interruptor fica do outro lado do balcão. Com a mão cheia de massa, não dá.', 'Cada aperto troca o exaustor.'],
+    S('botao', 'padaria', 'Como mandar com o cotovelo?', ['som', 'solo'], 'Um botão grande, ao lado do forno.'),
+    O('vento', 'ventPadaria', 'Exaustor'), alterna(sim()),
+    [['Desligado.', false, 0, dia()], ['Aperto.', true, 1, dia({ fumacaPadaria: 0.5 }), 1], ['Continua.', false, 1, dia({ fumacaPadaria: 0.2 })], ['Outro aperto.', true, 0, dia(), 1], ['Desligado.', false, 0, dia()]],
+    ['O lugar do botão é metade do projeto', 'O programa é o mesmo do farol do trator. O que resolveu o problema do padeiro foi o tamanho e o lugar do botão. Observe a pessoa antes de escrever código.', 'Botões de emergência são grandes e em forma de cogumelo para funcionar até com um tapa.', 'Que objeto da sua casa tem o botão no lugar errado?']),
+
+  medio(['vaga-tres-cores', 'Ajuda para estacionar', 'Três luzes dizem quanto falta para a parede.', 'Já encostei no muro duas vezes. O espelho não mostra o para-choque.', 'Abaixo de 20 cm acende o vermelho. De 20 a 45 cm, o amarelo. Acima, o verde.'],
+    S('distancia', 'vagaRua', 'Quanto falta?', ['som', 'temp'], 'No fundo da vaga, olhando para o carro.'),
+    [O('vermelho', 'cidVermelho', 'Pare'), O('amarelo', 'cidAmarelo', 'Devagar'), O('verde', 'cidVerde', 'Pode vir')], faixas(0, 20, 45),
+    [['Longe: 75 cm.', 75, [0, 0, 1], dia()], ['Chegando: 30 cm.', 30, [0, 1, 0], dia({ carroVaga: 0.6 })], ['Pare: 12 cm.', 12, [1, 0, 0], dia({ carroVaga: 1 })], ['Saindo.', 32, [0, 1, 0], dia({ carroVaga: 0.6 })]],
+    ['Trocar centímetro por atitude', 'Ninguém dirige pensando em 27 centímetros. As cores dizem o que o pé deve fazer. A melhor tela é a que já vem interpretada.', 'O bipe do sensor de ré acelera conforme o carro se aproxima: a mesma ideia, para o ouvido.', 'Troque as luzes por um som que acelera. Qual ajuda mais quem está de costas?']),
+
+  medio(['ar-em-cores', 'O ar da cidade em cores', 'Verde, amarelo ou vermelho para o ar de hoje.', '“Material particulado de 48 microgramas.” Eu só quero saber se levo minha filha ao parque.', 'Até 30% de poluição acende o verde. De 30 a 60%, o amarelo. Acima, o vermelho.'],
+    S('ar', 'antena', 'Quem respira por todos?', ['luz', 'vibra'], 'No alto do prédio.'),
+    [O('verde', 'cidVerde', 'Pode brincar'), O('amarelo', 'cidAmarelo', 'Com cuidado'), O('vermelho', 'cidVermelho', 'Fique em casa')], faixas(0, 30, 60),
+    [['Manhã limpa.', 12, [1, 0, 0], dia()], ['Trânsito: 45%.', 45, [0, 1, 0], dia({ arCidade: 0.5 })], ['Dia parado: 80%.', 80, [0, 0, 1], dia({ arCidade: 1 })], ['Vento chegando.', 45, [0, 1, 0], dia({ arCidade: 0.5 })], ['Limpo.', 10, [1, 0, 0], chuva()]],
+    ['Explicar é parte da ciência', 'O número é exato e quase ninguém o usa. A cor perde precisão e muda o dia de uma família. Quem mede tem o dever de se fazer entender.', 'Os índices de qualidade do ar do mundo todo usam cores, mas cada país escolhe seus limites.', 'Quem decide onde o amarelo termina? Procure o limite usado no Brasil e o da OMS.']),
+
+  medio(['acidente-registrado', 'Acidente que alguém precisa ver', 'O alarme da batida só para quando alguém confirma.', 'O poste tremeu um segundo, o alarme tocou um segundo. Quem estava longe achou que foi buzina.', 'O alarme dispara com a batida e só para com o botão do semáforo.'],
+    [S('vibra', 'poste', 'Houve batida?', ['luz', 'temp'], 'No poste atingido.'), S('botao', 'semaforo', 'O socorro chegou?', ['som', 'ar'], 'Na esquina, para quem veio ver.')],
+    O('buzzer', 'sirene', 'Acidente'), trava(sim(0), sim(1)),
+    [['Rua calma.', [false, false], 0, noite()], ['Batida!', [true, false], 1, noite({ carro: -2.6, posteBate: 1 })], ['O poste parou, o alarme não.', [false, false], 1, noite({ carro: -2.6 })], ['O socorro chegou.', [false, true], 0, noite({ carro: -2.6, pedestre: 0.1 })], ['Resolvido.', [false, false], 0, noite()]],
+    ['O instante que muda o estado', 'Uma batida dura menos que um piscar de olhos. Se o programa só repetisse o sensor, a notícia duraria o mesmo. Guardar transforma o instante em estado.', 'A caixa-preta do avião guarda os últimos momentos justamente porque depois ninguém poderia contar.', 'Guarde também a hora da batida e mostre há quantos segundos foi.']),
+
+  medio(['alarme-da-loja', 'Alarme com trava na loja', 'O alarme do vidro continua até o dono desligar.', 'O ladrão esperou o alarme parar e entrou com calma.', 'O alarme dispara com a pancada e só para com o toque no poste da rua, onde fica o sensor secreto do dono.'],
+    [S('vibra', 'loja', 'Bateram no vidro?', ['temp', 'luz'], 'Colado na vitrine.'), S('toque', 'poste', 'O dono está aqui?', ['som', 'solo'], 'Escondido atrás do poste, só ele sabe.')],
+    O('buzzer', 'sirene', 'Alarme da loja'), trava(sim(0), sim(1)),
+    [['Silêncio.', [false, false], 0, noite()], ['Pancada!', [true, false], 1, noite({ ladrao: 1 })], ['O ladrão espera. O alarme também.', [false, false], 1, noite({ ladrao: 0.4 })], ['O dono desliga.', [false, true], 0, noite()], ['Silêncio.', [false, false], 0, noite()]],
+    ['Pensar como o outro lado', 'Para proteger, imagine que você quer burlar. O que faria primeiro? Esperar. Cortar o fio. Tapar o sensor. Cada resposta vira uma melhoria.', 'Empresas pagam pessoas para tentar invadir seus sistemas, justamente para achar a falha antes.', 'O ladrão viu onde o dono encosta. Que senha de toques resolveria?']),
+
+  medio(['silencio-regulavel', 'Cada bairro com seu limite', 'Um controle define o volume máximo da praça.', 'No carnaval pode mais, em dia de prova pode menos. Não dá para chamar o programador a cada festa.', 'O controle vai de 40 a 90%. A luz acende quando o som passa do escolhido.'],
+    [S('som', 'coreto', 'Que volume está?', ['luz', 'ima'], 'Ao lado da banda.'), S('dial', 'loja', 'Qual o limite de hoje?', ['temp', 'botao'], 'Atrás do vidro, com o comerciante da praça.')],
+    O('vermelho', 'cidVermelho', 'Alto demais'), ajuste(0, '>', 1, [40, 90]),
+    [['Som a 50%, limite de 65%.', [50, 50], 0, noite({ musica: 0.4 })], ['Subiu para 78%.', [78, 50], 1, noite({ musica: 0.8 })], ['Carnaval: limite de 88%.', [78, 96], 0, noite({ musica: 0.8 })], ['Véspera de prova: limite de 45%.', [55, 10], 1, noite({ musica: 0.5 })]],
+    ['Quem segura o controle', 'O programa ficou neutro: ele só compara. A decisão difícil saiu do código e foi para uma pessoa. Isso é bom, desde que todos saibam quem é ela.', 'Muitas brigas de vizinhos acabam quando os dois lados combinam o limite juntos.', 'Quem deveria poder girar este controle? Como registrar cada mudança?']),
+
+  medio(['cancela-pisca', 'Trem chegando, luz piscando', 'O sinal pisca enquanto o trilho treme.', 'Luz vermelha parada tem em todo semáforo. Na linha do trem, precisa ser diferente.', 'O sinal da linha pisca enquanto o trilho treme.'],
+    S('vibra', 'trilho', 'O trem vem?', ['temp', 'luz'], 'No aço, longe do barulho da rua.'),
+    O('vermelho', 'luzTrem', 'Trem'), pisca(sim()),
+    [['Livre.', false, 0, dia({ trem: 0 })], ['Carros passam.', false, 0, dia({ trem: 0, carro: 2 })], ['Trilho tremendo!', true, [0.3, 0.7], dia({ trem: 0.4 }), 2.2], ['O trem passou.', false, 0, dia({ trem: 2 })]],
+    ['Um código que o mundo entende', 'Luz vermelha alternada na linha do trem quer dizer a mesma coisa em quase todos os países. Um padrão vale mais do que uma ideia genial que ninguém conhece.', 'O padrão das placas de trânsito vem de um acordo assinado em Viena, em 1968.', 'Use duas luzes que se revezam. Que conta com millis faz isso?']),
+
+  medio(['ar-ruim-pisca', 'Exaustor parou, luz piscou', 'A luz pisca enquanto a padaria tem fumaça.', 'Com a música alta, ninguém ouve o alarme. Mas todo mundo vê uma luz piscando.', 'O amarelo pisca com fumaça acima de 40%.'],
+    S('gas', 'padaria', 'O que vigiar?', ['som', 'presenca'], 'No teto da padaria.'),
+    O('amarelo', 'cidAmarelo', 'Fumaça na padaria'), pisca(acima(40), 500),
+    [['Limpo.', 5, 0, dia()], ['Fornada: 25%.', 25, 0, dia({ fumacaPadaria: 0.2 })], ['Queimando: 75%.', 75, [0.3, 0.7], dia({ fumacaPadaria: 1 }), 2.2], ['Resolvido.', 8, 0, dia()]],
+    ['Dois sentidos, duas chances', 'Barulho alto esconde som. Fumaça densa esconde luz. Quem depende de um canal só confia na sorte. Por isso alarmes bons piscam e apitam.', 'Hotéis têm quartos com alarme que treme o travesseiro, para hóspedes surdos.', 'Junte o buzzer no mesmo ritmo da luz. Precisa de outra conta de tempo?']),
+
+  medio(['rega-de-madrugada', 'Canteiro regado no escuro', 'Rega só com a terra seca e o sol baixo.', 'O carro-pipa rega a avenida ao meio-dia. Metade vira vapor na frente de todos.', 'A rega liga com a terra abaixo de 30% e claridade abaixo de 25%.'],
+    [S('solo', 'canteiroRua', 'As plantas têm sede?', ['som', 'ima'], 'Na terra.'), S('luz', 'telhadoEscola', 'O sol já baixou?', ['temp', 'agua'], 'No telhado.')],
+    O('rele', 'regaCanteiro', 'Rega'), juntos(abaixo(30, 0), abaixo(25, 1)),
+    [['Úmida, dia.', [60, 80], 0, dia()], ['Seca ao meio-dia: espere.', [18, 90], 0, dia({ canteiroSeco: 1 })], ['Escureceu.', [16, 6], 1, noite({ canteiroSeco: 1 })], ['Regada.', [65, 6], 0, noite()]],
+    ['Esperar também é decidir', 'O programa sabe que a planta tem sede e mesmo assim não faz nada. Não é defeito. Escolher a hora é tão importante quanto escolher a ação.', 'Israel, quase um deserto, exporta frutas porque rega gota a gota e na hora certa.', 'Regar à noite pode dar fungo em algumas plantas. O amanhecer seria melhor? Como detectar?']),
+
+  medio(['poste-economico', 'Poste que só acende para alguém', 'Acende à noite, e só com gente na calçada.', 'Quarenta postes acesos para uma rua vazia às quatro da manhã.', 'A luz acende com menos de 20% de claridade e movimento na calçada.'],
+    [S('luz', 'telhadoEscola', 'É noite?', ['som', 'temp'], 'Vendo o céu.'), S('presenca', 'posteRua', 'Há alguém na calçada?', ['chuva', 'solo'], 'No poste, virado para baixo.')],
+    O('branco', 'posteLuz', 'Poste'), juntos(abaixo(20, 0), sim(1)),
+    [['Dia, gente passando.', [80, true], 0, dia({ pedestre: 0.1 })], ['Noite, vazia.', [5, false], 0, noite()], ['Alguém vem.', [5, true], 1, noite({ ladrao: 0.4 })], ['Passou.', [5, false], 0, noite()]],
+    ['Escuro para os bichos', 'Luz acesa à noite confunde aves, insetos e tartarugas. Uma rua que escurece quando está vazia gasta menos e devolve a noite a quem precisa dela.', 'Bilhões de insetos morrem por ano em volta de lâmpadas de rua.', 'Uma rua escura parece perigosa antes de você entrar nela. Que luz mínima resolveria?']),
+
+  medio(['fonte-educada', 'Fonte que respeita o vento', 'A fonte só liga com água na bacia e sem vento.', 'Com vento, a fonte dá banho em quem passa. Sem água, a bomba queima.', 'A fonte liga com mais de 30% de água e o mastro parado.'],
+    [S('agua', 'chafariz', 'Há água?', ['luz', 'som'], 'Na bacia.'), S('vibra', 'antena', 'Está ventando?', ['temp', 'dial'], 'No alto do prédio, o primeiro a balançar.')],
+    O('branco', 'fonte', 'Fonte'), juntos(acima(30, 0), nao(1)),
+    [['Vento forte.', [80, true], 0, dia({ musica: 0.5 })], ['Parou de ventar.', [80, false], 1, dia({ musica: 0.7 })], ['Água no fim.', [12, false], 0, dia({ musica: 0.3 })], ['Completaram.', [85, false], 1, dia({ musica: 0.7 })]],
+    ['Duas razões para não fazer', 'Cada sensor aqui diz não por um motivo próprio. A fonte só funciona se ninguém disser não. É assim que se protege uma máquina: dando voto a quem conhece cada risco.', 'As fontes do Bellagio, em Las Vegas, baixam os jatos sozinhas quando venta.', 'Em vez de desligar com o vento, baixe o jato. Que receita usaria?']),
+
+  medio(['dois-olhos-no-tunel', 'Dois narizes no esgoto', 'Gás ou água subindo: qualquer um toca o alarme.', 'Uma vez foi o gás. Outra vez choveu no bairro vizinho e o túnel encheu em um minuto.', 'O alarme toca com gás acima de 30% ou água acima de 40%.'],
+    [S('gas', 'tampao', 'O ar está perigoso?', ['som', 'luz'], 'Embaixo da tampa.'), S('agua', 'bueiro', 'A água está subindo?', ['temp', 'ima'], 'No bueiro ao lado, ligado ao mesmo túnel.')],
+    O('buzzer', 'sirene', 'Saiam do túnel'), qualquer(acima(30, 0), acima(40, 1)),
+    [['Seguro.', [5, 5], 0, dia()], ['Gás.', [60, 5], 1, dia({ gasBueiro: 1 })], ['Ventilado.', [8, 5], 0, dia()], ['A água sobe depressa!', [8, 70], 1, chuva({ enchente: 0.9 })], ['Baixou.', [6, 8], 0, dia()]],
+    ['O perigo que vem de longe', 'Choveu a cinco quilômetros dali e o céu do túnel estava azul. O sensor não sabe por que a água subiu, só sabe que subiu. Às vezes isso é tudo o que importa.', 'Quem desce em esgotos leva sempre um vigia do lado de fora, que não pode descer por nada.', 'Que terceiro sensor no bairro vizinho avisaria antes?']),
+
+  medio(['painel-de-emergencia', 'Água na rua fala primeiro', 'A enchente manda no painel, e a vaga espera.', 'A placa mostrava “vaga livre” no meio da enchente. Um motorista acreditou.', 'Com água acima de 40%, acende a placa da rua e a luz de vaga fica apagada. Sem água, a luz mostra a vaga livre.'],
+    [S('agua', 'bueiro', 'A rua alagou?', ['luz', 'som'], 'No ponto mais baixo.'), S('distancia', 'vagaRua', 'A vaga está livre?', ['temp', 'ima'], 'No fundo da vaga.')],
+    [O('vermelho', 'placaRua', 'Rua alagada'), O('verde', 'vagaLivre', 'Vaga livre')], prioridade(acima(40, 0), acima(40, 1)),
+    [['Seco, vaga ocupada.', [4, 15], [0, 0], dia({ carroVaga: 1 })], ['Seco, vaga livre.', [4, 75], [0, 1], dia()], ['Alagou, vaga livre.', [80, 75], [1, 0], chuva({ enchente: 1 })], ['Baixou.', [6, 75], [0, 1], dia()]],
+    ['Informação certa na hora errada', 'A vaga estava mesmo livre. A placa não mentiu, mas ajudou alguém a entrar na água. Uma verdade fora de hora também faz mal.', 'Aplicativos de mapa já mandaram carros para estradas em chamas, porque estavam sem trânsito.', 'Que outras informações deveriam sumir durante uma enchente?']),
+
+  medio(['escola-prioridade', 'Portão antes da buzina', 'O portão aberto vale mais que o carro na lombada.', 'O alarme é um só. Se ele toca por qualquer coisa, ninguém sabe o que é urgente.', 'Com o portão aberto, o alarme toca e o painel fica apagado. Com ele fechado, o painel vermelho mostra carro na lombada.'],
+    [S('ima', 'portaoEscola', 'O portão está fechado?', ['temp', 'som'], 'No batente.'), S('botao', 'lombada', 'Passa um carro?', ['luz', 'chuva'], 'Embaixo do pneu.')],
+    [O('buzzer', 'sirene', 'Portão aberto'), O('vermelho', 'radarVermelho', 'Carro na lombada')], prioridade(nao(0), sim(1)),
+    [['Tudo fechado e vazio.', [true, false], [0, 0], dia()], ['Um carro.', [true, true], [0, 1], dia({ carro: 0.75 })], ['Portão aberto com carro passando!', [false, true], [1, 0], dia({ carro: 0.75, alunos: 1 })], ['Fecharam o portão.', [true, true], [0, 1], dia({ carro: 0.75 })]],
+    ['Escolher é deixar algo de fora', 'Ao mostrar só o mais grave, o programa esconde o resto. Isso é um risco assumido. Quem escreve a lista de prioridades precisa saber defendê-la.', 'Salas de controle usam a regra dos três níveis: agir já, planejar, só anotar.', 'Criança e carro juntos não é pior do que cada um sozinho? Escreva essa terceira regra.']),
+
+  medio(['bomba-do-predio', 'Bomba que descansa', 'A bomba enche a caixa inteira de uma vez.', 'O motor do prédio liga cinquenta vezes por dia. A conta e o barulho são de todos.', 'A bomba liga abaixo de 25% e desliga acima de 90%.'],
+    S('agua', 'caixaPredio', 'Quando encher?', ['som', 'luz'], 'Na caixa do telhado.'),
+    O('rele', 'bombaPredio', 'Bomba'), folga(abaixo(25), acima(90)),
+    [['60%.', 60, 0, dia({ caixaPredio: 0.6 })], ['15%.', 15, 1, dia({ caixaPredio: 0.15 })], ['Enchendo: 60%.', 60, 1, dia({ caixaPredio: 0.6 })], ['Cheia: 96%.', 96, 0, dia({ caixaPredio: 0.96 })], ['Gastando: 60%.', 60, 0, noite({ caixaPredio: 0.6 })]],
+    ['O mesmo código em três lugares', 'Você já viu este programa na fazenda e no hospital. Copiar funciona, mas um erro copiado aparece três vezes. Programadores guardam o que se repete em uma função.', 'Quase todo programa do mundo usa pedaços escritos por outras pessoas, chamados bibliotecas.', 'Escreva a função folga(leitura, liga, desliga) e use nas três bombas.']),
+
+  medio(['carro-e-sol', 'Carregar quando sobra sol', 'A tomada liga com sol sobrando e carro na vaga.', 'A tomada fica ligada sem carro e desligada quando o carro chega. Sempre ao contrário.', 'A tomada liga com o painel acima de 3 A e um carro a menos de 40 cm.'],
+    [S('corrente', 'solar', 'Há sol sobrando?', ['som', 'ima'], 'No fio do painel.'), S('distancia', 'vagaRua', 'Há um carro?', ['luz', 'chuva'], 'No fundo da vaga.')],
+    O('rele', 'carregadorLiga', 'Tomada'), juntos(acima(3, 0), abaixo(40, 1)),
+    [['Sol, sem carro.', [7, 75], 0, dia()], ['Sol e carro.', [7, 18], 1, dia({ carroVaga: 1 })], ['Nuvem.', [1, 18], 0, dia({ carroVaga: 1 })], ['Sol de volta.', [6, 18], 1, dia({ carroVaga: 1 })]],
+    ['Encontrar oferta e procura', 'De um lado, energia que não pode esperar. Do outro, um carro que pode. O programa apresenta um ao outro na hora certa. Boa parte da economia é isso.', 'Carros parados com bateria cheia já devolvem energia à rede no horário de pico, em alguns países.', 'Cada nuvem liga e desliga a tomada. Que projeto deste nível acalma isso?']),
+
+  medio(['calcada-inteligente', 'Cano ou chuva?', 'Só avisa vazamento quando não está chovendo.', 'Toda chuva mandava uma equipe procurar um cano furado que não existia.', 'O vermelho acende com vibração no cano e a placa de chuva do telhado seca.'],
+    [S('vibra', 'cano', 'O cano está tremendo?', ['luz', 'temp'], 'A água que escapa com pressão faz o cano vibrar.'), S('chuva', 'telhadoEscola', 'Está chovendo?', ['som', 'dial'], 'No telhado, longe do cano.')],
+    O('vermelho', 'cidVermelho', 'Vazamento'), juntos(sim(0), abaixo(15, 1)),
+    [['Tudo seco e parado.', [false, 0], 0, dia()], ['Chove, e as gotas batem no cano.', [true, 70], 0, chuva()], ['Parou.', [false, 5], 0, dia()], ['Seco, mas o cano treme.', [true, 0], 1, dia({ canoFurado: 1 })], ['Consertado.', [false, 0], 0, dia()]],
+    ['Perguntar o que mais poderia ser', 'Antes de acreditar em uma causa, procure outra que daria o mesmo sinal. Se existir, meça-a também. É assim que médicos e cientistas pensam.', 'Isso tem nome: diagnóstico diferencial.', 'Um caminhão também faz o cano tremer. Como descartar mais essa causa?']),
+
+  medio(['agora-anda', 'Trânsito que manda na faixa', 'Cruzou o feixe, a luz da faixa fica acesa por um tempo.', 'A bicicleta vem rápido e aparece do nada na frente do carro.', 'A luz da faixa acende quando algo corta o feixe da calçada e continua por 1,5 segundo.'],
+    S('feixe', 'posteRua', 'O que vê uma bicicleta rápida?', ['temp', 'ar'], 'O feixe corta em milésimos de segundo. Nada passa rápido demais para ele.'),
+    O('branco', 'luzFaixa', 'Alguém vem'), segura(sim(), 1500),
+    [['Livre.', false, 0, noite()], ['A bicicleta corta o feixe.', true, 1, noite({ bicis: 1 }), 1, 0.1], ['Já passou, mas está na faixa.', false, 1, noite({ bicis: 1 }), 1.2, 0.1], ['Livre.', false, 0, noite(), 2.4, 1.2]],
+    ['Esticar um instante', 'O sinal durou um décimo de segundo, tempo que nenhum motorista percebe. O programa o estica até caber na atenção humana.', 'Pontos cegos matam mais ciclistas do que excesso de velocidade em muitas cidades.', 'A que velocidade a bicicleta escaparia de um programa com delay(200)?']),
+
+  medio(['som-do-trem', 'O trem que já passou', 'O sinal continua um pouco depois de o trilho parar.', 'O primeiro trem passou, a pessoa andou, e o segundo vinha atrás.', 'O sinal da linha acende com o trilho tremendo e só apaga 2 segundos depois.'],
+    S('vibra', 'trilho', 'O trilho parou mesmo?', ['luz', 'presenca'], 'No aço, sente os dois trens.'),
+    O('vermelho', 'luzTrem', 'Espere'), segura(sim(), 2000),
+    [['Livre.', false, 0, dia({ trem: 0 })], ['Tremendo.', true, 1, dia({ trem: 0.6 })], ['Entre um vagão e outro.', false, 1, dia({ trem: 1.2 }), 1.4, 0.1], ['Outro vagão.', true, 1, dia({ trem: 1.4 })], ['Passou de verdade.', false, 0, dia({ trem: 2 }), 3.2, 2.3]],
+    ['O erro que custa caro e o que custa pouco', 'Segurar a luz dois segundos a mais irrita um pouco. Soltar dois segundos antes pode matar. Quando os erros têm preços tão diferentes, erre para o lado barato.', 'Muitas travessias têm a placa “um trem pode esconder outro”.', 'Em que projeto desta cidade o erro barato é o contrário?']),
+
+  medio(['conforto-no-ponto', 'Ponto ajustado ao gosto', 'A luz do ponto acompanha um controle.', 'Para ler, quero mais luz. Para a vizinha da janela em frente, já é luz demais.', 'O brilho acompanha o controle, de apagado ao máximo.'],
+    S('dial', 'ponto', 'Como pedir um pouco mais?', ['botao', 'feixe'], 'Girar deixa escolher entre muitos valores, e não só dois.'),
+    O('branco', 'luzPonto', 'Luz do ponto'), acompanha(0, [0, 100], [0, 255]),
+    [['Apagada.', 0, [0, 0.05], noite({ passageiro: 1 })], ['Um pouco: 30%.', 30, [0.2, 0.4], noite({ passageiro: 1 })], ['Para ler: 100%.', 100, [0.94, 1], noite({ passageiro: 1 })], ['Metade.', 50, [0.4, 0.6], noite({ passageiro: 2 })]],
+    ['O contrato entre dois números', 'O controle entrega de 0 a 1023 e a luz recebe de 0 a 255. map traduz um no outro. Quase toda ligação entre peças é uma tradução dessas.', 'O volume do rádio antigo era este mesmo controle, sem programa no meio.', 'De 0 a 10% a luz quase não muda para o olho. Como deixar o começo mais sensível?']),
+
+  medio(['bici-esquecida', 'Bicicleta voltou, luz confirmou', 'O verde confirma por um tempo que a bicicleta travou.', 'Encosto a bicicleta e nunca sei se o suporte prendeu. Volto três vezes para olhar.', 'Quando a bicicleta encosta, o verde acende por 2 segundos.'],
+    S('ima', 'bicicletario', 'A bicicleta encaixou?', ['luz', 'som'], 'O ímã do quadro encontra o sensor só no encaixe certo.'),
+    O('verde', 'cidVerde', 'Travada'), porUmTempo(sim(), 2000),
+    [['Suporte vazio.', false, 0, dia()], ['Encaixou.', true, 1, dia({ bicis: 1 }), 1.4, 0.2], ['Continua lá, luz apagada.', true, 0, dia({ bicis: 1 }), 2, 1], ['Saiu.', false, 0, dia()], ['Outra encaixou.', true, 1, dia({ bicis: 1 }), 1.4, 0.2]],
+    ['Confirmar e sair de cena', 'A luz só interessa no momento do encaixe. Acesa o dia inteiro, viraria enfeite. Boa informação aparece, cumpre seu papel e some.', 'O “clique” das máquinas fotográficas digitais é falso: existe só para confirmar.', 'E se não encaixar direito? Que sinal diria “tente de novo”?']),
+
+  medio(['calor-na-rua', 'Névoa para o dia quente', 'A fonte liga no calor e descansa no frio.', 'Na onda de calor, a praça vira o único lugar fresco. No inverno, a fonte só gela.', 'A fonte liga acima de 32 °C e só desliga abaixo de 26 °C.'],
+    S('temp', 'posteRua', 'Quanto calor faz na sombra da rua?', ['luz', 'botao'], 'Na altura de quem passa.'),
+    O('branco', 'fonte', 'Fonte'), folga(acima(32), abaixo(26)),
+    [['Agradável: 24 °C.', 24, 0, dia({ musica: 0.3 })], ['Esquentando: 29 °C.', 29, 0, dia({ musica: 0.3 })], ['Onda de calor: 38 °C.', 38, 1, dia({ musica: 0.6 })], ['Refrescando: 29 °C.', 29, 1, dia({ musica: 0.6 })], ['Noite: 23 °C.', 23, 0, noite({ musica: 0.2 })]],
+    ['Evaporar rouba calor', 'Para virar vapor, a água tira calor do ar. Por isso perto da fonte é mais fresco, e por isso suamos. Funciona melhor quando o ar está seco.', 'Paris abre fontes e espalha névoa nas calçadas em dias de alerta de calor.', 'Em uma cidade muito úmida a névoa ajuda? Que sensor responderia?']),
+];

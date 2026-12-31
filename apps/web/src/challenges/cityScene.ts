@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildCityStreets } from './cityStreets.js';
 import { ball, box, DARK, live, mat, mesh, tube, WOOD } from './houseKit.js';
 import type { House } from './houseScene.js';
 import { block, buildStage, tree } from './stageKit.js';
@@ -20,7 +21,8 @@ function car(color: string): THREE.Group {
 const roof = (x: number, z: number): number => (z < -1.4 && x > -4.7 && x < -0.1 ? 3.1 : z < -1.4 && x > 0.4 && x < 3.8 ? 2.4 : 0);
 
 export const buildCity = (): House =>
-  buildStage(({ root, add, each, led, siren, drops, person }) => {
+  buildStage((stage) => {
+    const { root, add, each, led, siren, drops, person } = stage;
     root.add(box([14.3, 0.12, 6.4], [0.15, -0.07, -0.1], mat('#b8bab6', 0.95), 0.06), box([14.2, 0.04, 1.9], [0.15, 0.0, 1.35], mat('#474c52', 0.95)));
     for (const z of [0.36, 2.34]) root.add(box([14.2, 0.1, 0.1], [0.15, 0.03, z], mat('#d9dad5')));
     for (let i = 0; i < 15; i++) if (i < 4 || i > 6) root.add(box([0.5, 0.01, 0.06], [-6.5 + i * 0.95, 0.026, 1.35], mat('#f1e7b8')));
@@ -160,4 +162,5 @@ export const buildCity = (): House =>
     root.add(box([0.95, 0.06, 0.32], [-2.35, 0.4, -0.7], mat(WOOD), 0.02), box([0.95, 0.3, 0.05], [-2.35, 0.62, -0.86], mat(WOOD), 0.02));
     for (const x of [-2.75, -1.95]) root.add(box([0.06, 0.4, 0.3], [x, 0.2, -0.7], mat(DARK)));
     root.add(tube(0.045, 2.5, [-3.05, 1.25, 0.18], mat(DARK)), box([0.5, 0.06, 0.16], [-3.05, 2.5, 0.35], mat(DARK), 0.02));
+    buildCityStreets(stage, car);
   }, roof);
