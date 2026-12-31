@@ -8,6 +8,8 @@ import { sealMark } from '../seal/seal.js';
 import { usePrefs } from '../store/prefs.js';
 import { api, push, start, useStudyStore, user, type Sync } from './store.js';
 import { useRoute } from './ui.js';
+import { WayBack } from '../components/WayBack.js';
+import { nameStudyPages, startStudyTrail, useStudyTrail } from './trail.js';
 
 const page = <K extends string>(load: () => Promise<Record<K, () => React.ReactNode>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
 const PAGES: Record<string, { label: string; icon: LucideIcon; view: React.LazyExoticComponent<() => React.ReactNode> }> = {
@@ -25,6 +27,8 @@ const PAGES: Record<string, { label: string; icon: LucideIcon; view: React.LazyE
   professor: { label: 'Professor', icon: Users, view: page(() => import('./pages/TeacherPage.js'), 'TeacherPage') },
   admin: { label: 'Administração', icon: ChartColumn, view: page(() => import('./pages/AdminPage.js'), 'AdminPage') },
 };
+
+nameStudyPages((id) => (Object.hasOwn(PAGES, id) ? PAGES[id] : PAGES['']).label);
 
 const SYNC: Record<Sync, [string, LucideIcon]> = {
   ok: ['Salvo na sua conta', Check],
@@ -84,6 +88,9 @@ export function App() {
   const [text, SyncIcon] = SYNC[sync];
   useHeartbeat();
   useEffect(() => void start(), []);
+  useEffect(startStudyTrail, []);
+  const from = useStudyTrail((s) => s.from);
+  const way = (end: boolean) => (id !== '' || path.length > 0) && <WayBack from={from} onBack={() => history.back()} onStart={() => (location.hash = '/')} startLabel="Painel" end={end} />;
   const place = path.slice(0, 3).join('/');
   useEffect(() => {
     document.querySelector('[data-scroll]')?.scrollTo(0, 0);
@@ -133,6 +140,7 @@ export function App() {
       </aside>
       <main data-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-5 lg:px-8 py-5 lg:py-8">
+          {way(false)}
           <div key={id} className="enter">
           {(sync === 'offline' || sync === 'auth') && (
             <p role="alert" className="lg:hidden mb-4 text-[14px] text-warn-ink">
@@ -141,6 +149,7 @@ export function App() {
           )}
           <Suspense fallback={<p className="text-[15px] text-ink-2">Carregando…</p>}>{ready || id !== '' || useStudyStore.getState().study.answers.length ? <View /> : <p className="text-[15px] text-ink-2">Abrindo os seus estudos…</p>}</Suspense>
           </div>
+          {way(true)}
           <footer className="mt-14 pt-4 border-t border-line text-[12px] text-ink-2">© 2026{sealMark} João Pedro Neiva, Vinícius Prado e LACOR. Todos os direitos reservados. É proibido copiar ou reproduzir este sistema.</footer>
         </div>
       </main>

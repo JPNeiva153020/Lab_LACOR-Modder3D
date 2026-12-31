@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, House } from 'lucide-react';
 import {
   DEFAULT_SUMO_BUILD,
   DUEL_RESTARTS,
@@ -20,6 +20,7 @@ import { duels, type DuelState, type JoinDuel } from '../cloud/duels.js';
 import { useCloudStore } from '../cloud/useCloudStore.js';
 import { projectRepository, useProjectStore } from '../project/useProjectStore.js';
 import { packDuelRobot, packSumoRobot, readDuelRobot } from '../sim/duelRobot.js';
+import { goStart, useInnerBack } from '../project/trail.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { shareable, type SumoControl } from '../sumo/controls.js';
 import { HOUSE_ROBOTS, LEVELS, LEVEL_TEXT, type SumoRobot } from '../sumo/robots.js';
@@ -270,9 +271,18 @@ export function DuelArena() {
     bout.current = 0;
   };
   const exit = () => {
-    if (roomId) void duels.leave(roomId).catch(() => undefined);
     useUiStore.getState().setDuelOpen(false);
   };
+  // Sair pelo botão, pelo Início ou pelo voltar do navegador avisa a sala do mesmo jeito
+  const inRoom = useRef(roomId);
+  useEffect(() => void (inRoom.current = roomId), [roomId]);
+  useEffect(
+    () => () => {
+      if (inRoom.current) void duels.leave(inRoom.current).catch(() => undefined);
+    },
+    [],
+  );
+  useInnerBack(editing !== null, () => setEditing(null));
 
   useEffect(() => {
     if (!roomId) return;
@@ -351,9 +361,16 @@ export function DuelArena() {
     >
       <header className="h-12 px-3 flex items-center gap-2 border-b border-line shrink-0">
         {!editing && (
-          <button type="button" aria-label="Sair do duelo" title="Sair do duelo" onClick={exit} className="w-9 h-9 rounded grid place-items-center hover:bg-raised">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          <>
+            <button type="button" aria-label="Voltar" title="Voltar" onClick={exit} className="h-9 min-w-9 px-2 shrink-0 rounded flex items-center justify-center gap-1.5 text-ink-2 hover:bg-raised hover:text-ink">
+              <ArrowLeft className="w-4 h-4" />
+              <span className="max-sm:hidden">Voltar</span>
+            </button>
+            <button type="button" data-testid="duel-start" aria-label="Início" title="Início" onClick={() => void goStart()} className="h-9 min-w-9 px-2 shrink-0 rounded flex items-center justify-center gap-1.5 text-ink-2 hover:bg-raised hover:text-ink">
+              <House className="w-4 h-4" />
+              <span className="max-sm:hidden">Início</span>
+            </button>
+          </>
         )}
         <h2 className={`text-[14px] font-medium whitespace-nowrap ${!editing && !fight && !roomId ? 'max-sm:sr-only' : ''}`}>{editing ? 'Oficina de sumô' : 'Duelo de sumô'}</h2>
         {!editing && !fight && !roomId && (

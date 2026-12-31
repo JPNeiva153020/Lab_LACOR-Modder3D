@@ -17,6 +17,7 @@ import { startUsage } from './cloud/usage.js';
 import { PartsDialog } from './components/PartsDialog.js';
 import { redoStudio, undoStudio } from './project/studioRegistry.js';
 import { findMission } from './project/missions.js';
+import { startTrail } from './project/trail.js';
 import { useProjectStore } from './project/useProjectStore.js';
 import { useLabStore } from './store/useLabStore.js';
 import { useUiStore } from './store/useUiStore.js';
@@ -90,6 +91,7 @@ export function App() {
     }
   }, []);
   const accountOpen = useCloudStore((s) => s.dialogOpen);
+  useEffect(() => (ready ? startTrail() : undefined), [ready]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
