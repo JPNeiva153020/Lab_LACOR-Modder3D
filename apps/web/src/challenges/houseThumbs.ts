@@ -51,6 +51,57 @@ const LOOK: Partial<Record<Device, [number, number, number]>> = {
   luzGalinheiro: [0.9, 1, -0.9],
   coleira: [-3.2, 0.9, 1.1],
   tampaTanque: [-3.1, 0.9, -0.7],
+  luzCabeceira: [-2.6, 1.4, -1],
+  luzCorredor: [0.2, 1.5, -0.6],
+  grade: [-3.2, 0.9, -0.3],
+  camaSobe: [-2.9, 1, -0.6],
+  gerador: [6, 0.9, 0.2],
+  valvulaO2: [5.6, 1, -1],
+  lampIncubadora: [-4, 0.9, 1.1],
+  arHosp: [3.2, 2.2, -0.9],
+  bombaHosp: [-3.1, 2.5, -1],
+  autoclave: [3.6, 0.8, 1.4],
+  gaveta: [-2.1, 0.8, 1.3],
+  luzEspera: [3.7, 1, 2],
+  regaJardim: [0.4, 0.6, 2.4],
+  portaIsolamento: [2.2, 1.2, 0.5],
+  exaustorIsolamento: [2.8, 1.5, -0.4],
+  luzIsolamento: [2.8, 1.3, -0.4],
+  posteLuz: [-3, 1.6, 0.2],
+  vagaLivre: [1.3, 0.8, -0.6],
+  vagaOcupada: [1.3, 0.8, -0.6],
+  luzPonto: [-5.8, 1, 2.6],
+  tampaLixo: [0.3, 0.7, 2.6],
+  regaCanteiro: [2.3, 0.6, 2.6],
+  bombaPredio: [-3.6, 3, -2],
+  ventPadaria: [-4, 1.2, -1.4],
+  portaoEscola: [2.1, 0.9, -1.2],
+  luzVitrine: [-2.3, 0.8, -1.3],
+  portaLoja: [-2.3, 0.8, -1.3],
+  carregadorLiga: [2.1, 0.8, -0.7],
+  luzFaixa: [-0.9, 1.1, 1.8],
+  painelGira: [1.4, 2, -2],
+  bombaBueiro: [-4.6, 0.7, 2.4],
+  botaoTreme: [-1.8, 1.1, 2.2],
+  fonte: [-5.6, 0.9, -1.2],
+  luzTrem: [4.4, 1.1, 0.8],
+  luzGalpao: [0.7, 2, -0.8],
+  bombaTanque: [-2.4, 1.1, -1.4],
+  fornoLiga: [-1.1, 1, -1.3],
+  exaustorFab: [-3.2, 2.4, -2],
+  elevador: [3.75, 1.2, -1.8],
+  bracoRobo: [-3.1, 0.9, 1.7],
+  luzCorredorFab: [-5.2, 1, 1.9],
+  valvulaGas: [0.75, 1.7, -2.2],
+  chuveiroFogo: [-1.4, 1.6, -1],
+  compressor: [4.9, 0.6, 2.2],
+  chaveGeral: [1.75, 1.2, -2.1],
+  pulseiraFab: [0.7, 1.2, 1.3],
+  prensa: [-4.4, 1.3, -0.8],
+  esteira: [0.4, 1, 0.6],
+  motorGrande: [5.2, 0.9, -1.2],
+  avisoMotor: [5.5, 1, -1.2],
+  cacambaCheia: [3, 0.8, 1.8],
 };
 
 /** Projetos com o mesmo aparelho ganham ângulos diferentes. */
@@ -134,13 +185,23 @@ const HAPPENS: Partial<Record<Fx, [number, number, number]>> = {
   leite: [-3.1, 0.9, -0.6], leiteQuente: [-3.1, 1, -0.6], bezerro: [-5.6, 0.9, 0.9], gado: [-3.3, 0.9, 1.1], caixaFaz: [2.5, 1.5, -1.2], choca: [-0.6, 0.8, 0.9], abelhas: [6.4, 0.9, 1.4],
   lago: [-1.3, 0.5, 2.2], vento: [0.5, 1.4, 0.4], fumacaTrator: [-1.4, 0.9, 1.6], tombaTrator: [-1.4, 0.9, 1.6], cercaCaida: [-5.4, 0.7, 2.3], ovo: [1.7, 0.6, -0.6], racao: [-6, 0.8, 1.9],
   milhoSeco: [3.6, 0.7, 1.5], mudaSeca: [4.7, 0.9, -1], vaqueiro: [-4.7, 1.2, -0.3], fogoPalha: [-4.9, 1.5, -0.5], geada: [3.6, 0.8, 1.5], galinhas: [0.9, 0.9, -0.6], calor: [4.7, 1.1, -0.9], grao: [-1.8, 1.5, -1.2], cocho: [-4.6, 0.8, 1.6],
+  soro: [-3, 1.5, -1], levanta: [-3.2, 0.9, -0.3], caido: [-3.6, 0.6, 0.4], batida: [-2.9, 1.1, -0.8], mao: [-0.6, 1.1, -1.2], vacinaQuente: [0.9, 1.1, -1.1], ambulancia: [-5.4, 1, 1.4], maca: [-4.7, 0.9, -0.4], visitante: [2.5, 1.2, 0],
+  vazaO2: [5.7, 1, -1], semLuz: [6, 0.9, 0.2], fumacaGerador: [6, 1, 0.2], espera: [3.6, 1, 2], cadeira: [-2.8, 0.8, 2.3], cadeiraAnda: [-2.6, 0.8, 2.3], sangueQuente: [4.5, 1, 1.3], vapor: [3.6, 0.9, 1.4], caixaHosp: [-3.4, 2.7, -1], jardimSeco: [0.4, 0.6, 2.4],
+  lixoHosp: [5.6, 0.8, 1.2], bebe: [-4, 1, 1.1], arRuim: [-2.9, 1.4, -0.9], calorHosp: [-2.9, 1.3, -0.9], barulho: [-2.7, 1.3, -0.7], enfermeira: [-1.7, 1.1, 0], chamando: [-2.5, 1, -0.5], goteira: [0.2, 1.2, -0.6],
+  onibus: [-5.6, 0.9, 2], passageiro: [-5.8, 1, 2.5], carroVaga: [1.5, 0.7, -0.6], lixoRua: [0.3, 0.7, 2.6], bicis: [3.7, 0.6, -0.4], ladrao: [-2.2, 0.9, -1.1], fumacaPadaria: [-4, 1.2, -1.3], gasBueiro: [-4.9, 0.6, 1.3], arCidade: [-1.4, 2.6, -1.4], caixaPredio: [-3.7, 3, -2],
+  canteiroSeco: [2.3, 0.6, 2.6], canoFurado: [-0.4, 0.6, 0.2], alunos: [2.7, 0.9, -1], posteBate: [-3, 1.4, 0.2], enchente: [-4, 0.7, 1.4], trem: [5, 1, -0.6], musica: [-5.8, 0.9, -1], pedestre: [-1.4, 1, 1.4], carro: [0.6, 0.7, 1.3],
+  tanqueFab: [-2.5, 1.1, -1.4], fogoFab: [-1.1, 1, -1.2], fornoQuente: [-1.1, 1, -1.3], empilhadeira: [-5.4, 0.8, 1.6], visitanteFab: [-2.8, 0.9, 1.9], vazaGas: [0.8, 1.6, -2.1], oleo: [4.8, 0.7, -0.7], cargaElevador: [3.75, 0.9, -1.8], poeiraFab: [-1.6, 1.8, -0.6], goteiraFab: [1.2, 1.4, 0.9],
+  maoPrensa: [-4.4, 1.2, -0.6], caixaGrande: [2, 1.1, 0.4], semEtiqueta: [0.6, 1.1, 0.4], caixa: [0.6, 1.1, 0.4], cheias: [2.9, 0.7, 1.7], fumaca: [5.3, 1.1, -1.2], treme: [5.3, 1, -1.2], operador: [0.9, 1, 1.6],
 };
+
+/** Para onde olhar quando nem o aparelho nem o acontecimento dizem onde olhar. */
+const CENTER: Record<SceneId, [number, number, number]> = { casa: [0, 1.3, 0], fazenda: [0.8, 1.1, 0], hospital: [0, 1.4, -0.4], cidade: [-0.4, 1.3, 0.4], fabrica: [0, 1.4, 0] };
 
 /** Projetos no mesmo lugar ganham ângulos um pouco diferentes, sempre os mesmos. */
 function aim(c: Challenge, house: HouseState): [number, number, number] {
   if (ANGLE[c.id]) return ANGLE[c.id];
   const event = (Object.keys(house.fx ?? {}) as Fx[]).map((k) => HAPPENS[k]).find(Boolean);
-  const [x, y, z] = c.outputs.map((o) => LOOK[o.device]).find(Boolean) && !c.outputs.every((o) => o.device === 'sirene') ? c.outputs.map((o) => LOOK[o.device]).find(Boolean)! : (event ?? [0, 1.3, 0]);
+  const [x, y, z] = c.outputs.map((o) => LOOK[o.device]).find(Boolean) && !c.outputs.every((o) => o.device === 'sirene') ? c.outputs.map((o) => LOOK[o.device]).find(Boolean)! : (event ?? CENTER[sceneOf(c)]);
   let h = 0;
   for (const ch of c.id) h = (h * 31 + ch.charCodeAt(0)) % 997;
   return [x + ((h % 7) - 3) * 0.09, y + ((h % 5) - 2) * 0.05, z + ((h % 3) - 1) * 0.2];

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildFactoryFloor } from './factoryFloor.js';
 import { ball, box, DARK, live, mat, mesh, tube } from './houseKit.js';
 import type { House } from './houseScene.js';
 import { buildStage } from './stageKit.js';
@@ -10,7 +11,8 @@ const BELT_Y = 0.86;
 const roof = (_x: number, z: number): number => (z < -0.9 ? 3.2 : 5.2);
 
 export const buildFactory = (): House =>
-  buildStage(({ root, add, each, led, siren, puffs, person }) => {
+  buildStage((stage) => {
+    const { root, add, each, led, siren, puffs, person } = stage;
     root.add(box([14.3, 0.12, 6.4], [0.15, -0.07, -0.1], mat('#a9adad', 0.7), 0.06));
     for (const z of [-0.75, 2.5]) for (let i = 0; i < 26; i++) root.add(box([0.28, 0.008, 0.09], [-6.65 + i * 0.54, 0.0, z], mat(i % 2 ? '#2b2f33' : YELLOW)));
     // Galpão: parede, janelões e telhado em serra
@@ -159,8 +161,9 @@ export const buildFactory = (): House =>
       rotor.add(spoke);
     }
     motor.add(rotor);
-    each(({ dev, fx, dt, t }) => {
-      const on = dev('motorGrande', 3);
+    each(({ dev, fx, uses, dt, t }) => {
+      // Nos projetos que não mandam no motor, ele está sempre trabalhando
+      const on = uses('motorGrande') ? dev('motorGrande', 3) : 1;
       const shake = fx('treme', 6) * on;
       rotor.rotation.x += on * dt * 12;
       motor.position.x = 5.35 + Math.sin(t * 60) * 0.025 * shake;
@@ -179,4 +182,5 @@ export const buildFactory = (): House =>
       for (let i = 0; i < n; i++) root.add(box([0.72, 0.42, 0.72], [x + (i % 2) * 0.03, 0.33 + i * 0.44, z], mat(i % 2 ? '#c99a62' : '#bb8a52', 0.95), 0.02));
     }
     for (const [x, z, color] of [[-6.4, -1.9, '#3d86a8'], [-6.35, -1.2, '#d8803a'], [-6.45, 1.6, '#3d86a8']] as const) root.add(tube(0.3, 0.85, [x, 0.42, z], mat(color, 0.4, 0.2)), tube(0.31, 0.03, [x, 0.6, z], METAL), ball(0.04, [x + 0.12, 0.86, z], METAL));
+    buildFactoryFloor(stage);
   }, roof);

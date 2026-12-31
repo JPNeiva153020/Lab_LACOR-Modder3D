@@ -12,6 +12,8 @@ export interface Now {
   fx: (key: Fx, speed?: number, oneWay?: boolean) => number;
   dev: (key: Device, speed?: number) => number;
   has: (key: Fx) => boolean;
+  /** O projeto comanda este aparelho? */
+  uses: (key: Device) => boolean;
   dt: number;
   t: number;
 }
@@ -197,6 +199,7 @@ export function buildStage(build: (s: Stage) => void, roof: (x: number, z: numbe
         dt,
         t: ms / 1000,
         has: (key) => state.fx?.[key] !== undefined,
+        uses: (key) => devices[key] !== undefined,
         fx: (key, speed = 3, oneWay = false) => smooth(key, state.fx?.[key] ?? 0, speed, oneWay),
         dev: (key, speed = 6) => smooth(`${key}!`, devices[key] ?? 0, speed),
       };

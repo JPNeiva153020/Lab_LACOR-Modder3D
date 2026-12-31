@@ -73,7 +73,7 @@ export const HOSPITAL_START = [
   inicial(['faltou-luz', 'Gerador que acorda sozinho', 'O gerador liga quando a energia da rua cai.', 'Faltou luz às duas da manhã. O respirador tem bateria para vinte minutos.', 'O gerador liga quando a corrente da rua fica abaixo de 1 A.'],
     S('corrente', 'gerador', 'Como saber que a rua parou de mandar energia?', ['som', 'chuva'], 'No fio que vem da rua, ele percebe na hora quando nada passa.'),
     O('rele', 'gerador', 'Gerador'), abaixo(1),
-    [['Rua normal: 8 A.', 8, noite()], ['Pouco uso: 4 A.', 4, noite()], ['Caiu a energia.', 0, noite({ semLuz: 1 })], ['Voltou.', 7, noite()]],
+    [['Rua normal: 4,5 A.', 4.5, noite()], ['Pouco uso: 4 A.', 4, noite()], ['Caiu a energia.', 0, noite({ semLuz: 1 })], ['Voltou.', 4.5, noite()]],
     ['O sinal é a falta', 'Aqui o perigo é o zero. Um sensor na luz do teto erraria toda vez que alguém apagasse o interruptor. No fio de entrada, zero quer dizer uma coisa só.', 'Hospitais têm até dez segundos para o gerador assumir as áreas críticas.', 'Por que não basta ligar o gerador direto na rede da rua?']),
 
   inicial(['remedio-na-mao', 'Gaveta que abre sem encostar', 'A gaveta de remédios abre quando a mão se aproxima.', 'Troco de luva a cada paciente. Se encosto na gaveta, sujo a luva limpa.', 'A gaveta abre (90°) com a mão a menos de 20 cm.'],

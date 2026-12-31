@@ -135,6 +135,21 @@ export const FACTORY_SPOTS = {
   portico: s('Pórtico em cima da esteira', [2.0, 2.05, 0.3], 'olha de cima para as caixas que passam'),
   mancal: s('Carcaça do motor grande', [5.35, 1.05, -1.3], 'fica colado no motor: treme e esquenta junto com ele'),
   janelao: s('Janela da fábrica', [2.6, 2.05, -2.35], 'recebe a luz da rua, longe das máquinas'),
+  tanqueFab: s('Tanque de água da fábrica', [-2.55, 1.55, -1.45], 'fica mergulhado na água que refrigera as máquinas'),
+  fornoFab: s('Boca do forno', [-1.05, 1.35, -1.35], 'fica na porta do forno, no ar que sai dele'),
+  celula: s('Entrada da célula do robô', [-2.35, 0.75, 2.45], 'fica na cerca, por onde alguém entraria'),
+  elevadorCarga: s('Poço do elevador de carga', [3.75, 0.35, -1.65], 'fica no fundo do poço, embaixo da plataforma'),
+  corredorFab: s('Corredor da empilhadeira', [-5.0, 0.3, 2.65], 'fica rente ao chão, na linha por onde ela passa'),
+  tubulacao: s('Emenda do cano de gás', [0.75, 1.5, -2.35], 'fica colado na emenda, onde um vazamento começa'),
+  quadroForca: s('Quadro de força', [1.75, 1.2, -2.3], 'fica nos fios por onde passa a energia da fábrica inteira'),
+  chaoMotor: s('Chão ao lado do motor', [4.75, 0.12, -0.55], 'fica no piso, para onde o óleo escorre'),
+  telhaFab: s('Telhado da fábrica', [-1.3, 3.95, -1.6], 'fica a céu aberto, no sol e na chuva'),
+  fimEsteira: s('Fim da esteira', [4.0, 1.15, 0.85], 'fica na ponta, onde a caixa precisa ser retirada'),
+  meioEsteira: s('Meio da esteira', [0.95, 1.1, 0.85], 'fica na lateral, no caminho de todas as caixas'),
+  sobreCacamba: s('Em cima da caçamba', [2.95, 1.3, 1.88], 'olha de cima para dentro da caçamba'),
+  compressorAr: s('Compressor de ar', [4.95, 0.75, 2.5], 'fica no corpo do compressor, que treme quando ele trabalha'),
+  tetoFab: s('Viga do teto', [-0.3, 2.95, -0.6], 'fica no alto, para onde sobem o calor e a fumaça'),
+  pontoFab: s('Relógio de ponto', [-6.2, 1.25, 0.45], 'fica na entrada, onde cada pessoa encosta o cartão'),
 } satisfies Record<string, Spot>;
 
 /** Os lugares de cada cenário. */
@@ -154,7 +169,8 @@ export type Device = 'sirene' | 'varanda' | 'luzPorta' | 'luzAlarme' | 'disjunto
   | 'prensa' | 'luzEtiqueta' | 'esteira' | 'loteCheio' | 'desvio' | 'cacambaCheia' | 'motorGrande' | 'avisoMotor'
   | 'luzCeleiro' | 'porteiraGado' | 'bombaPoco' | 'lampadaChoca' | 'regaMilho' | 'aerador' | 'nevoaEstufa' | 'ventEstufa' | 'luzCultivo' | 'aquecedorEstufa' | 'comedouroGado' | 'fazVerde' | 'fazAmarelo' | 'fazVermelho' | 'farolTrator' | 'resfriador' | 'luzGalinheiro' | 'coleira' | 'tampaTanque'
   | 'luzCabeceira' | 'luzCorredor' | 'grade' | 'camaSobe' | 'hospVerde' | 'hospAmarelo' | 'hospVermelho' | 'gerador' | 'valvulaO2' | 'lampIncubadora' | 'arHosp' | 'bombaHosp' | 'autoclave' | 'gaveta' | 'pulseira' | 'luzEspera' | 'bombaInfusao' | 'umidificador' | 'regaJardim'
-  | 'posteLuz' | 'vagaLivre' | 'vagaOcupada' | 'cidVerde' | 'cidAmarelo' | 'cidVermelho' | 'luzPonto' | 'tampaLixo' | 'regaCanteiro' | 'bombaPredio' | 'ventPadaria' | 'portaoEscola' | 'luzVitrine' | 'portaLoja' | 'carregadorLiga' | 'luzFaixa' | 'painelGira' | 'bombaBueiro' | 'botaoTreme';
+  | 'posteLuz' | 'vagaLivre' | 'vagaOcupada' | 'cidVerde' | 'cidAmarelo' | 'cidVermelho' | 'luzPonto' | 'tampaLixo' | 'regaCanteiro' | 'bombaPredio' | 'ventPadaria' | 'portaoEscola' | 'luzVitrine' | 'portaLoja' | 'carregadorLiga' | 'luzFaixa' | 'painelGira' | 'bombaBueiro' | 'botaoTreme'
+  | 'fabVerde' | 'fabAmarelo' | 'fabVermelho' | 'luzGalpao' | 'bombaTanque' | 'fornoLiga' | 'exaustorFab' | 'elevador' | 'bracoRobo' | 'luzCorredorFab' | 'valvulaGas' | 'chuveiroFogo' | 'compressor' | 'chaveGeral' | 'pulseiraFab';
 
 /** O que acontece nos cenários além da casa. Cada cena diz o que faz com o número. */
 export type Fx =
@@ -164,7 +180,8 @@ export type Fx =
   | 'maoPrensa' | 'caixa' | 'semEtiqueta' | 'pecas' | 'caixaGrande' | 'cheias' | 'operador' | 'treme' | 'fumaca'
   | 'leite' | 'leiteQuente' | 'bezerro' | 'gado' | 'caixaFaz' | 'choca' | 'abelhas' | 'lago' | 'vento' | 'fumacaTrator' | 'tombaTrator' | 'cercaCaida' | 'ovo' | 'racao' | 'milhoSeco' | 'mudaSeca' | 'vaqueiro' | 'fogoPalha' | 'geada'
   | 'levanta' | 'caido' | 'batida' | 'vazaO2' | 'semLuz' | 'fumacaGerador' | 'espera' | 'cadeira' | 'cadeiraAnda' | 'sangueQuente' | 'vapor' | 'caixaHosp' | 'jardimSeco' | 'barulho' | 'calorHosp' | 'lixoHosp' | 'bebe' | 'arRuim' | 'goteira'
-  | 'onibus' | 'passageiro' | 'carroVaga' | 'lixoRua' | 'bicis' | 'ladrao' | 'fumacaPadaria' | 'gasBueiro' | 'arCidade' | 'caixaPredio' | 'canteiroSeco' | 'canoFurado' | 'alunos' | 'posteBate';
+  | 'onibus' | 'passageiro' | 'carroVaga' | 'lixoRua' | 'bicis' | 'ladrao' | 'fumacaPadaria' | 'gasBueiro' | 'arCidade' | 'caixaPredio' | 'canteiroSeco' | 'canoFurado' | 'alunos' | 'posteBate'
+  | 'tanqueFab' | 'fornoQuente' | 'fogoFab' | 'empilhadeira' | 'visitanteFab' | 'vazaGas' | 'oleo' | 'cargaElevador' | 'poeiraFab' | 'goteiraFab';
 
 /** Como o cenário está em um momento do teste. */
 export interface HouseState {

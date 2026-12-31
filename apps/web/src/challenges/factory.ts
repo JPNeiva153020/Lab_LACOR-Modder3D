@@ -1,3 +1,7 @@
+import { FACTORY_START } from './factoryMore.js';
+import { FACTORY_MIDDLE } from './factoryMore2.js';
+import { FACTORY_HARD } from './factoryMore3.js';
+import { byLevel } from './recipes.js';
 import { simple } from './houseMore6.js';
 import type { Challenge } from './types.js';
 
@@ -391,4 +395,4 @@ def loop():
   },
 ];
 
-export const FACTORY_CHALLENGES: Challenge[] = LIST.map((c) => ({ ...c, scene: 'fabrica' }));
+export const FACTORY_CHALLENGES: Challenge[] = byLevel('fabrica', LIST, FACTORY_START, FACTORY_MIDDLE, FACTORY_HARD);

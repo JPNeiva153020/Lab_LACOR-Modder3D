@@ -151,7 +151,7 @@ export const CITY_MIDDLE = [
   medio(['carro-e-sol', 'Carregar quando sobra sol', 'A tomada liga com sol sobrando e carro na vaga.', 'A tomada fica ligada sem carro e desligada quando o carro chega. Sempre ao contrário.', 'A tomada liga com o painel acima de 3 A e um carro a menos de 40 cm.'],
     [S('corrente', 'solar', 'Há sol sobrando?', ['som', 'ima'], 'No fio do painel.'), S('distancia', 'vagaRua', 'Há um carro?', ['luz', 'chuva'], 'No fundo da vaga.')],
     O('rele', 'carregadorLiga', 'Tomada'), juntos(acima(3, 0), abaixo(40, 1)),
-    [['Sol, sem carro.', [7, 75], 0, dia()], ['Sol e carro.', [7, 18], 1, dia({ carroVaga: 1 })], ['Nuvem.', [1, 18], 0, dia({ carroVaga: 1 })], ['Sol de volta.', [6, 18], 1, dia({ carroVaga: 1 })]],
+    [['Sol, sem carro.', [4.5, 75], 0, dia()], ['Sol e carro.', [4.5, 18], 1, dia({ carroVaga: 1 })], ['Nuvem.', [1, 18], 0, dia({ carroVaga: 1 })], ['Sol de volta.', [4, 18], 1, dia({ carroVaga: 1 })]],
     ['Encontrar oferta e procura', 'De um lado, energia que não pode esperar. Do outro, um carro que pode. O programa apresenta um ao outro na hora certa. Boa parte da economia é isso.', 'Carros parados com bateria cheia já devolvem energia à rede no horário de pico, em alguns países.', 'Cada nuvem liga e desliga a tomada. Que projeto deste nível acalma isso?']),
 
   medio(['calcada-inteligente', 'Cano ou chuva?', 'Só avisa vazamento quando não está chovendo.', 'Toda chuva mandava uma equipe procurar um cano furado que não existia.', 'O vermelho acende com vibração no cano e a placa de chuva do telhado seca.'],

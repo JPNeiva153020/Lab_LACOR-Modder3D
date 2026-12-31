@@ -133,7 +133,7 @@ export const HOSPITAL_MIDDLE = [
   medio(['gerador-com-teste', 'Gerador com botão de teste', 'Liga quando falta luz ou quando alguém testa.', 'O teste do mês exigia desligar a energia do hospital inteiro. Ninguém tinha coragem.', 'O gerador liga com a corrente da rua abaixo de 1 A, ou com o botão da recepção apertado.'],
     [S('corrente', 'gerador', 'A rua está mandando energia?', ['temp', 'ima'], 'No fio de entrada.'), S('botao', 'recepcao', 'É dia de teste?', ['som', 'solo'], 'Um botão no balcão, com a chave guardada.')],
     O('rele', 'gerador', 'Gerador'), qualquer(abaixo(1, 0), sim(1)),
-    [['Normal.', [7, false], 0, dia()], ['Faltou luz.', [0, false], 1, noite({ semLuz: 1 })], ['Voltou.', [7, false], 0, dia()], ['Dia de teste.', [7, true], 1, dia()], ['Fim do teste.', [7, false], 0, dia()]],
+    [['Normal.', [4.5, false], 0, dia()], ['Faltou luz.', [0, false], 1, noite({ semLuz: 1 })], ['Voltou.', [4.5, false], 0, dia()], ['Dia de teste.', [4.5, true], 1, dia()], ['Fim do teste.', [4.5, false], 0, dia()]],
     ['Testar sem quebrar nada', 'Um sistema que só pode ser testado no desastre não será testado. O botão cria um jeito barato de provar que tudo funciona.', 'Detectores de fumaça têm um botão de teste pelo mesmo motivo. Aperte o seu hoje.', 'Faça o verde acender quando o teste durar pelo menos cinco segundos.']),
 
   medio(['quarto-critico', 'Dois motivos para correr', 'Tremor na cama ou chamado: qualquer um toca o alarme.', 'Quem está bem aperta o botão. Quem está muito mal não consegue apertar nada.', 'O alarme toca com o botão apertado ou com a cama tremendo.'],
@@ -151,7 +151,7 @@ export const HOSPITAL_MIDDLE = [
   medio(['luz-de-emergencia', 'Corredor no apagão', 'A luz de emergência só acende sem energia e com gente.', 'A bateria dura uma hora. Se tudo ficar aceso, acaba antes de o gerador ser consertado.', 'A luz do corredor acende com a corrente abaixo de 1 A e movimento na porta.'],
     [S('corrente', 'gerador', 'Acabou a energia?', ['temp', 'toque'], 'No fio que vem da rua.'), S('presenca', 'batente', 'Passa alguém?', ['chuva', 'solo'], 'Na porta por onde todos passam.')],
     O('branco', 'luzCorredor', 'Luz de emergência'), juntos(abaixo(1, 0), sim(1)),
-    [['Energia normal, alguém passa.', [6, true], 0, noite({ enfermeira: 1 })], ['Apagão, corredor vazio.', [0, false], 0, noite({ semLuz: 1 })], ['Alguém passa no escuro.', [0, true], 1, noite({ semLuz: 1, enfermeira: 1 })], ['Passou.', [0, false], 0, noite({ semLuz: 1 })], ['A energia voltou.', [6, false], 0, noite()]],
+    [['Energia normal, alguém passa.', [4, true], 0, noite({ enfermeira: 1 })], ['Apagão, corredor vazio.', [0, false], 0, noite({ semLuz: 1 })], ['Alguém passa no escuro.', [0, true], 1, noite({ semLuz: 1, enfermeira: 1 })], ['Passou.', [0, false], 0, noite({ semLuz: 1 })], ['A energia voltou.', [4, false], 0, noite()]],
     ['Gastar só onde há alguém', 'Com energia sobrando, exagerar custa pouco. Com bateria, cada minuto aceso à toa falta depois. O recurso escasso muda o projeto.', 'Sondas espaciais desligam instrumentos um a um para durar mais alguns anos.', 'Se a bateria durar 1 hora acesa, quanto dura com a luz ligada um quarto do tempo?']),
 
   medio(['resumo-da-visita', 'Hora da visita', 'O toque na recepção acende a luz da sala por 3 segundos.', 'Quando a visita é liberada, ninguém escuta meu chamado. Prefiro piscar a sala.', 'Um toque acende a luz da sala de espera por 3 segundos.'],
@@ -181,7 +181,7 @@ export const HOSPITAL_MIDDLE = [
   medio(['porta-corrente', 'Autoclave: quente ou ligada', 'A luz vermelha acende se há calor ou se há corrente.', 'Fria por fora, mas acabou de ligar. Quente, mas já desligada. Nas duas, não pode abrir.', 'O LED vermelho acende acima de 50 °C ou com corrente acima de 2 A.'],
     [S('temp', 'autoclave', 'O metal está quente?', ['som', 'luz'], 'Na porta.'), S('corrente', 'gerador', 'Ela está ligada?', ['ima', 'chuva'], 'No quadro, pelo fio que a alimenta.')],
     O('vermelho', 'hospVermelho', 'Não abra'), qualquer(acima(50, 0), acima(2, 1)),
-    [['Fria e desligada.', [24, 0], 0, dia()], ['Ligou agora, ainda fria.', [26, 8], 1, dia({ vapor: 0.2 })], ['Quente e ligada.', [95, 8], 1, dia({ vapor: 1 })], ['Desligou, ainda quente.', [80, 0], 1, dia({ vapor: 0.6 })], ['Pode abrir.', [35, 0], 0, dia()]],
+    [['Fria e desligada.', [24, 0], 0, dia()], ['Ligou agora, ainda fria.', [26, 4.5], 1, dia({ vapor: 0.2 })], ['Quente e ligada.', [95, 4.5], 1, dia({ vapor: 1 })], ['Desligou, ainda quente.', [80, 0], 1, dia({ vapor: 0.6 })], ['Pode abrir.', [35, 0], 0, dia()]],
     ['Ligado não é o mesmo que quente', 'O calor chega depois da energia e vai embora depois dela. Um sensor só erra em uma das pontas. Os dois juntos cobrem o ciclo inteiro.', 'O fogão de vidro mantém uma luz acesa depois de desligado, pelo mesmo motivo.', 'Desenhe as duas curvas no tempo e pinte a área em que a luz fica acesa.']),
 
   medio(['banho-de-sol', 'Banho de sol do bebê', 'A luz da incubadora completa a luz do dia.', 'Bebês com icterícia tratam com luz. De dia a janela ajuda, de noite não.', 'Com 70% de claridade a luz apaga. Com 15%, fica no máximo.'],

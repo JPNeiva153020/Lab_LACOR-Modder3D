@@ -62,6 +62,14 @@ describe('projetos dos cenários', () => {
     }
   });
 
+  it('o sensor de corrente só recebe o que a peça de 5 A consegue medir', () => {
+    for (const c of ALL_CHALLENGES) {
+      c.sensors.forEach(({ part }, i) => {
+        if (part === 'corrente') for (const p of c.phases) expect(Number(p.read[i]), `${c.id}: ${p.say}`).toBeLessThanOrEqual(5);
+      });
+    }
+  });
+
   it('a cena em 3D reage a cada acontecimento e a cada aparelho dos projetos', () => {
     for (const id of SCENE_IDS.filter((s) => s !== 'casa')) {
       const world = BUILD_SCENE[id]();

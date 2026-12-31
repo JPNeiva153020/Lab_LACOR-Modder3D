@@ -91,13 +91,13 @@ export const CITY_START = [
   inicial(['carro-carregando', 'Carro na tomada', 'A luz verde fica acesa enquanto o carro carrega.', 'Volto uma hora depois e descubro que a tomada nem tinha encaixado.', 'O verde acende com corrente acima de 2 A.'],
     S('corrente', 'carregador', 'Como saber que a energia está mesmo passando?', ['luz', 'ima'], 'No fio, só há corrente se o carro estiver recebendo.'),
     O('verde', 'cidVerde', 'Carregando'), acima(2),
-    [['Sem carro.', 0, dia()], ['Encostou, mal encaixado.', 0.4, dia({ carroVaga: 1 })], ['Encaixou: 12 A.', 12, dia({ carroVaga: 1 })], ['Bateria cheia.', 0.3, dia({ carroVaga: 1 })]],
+    [['Sem carro.', 0, dia()], ['Encostou, mal encaixado.', 0.4, dia({ carroVaga: 1 })], ['Encaixou: 4,5 A.', 4.5, dia({ carroVaga: 1 })], ['Bateria cheia.', 0.3, dia({ carroVaga: 1 })]],
     ['Conferir pelo efeito', 'O plugue no lugar é só a causa. A corrente é o efeito. Medir o efeito pega todos os defeitos de uma vez, até os que você não imaginou.', 'Os primeiros táxis de Nova York, em 1897, eram elétricos.', 'Uma luz amarela para “encostou, mas não carrega” ajudaria? Como seria?']),
 
   inicial(['painel-sujo', 'Painel que não rende', 'A luz amarela acende quando o painel gera pouco.', 'O painel da escola parou de render. Era cocô de pombo, e levamos seis meses para subir e ver.', 'O amarelo acende com corrente abaixo de 1 A.'],
     S('corrente', 'solar', 'O que mostra o trabalho do painel?', ['som', 'inclina'], 'No fio que desce do painel.'),
     O('amarelo', 'cidAmarelo', 'Ver o painel'), abaixo(1),
-    [['Sol forte: 6 A.', 6, dia()], ['Tarde: 3 A.', 3, dia()], ['Sujo de poeira: 0,3 A.', 0.3, dia({ arCidade: 0.6 })], ['Limpo: 5 A.', 5, dia()]],
+    [['Sol forte: 4 A.', 4, dia()], ['Tarde: 3 A.', 3, dia()], ['Sujo de poeira: 0,3 A.', 0.3, dia({ arCidade: 0.6 })], ['Limpo: 3,5 A.', 3.5, dia()]],
     ['Defeito silencioso', 'Se a escola tem luz da rua, ninguém nota que o painel parou. Os piores defeitos são os que não incomodam: só a conta mostra, meses depois.', 'Poeira pode tirar um quinto da energia de um painel. Em desertos, robôs os escovam toda noite.', 'À noite a luz amarela também acende. Que pergunta falta fazer?']),
 
   inicial(['fonte-seca', 'Fonte ficando seca', 'A luz amarela avisa que falta água na fonte.', 'A bomba da fonte puxou ar e queimou no domingo, com a praça cheia.', 'O amarelo acende com a água abaixo de 25%.'],
@@ -181,7 +181,7 @@ export const CITY_START = [
   inicial(['banco-de-tomada', 'Tomada só com sol', 'A tomada do carregador liga quando o painel está gerando.', 'O carregador da praça é de energia solar, mas ele liga à noite e gasta a da rua.', 'A tomada liga com o painel gerando mais de 3 A.'],
     S('corrente', 'solar', 'Há sol de sobra agora?', ['temp', 'presenca'], 'No fio do painel, a corrente é o próprio sol.'),
     O('rele', 'carregadorLiga', 'Tomada do carro'), acima(3),
-    [['Cedo: 1 A.', 1, dia({ carroVaga: 1 })], ['Nublado: 2 A.', 2, dia({ carroVaga: 1 })], ['Sol: 7 A.', 7, dia({ carroVaga: 1 })], ['Anoiteceu.', 0, noite({ carroVaga: 1 })]],
+    [['Cedo: 1 A.', 1, dia({ carroVaga: 1 })], ['Nublado: 2 A.', 2, dia({ carroVaga: 1 })], ['Sol: 4,5 A.', 4.5, dia({ carroVaga: 1 })], ['Anoiteceu.', 0, noite({ carroVaga: 1 })]],
     ['Usar na hora em que existe', 'Energia solar não espera. Guardar em bateria é caro. Mudar a hora do uso é de graça: carregar o carro, bombear água e lavar roupa podem esperar o sol.', 'Em dias de muito sol, alguns países chegam a ter preço de energia negativo.', 'E se o motorista precisa sair às sete da noite? Que botão resolveria?']),
 
   inicial(['parada-pedida', 'Quero descer neste ônibus', 'A luz amarela avisa o motorista que há alguém no ponto.', 'De noite, com chuva, o ônibus passou direto. Eu estava com o braço levantado.', 'O amarelo acende enquanto o botão do ponto está apertado.'],
