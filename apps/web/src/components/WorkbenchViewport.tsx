@@ -1117,14 +1117,16 @@ export function WorkbenchViewport() {
           } else if (role === 'led_die' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshStandardMaterial;
             const burning = Boolean(obj.userData.burning);
-            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            // Ligado por chip ou transistor, a conta dos fios parados dá zero
+            const baseB = Number(obj.userData.baseBrightness) || 0.6;
             if (!burning) {
               mat.emissiveIntensity = 0.04 + light * (0.76 + baseB * 3.8);
             }
           } else if (role === 'led_body' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshPhysicalMaterial;
             const burning = Boolean(obj.userData.burning);
-            const baseB = Number(obj.userData.baseBrightness ?? 0.8);
+            // Ligado por chip ou transistor, a conta dos fios parados dá zero
+            const baseB = Number(obj.userData.baseBrightness) || 0.6;
             if (!burning) {
               mat.emissiveIntensity = 0.02 + light * (0.12 + baseB * 0.65);
             }
