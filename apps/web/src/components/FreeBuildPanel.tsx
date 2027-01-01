@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { MAX_LEGO_EXTRAS, type LegoColor, type LegoExtra, type LegoSection } from '@lacor/schema';
-import { SLOT_LIMITS, SLOT_NAME, addTurn, clampMove, newExtra, restingY, type Pick } from '../lego/freeBuild.js';
+import { SLOT_NAME, addTurn, clampMove, newExtra, restingY, slotLimits, type Pick } from '../lego/freeBuild.js';
 import { PIECES, layoutRobot, solidsOf } from '../lego/parts.js';
 import { FRAME_COLOR } from '../scene/legoParts.js';
 import { isTyping } from '../scene/directEdit.js';
@@ -121,6 +121,19 @@ export function FreeBuildPanel({
 
       {building && (
         <>
+          <button
+            type="button"
+            data-testid="free-bare"
+            title={config.build?.bare ? 'Põe de volta as vigas de fábrica; suas peças continuam' : 'Tira as vigas de fábrica. Dá para desfazer'}
+            onClick={() => {
+              onPick(null);
+              adjust(config.build?.bare ? { bare: false } : { bare: true, extras: [], moves: {} });
+            }}
+            className="w-full min-h-8 px-2 rounded bg-raised text-ink"
+          >
+            {config.build?.bare ? 'Usar a estrutura pronta' : 'Começar a estrutura do zero'}
+          </button>
+          {config.build?.bare && <p className="text-[11px] text-ink-2 leading-snug">Ligue tudo com vigas: os motores um no outro, o hub, a esfera e cada sensor. Os avisos mostram o que ainda falta prender.</p>}
           <PiecePicker hub={config.hub} full={extras.length >= MAX_LEGO_EXTRAS} onPut={(piece) => put(newExtra(piece, solidsOf(layout), PIECES[piece].size))} />
 
           <div className="flex items-center gap-1">
@@ -148,7 +161,7 @@ export function FreeBuildPanel({
                     id={`free-at-${k}`}
                     label={label}
                     value={sign * part.at[k]}
-                    disabled={typeof pick !== 'number' && SLOT_LIMITS[pick][k][0] === SLOT_LIMITS[pick][k][1]}
+                    disabled={typeof pick !== 'number' && slotLimits(pick)[k][0] === slotLimits(pick)[k][1]}
                     onChange={(v) => movePick(pick, [0, 1, 2].map((i) => (i === k ? sign * v - part.at[k] : 0)) as Vec)}
                   />
                 ))}
@@ -195,7 +208,7 @@ export function FreeBuildPanel({
                 </>
               ) : (
                 typeof pick === 'string' &&
-                clampMove(pick, moves[pick] ?? [0, 0, 0]).some((v) => v !== 0) && (
+                clampMove(pick, moves[pick] ?? [0, 0, 0], config.build?.bare).some((v) => v !== 0) && (
                   <button
                     type="button"
                     data-testid="free-home"

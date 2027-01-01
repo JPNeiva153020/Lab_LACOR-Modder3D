@@ -14,7 +14,12 @@ export interface Arm {
   side?: true;
 }
 
+/** Desenho por blocos: cada caixa ou disco com a cor e o centro, a partir do meio da peça. */
+export type Block =
+  | { box: readonly [number, number, number]; at: readonly [number, number, number]; paint: string }
+  | { disc: readonly [radius: number, length: number, axis: 'x' | 'y' | 'z']; at: readonly [number, number, number]; paint: string };
 export type PieceShape =
+  | { kind: 'blocks'; blocks: Block[] }
   | { kind: 'arms'; arms: Arm[]; thin?: true }
   | { kind: 'axle'; stop?: true }
   | { kind: 'gear'; teeth: number; bevel?: true }
@@ -26,7 +31,7 @@ export type PieceShape =
  */
 export type PieceKit = 'both' | 'spike' | 'ev3' | 'loose' | 'team';
 export const KIT_NAMES: Record<PieceKit, string> = { both: 'SPIKE e EV3', spike: 'SPIKE', ev3: 'EV3', loose: 'Compra à parte', team: 'Peça da equipe' };
-export const PIECE_GROUPS = ['Vigas', 'Vigas em ângulo', 'Quadros e placas', 'Conectores', 'Eixos', 'Engrenagens', 'Rodas e apoio', 'Contrapesos', 'Para a OBR'] as const;
+export const PIECE_GROUPS = ['Vigas', 'Vigas em ângulo', 'Quadros e placas', 'Conectores', 'Eixos', 'Engrenagens', 'Rodas e apoio', 'Contrapesos', 'Para a OBR', 'Eletrônica', 'Feitas pela equipe'] as const;
 export type PieceGroup = (typeof PIECE_GROUPS)[number];
 
 export interface PieceSpec extends PartSpec {
@@ -106,7 +111,29 @@ const gear = (teeth: number, grams: number, kit: PieceKit, bevel?: true): PieceS
   estimated: true,
   shape: { kind: 'gear', teeth, ...(bevel && { bevel }) },
 });
-const small = (name: string, group: PieceGroup, kit: PieceKit, size: PartSpec['size'], grams: number, kind: Exclude<PieceShape['kind'], 'arms' | 'axle' | 'gear'>): PieceSpec => ({ name, group, kit, size, grams, estimated: true, shape: { kind } });
+const small = (name: string, group: PieceGroup, kit: PieceKit, size: PartSpec['size'], grams: number, kind: Exclude<PieceShape['kind'], 'arms' | 'axle' | 'gear' | 'blocks'>): PieceSpec => ({ name, group, kit, size, grams, estimated: true, shape: { kind } });
+
+const [GREEN, BLUE, DARK, SILVER, GOLD] = ['#1e6b3c', '#1b5fa8', '#1c1f24', '#b9bfc6', '#c9a227'];
+const box = (w: number, h: number, d: number, paint: string, x = 0, y = 0, z = 0): Block => ({ box: [w, h, d], at: [x, y, z], paint });
+const disc = (radius: number, length: number, axis: 'x' | 'y' | 'z', paint: string, x = 0, y = 0, z = 0): Block => ({ disc: [radius, length, axis], at: [x, y, z], paint });
+/** Placa deitada: o circuito embaixo e os componentes em cima, dentro da altura h. */
+const pcb = (w: number, h: number, d: number, paint: string, top: Array<[w: number, h: number, d: number, paint: string, x: number, z: number]>): Block[] => [
+  box(w, 1.6, d, paint, 0, 0.8 - h / 2),
+  ...top.map(([bw, bh, bd, color, x, z]) => box(bw, Math.min(bh, h - 1.6), bd, color, x, 1.6 - h / 2 + Math.min(bh, h - 1.6) / 2, z)),
+];
+/** Duas fileiras de pinos ao longo da placa. */
+const headers = (w: number, d: number, h = 2.5): Array<[number, number, number, string, number, number]> => [-1, 1].map((s) => [2.5, h, d, DARK, s * (w / 2 - 2), 0]);
+
+// Medidas dos desenhos dos fabricantes; o peso muda com o fornecedor, por isso fica como estimado
+export const ELECTRONICS = {
+  uno: pcb(53.4, 15, 68.6, BLUE, [[12, 11, 16, SILVER, -15, 28], [9, 11, 14, DARK, 17, 27], [10, 4, 34, DARK, 9, -12], ...headers(53.4, 44, 8)]),
+  nano: pcb(18, 8, 45, BLUE, [[7.5, 4, 9, SILVER, 0, 18], [7, 1.2, 7, DARK, 0, -3], ...headers(18, 38)]),
+  esp32: pcb(28, 5, 55, DARK, [[18, 3.2, 20, SILVER, 0, -15], [8, 3, 6, SILVER, 0, 24], ...headers(28, 46)]),
+  pico: pcb(21, 5, 51, GREEN, [[8, 3, 6, SILVER, 0, 23], [7, 1, 7, DARK, 0, 0], ...headers(21, 48, 1)]),
+  pizero: pcb(30, 6, 65, GREEN, [[14, 1.4, 14, DARK, -3, -4], [11, 1.4, 12, SILVER, -4, -24], [5, 4, 51, DARK, 11.5, 0], [6, 3, 8, SILVER, -11, 20]]),
+  pi5: pcb(56, 17, 85, GREEN, [[15, 15, 17, SILVER, -18, 33], [15, 15, 17, SILVER, 2, 33], [16, 13, 21, SILVER, 19, 31], [17, 2.4, 17, SILVER, 0, -8], [5, 8, 51, DARK, 24, -14]]),
+} satisfies Record<string, Block[]>;
+const part = (name: string, size: PartSpec['size'], grams: number, blocks: Block[], group: PieceGroup = 'Eletrônica', kit: PieceKit = 'loose'): PieceSpec => ({ name, group, kit, size, grams, estimated: true, shape: { kind: 'blocks', blocks } });
 
 export const CASTER: PartSpec = { name: 'Esfera de apoio', size: [24, 26, 24], grams: 27.8 };
 
@@ -203,4 +230,27 @@ export const PIECES: Record<LegoPiece, PieceSpec> = {
   shovel: small('Pá para juntar vítimas', 'Para a OBR', 'team', [96, 24, 40], 14, 'shovel'),
   finger: small('Dedo de garra emborrachado', 'Para a OBR', 'team', [8, 24, 56], 4, 'finger'),
   basket: small('Cesta para carregar vítimas', 'Para a OBR', 'team', [88, 40, 64], 22, 'basket'),
+
+  uno: part('Arduino Uno', [53.4, 15, 68.6], 25, ELECTRONICS.uno),
+  nano: part('Arduino Nano', [18, 8, 45], 7, ELECTRONICS.nano),
+  esp32: part('ESP32 DevKit', [28, 5, 55], 10, ELECTRONICS.esp32),
+  pico: part('Raspberry Pi Pico', [21, 5, 51], 3, ELECTRONICS.pico),
+  pizero: part('Raspberry Pi Zero 2 W', [30, 6, 65], 11, ELECTRONICS.pizero),
+  pi5: part('Raspberry Pi 5', [56, 17, 85], 46, ELECTRONICS.pi5),
+  protoboard: part('Protoboard de 170 pontos', [35, 9.5, 47], 13, [box(35, 9.5, 47, '#eceff1'), box(3, 0.4, 46, '#b0b7bd', 0, 4.7)]),
+  driver: part('Ponte H L298N', [43, 27, 43], 26, pcb(43, 27, 43, '#b3262b', [[23, 25, 16, DARK, 0, 10], [8, 10, 12, BLUE, -17, -6], [8, 10, 12, BLUE, 17, -6], [15, 10, 8, BLUE, 0, -17]])),
+  regulator: part('Regulador de tensão', [21, 14, 43], 11, pcb(21, 14, 43, BLUE, [[12, 7, 12, DARK, 0, 2], [8, 11, 8, SILVER, 0, -15], [8, 11, 8, SILVER, 0, 16]])),
+  lipo: part('Bateria LiPo 2S de 1000 mAh', [35, 15, 70], 58, [box(35, 15, 66, '#2f6fb5', 0, 0, 2), box(12, 6, 4, '#d8442f', 0, 0, -33)]),
+  servo: part('Servo SG90', [12.2, 29, 22.8], 9, [box(12.2, 22.5, 22.8, '#2b6fc2', 0, -3.25), disc(5.9, 4, 'y', '#2b6fc2', 0, 10, -5.5), disc(2.3, 2.5, 'y', '#f4f6f8', 0, 13.2, -5.5)]),
+  servoBig: part('Servo MG996R', [19.7, 42.9, 40.7], 55, [box(19.7, 37, 40.7, DARK, 0, -2.95), disc(6, 3, 'y', GOLD, 0, 17, -10), disc(3, 2.9, 'y', GOLD, 0, 20, -10)]),
+  sonar: part('Ultrassom HC-SR04', [45, 20, 15], 8.5, [box(45, 20, 1.6, BLUE, 0, 0, 5.5), disc(8, 12, 'z', SILVER, -13, 0, -1.4), disc(8, 12, 'z', SILVER, 13, 0, -1.4), box(10, 2.5, 1.2, DARK, 0, -8, 6.9)]),
+  tof: part('Sensor laser VL53L0X', [25, 13, 4], 1.5, [box(25, 13, 1.6, BLUE, 0, 0, 1.2), box(4.4, 2.4, 1.2, DARK, 0, 0, -0.2)]),
+  imu: part('Acelerômetro MPU-6050', [16, 4, 21], 2, pcb(16, 4, 21, BLUE, [[4, 1, 4, DARK, 0, 0], [2.5, 2.4, 20, DARK, -6, 0]])),
+  oled: part('Tela OLED de 0,96 polegada', [27, 27, 4], 4, [box(27, 27, 1.6, BLUE, 0, 0, 1.2), box(26, 15, 1.6, '#0b1220', 0, 1, -0.4), box(20, 1.4, 0.3, '#38bdf8', 0, 4, -1.3), box(14, 1.4, 0.3, '#38bdf8', -3, 0, -1.3)]),
+  switch: part('Chave liga e desliga', [15, 18, 21], 4, [box(15, 2, 21, DARK, 0, 4), box(13, 12, 19, '#2a2e33', 0, -3), box(9, 4, 14, '#c4262c', 0, 7)]),
+  buzzer: part('Buzina (buzzer)', [12, 10, 12], 2, [disc(6, 9.5, 'y', DARK), disc(1.3, 10, 'y', '#050607')]),
+  acrylic: { ...part('Chapa de acrílico de 96 × 96 mm', [96, 3, 96], 32.9, [box(96, 3, 96, '#9fd4e6')], 'Feitas pela equipe', 'team') },
+  acrylicBig: { ...part('Chapa de acrílico de 96 × 160 mm', [96, 3, 160], 54.8, [box(96, 3, 160, '#9fd4e6')], 'Feitas pela equipe', 'team') },
+  mount3d: part('Suporte impresso em 3D', [40, 24, 24], 7, [box(40, 3, 24, '#f07a1a', 0, -10.5), box(40, 24, 3, '#f07a1a', 0, 0, 10.5), box(3, 20, 20, '#f07a1a', -14, 0, 0), box(3, 20, 20, '#f07a1a', 14, 0, 0)], 'Feitas pela equipe', 'team'),
+  spacer: part('Espaçador M3 de 24 mm', [6, 24, 6], 3, [disc(3, 24, 'y', GOLD)], 'Feitas pela equipe', 'loose'),
 };

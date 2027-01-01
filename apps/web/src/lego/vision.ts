@@ -103,14 +103,9 @@ function hitBall(origin: [number, number, number], dir: [number, number, number]
 /** Vítimas que a câmera pode ver: a que está na garra e as que o juiz já retirou ficam de fora. */
 const visibleVictims = (objects: ArenaObject[]) => objects.filter((o) => !o.held && !o.rescued);
 
-/**
- * Tira uma foto: um raio por ponto da imagem, até o chão, um obstáculo, uma parede ou uma vítima.
- * Em labels, se vier, fica o número da vítima vista em cada ponto (0 = nenhuma).
- */
-export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array, aheadMm = AHEAD_MM): Frame {
-  const board = boardOf(track);
-  const { obstacles, room, tiles, board: size } = getTrackLayout(track);
-  const [cols, rows] = gridOf(track);
+/** Tudo que fica em pé na pista: obstáculos, passagens, corredores e a sala. */
+function solidsOn(track: TrackRef): Array<[Box, Rgb]> {
+  const { obstacles, room, tiles } = getTrackLayout(track);
   const { side, height } = TRACK_OBSTACLE_MM;
   const solids: Array<[Box, Rgb]> = [
     ...obstacles.map((o): [Box, Rgb] => [{ ...o, size: [side, height, side] }, OBSTACLE]),
@@ -124,6 +119,25 @@ export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, obj
     ...(tiles?.walls ?? []).map((w): [Box, Rgb] => [{ ...w, size: [CORRIDOR_MM.thick, CORRIDOR_MM.height, TILE_MM] }, WALL]),
     ...(room ? roomWalls(room).map((w): [Box, Rgb] => [w, WALL]) : []),
   ];
+  return solids;
+}
+/** Do ponto até a primeira coisa em pé na direção dada, em mm; null sem nada no alcance. */
+export function rangeMm(track: TrackRef, from: [x: number, y: number, z: number], yawRad: number, maxMm: number): number | null {
+  const dir: [number, number, number] = [-Math.sin(yawRad), 0, -Math.cos(yawRad)];
+  const hits = solidsOn(track).flatMap(([box]) => hitBox(from, dir, box) ?? []);
+  const near = Math.min(...hits);
+  return near <= maxMm ? near : null;
+}
+
+/**
+ * Tira uma foto: um raio por ponto da imagem, até o chão, um obstáculo, uma parede ou uma vítima.
+ * Em labels, se vier, fica o número da vítima vista em cada ponto (0 = nenhuma).
+ */
+export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array, aheadMm = AHEAD_MM): Frame {
+  const board = boardOf(track);
+  const { board: size } = getTrackLayout(track);
+  const [cols, rows] = gridOf(track);
+  const solids = solidsOn(track);
   const balls = visibleVictims(objects);
   const frame = new Float32Array(FRAME_W * FRAME_H * 3);
   const tilt = (camera.tiltDeg * Math.PI) / 180;

@@ -1,9 +1,9 @@
 import type { ArenaObject, FirmwarePinBridgeInput, FirmwareSensors, Rgb, TrackRef } from '@lacor/physics-arena';
 import { sampleTrackColor } from '@lacor/physics-arena';
-import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
-import { PyError, PyFloat, PyHost, PyObject, PyTuple, PythonRunner, float, show, toNumber, typeName, type PyValue } from '@lacor/sim-kernel';
+import type { LegoBoardModule, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
+import { PyError, PyFloat, PyHost, PyList, PyObject, PyTuple, PythonRunner, float, show, toNumber, typeName, type PythonStatus, type PyValue } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, trackOf } from './config.js';
-import { BEST_COLOR_HEIGHT, CLAW, clawGapMm, gripPoint, layoutRobot, type RobotLayout } from './parts.js';
+import { BEST_COLOR_HEIGHT, BOARD_MODULES, CLAW, DEFAULT_BOARD, LINE8_PITCH_MM, cameraSpec, clawGapMm, gripPoint, layoutRobot, type RobotLayout } from './parts.js';
 import {
   FRAME_H,
   FRAME_W,
@@ -12,6 +12,7 @@ import {
   findBlob,
   findLine,
   nameColor,
+  rangeMm,
   renderFrame,
   viewAheadMm,
   thresholdMask,
@@ -142,13 +143,26 @@ const named = (type: string, names: readonly string[]) =>
 const pick = (group: PyObject, name: string) => group.attrs.get(name)!;
 const isOne = (group: PyObject, v: PyValue): v is PyObject => v instanceof PyObject && [...group.attrs.values()].includes(v);
 
+/** Uma central: o programa dela, as portas e a tela. */
+interface BrainUnit {
+  python: PythonRunner;
+  ports: LegoSection['ports'];
+  screen: HubState;
+}
+/** O que cabe no rádio do hub. */
+const sendable = (v: PyValue): boolean => typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' || v instanceof PyFloat || (v instanceof PyTuple && v.items.every((i) => !(i instanceof PyTuple) && sendable(i)));
+/** Alcance do laser VL53L0X, em mm. */
+const LASER_MM = [30, 1200] as const;
+
 /**
  * O robô EV3 ou SPIKE: liga o programa em Python às rodas e aos sensores da simulação.
  * Os nomes seguem a biblioteca Pybricks, que roda nos hubs de verdade.
  */
 export class LegoRobot {
-  readonly python: PythonRunner;
-  readonly hub: HubState = { screen: '', light: null, beeps: 0 };
+  /** A primeira central e, se houver, a segunda. */
+  readonly brains: BrainUnit[];
+  /** O último aviso de cada canal do rádio. */
+  private readonly air = new Map<number, PyValue>();
   /** Peças que o programa já usou, para as missões. */
   readonly used = new Set<LegoDevice | 'camera' | 'drive'>();
   private readonly left: Motor;
@@ -179,7 +193,29 @@ export class LegoRobot {
     if (this.layout.armFixed) this.tool.angle = this.layout.armLimitDeg;
     this.track = trackOf(config.track) ?? 'chicane_s';
     this.threshold = config.camera?.threshold ?? 45;
-    this.python = new PythonRunner(config.code, { modules: this.modules(), onPrint });
+    const unit = (ports: LegoSection['ports'], code: string, print: (line: string) => void): BrainUnit => {
+      const made: Omit<BrainUnit, 'python'> & { python?: PythonRunner } = { ports, screen: { screen: '', light: null, beeps: 0 } };
+      made.python = new PythonRunner(code, { modules: this.modules(made as BrainUnit), onPrint: print });
+      return made as BrainUnit;
+    };
+    this.brains = [unit(config.ports, config.code, onPrint)];
+    if (config.second) this.brains.push(unit(config.second.ports, config.second.code, (line) => onPrint(`[2] ${line}`)));
+  }
+
+  /** Programa e tela da primeira central. */
+  get python(): PythonRunner {
+    return this.brains[0].python;
+  }
+  get hub(): HubState {
+    return this.brains[0].screen;
+  }
+  /** O robô todo: o erro de qualquer central, ou se alguma ainda está rodando. */
+  get status(): PythonStatus & { brain: 1 | 2 } {
+    const all = this.brains.map(({ python }, i) => ({ ...python.status, brain: (i + 1) as 1 | 2 }));
+    return all.find((s) => s.state === 'error') ?? all.find((s) => s.state === 'running') ?? all[0];
+  }
+  get running(): boolean {
+    return this.brains.some(({ python }) => python.status.state === 'running');
   }
 
   /** Quanto o braço já desceu, em graus. */
@@ -205,11 +241,15 @@ export class LegoRobot {
     const across = (clockwise * this.layout.build.trackMm) / 2;
     this.left.measure(ahead + across, dtSec);
     this.right.measure(ahead - across, dtSec);
-    this.python.tick(dtSec * 1000);
-    if (this.python.status.state !== 'running') {
-      // O programa acabou: os motores param, como no hub
-      this.drive = null;
-      for (const motor of [this.left, this.right, this.tool, this.claw]) if (motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
+    for (const { python, ports } of this.brains) {
+      python.tick(dtSec * 1000);
+      if (python.status.state === 'running') continue;
+      // O programa acabou: os motores desta central param, como no hub
+      const mine = Object.values(ports);
+      if (mine.includes('motor_left') || mine.includes('motor_right')) this.drive = null;
+      for (const [device, motor] of [['motor_left', this.left], ['motor_right', this.right], ['motor_tool', this.tool], ['motor_claw', this.claw]] as const) {
+        if (mine.includes(device) && motor.command.kind !== 'coast') motor.command = { kind: 'coast' };
+      }
     }
     this.drive?.(dtSec);
     this.left.update(dtSec);
@@ -242,29 +282,55 @@ export class LegoRobot {
     return Math.max(0, Math.round(this.now().distanceCm * 10) + SONAR_NOSE_MM - frontMm);
   }
 
-  /** Cor média do círculo embaixo de um sensor, com um pouco de ruído. */
-  readColor(device: LegoDevice): Rgb {
-    const { pose, seed } = this.now();
+  /** Cor média do círculo embaixo de um ponto do robô. */
+  private spotColor(aheadMm: number, side: number, radius: number): number[] {
+    const { pose } = this.now();
     const [sin, cos] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
-    const { aheadMm: colorAheadMm, sideMm: side, heightMm: colorHeightMm } = this.layout.eyes[device]!;
-    const spot = colorHeightMm * SPOT_PER_MM;
     const sum = [0, 0, 0];
     for (const [a, b] of SPOT) {
-      const [ahead, across] = [colorAheadMm + a * spot, side + b * spot];
+      const [ahead, across] = [aheadMm + a * radius, side + b * radius];
       const c = sampleTrackColor(pose.xMm - sin * ahead + cos * across, pose.zMm - cos * ahead - sin * across, this.track);
       c.forEach((v, i) => (sum[i] += v / SPOT.length));
     }
+    return sum;
+  }
+
+  /** O que um sensor de cor lê, com um pouco de ruído. */
+  readColor(device: LegoDevice): Rgb {
+    const { seed } = this.now();
+    const { aheadMm, sideMm: side, heightMm } = this.layout.eyes[device]!;
+    const sum = this.spotColor(aheadMm, side, heightMm * SPOT_PER_MM);
     // Longe da altura certa, volta menos luz
-    const off = (colorHeightMm - BEST_COLOR_HEIGHT[this.config.hub]) / 18;
+    const off = (heightMm - BEST_COLOR_HEIGHT[this.config.hub]) / 18;
     const gain = (1 + noise(seed * 9.17 + side) * 0.03) / (1 + off * off);
     return sum.map((v) => Math.max(0, Math.min(1, v * gain))) as Rgb;
   }
 
-  private photo(): NonNullable<typeof this.frame> {
+  /** Os 8 sensores da barra, da esquerda para a direita: 0 é preto e 100 é branco. */
+  private readLine8(): number[] {
+    const { aheadMm, heightMm } = this.layout.board.line8!;
+    const { seed } = this.now();
+    return Array.from({ length: 8 }, (_, i) => {
+      const side = (i - 3.5) * LINE8_PITCH_MM;
+      const [r, g, b] = this.spotColor(aheadMm, side, 2 + heightMm * 0.1);
+      const light = ((r + g + b) / 3) * (1 + noise(seed * 5.31 + side) * 0.04);
+      return Math.round(Math.max(0, Math.min(100, light * 104 - 4)));
+    });
+  }
+
+  private readSide(id: 'tof_left' | 'tof_right'): number {
+    const { pose } = this.now();
+    const { aheadMm, sideMm, heightMm } = this.layout.board[id]!;
+    const [sin, cos] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
+    const from: [number, number, number] = [pose.xMm - sin * aheadMm + cos * sideMm, heightMm, pose.zMm - cos * aheadMm - sin * sideMm];
+    const seen = rangeMm(this.track, from, pose.yawRad + (id === 'tof_left' ? Math.PI / 2 : -Math.PI / 2), LASER_MM[1]);
+    return Math.round(Math.max(LASER_MM[0], seen ?? LASER_MM[1]));
+  }
+
+  private photo({ nowMs }: PythonRunner): NonNullable<typeof this.frame> {
     if (!this.config.camera) throw new PyError('O robô está sem câmera. Ligue a câmera no painel da esquerda.');
-    const { nowMs } = this.python;
-    // A câmera tira 20 fotos por segundo
-    if (!this.frame || nowMs - this.frame.at >= 50) {
+    // Cada modelo de câmera tira um número de fotos por segundo
+    if (!this.frame || nowMs - this.frame.at >= cameraSpec(this.config.camera).photoMs) {
       const labels = new Uint8Array(FRAME_W * FRAME_H);
       const { pose, objects = [] } = this.now();
       this.frame = { at: nowMs, pixels: renderFrame(this.track, pose, this.config.camera, objects, labels, viewAheadMm(this.layout.cameraAheadMm)), labels, objects };
@@ -272,8 +338,10 @@ export class LegoRobot {
     return this.frame;
   }
 
-  private modules(): Map<string, PyObject> {
+  /** O que uma central enxerga: as portas dela, a tela dela e as peças da biblioteca. */
+  private modules(brain: BrainUnit): Map<string, PyObject> {
     const { hub } = this.config;
+    const { ports, screen: panel } = brain;
     const Port = named('Port', HUBS[hub].ports);
     const Direction = named('Direction', ['CLOCKWISE', 'COUNTERCLOCKWISE']);
     const StopMode = named('Stop', ['COAST', 'BRAKE', 'HOLD']);
@@ -281,7 +349,7 @@ export class LegoRobot {
     const Button = named('Button', ['LEFT', 'RIGHT', 'CENTER', 'UP', 'DOWN', 'BLUETOOTH']);
     const host = (name: string, params: PyHost['params'], run: PyHost['run']) => new PyHost(name, params, run);
     /** Falar com motor ou sensor leva um tempo, como no hub real. Sem isto, um laço sem wait() daria milhares de voltas por quadro. */
-    const wait = (ms: number) => this.python.wait(ms);
+    const wait = (ms: number) => brain.python.wait(ms);
     const slow = (name: string, params: PyHost['params'], run: (...args: PyValue[]) => PyValue) =>
       host(name, params, function* (...args) {
         yield* wait(0.5);
@@ -293,9 +361,9 @@ export class LegoRobot {
     const plug = (port: PyValue, kinds: LegoDevice[], what: string): LegoDevice => {
       if (!isOne(Port, port)) throw new PyError(`${what}: escreva a porta como Port.${HUBS[hub].ports[0]}.`);
       const name = port.label.slice(5) as LegoPort;
-      const device = this.config.ports[name];
+      const device = ports[name];
       if (!device || !kinds.includes(device)) {
-        const where = (Object.keys(this.config.ports) as LegoPort[]).filter((p) => kinds.includes(this.config.ports[p]!));
+        const where = (Object.keys(ports) as LegoPort[]).filter((p) => kinds.includes(ports[p]!));
         throw new PyError(
           `A porta ${name} ${device ? `tem ${DEVICES[device].toLowerCase()}` : 'está vazia'}, não ${what}.${where.length > 0 ? ` Está em ${where.join(', ')}.` : ' Ligue a peça no painel da esquerda.'}`,
         );
@@ -338,7 +406,7 @@ export class LegoRobot {
           yield* python.until(() => motor.command !== command || motor.idle);
           if (motor.command === command) finish(motor, mode);
           return null;
-        })(this.python);
+        })(brain.python);
       };
       const hold = pick(StopMode, 'HOLD');
       const object = new PyObject('Motor', {
@@ -368,7 +436,7 @@ export class LegoRobot {
             yield* python.until(() => motor.command !== command || motor.stalled);
             if (motor.command === command) finish(motor, stopKind(then));
             return Math.round(angle());
-          })(this.python);
+          })(brain.python);
         }),
         stalled: host('stalled', [], () => motor.stalled),
         stop: host('stop', [], () => set({ kind: 'coast' })),
@@ -431,7 +499,7 @@ export class LegoRobot {
         this.drive = run;
         if (block === false) return null;
         return (function* (robot: LegoRobot) {
-          yield* robot.python.until(() => done || robot.drive !== run);
+          yield* brain.python.until(() => done || robot.drive !== run);
           if (robot.drive === run) {
             robot.drive = null;
             finish(left.motor, stopKind(then));
@@ -528,37 +596,58 @@ export class LegoRobot {
       });
     });
 
-    const screen = (text: string) => {
-      this.hub.screen = text.slice(0, 40);
+    const showText = (text: string) => {
+      panel.screen = text.slice(0, 40);
       return null;
     };
     const lamp = new PyObject('Luz', {
       on: host('on', ['color'], (color) => {
         if (!isOne(Color, color)) throw new PyError('Escreva a cor como Color.GREEN.');
-        this.hub.light = COLORS[color.label.slice(6) as keyof typeof COLORS];
+        panel.light = COLORS[color.label.slice(6) as keyof typeof COLORS];
         return null;
       }),
       off: host('off', [], () => {
-        this.hub.light = null;
+        panel.light = null;
         return null;
       }),
     });
     const speaker = new PyObject('Alto-falante', {
       beep: host('beep', [['frequency', 500], ['duration', 100]], (_hz, ms) => {
-        this.hub.beeps++;
+        panel.beeps++;
         return wait(toNumber(ms));
       }),
     });
     const battery = new PyObject('Bateria', { voltage: host('voltage', [], () => 7400) });
     const buttons = new PyObject('Botões', { pressed: host('pressed', [], () => new PyTuple([])) });
-    const makeHub = host(hub === 'ev3' ? 'EV3Brick' : 'PrimeHub', [], () => {
-      const common = { speaker, light: lamp, battery, buttons };
+    const CHANNELS = 'Escreva os canais como broadcast_channel=1, observe_channels=[2].';
+    const makeHub = host(hub === 'ev3' ? 'EV3Brick' : 'PrimeHub', [['top_side', null], ['front_side', null], ['broadcast_channel', null], ['observe_channels', null]], (_top, _front, channel, watched) => {
+      if (channel !== null && (!Number.isInteger(channel) || toNumber(channel) < 0 || toNumber(channel) > 255)) throw new PyError(`O canal vai de 0 a 255. ${CHANNELS}`);
+      if (watched !== null && !(watched instanceof PyList || watched instanceof PyTuple)) throw new PyError(CHANNELS);
+      const heard = watched === null ? [] : watched.items.map((v) => toNumber(v));
+      const radio =
+        (channel !== null || watched !== null) &&
+        new PyObject('Rádio', {
+          broadcast: slow('broadcast', ['data'], (data) => {
+            if (channel === null) throw new PyError(`Esta central não tem canal para falar. ${CHANNELS}`);
+            if (data === null) this.air.delete(Number(channel));
+            else if (!sendable(data)) throw new PyError('Mande um número, um texto, True ou False, ou uma tupla deles.');
+            else if (show(data).length > 26) throw new PyError('O aviso é grande demais: cabem 26 letras.');
+            else this.air.set(Number(channel), data);
+            return null;
+          }),
+          observe: slow('observe', ['channel'], (from) => {
+            const at = toNumber(from);
+            if (!heard.includes(at)) throw new PyError(`Esta central não escuta o canal ${at}. ${CHANNELS}`);
+            return this.air.get(at) ?? null;
+          }),
+        });
+      const common = { speaker, light: lamp, battery, buttons, ...(radio && { ble: radio }) };
       if (hub === 'ev3') {
         return new PyObject('EV3Brick', {
           ...common,
           screen: new PyObject('Tela', {
-            print: host('print', ['text'], (v) => screen(show(v))),
-            clear: host('clear', [], () => screen('')),
+            print: host('print', ['text'], (v) => showText(show(v))),
+            clear: host('clear', [], () => showText('')),
           }),
         });
       }
@@ -566,10 +655,10 @@ export class LegoRobot {
       return new PyObject('PrimeHub', {
         ...common,
         display: new PyObject('Tela', {
-          number: host('number', ['number'], (v) => screen(show(Math.trunc(toNumber(v))))),
-          text: host('text', ['text'], (v) => screen(show(v))),
-          char: host('char', ['char'], (v) => screen(show(v).slice(0, 1))),
-          off: host('off', [], () => screen('')),
+          number: host('number', ['number'], (v) => showText(show(Math.trunc(toNumber(v))))),
+          text: host('text', ['text'], (v) => showText(show(v))),
+          char: host('char', ['char'], (v) => showText(show(v).slice(0, 1))),
+          off: host('off', [], () => showText('')),
         }),
         imu: new PyObject('Giroscópio', {
           heading: host('heading', [], read),
@@ -580,21 +669,21 @@ export class LegoRobot {
     });
 
     const makeWatch = host('StopWatch', [], () => {
-      let start = this.python.nowMs;
+      let start = brain.python.nowMs;
       let stopped: number | null = null;
       return new PyObject('StopWatch', {
-        time: host('time', [], () => Math.floor((stopped ?? this.python.nowMs) - start)),
+        time: host('time', [], () => Math.floor((stopped ?? brain.python.nowMs) - start)),
         reset: host('reset', [], () => {
-          start = this.python.nowMs;
+          start = brain.python.nowMs;
           if (stopped !== null) stopped = start;
           return null;
         }),
         pause: host('pause', [], () => {
-          stopped ??= this.python.nowMs;
+          stopped ??= brain.python.nowMs;
           return null;
         }),
         resume: host('resume', [], () => {
-          if (stopped !== null) start += this.python.nowMs - stopped;
+          if (stopped !== null) start += brain.python.nowMs - stopped;
           stopped = null;
           return null;
         }),
@@ -604,7 +693,7 @@ export class LegoRobot {
     const makeCamera = host('Camera', [], () => {
       if (!this.config.camera) throw new PyError('O robô está sem câmera. Ligue a câmera no painel da esquerda.');
       this.used.add('camera');
-      const line = () => findLine(thresholdMask(this.photo().pixels, this.threshold));
+      const line = () => findLine(thresholdMask(this.photo(brain.python).pixels, this.threshold));
       const coordinate = (v: PyValue, size: number, what: string) => {
         const n = toNumber(v);
         if (!Number.isInteger(n) || n < 0 || n >= size) throw new PyError(`${what} vai de 0 a ${size - 1}.`);
@@ -615,16 +704,16 @@ export class LegoRobot {
         angle: slow('angle', [], () => line()?.angle ?? null),
         blob: slow('blob', ['color'], (color) => {
           if (!isOne(Color, color)) throw new PyError(`Escreva a cor como Color.GREEN, não ${typeName(color)}.`);
-          const blob = findBlob(this.photo().pixels, color.label.slice(6) as ColorName);
+          const blob = findBlob(this.photo(brain.python).pixels, color.label.slice(6) as ColorName);
           return blob && new PyTuple([blob.x, blob.y, new PyFloat(blob.area)]);
         }),
         ball: slow('ball', [], () => {
-          const { labels, objects } = this.photo();
+          const { labels, objects } = this.photo(brain.python);
           const ball = findBall(labels, objects);
           return ball && new PyTuple([ball.x, ball.y, new PyFloat(ball.area), pick(Color, ball.kind === 'live' ? 'GRAY' : 'BLACK')]);
         }),
         brightness: host('brightness', ['x', 'y'], (x, y) =>
-          Math.round(brightnessAt(this.photo().pixels, coordinate(y, FRAME_H, 'y') * FRAME_W + coordinate(x, FRAME_W, 'x'))),
+          Math.round(brightnessAt(this.photo(brain.python).pixels, coordinate(y, FRAME_H, 'y') * FRAME_W + coordinate(x, FRAME_W, 'x'))),
         ),
         threshold: host('threshold', ['value'], (v) => {
           this.threshold = Math.max(1, Math.min(99, toNumber(v)));
@@ -632,6 +721,37 @@ export class LegoRobot {
         }),
         width: FRAME_W,
         height: FRAME_H,
+      });
+    });
+
+    const makeBoard = host('Board', ['port'], (port) => {
+      plug(port, ['board'], 'uma placa de eletrônica');
+      const { modules } = this.config.board ?? DEFAULT_BOARD;
+      const need = (id: LegoBoardModule) => {
+        if (!modules.includes(id)) throw new PyError(`A placa está sem este sensor: ${BOARD_MODULES[id].name}. Marque-o no painel da esquerda.`);
+      };
+      const line = () => {
+        need('line8');
+        return this.readLine8();
+      };
+      const side = (id: 'tof_left' | 'tof_right') => () => {
+        need(id);
+        return this.readSide(id);
+      };
+      return new PyObject('Board', {
+        line: slow('line', [], () => new PyTuple(line())),
+        position: slow('position', [], () => {
+          // Quanto cada sensor escureceu, com o lugar dele de -100 a 100
+          const dark = line().map((v) => Math.max(0, 60 - v));
+          const sum = dark.reduce((a, b) => a + b, 0);
+          return sum < 25 ? null : Math.round(dark.reduce((a, v, i) => a + v * (i - 3.5), 0) / sum / 0.035);
+        }),
+        left: slow('left', [], side('tof_left')),
+        right: slow('right', [], side('tof_right')),
+        tilt: slow('tilt', [], () => {
+          need('tilt');
+          return Math.round(this.now().pitchDeg ?? 0);
+        }),
       });
     });
 
@@ -651,6 +771,7 @@ export class LegoRobot {
         new PyObject('tools', { wait: host('wait', ['time'], (ms) => wait(toNumber(ms, 'o tempo em milissegundos'))), StopWatch: makeWatch }),
       ],
       ['lacor.vision', new PyObject('vision', { Camera: makeCamera })],
+      ['lacor.board', new PyObject('board', { Board: makeBoard })],
     ]);
   }
 }

@@ -26,6 +26,8 @@ const TINT: Record<PieceGroup, string> = {
   'Rodas e apoio': '#0a93b8',
   Contrapesos: '#0a93b8',
   'Para a OBR': '#f07a1a',
+  Eletrônica: '#1b5fa8',
+  'Feitas pela equipe': '#f07a1a',
 };
 
 function PieceThumb({ piece }: { piece: LegoPiece }) {
@@ -67,6 +69,7 @@ export function PiecePicker({ hub, full, onPut }: { hub: 'spike' | 'ev3'; full: 
           </option>
         ))}
       </select>
+      {open === 'Eletrônica' && <p className="text-[11px] text-ink-2 leading-snug">Estas peças ocupam lugar e pesam no robô. Para ler sensores no programa, ligue a placa de eletrônica em uma porta.</p>}
       <ul className="grid grid-cols-2 gap-1.5 max-h-72 overflow-y-auto pr-0.5">
         {inGroup.map((id) => {
           const { name, grams, estimated, kit } = PIECES[id];
