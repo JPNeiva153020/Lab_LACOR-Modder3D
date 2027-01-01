@@ -1,0 +1,2183 @@
+# Placas Arduino
+@board.arduino.uno 1a
+Arduino Uno R3 = A placa dos primeiros projetos; quase toda aula e shield é feita para ela
+Arduino Uno R3 SMD = O mesmo Uno com o chip soldado na placa, sem troca por soquete
+@board.arduino.uno 1b
+Arduino Uno R4 Minima = Mesmos furos do Uno com chip ARM de 48 MHz e saída analógica de verdade
+Arduino Uno R4 WiFi = Uno com Wi-Fi, Bluetooth e uma matriz de LEDs na placa
+@board.arduino.mega 1a
+Arduino Mega 2560 = Robôs com muitos sensores, porque tem 54 pinos digitais e 16 analógicos
+@board.arduino.mega 2c
+Arduino Mega ADK = Mega com porta USB para conversar com celular Android
+@board.arduino.nano 1a
+Arduino Nano = O Uno em tamanho pequeno, para encaixar na protoboard ou no robô
+@board.arduino.nano 1b
+Arduino Nano Every = Nano mais novo, com mais memória e o mesmo formato
+@board.arduino.nano33 2b
+Arduino Nano 33 IoT = Nano com Wi-Fi e Bluetooth, para casa conectada
+Arduino Nano 33 BLE = Nano com Bluetooth de baixo consumo, para acessório vestível
+Arduino Nano 33 BLE Sense = Traz microfone, movimento e clima na placa, para aprender IA embarcada
+Arduino Nano ESP32 = Nano com ESP32-S3, para internet e MicroPython
+Arduino Nano RP2040 Connect = Nano com RP2040, Wi-Fi e microfone
+@board.arduino.promicro 2b
+Arduino Micro = Vira teclado ou mouse USB, para controle feito em casa
+Arduino Pro Micro = Versão compacta com USB nativo, boa para teclados e joysticks
+@~board.arduino.uno 2c
+Arduino Leonardo = Formato do Uno com USB nativo, para se passar por teclado ou mouse
+Arduino Yún = Junta Arduino e um pequeno Linux com Wi-Fi; placa antiga, vale só se já tiver
+@board.arduino.due 2c
+Arduino Due = ARM de 84 MHz com muitos pinos de 3,3 V, para cálculo rápido
+@board.arduino.zero 2c
+Arduino Zero = Formato do Uno com ARM de 3,3 V e depurador na placa
+@board.arduino.promini33 2b
+Arduino Pro Mini 3,3 V = Gasta pouco, bom para sensor a bateria; grava com um conversor USB-TTL
+@board.arduino.promini 2b
+Arduino Pro Mini 5 V = Cabe em robô pequeno; grava com um conversor USB-TTL
+@board.arduino.mkr 2c
+Arduino MKR WiFi 1010 = Placa compacta com Wi-Fi e carregador de bateria
+Arduino MKR Zero = Tem cartão SD e som I2S, para projetos de áudio
+Arduino MKR WAN 1300 = Envia dados a quilômetros por LoRa
+Arduino MKR WAN 1310 = LoRa com consumo menor, para sensor no campo
+Arduino MKR GSM 1400 = Conecta pela rede celular 2G e 3G, onde ela ainda existe
+Arduino MKR NB 1500 = Rede celular de baixo consumo, para medidor a distância
+Arduino MKR Vidor 4000 = Traz um FPGA junto, para estudar circuito digital programável
+@- 3c
+Arduino Portenta H7 = Placa industrial de dois núcleos para máquina e visão computacional
+Arduino Portenta C33 = Portenta mais simples, para ligar máquina à internet
+Arduino Nicla Sense ME = Sensores de ar e movimento em uma placa minúscula
+Arduino Nicla Vision = Câmera e IA em placa minúscula, para drone e robô
+Arduino Nicla Voice = Reconhece palavras e sons sem internet
+@~board.arduino.due 3c
+Arduino GIGA R1 WiFi = Formato do Mega com muito processamento, para telas e áudio
+@~board.plc 3c
+Arduino Opta = CLP pequeno programado como Arduino, para automação de verdade
+@- 2c
+Arduino LilyPad = Placa redonda para costurar em roupa com linha condutiva
+
+# Placas ESP e Wi-Fi
+@module.wifi.esp01 2c
+ESP8266 ESP-01 = Dá Wi-Fi a um Arduino pela serial
+ESP8266 ESP-01S = ESP-01 revisado, comum em módulos de relé por Wi-Fi
+@~board.esp8266.nodemcu 3c
+ESP8266 ESP-07 = Módulo com conector de antena, para soldar na própria placa
+ESP8266 ESP-12E = O módulo que vai dentro do NodeMCU
+ESP8266 ESP-12F = ESP-12E com antena melhor, para soldar na própria placa
+@board.esp8266.nodemcu 1a
+NodeMCU ESP8266 = Primeiro projeto com Wi-Fi, gastando pouco
+@board.esp8266.d1mini 1b
+Wemos D1 Mini = Wi-Fi em tamanho pequeno, com shields próprios de encaixar
+Wemos D1 Mini Pro = D1 Mini com antena externa e mais memória
+@board.esp32.devkit 1a
+ESP32 DevKit V1 = Wi-Fi e Bluetooth em uma placa barata; a mais indicada para internet das coisas
+@~board.esp32.devkit 3c
+ESP32-WROOM-32 = O módulo de metal que vai nas placas ESP32, para projeto próprio
+ESP32-WROOM-32D = Revisão do WROOM com antena melhorada
+ESP32-WROOM-32E = Versão mais nova do WROOM, indicada para placa nova
+ESP32-WROVER = WROOM com memória extra, para câmera e tela
+ESP32-WROVER-E = Versão atual do WROVER
+ESP32-PICO-D4 = ESP32 completo em um chip só, para aparelho pequeno
+@board.esp32.cam 2b
+ESP32-CAM AI Thinker = Transmite vídeo por Wi-Fi: campainha, robô com câmera
+@board.esp32.s3 2b
+ESP32-S3 = USB nativo e instruções para IA, bom para câmera e voz
+ESP32-S2 = Só Wi-Fi, com USB nativo; faz teclado e mouse
+@board.esp32.c3 2b
+ESP32-C3 = Pequeno e barato, troca bem o ESP8266
+ESP32-C2 = O mais simples da família, para produto de baixo custo
+ESP32-C6 = Wi-Fi 6, Zigbee e Thread, para casa inteligente
+@~board.esp32.c3 3c
+ESP32-C5 = Wi-Fi de 2,4 e 5 GHz
+ESP32-H2 = Zigbee, Thread e Bluetooth, sem Wi-Fi
+@~board.esp32.s3 3c
+ESP32-P4 = Muito processamento para tela e câmera; não tem Wi-Fi no chip
+@~board.esp32.devkit 2c
+ESP32 TTGO T-Display = ESP32 com tela colorida, para relógio e painel de bolso
+ESP32 TTGO T-Beam = ESP32 com LoRa, GPS e bateria, para rastreador
+@- 2c
+ESP32 M5StickC = Bastão pronto com tela, bateria e sensor de movimento
+ESP32 M5Stack Core2 = Caixinha pronta com tela de toque, para protótipo rápido
+@board.xiao 2b
+Seeed Studio XIAO ESP32C3 = Do tamanho de um selo, com Wi-Fi e carga de bateria
+Seeed Studio XIAO ESP32S3 = Mais potente no mesmo tamanho
+Seeed Studio XIAO ESP32S3 Sense = Com câmera e microfone, para IA em espaço mínimo
+
+# Raspberry Pi e mini computadores
+@~board.rpi.sbc 2c
+Raspberry Pi 1 = Primeiro modelo, com menos pinos; só para reaproveitar
+@board.rpi.sbc 2c
+Raspberry Pi 2 = Computador simples para servidor pequeno
+Raspberry Pi 3 Model A+ = Compacto com Wi-Fi, para robô leve
+Raspberry Pi 3 Model B = Linux com Wi-Fi, dá conta de visão simples
+@board.rpi.sbc 2b
+Raspberry Pi 3 Model B+ = Versão mais rápida do 3B, boa para aula de Linux
+Raspberry Pi 4 Model B = Robô com câmera, ROS e servidor de casa
+Raspberry Pi 5 = O mais rápido da linha, para visão computacional
+@board.rpi.zero 2b
+Raspberry Pi Zero = Linux no tamanho de um cartão
+Raspberry Pi Zero W = Zero com Wi-Fi e Bluetooth
+Raspberry Pi Zero 2 W = Zero com quatro núcleos, para câmera pequena
+@board.rpi.pico 1b
+Raspberry Pi Pico = Microcontrolador barato para aprender MicroPython
+Raspberry Pi Pico W = Pico com Wi-Fi
+Raspberry Pi Pico H = Pico que já vem com os pinos soldados
+Raspberry Pi Pico WH = Pico com Wi-Fi e pinos soldados
+Raspberry Pi Pico 2 = Mais rápido e com mais memória, nos mesmos pinos
+Raspberry Pi Pico 2 W = Pico 2 com Wi-Fi
+@- 3c
+Raspberry Pi Compute Module 3 = Raspberry sem conectores, para encaixar em produto próprio
+Raspberry Pi Compute Module 4 = Módulo para equipamento industrial com placa base
+Raspberry Pi Compute Module 5 = Módulo com o desempenho do Pi 5
+NVIDIA Jetson TX2 = IA embarcada de geração anterior, em módulo
+NVIDIA Jetson Xavier NX = Módulo de IA para robô com várias câmeras
+NVIDIA Jetson AGX Xavier = IA pesada para robô autônomo
+NVIDIA Jetson Orin NX = Módulo compacto com muita IA por segundo
+NVIDIA Jetson AGX Orin = O mais forte da linha, para pesquisa em veículo autônomo
+BeagleBone Black = Linux com muitos pinos e tempo real, para controle
+BeagleBone AI-64 = BeagleBone com aceleração para visão
+@~board.rpi.sbc 3c
+NVIDIA Jetson Nano = Entrada na visão computacional com placa de vídeo, no conector de 40 pinos
+NVIDIA Jetson Orin Nano = Detecção de objetos em tempo real no robô
+@~board.rpi.sbc 2c
+Orange Pi Zero = Linux barato e pequeno, com menos pinos que o Raspberry
+Orange Pi Zero 2 = Versão de 64 bits, para servidor leve
+Orange Pi 3 = Alternativa ao Raspberry Pi 3
+Orange Pi 4 = Seis núcleos, para visão sem internet
+Orange Pi 5 = Oito núcleos com parte dedicada a IA
+Orange Pi 5 Plus = Orange Pi 5 com duas redes e mais saídas
+Banana Pi M2 = Alternativa antiga ao Raspberry Pi
+Banana Pi M5 = Alternativa ao Raspberry Pi 4
+Rock Pi 4 = Linux com conector de SSD
+Radxa ROCK 5B = Muito desempenho, para vídeo e IA
+Google Coral Dev Board = Acelerador de IA do Google para reconhecer imagem
+
+# Microcontroladores
+@~ic.attiny85 2c
+ATtiny13 = Mesmo formato do ATtiny85 com só 1 KB, para tarefa única
+@ic.attiny85 2b
+ATtiny25 = ATtiny85 com menos memória
+ATtiny45 = Meio-termo entre o 25 e o 85
+ATtiny85 = Projeto minúsculo: chaveiro, vaga-lume, controle de um LED
+@- 3c
+ATtiny1616 = ATtiny moderno, em formato de montagem na superfície
+ATmega32U4 = Chip do Leonardo e do Pro Micro, com USB dentro
+ATmega1280 = Chip do Mega antigo
+ATmega2560 = Chip do Arduino Mega, para placa própria com muitos pinos
+STM8S103 = Microcontrolador de centavos, comum em eletrodoméstico
+STM32F030 = ARM de entrada, para produto barato
+STM32F072 = ARM com USB e CAN
+STM32F746 = ARM rápido para tela gráfica
+STM32H743 = Um dos ARM mais velozes, para controle e áudio
+STM32G431 = Feito para controlar motor e fonte
+STM32L476 = Consumo muito baixo, para aparelho a bateria
+STM32U5 = Baixo consumo com segurança reforçada
+SAMD21 = Chip do Arduino Zero e da linha MKR
+SAMD51 = Sucessor do SAMD21, com conta de ponto flutuante
+nRF52832 = Bluetooth de baixo consumo, para pulseira e sensor
+nRF52840 = Bluetooth, Zigbee e USB no mesmo chip
+nRF5340 = Bluetooth com dois núcleos, para áudio sem fio
+MSP430 = Famoso pelo consumo baixíssimo, para medidor a pilha
+PIC24 = PIC de 16 bits, para controle mais rápido
+dsPIC33 = PIC com processamento de sinais, para motor e fonte
+PIC32 = PIC de 32 bits, para tela e rede
+CH32V003 = RISC-V de poucos centavos
+CH32V203 = RISC-V com USB, parecido com o STM32F103
+CH32V307 = RISC-V com Ethernet e USB rápido
+@~ic.atmega328p 3c
+ATmega8 = Antecessor do ATmega328P, nos mesmos pinos e com menos memória
+@~ic.atmega32 3c
+ATmega16 = ATmega32 com metade da memória
+@ic.atmega32 3c
+ATmega32 = 32 pinos de entrada e saída em chip de protoboard
+@ic.atmega328p 2b
+ATmega168 = ATmega328P com metade da memória
+ATmega328P = O chip do Uno: monte o seu próprio Arduino na protoboard
+@ic.pic12f675 3c
+PIC12F675 = PIC de 8 pinos para alarme e temporizador
+@ic.pic16f628a 3c
+PIC16F628A = Clássico dos cursos de PIC
+@ic.pic16f877a 3c
+PIC16F877A = PIC de 40 pinos muito usado em cursos técnicos
+PIC16F887 = Versão mais nova, na mesma posição de pinos
+@~ic.pic16f877a 3c
+PIC18F4550 = PIC com USB, para criar aparelho que liga no computador
+PIC18F4520 = PIC mais rápido, comum em TCC
+@board.stm32.bluepill 2c
+STM32F103C8T6 = O chip da Blue Pill: ARM barato para subir de nível
+@~board.stm32.bluepill 3c
+STM32F401 = Vem na placa Black Pill, com conta de ponto flutuante
+STM32F411 = Black Pill mais rápida, para controle de robô
+STM32F407 = ARM de 168 MHz para projeto grande
+@~board.rpi.pico 2c
+RP2040 = O chip do Pico, com pinos programáveis para qualquer sinal
+RP2350 = O chip do Pico 2
+@~board.teensy 2c
+Teensy 3.2 = Áudio e USB MIDI; já saiu de linha
+@board.teensy 2c
+Teensy 4.0 = 600 MHz em placa pequena, para áudio e controle rápido
+@~board.teensy 3c
+Teensy 4.1 = Teensy 4.0 maior, com mais pinos, cartão SD e rede
+
+# Resistores, capacitores e indutores
+@passive.resistor.tht 1a
+Resistor de filme de carbono = O resistor comum dos kits, para LED e botão
+Resistor de filme metálico = Mais exato e com menos ruído, para sensor
+@passive.resistor.tht 2c
+Resistor de óxido metálico = Aguenta mais calor e pico de tensão
+Resistor de fio = Suporta muita potência, para carga e freio de motor
+Resistor shunt = Valor quase zero, para medir corrente pela queda de tensão
+Resistor de potência = De 5 W para cima, para descarregar bateria ou testar fonte
+Resistor fusível = Queima de propósito para proteger o resto
+Resistor de precisão = Erro de 0,1% ou menos, para medir bem
+Resistor SMD = Soldado na superfície da placa; economiza espaço
+@input.potentiometer.10k 1b
+Resistor variável = Regula brilho, volume ou ponto de um sensor
+@passive.resistor.network 2b
+Rede resistiva = Oito resistores em uma peça, para barra de LEDs
+@input.potentiometer.10k 1a
+Potenciômetro linear = Gira e muda a tensão por igual: ângulo, velocidade, brilho
+@input.potentiometer.10k 2c
+Potenciômetro logarítmico = Acompanha o ouvido, para volume de som
+Potenciômetro multivoltas = Dez voltas para ajustar com muita precisão
+@input.potentiometer.slide 1b
+Potenciômetro deslizante = Controle de mesa de som ou de garra
+@input.trimpot 1b
+Trimpot = Ajuste feito com chave de fenda, que fica guardado
+@passive.ntc 1b
+Termistor NTC = Cai a resistência quando esquenta: termômetro barato
+@passive.ptc 2c
+Termistor PTC = Sobe a resistência quando esquenta, para proteger motor
+@passive.varistor 2b !
+Varistor MOV = Corta surto de tensão na entrada da tomada
+@passive.ldr 1a
+Fotorresistor LDR = Mede claridade: luz automática e seguidor de luz
+@passive.capacitor.ceramic 1a
+Capacitor cerâmico = Tira ruído da alimentação de chip e motor
+@passive.capacitor.electrolytic 1a
+Capacitor eletrolítico polarizado = Segura a tensão quando o motor arranca
+@passive.capacitor.film 2c
+Capacitor eletrolítico bipolar = Sem lado certo, para áudio e corrente alternada
+Capacitor de poliéster = Estável e barato, para filtro e temporizador
+Capacitor de polipropileno = Perde pouca energia, para áudio e pulso
+Capacitor de mica = Muito estável, para rádio
+Capacitor de filme = Não tem polaridade e dura muito
+@passive.capacitor.electrolytic 2c
+Capacitor de tântalo = Muita carga em pouco espaço; invertido, pode pegar fogo
+@passive.capacitor.ceramic 2c
+Capacitor SMD = Soldado na superfície, colado ao chip
+@passive.capacitor.trimmer 3c
+Capacitor variável = Sintoniza rádio girando um eixo
+Capacitor trimmer = Ajuste fino de rádio, com chave
+@passive.capacitor.super 2b
+Supercapacitor = Mantém o circuito ligado por segundos sem bateria
+@passive.capacitor.film 3c !
+Capacitor de segurança X1 = Filtro entre fase e neutro, para pico mais forte
+Capacitor de segurança X2 = Filtro comum entre fase e neutro na entrada de fontes
+Capacitor de segurança Y1 = Liga a rede ao terra com isolação reforçada
+Capacitor de segurança Y2 = Liga a rede ao terra em fonte comum
+@passive.inductor 2c
+Indutor axial = Parece um resistor; filtra ruído de sinal
+Indutor radial = Em pé na placa, para conversor pequeno
+Indutor SMD = Para conversor de tensão compacto
+Indutor variável = Ajusta a frequência de rádio com chave
+Bobina de núcleo de ar = Enrolada à mão, para antena e rádio FM
+Bobina de ferrite = Antena de rádio AM e de leitor de 125 kHz
+Choque de RF = Barra o sinal de rádio e deixa passar a alimentação
+Ferrite bead = Tira ruído rápido do fio de alimentação
+@passive.inductor.toroid 2b
+Indutor toroidal = O anel dos conversores LM2596
+Indutor de potência = Guarda energia no conversor que alimenta motor
+@passive.choke 3c !
+Bobina de modo comum = Barra a interferência que entra e sai pela tomada
+@passive.transformer 2c !
+Transformador de alimentação = Abaixa 127 ou 220 V antes da ponte retificadora
+@- 3c
+Transformador de pulso = Isola o comando de transistor em fonte chaveada
+@sensor.ct 3c !
+Transformador de corrente = Mede a corrente de um fio da rede sem cortá-lo
+
+# Diodos
+@passive.diode 1b
+1N4001 = Protege até 50 V e 1 A
+1N4002 = Protege até 100 V e 1 A
+1N4003 = Protege até 200 V e 1 A
+1N4004 = Protege até 400 V e 1 A
+1N4005 = Protege até 600 V e 1 A
+1N4006 = Protege até 800 V e 1 A
+@passive.diode 1a
+1N4007 = Até 1000 V e 1 A; serve no lugar de todos os outros 1N400x
+1N4148 = Pequeno e rápido, para sinal e matriz de botões
+@passive.diode 2c
+1N5400 = 3 A e 50 V, para fonte maior
+1N5408 = 3 A e 1000 V, para fonte maior
+1N5817 = Schottky de 20 V: perde pouca tensão com bateria
+1N5818 = Schottky de 30 V
+1N5819 = Schottky de 40 V e 1 A, para conversor e painel solar
+SS14 = 1N5819 em formato de superfície
+SS34 = Schottky de 3 A e 40 V, de superfície
+SS54 = Schottky de 5 A e 40 V, de superfície
+BAT54 = Schottky minúsculo, para sinal
+UF4007 = 1N4007 rápido, para fonte chaveada
+FR107 = Rápido, para carregador e fonte
+MUR460 = Rápido de 4 A e 600 V, para potência
+Diodo Schottky = Menos queda de tensão, para não gastar bateria à toa
+Diodo PIN = Chave de sinal de rádio
+Diodo varicap = Muda a capacitância com a tensão, para sintonizar rádio
+@passive.diode 2b
+Diodo Zener = Segura uma tensão fixa, para proteger uma entrada
+Diodo TVS = Absorve pico rápido em entrada de dados e alimentação
+@sensor.photodiode 2b
+Fotodiodo = Lê luz com muita rapidez, para barreira e comunicação
+@indicator.laser.ky008 2b
+Diodo laser = Ponto de luz para alinhamento e barreira; nunca aponte para os olhos
+@passive.bridge 2b !
+Ponte retificadora = Transforma corrente alternada em contínua, na entrada da fonte
+
+# Transistores e potência
+@passive.transistor.bc547 1a
+BC547 = Liga LED, buzzer ou relé pequeno a partir de um pino
+@passive.transistor.bc547 1b
+BC337 = Como o BC547, mas aguenta até 800 mA
+BC548 = BC547 para tensão menor
+BC549 = BC547 com pouco ruído, para microfone
+Transistor BJT NPN = Chave que liga quando recebe corrente na base
+@~passive.transistor.bc547 1b
+2N2222 = NPN de 600 mA; confira a ordem das pernas
+2N3904 = NPN comum fora do Brasil; as pernas vêm na ordem contrária à do BC547
+S8050 = NPN de 500 mA, comum em brinquedo
+@passive.transistor.bc557 1b
+BC557 = Par do BC547: liga o lado positivo da carga
+BC327 = Par do BC337, até 800 mA
+Transistor BJT PNP = Chave que liga quando a base vai para baixo
+@~passive.transistor.bc557 1b
+2N3906 = Par do 2N3904; confira a ordem das pernas
+S8550 = Par do S8050; confira a ordem das pernas
+@passive.transistor.tip120 2b
+TIP41 = NPN de 6 A, para som e fonte; pede mais corrente na base que o TIP120
+TIP120 = Liga motor ou fita de LED em um sentido
+TIP122 = TIP120 para até 100 V
+Transistor Darlington = Dois transistores em um, com ganho alto
+@passive.transistor.tip127 2c
+TIP42 = Par do TIP41
+TIP127 = Par do TIP122, liga o lado positivo
+@passive.mosfet.small 2b
+2N7000 = MOSFET pequeno para LED e conversão de nível
+BSS138 = O transistor dentro do conversor de nível I2C
+@passive.mosfet.n 2b
+IRLZ44N = Liga bem com os 5 V do Arduino: motor e fita de LED de 12 V
+MOSFET canal N = Chave de potência que quase não gasta corrente do pino
+@passive.mosfet.n 2c
+IRF520 = Vem no módulo MOSFET; só conduz por completo com 10 V no gate
+IRF540N = 33 A e 100 V; pede 10 V no gate
+IRFZ44N = 49 A e 55 V; pede 10 V no gate
+IRF3205 = 110 A e 55 V, para ponte H forte de robô de combate
+@passive.mosfet.p 2c
+IRF4905 = Canal P forte, para chave geral e proteção contra inversão
+MOSFET canal P = Liga o lado positivo da carga
+@- 2c
+AO3400A = Canal N de superfície que liga com 3,3 V
+AO3401A = Canal P de superfície, para ligar e desligar módulos
+JFET = Entrada sensível para áudio e medição
+DIAC = Dispara o TRIAC no dimmer de lâmpada
+@passive.igbt 3c !
+IGBT = Chave de alta tensão para inversor, solda e carro elétrico
+@passive.scr 3c !
+SCR = Liga e só desliga quando a corrente acaba, para carregador e controle de potência
+@passive.triac 3c !
+TRIAC = Controla lâmpada e aquecedor da tomada
+@- 3c
+Transistor de efeito de campo de nitreto de gálio (GaN) = Carregador rápido e pequeno de celular
+MOSFET de carbeto de silício (SiC) = Carro elétrico e inversor solar
+
+# Distância e proximidade
+@sensor.hcsr04 1a
+HC-SR04 = Desvia de obstáculo e mede de 2 cm a 4 m por som
+@~sensor.hcsr04 1b
+HC-SR05 = HC-SR04 com um pino a mais, para usar um fio só de sinal
+HY-SRF05 = Outro nome do HC-SR05
+JSN-SR04T = À prova d’água: nível de caixa d’água e para-choque
+@sensor.hcsr04 1b
+US-100 = Também funciona com 3,3 V e corrige pela temperatura
+@~sensor.lidar.point 2c
+A02YYUW = Ultrassom à prova d’água que manda a medida pela serial
+@~sensor.tof.vl53l0x 2c
+SRF08 = Ultrassom com I2C; vários no mesmo par de fios
+SRF10 = SRF08 em tamanho menor
+Garmin LIDAR-Lite = Mede até 40 m por laser, para drone e veículo
+@sensor.tof.vl53l0x 1b
+VL53L0X = Mede até 2 m por laser, com ponto pequeno e exato
+@sensor.tof.vl53l0x 2b
+VL53L1X = Até 4 m, bom para mini-sumô e labirinto
+VL53L4CD = Curta distância com muita precisão
+VL53L5CX = Mede 64 pontos de uma vez, como uma câmera de profundidade simples
+VL6180X = De 0 a 10 cm, para garra e borda de mesa
+@sensor.distance.sharp 2b
+GP2Y0A21YK0F = De 10 a 80 cm, resposta rápida para robô de sumô
+GP2Y0A02YK0F = De 20 a 150 cm
+GP2Y0A41SK0F = De 4 a 30 cm, para seguir parede
+@sensor.prox.e18 1b
+E18-D80NK = Detecta objeto de 3 a 80 cm com ajuste por parafuso
+@sensor.prox.e18 2c
+Sensor fotoelétrico reflexivo = Vê quem corta o feixe entre ele e um espelho
+Sensor fotoelétrico de barreira = Emissor de um lado e receptor do outro, até vários metros
+Sensor fotoelétrico difuso = Vê o próprio objeto refletir a luz, na esteira
+@sensor.line.single 1a
+TCRT5000 = Olho do seguidor de linha
+@sensor.line.single 2b
+CNY70 = Leitura de linha bem de perto
+@sensor.prox.industrial 2c
+Sensor indutivo LJ12A3-4-Z/BX = Detecta metal a 4 mm: impressora 3D e máquina
+Sensor indutivo LJ18A3 = Detecta metal a até 8 mm
+Sensor capacitivo LJC18A3 = Detecta também plástico, água e grão
+Sensor de proximidade magnético = Detecta o ímã do pistão no cilindro
+@sensor.lidar.point 2c
+TFmini-S LiDAR = Até 12 m em um ponto, para drone e carro autônomo
+TF-Luna LiDAR = Até 8 m, pequeno e leve
+@~sensor.lidar.point 3c
+TF03 LiDAR = Até 180 m, para veículo
+@sensor.lidar.scan 3c
+RPLIDAR A1 = Gira 360° e desenha o mapa da sala com ROS
+RPLIDAR A2 = Mais fino e durável que o A1
+RPLIDAR A3 = Até 25 m e uso com mais luz
+YDLIDAR X2 = Opção barata para aprender mapeamento
+YDLIDAR X4 = Até 10 m em 360°
+
+# Temperatura e umidade
+@sensor.dht11 1a
+DHT11 = Clima da sala, simples e barato
+@sensor.dht22 1b
+DHT21 = DHT22 em caixa com fio
+DHT22 = Mais exato que o DHT11 e mede abaixo de zero
+AM2301 = Outro nome do DHT21
+AM2302 = DHT22 com fio
+@sensor.sht31 1b
+AHT10 = Barato e melhor que o DHT11
+AHT20 = Versão nova do AHT10
+AHT21 = AHT20 em tamanho menor
+@sensor.sht31 2b
+SHT20 = Umidade e temperatura por I2C
+SHT21 = Antecessor da linha SHT3x
+SHT30 = Entrada da linha SHT3x
+SHT31 = Estufa e vacina: erro de cerca de 0,2 °C
+SHT35 = O mais exato da linha SHT3x
+SHT40 = Geração nova, com menos consumo
+SHT45 = O mais exato da linha SHT4x
+HDC1080 = Baixo consumo, para sensor a bateria
+HDC2080 = HDC1080 com aviso de limite
+@sensor.temp.lm35 1a
+LM35 = 10 mV por grau: primeira conta com sensor analógico
+@~sensor.temp.lm35 2c
+LM335 = Mede em kelvin e pede um resistor de alimentação
+@sensor.temp.tmp36 1b
+TMP36 = Como o LM35, mas funciona com 3,3 V e mede abaixo de zero
+@~sensor.sht31 2c
+TMP102 = Temperatura por I2C em placa pequena; não mede umidade
+TMP117 = Precisão de termômetro médico; não mede umidade
+@sensor.temp.ds18b20 1b
+DS18B20 = Vários no mesmo fio, cada um com seu endereço
+DS18B20 à prova d'água = Sonda para aquário, piscina e geladeira
+DS18S20 = Versão antiga, com menos resolução
+@sensor.temp.ir 2b
+MLX90614 = Mede sem encostar: testa e peça quente
+MLX90615 = Menor, para medir corpo
+@sensor.thermal.cam 3c
+MLX90640 = Imagem de 32 × 24 pontos de calor
+AMG8833 = Imagem de 8 × 8 pontos: acha pessoa e ponto quente
+@sensor.thermocouple 2c
+MAX6675 = Lê termopar K até 1024 °C: forno e extrusora
+MAX31855 = Lê termopar também abaixo de zero
+MAX31856 = Lê vários tipos de termopar com mais precisão
+Termopar tipo K = O mais comum, até 1260 °C
+Termopar tipo J = Até 760 °C, em máquina de plástico
+Termopar tipo T = Bom para frio e laboratório
+Termopar tipo E = O sinal mais forte entre os comuns
+Termopar tipo N = Estável em forno quente
+@sensor.rtd 3c
+MAX31865 = Lê PT100 e PT1000 com precisão
+Sensor PT100 = Padrão da indústria: 100 Ω a 0 °C
+Sensor PT1000 = 1000 Ω a 0 °C; erra menos com fio longo
+@passive.ntc 1a
+Termistor NTC 10K = Termômetro com um resistor e uma entrada analógica
+
+# Pressão e altitude
+@sensor.pressure.bmp280 2c
+BMP180 = Barômetro antigo, ainda comum em kit
+MS5611 = Altitude com erro de cerca de 10 cm, para drone
+MPL3115A2 = Já entrega a altitude calculada
+LPS22HB = Barômetro pequeno e de baixo consumo
+LPS25HB = Barômetro com memória própria
+BMP388 = Altitude mais exata, para drone
+BMP390 = Sucessor do BMP388
+@sensor.pressure.bmp280 1b
+BMP280 = Altitude e previsão do tempo
+BME280 = Pressão, temperatura e umidade: estação meteorológica completa
+@sensor.air.i2c 2b
+BME680 = Clima mais qualidade do ar
+BME688 = BME680 que aprende a distinguir cheiros
+@~sensor.pressure.bmp280 3c
+MS5803 = Pressão embaixo d’água
+MS5837 = Profundidade de submarino, até 300 m no modelo de 30 bar
+@sensor.pressure.analog 2c
+MPX5010 = Até 10 kPa: nível de tanque e sopro
+MPX5050 = Até 50 kPa
+MPX5700 = Até 700 kPa: ar comprimido
+Sensor de pressão diferencial = Compara dois lados: filtro entupido e velocidade do ar
+@~sensor.loadcell 3c
+MPS20N0040D = Pede amplificador como o HX711; para medidor de pressão arterial
+@~sensor.prox.industrial 3c
+Transdutor de pressão 4–20 mA = Sinal de indústria, que aceita fio longo; com um resistor de 250 Ω vira 1 a 5 V
+@~sensor.pressure.analog 3c
+Sensor de pressão hidráulica = Mede óleo em alta pressão: trator e prensa
+Sensor de pressão pneumática = Mede o ar do compressor e da garra
+Sensor de vácuo = Confirma que a ventosa pegou a peça
+
+# Gases e qualidade do ar
+@sensor.gas.mq2 1a
+MQ-2 = Gás de cozinha e fumaça: alarme de vazamento
+@sensor.gas.mq3 1b
+MQ-3 = Álcool: bafômetro didático
+@sensor.gas.mq2 2b
+MQ-4 = Metano e gás natural
+MQ-5 = Gás de cozinha e gás natural
+MQ-6 = Gás de cozinha
+MQ-8 = Hidrogênio
+@sensor.gas.mq7 2b
+MQ-7 = Monóxido de carbono: garagem e aquecedor
+MQ-9 = Monóxido de carbono e gás inflamável
+@sensor.gas.mq135 1b
+MQ-135 = Qualidade do ar da sala
+@~sensor.gas.mq135 3c
+MQ-131 = Ozônio
+MQ-136 = Gás sulfídrico: esgoto
+MQ-137 = Amônia: granja e compostagem
+MQ-138 = Solventes e vapores orgânicos
+MQ-214 = Metano, modelo antigo
+MQ-216 = Gás natural, modelo antigo
+MQ-303A = Álcool, com aquecedor de tensão mais baixa
+MQ-309A = Monóxido de carbono e metano, com aquecimento em ciclos
+@sensor.air.i2c 2b
+CCS811 = Vapores orgânicos e CO2 estimado
+SGP30 = Vapores orgânicos em purificador de ar
+SGP40 = Índice de qualidade do ar
+SGP41 = Vapores orgânicos e óxidos de nitrogênio
+ENS160 = Qualidade do ar com leitura pronta
+Sensor de compostos orgânicos voláteis = Tinta, cola e produto de limpeza no ar
+@sensor.air.uart 2c
+MH-Z19B = Mede CO2 de verdade: sala de aula abafada
+MH-Z19C = Versão nova do MH-Z19B
+PMS5003 = Poeira fina PM2,5
+PMS7003 = PMS5003 mais fino
+SDS011 = Poeira fina com ventilador próprio
+SPS30 = Poeira fina com limpeza automática e vida longa
+ZE07-CO = Monóxido de carbono já calibrado
+ZE08-CH2O = Formaldeído já calibrado
+Sensor de formaldeído = Móvel novo e laboratório
+@sensor.air.i2c 2c
+SCD30 = CO2, temperatura e umidade
+SCD40 = CO2 em tamanho mínimo
+SCD41 = SCD40 com faixa maior e menos consumo
+@sensor.dust 2c
+GP2Y1010AU0F = Fumaça e poeira por reflexo de luz
+@- 3c
+Sensor eletroquímico de oxigênio = Ambiente confinado; pede amplificador próprio
+Sensor eletroquímico de ozônio = Medição séria de ozônio; pede amplificador próprio
+
+# Movimento, aceleração e orientação
+@sensor.imu.mpu6050 1a
+MPU6050 = Equilíbrio de robô e inclinação: acelerômetro e giroscópio
+@sensor.imu.mpu6050 2c
+MPU6500 = MPU6050 mais novo, também com SPI
+MPU6000 = MPU6050 com SPI, para drone
+LSM6DS3 = Movimento com baixo consumo, para pulseira
+LSM6DS33 = Movimento de 6 eixos
+LSM6DSOX = Reconhece gesto dentro do próprio chip
+ICM-20602 = Pouco ruído, para drone
+ICM-42688-P = Muito preciso, para drone de corrida
+BMI160 = Baixo consumo, para relógio
+BMI270 = Conta passos e gestos sozinho
+Giroscópio MEMS = Mede a velocidade do giro
+Unidade de medição inercial (IMU) de 6 eixos = Acelerômetro e giroscópio juntos
+@sensor.imu.9dof 2b
+MPU9250 = Movimento e bússola no mesmo módulo
+MPU9255 = MPU9250 revisado
+ICM-20948 = Sucessor do MPU9250
+BNO055 = Entrega o ângulo pronto, sem conta
+BNO080 = Ângulo pronto com filtros melhores
+BNO085 = BNO080 atualizado, para robô e realidade virtual
+Unidade de medição inercial de 9 eixos = Movimento e direção do norte
+@sensor.accel.analog 2b
+ADXL335 = Aceleração em três saídas analógicas
+MMA7361 = Parecido com o ADXL335, com escolha de faixa
+@~sensor.imu.mpu6050 2c
+ADXL345 = Só aceleração: queda e batida
+ADXL346 = ADXL345 para tensão menor
+ADXL355 = Vibração muito pequena em estrutura
+ADXL375 = Batida forte, até 200 g
+MMA8452Q = Inclinação e toque, com baixo consumo
+LIS3DH = Aceleração em placa pequena
+LIS2DH12 = Aceleração para sensor a bateria
+@sensor.compass 2b
+HMC5883L = Bússola clássica; já saiu de linha
+QMC5883L = Bússola barata: o robô sabe para onde aponta
+LIS3MDL = Bússola de boa precisão
+AK8963 = A bússola que vai dentro do MPU9250
+MLX90393 = Campo magnético em 3 eixos: joystick sem contato
+@sensor.tilt 1b
+Sensor de inclinação SW-520D = Uma esfera liga o contato quando inclina
+Sensor de inclinação SW-200D = Versão menor do SW-520D
+@sensor.vibration 1b
+Sensor de vibração SW-420 = Alarme de batida e máquina tremendo
+@sensor.piezo 2b
+Sensor piezoelétrico de vibração = Bateria eletrônica e detector de toque
+
+# Presença e movimento humano
+@sensor.pir.hcsr501 1a
+PIR HC-SR501 = Luz que acende quando alguém passa
+@sensor.pir.hcsr501 1b
+PIR HC-SR505 = PIR pequeno, sem ajuste
+PIR AM312 = PIR mínimo que aceita 3,3 V
+PIR AM612 = PIR de baixo consumo, para sensor a bateria
+Sensor de presença infravermelho = Percebe o calor do corpo em movimento
+@sensor.radar.doppler 2b
+RCWL-0516 = Percebe movimento através de plástico e parede fina
+Sensor Doppler de micro-ondas = Porta automática e alarme
+@~sensor.radar.doppler 3c
+HB100 = Mede velocidade; pede amplificador de sinal
+@sensor.radar.mmwave 2b
+LD2410 = Percebe até quem está parado respirando
+LD2410B = LD2410 com Bluetooth para ajuste
+LD2410C = LD2410 com pinos de espaçamento comum
+Radar mmWave = Presença sem câmera, para banheiro e quarto de idoso
+@~sensor.radar.mmwave 3c
+LD2450 = Segue a posição de até três pessoas
+LD1125H = Presença parada e em movimento, mais longe
+LD6001 = Conta pessoas em uma área
+@sensor.optical 2b
+Sensor de barreira infravermelha = Conta peça ou pessoa que corta o feixe
+
+# Luz e cor
+@passive.ldr 1a
+LDR GL5528 = O LDR dos kits: cerca de 10 a 20 kΩ na luz fraca
+@passive.ldr 1b
+LDR GL5537 = Para ambiente um pouco mais escuro
+LDR GL5549 = Para ambiente bem mais escuro
+@sensor.light.i2c 2b
+BH1750 = Mede em lux: luz da mesa de estudo e estufa
+BH1730 = Lux com filtro de infravermelho
+TSL2561 = Separa luz visível de infravermelho
+TSL2591 = De quase escuro até sol forte
+VEML7700 = Lux com boa precisão
+MAX44009 = Lux com consumo muito baixo
+@sensor.color.tcs3200 1b
+TCS230 = Cor por frequência, modelo mais antigo
+TCS3200 = Separador de bolinhas por cor
+@sensor.color.tcs34725 1b
+TCS34725 = Cor por I2C, com LED próprio
+@sensor.color.tcs34725 2c
+APDS9960 = Cor, proximidade e gesto da mão
+AS7341 = Onze faixas de luz: cor de tinta e planta
+AS7262 = Seis cores visíveis
+AS7263 = Seis faixas de infravermelho, para planta e fruta
+AS7265x = Dezoito faixas, para análise de material
+@sensor.uv 2b
+GUVA-S12SD = Índice UV: aviso de protetor solar
+ML8511 = Intensidade de UV em sinal analógico
+Sensor de radiação UV = Estação do tempo e lâmpada germicida
+@~sensor.light.i2c 2c
+VEML6070 = Índice UV por I2C
+VEML6075 = UVA e UVB separados
+SI1145 = UV estimado e proximidade
+@~sensor.photodiode 1b
+Fototransistor = Mais sensível que o fotodiodo, para barreira e contagem
+@sensor.photodiode 2b
+Fotodiodo BPW34 = Luz rápida e fraca, para medição e comunicação
+@sensor.light.ky018 1a
+Sensor de luminosidade analógico = LDR já montado com resistor, pronto para ligar
+
+# Som
+@sensor.sound 1b
+KY-037 = Acende com palma; microfone mais sensível
+KY-038 = Acende com palma
+Sensor de intensidade sonora = Semáforo do barulho da sala
+@sensor.mic.analog 2b
+MAX4466 = Som limpo com ganho ajustável
+MAX9814 = Ajusta o volume sozinho, para voz perto e longe
+SPW2430 = Microfone MEMS com saída analógica
+Microfone MEMS analógico = Som em sinal analógico, em peça mínima
+@~sensor.mic.analog 2c
+Microfone de eletreto = A cápsula sozinha; pede amplificador
+@sensor.mic.i2s 2c
+INMP441 = Som digital para ESP32: comando de voz
+ICS-43434 = Som digital com pouco ruído
+SPH0645 = Som digital em placa pronta
+MSM261S4030H0 = Som digital, comum em placa com IA
+Microfone MEMS digital = Som já em números, sem ruído no fio
+@- 3c
+Sensor ultrassônico passivo = Ouve ultrassom: morcego e vazamento de ar
+
+# Peso, força e deformação
+@sensor.loadcell 1b
+HX711 = Lê célula de carga: a balança dos projetos
+Célula de carga de 1 kg = Balança de cozinha
+Célula de carga de 5 kg = A mais usada em aula
+@sensor.loadcell 2c
+NAU7802 = Lê célula de carga por I2C
+ADS1232 = Leitura mais precisa, para balança séria
+Célula de carga de 100 g = Balança de precisão
+Célula de carga de 500 g = Dosador de ração e remédio
+Célula de carga de 10 kg = Balança de pacote
+Célula de carga de 20 kg = Balança de bancada
+Célula de carga de 50 kg = Quatro delas fazem uma balança de pessoa
+Célula de carga de 100 kg = Plataforma de carga
+Célula de carga de 200 kg = Plataforma industrial
+Célula de carga tipo S = Mede puxando e empurrando: teste de tração
+Célula de carga de compressão = Mede o que pesa em cima: silo e prensa
+Célula de carga de tração = Mede o que puxa: guincho e gancho
+Extensômetro strain gauge = Colado na peça, mostra quanto ela deforma
+Sensor de torque = Mede a força de giro de um motor
+@sensor.force 1b
+FSR 402 = Aperto do dedo ou pé do robô
+Sensor resistivo de força = Quanto mais aperta, menor a resistência
+@sensor.force 2c
+FSR 406 = FSR quadrado de área maior
+FSR 408 = FSR em tira comprida
+@sensor.piezo 3c
+Sensor piezoelétrico de força = Batida e força que muda rápido
+
+# Água, líquidos e agricultura
+@sensor.soil.resistive 1b
+YL-69 = Umidade do solo; enferruja com o tempo
+FC-28 = Mesmo princípio do YL-69
+@sensor.soil 1a
+Sensor capacitivo de umidade do solo V1.2 = Irrigação automática, sem enferrujar
+@sensor.rain 1b
+Sensor de chuva YL-83 = Recolhe o varal quando chove
+@sensor.water 1b
+Sensor de nível de água resistivo = Avisa que o copo ou a bandeja encheu
+@~sensor.prox.industrial 2c
+Sensor de nível capacitivo = Vê a água por fora do tanque de plástico
+@~sensor.hcsr04 2b
+Sensor de nível ultrassônico = Mede a caixa d’água de cima, sem encostar
+@sensor.float 1b
+Sensor de nível por boia = Liga e desliga a bomba da caixa
+@~sensor.optical 2c
+Sensor de nível óptico = Um prisma muda o brilho quando molha
+@sensor.flow 2b
+Sensor de vazão YF-S201 = Conta litros: torneira e chuveiro
+Sensor de vazão YF-S401 = Vazão pequena: bebedouro e dosador
+Sensor de vazão FS300A = Vazão maior, com rosca de 3/4
+@sensor.ph 2c
+Sensor de pH PH-4502C = Aquário, piscina e hidroponia
+Eletrodo de pH BNC = A sonda que se liga na placa de pH; calibre com solução tampão
+@sensor.tds 2c
+Sensor de condutividade elétrica (EC) = Adubo na água da hidroponia
+Sensor de sólidos dissolvidos (TDS) = Pureza da água do filtro
+Sensor de salinidade = Aquário marinho e criação de camarão
+@sensor.turbidity 2c
+Sensor de turbidez = Água suja na máquina de lavar e no rio
+@sensor.water.probe 3c
+Sensor de oxigênio dissolvido = Ar para os peixes no tanque
+Sensor de potencial de oxirredução (ORP) = Se o cloro da piscina está fazendo efeito
+@sensor.rs485 3c
+Sensor de nutrientes NPK = Nitrogênio, fósforo e potássio do solo
+Sensor de potencial hídrico do solo = A força que a planta faz para puxar água
+@sensor.wind 2c
+Anemômetro = Velocidade do vento
+@~sensor.wind 2c
+Pluviômetro = Cada virada da concha conta um pouco de chuva
+@sensor.wind.vane 2c
+Sensor de direção do vento = Completa a estação meteorológica
+
+# Magnetismo e corrente
+@sensor.hall 1b
+A3144 = Conta voltas de roda com um ímã
+Sensor Hall digital = Liga quando o ímã chega perto
+@sensor.hall 2c
+DRV5032 = Hall de consumo mínimo, para tampa e porta
+@sensor.hall.linear 2b
+AH49E = Mostra quanto ímã há por perto
+SS49E = Posição de gatilho e acelerador
+DRV5053 = Campo magnético em tensão
+Sensor Hall linear = Distância e lado do ímã
+@sensor.current 1b
+ACS712 5 A = Corrente de motor pequeno: percebe roda travada
+ACS712 20 A = Corrente de motor médio
+ACS712 30 A = Corrente de motor grande
+Sensor de corrente por efeito Hall = Mede sem contato elétrico com o circuito
+@~sensor.current 3c
+ACS758 = De 50 a 200 A: robô de combate e bateria
+ACS770 = ACS758 mais exato
+ACS772 = Sucessor do ACS770
+INA169 = Transforma corrente em tensão para o Arduino ler
+@sensor.power.i2c 1b
+INA219 = Tensão, corrente e potência: quanto a bateria gasta
+@sensor.power.i2c 2c
+INA226 = INA219 mais exato
+INA228 = Também soma a energia gasta
+INA260 = Com resistor de medição já dentro
+INA3221 = Mede três saídas de uma vez
+@sensor.ct 2b !
+SCT-013 = Abraça o fio da tomada e mede o consumo
+Sensor de corrente por transformador = Conta de luz em tempo real
+@~sensor.ct 3c !
+ZMCT103C = Transformador de corrente pequeno, de placa
+@sensor.reed 1b
+Sensor Reed Switch = Porta ou janela aberta
+@sensor.voltage.ac 2c !
+Sensor de tensão ZMPT101B = Mede a tensão da tomada com isolação
+@sensor.voltage 1b
+Sensor de tensão por divisor resistivo = Mede bateria de até 25 V
+
+# Posição, rotação e controle
+@sensor.encoder.incremental 2b
+Encoder incremental = Conta pulsos para saber velocidade e distância
+Encoder óptico = Um disco com fendas corta a luz e gera pulsos
+@- 3c
+Encoder absoluto = Sabe o ângulo assim que liga, sem voltar ao zero
+LVDT = Mede deslocamento minúsculo em máquina
+@sensor.encoder.magnetic 2b
+Encoder magnético = Ângulo lido por um ímã no eixo, sem desgaste
+AS5600 = Ângulo de 12 bits por I2C
+MT6701 = Ângulo de 14 bits, comum em motor brushless
+@~sensor.encoder.magnetic 3c
+AS5047P = Ângulo rápido por SPI, para motor
+AS5048A = Ângulo de 14 bits por SPI
+AS5048B = Ângulo de 14 bits por I2C
+AS5147 = Ângulo para motor em alta rotação
+@input.encoder 1b
+Encoder KY-040 = Botão que gira sem fim: menu e volume
+@input.potentiometer.10k 1b
+Potenciômetro angular = Diz o ângulo da junta do braço
+@sensor.flex 1b
+Sensor de flexão = Luva que controla a mão robótica
+@input.potentiometer.slide 2c
+Sensor linear de posição = Diz onde está o carrinho no trilho
+@input.switch.limit 1a
+Sensor de fim de curso mecânico = Para o motor no fim do trilho
+@sensor.optical 1b
+Sensor de fim de curso óptico = Fim de curso sem contato, como na impressora 3D
+Sensor de velocidade de rotação = Disco com furos na roda: mede a velocidade
+@sensor.hall 1b
+Sensor de fim de curso magnético = Fim de curso sem contato, com ímã
+Tacômetro = Rotações por minuto de motor e ventilador
+@input.joystick.ky023 1a
+Joystick analógico KY-023 = Controle de robô e de garra
+
+# Biométricos e fisiológicos
+@sensor.heart.i2c 2b
+MAX30100 = Pulso e oxigênio, modelo antigo
+MAX30101 = Pulso e oxigênio com luz verde
+MAX30102 = Pulso e oxigênio no dedo; serve para estudo, não para diagnóstico
+MAX30105 = Também detecta fumaça e partículas
+@sensor.bio 2c
+AD8232 = Desenha o batimento do coração; use só com bateria
+Sensor mioelétrico EMG = A força do músculo move a garra
+MyoWare = EMG pronto para prender no braço
+Sensor de atividade eletrodérmica (GSR) = Suor da pele: tensão e emoção
+@- 3c
+ADS1292R = Coração e respiração com qualidade de pesquisa
+ADS1299 = Sinais do cérebro em pesquisa
+@sensor.heart 1b
+Sensor de pulso Pulse Sensor = Coração na ponta do dedo
+@sensor.fingerprint 2b
+Sensor de impressão digital R307 = Fechadura por digital
+Sensor de impressão digital R503 = Redondo com anel de luz, para porta
+Sensor de impressão digital AS608 = Fechadura por digital, mais barato
+@~sensor.force 2c
+Sensor de respiração = Faixa no peito que aperta e solta
+@sensor.temp.ir 2b
+Sensor de temperatura corporal infravermelho = Febre sem encostar
+
+# Motores DC
+@actuator.motor.fa130 1a
+Motor DC 130 = O motor dos brinquedos, de 3 a 6 V
+@~actuator.motor.fa130 1b
+Motor DC 180 = Um pouco mais comprido que o 130, para carrinho
+Motor DC 280 = Mais força, para brinquedo e barbeador
+Motor DC coreless = Leve e rápido, para mini drone
+@~actuator.motor.775 2c
+Motor DC 370 = Bomba pequena e impressora
+Motor DC 380 = Carrinho de controle e barco
+Motor DC 385 = Bomba d’água e ventilador
+Motor DC 390 = Carro de controle remoto 1/16
+Motor DC 540 = Padrão do automodelo 1/10
+Motor DC 550 = Parafusadeira e carrinho elétrico infantil
+Motor DC 555 = Furadeira caseira e mini torno
+Motor DC 895 = Muita força, para serra e robô de combate
+@actuator.motor.775 2c
+Motor DC 775 = Furadeira de bancada e robô de combate
+@actuator.motor.tt 1a
+Motor TT com redução = O motor amarelo dos carrinhos de robô
+@actuator.motor.n20 2c
+Motor N10 com redução = Micro robô e fechadura
+Motor N30 com redução = Pouco maior que o N20
+@actuator.motor.n20 1a
+Motor N20 com redução = Seguidor de linha e mini-sumô
+@actuator.motor.gear 2b
+Motor JGA25-370 = Robô médio e sumô de 3 kg
+Motor JGB37-520 = Robô de carga e cadeira pequena
+Motor JGB37-545 = Mais força, para robô pesado
+Motor DC com redução planetária = Muita força em pouco espaço
+Motor DC com redução sem-fim = Não volta quando desliga: portão e elevador
+@actuator.motor.encoder 2b
+Motor DC com encoder = Anda em linha reta e mede a distância
+@actuator.motor.vibration 1b
+Motor de vibração cilíndrico = Controle que treme e robô-escova
+Motor de vibração tipo moeda = Celular, pulseira e luva
+
+# Servomotores
+@actuator.servo.sg90 1a
+SG90 = Garra, cancela e radar leves
+@actuator.servo.sg90 1b
+SG92R = SG90 mais forte, com engrenagem de fibra
+FS90 = Equivalente ao SG90
+MG90S = Tamanho do SG90 com engrenagem de metal
+MG90D = MG90S digital, mais firme
+Servo analógico = Recebe pulsos 50 vezes por segundo; simples e barato
+@actuator.servo.mg995 1b
+MG995 = Cerca de 10 kg·cm: braço e direção
+MG996R = MG995 melhorado, o mais comum em braço robótico
+@actuator.servo.mg995 2c
+MG945 = Cerca de 10 a 12 kg·cm, com engrenagem de metal
+MG958 = Cerca de 15 a 18 kg·cm
+DS3218 = 20 kg·cm, resistente a respingo
+DS3225 = 25 kg·cm
+DS3235 = 35 kg·cm
+Servo digital = Corrige a posição mais vezes e segura mais firme
+@~actuator.servo.mg995 3c
+DS5160 = 60 kg·cm; pede fonte própria e forte
+Servo de alta tensão = Liga direto na bateria 2S
+@actuator.servo.continuous 1b
+FS90R = Gira sem parar, com velocidade pelo ângulo
+Servo de rotação contínua = Roda simples de robô, com três fios
+@- 3c !
+Servo industrial AC = Máquina CNC e robô de fábrica
+@- 3c
+Servo industrial DC = Máquina de precisão em baixa tensão
+@actuator.servo.bus 3c
+Dynamixel AX-12A = Clássico dos robôs humanoides de competição
+Dynamixel MX-28 = Mais preciso que o AX, com controle fino
+Dynamixel MX-64 = Para ombro e perna de humanoide
+Feetech STS3215 = Servo em fila com leitura de posição, para braço com IA
+Feetech SCS15 = Servo em fila mais barato
+@~actuator.servo.bus 3c
+Dynamixel XL320 = Pequeno, para robô educacional
+Dynamixel XL430 = Braço e robô móvel de pesquisa
+Dynamixel XM430 = Mede a força que está fazendo
+Dynamixel XH430 = Versão mais durável da linha X
+
+# Motores de passo
+@actuator.stepper.28byj 1a
+28BYJ-48 5 V = Relógio, cortina e mesa giratória
+@~actuator.stepper.28byj 1c
+28BYJ-48 12 V = Mesmo motor para 12 V
+@actuator.stepper.28byj 2c
+Motor de passo unipolar = Mais fácil de acionar, com cinco ou seis fios
+@actuator.motor.nema17 2c
+Motor de passo NEMA 8 = Muito pequeno: microscópio e câmera
+Motor de passo NEMA 11 = Pequeno, para equipamento leve
+Motor de passo NEMA 14 = Impressora 3D leve
+@actuator.motor.nema17 2a
+Motor de passo NEMA 17 = Impressora 3D, CNC e braço
+@actuator.motor.nema17 2b
+Motor de passo bipolar = Quatro fios e mais força que o unipolar
+Motor de passo híbrido = Passo de 1,8°, o tipo dos NEMA
+Motor de passo de ímã permanente = Passo maior e barato, em scanner e ar-condicionado
+Motor de passo linear = O eixo é um fuso: empurra em vez de girar
+@actuator.motor.nema23 3c
+Motor de passo NEMA 23 = Router CNC e corte a laser
+Motor de passo NEMA 24 = NEMA 23 mais forte
+Motor de passo de malha fechada = Tem encoder e não perde passo
+@- 3c
+Motor de passo NEMA 34 = Máquina CNC grande
+Motor de passo NEMA 42 = Máquina industrial pesada
+
+# Motores brushless
+@actuator.motor.brushless 2c
+Motor brushless A2212 = Drone e avião para começar
+Motor brushless A2217 = Avião maior que o do A2212
+Motor brushless 1806 = Drone pequeno e leve
+Motor brushless 2204 = Drone de corrida antigo
+Motor brushless 2205 = Drone de 5 polegadas
+Motor brushless 2207 = Drone de corrida atual
+Motor brushless 2306 = Drone de manobra
+Motor brushless 2806.5 = Drone de longo alcance, hélice de 7 polegadas
+Motor brushless 3508 = Drone de foto
+Motor brushless 5010 = Drone de carga e agrícola
+Motor brushless outrunner = A carcaça gira junto: mais força
+Motor brushless inrunner = Só o eixo gira: mais rotação, para carro e barco
+Motor BLDC sem sensores = Mais simples; arranca pior com carga
+@- 3c
+Motor BLDC com sensores Hall = Arranca com força: patinete e robô
+Motor de cubo (hub motor) = Motor dentro da roda, de patinete e hoverboard
+Motor síncrono de ímã permanente = Carro elétrico e elevador
+
+# Drivers de motores
+@driver.l293d 1b
+L293D = Chip para dois motores pequenos, até 600 mA
+@driver.l298n 1a
+L298N = Dois motores de até 2 A, o mais comum em aula
+@driver.l9110s 1b
+L9110S = Dois motores pequenos em placa mínima
+MX1508 = Parecido com o L9110S, mais barato
+@driver.tb6612 1b
+TB6612FNG = Esquenta menos que o L298N, para seguidor rápido
+@driver.drv8833 1b
+DRV8833 = Dois motores com 3 a 10 V, para robô de LiPo
+DRV8411 = Substituto moderno do DRV8833
+@driver.drv8871 2c
+DRV8871 = Um motor de até 3,6 A
+@~driver.drv8871 2c
+DRV8876 = Um motor com leitura de corrente
+@driver.bts7960 2b
+BTS7960 = Um motor forte, até 43 A de pico: sumô e combate
+@~driver.pwmdir 3c
+VNH2SP30 = Motor de até 14 A contínuos com dissipação
+VNH5019 = Motor de 12 A com leitura de corrente
+Cytron MDD10A = Dois motores de 10 A
+@driver.uln2003 1b
+ULN2003 = Sete cargas de até 500 mA e o motor 28BYJ-48
+@~driver.uln2003 2c
+ULN2803 = Oito saídas em vez de sete
+@driver.a4988 1b
+A4988 = Motor de passo de impressora 3D, até 2 A com dissipador
+DRV8825 = Passo mais fino que o A4988 e mais corrente
+@driver.a4988 2c
+TMC2208 = Motor de passo silencioso
+TMC2209 = Silencioso e percebe batida sem fim de curso
+TMC2225 = Versão do TMC2208 em outro encapsulamento
+TMC2100 = Primeiro silencioso da linha
+@~driver.a4988 3c
+TMC2130 = Silencioso com ajuste por SPI
+TMC5160 = Motor de passo grande, com transistores externos
+@driver.tb6600 2c
+TB6600 = NEMA 23 até 4 A
+TB6560 = Mais antigo, até 3 A
+DM542 = Digital e estável, para CNC
+DM556 = DM542 com mais corrente
+@~driver.tb6600 3c !
+DM860 = Motor de passo grande, com tensão alta
+@driver.pca9685 1b
+PCA9685 = 16 servos com só dois fios: braço e hexápode
+@driver.pwmdir 2c
+Cytron MD10C = Um motor de 13 A, com PWM e direção
+Cytron MD13S = MD10C mais novo
+@- 3c
+Sabertooth 2x12 = Dois motores de 12 A, com controle de rádio
+Sabertooth 2x32 = Dois motores de 32 A, para robô grande
+Controlador VESC = Skate elétrico e robô com ajuste por computador
+Controlador BLDC FOC = Motor brushless suave e preciso, para junta de robô
+@driver.esc 2c
+ESC brushless = Faz girar o motor de drone com sinal de servo
+@- 3c !
+Inversor de frequência industrial = Controla a velocidade de motor trifásico
+
+# Atuadores
+@actuator.solenoid 2b
+Solenoide linear = Trava de porta e chute de robô de futebol
+Solenoide push-pull = Empurra de um lado e puxa do outro
+@~actuator.solenoid 3c
+Solenoide rotativo = Gira um pequeno ângulo: separador de peças
+Atuador de voz (voice coil) = Movimento curto e muito rápido: foco de câmera
+@actuator.magnet 2b
+Eletroímã = Guindaste que pega e solta metal
+@actuator.linear 2b
+Atuador linear elétrico = Empurra forte: cama, antena e janela
+@mech.cylinder.air 3c
+Atuador linear pneumático = Movimento rápido com ar comprimido
+Cilindro pneumático de simples ação = O ar empurra e a mola devolve
+Cilindro pneumático de dupla ação = O ar empurra e puxa
+@mech.cylinder.oil 3c
+Atuador linear hidráulico = Força enorme com óleo
+Cilindro hidráulico = Escavadeira e prensa
+@- 3c
+Atuador piezoelétrico = Movimento de milésimos de milímetro
+Garra robótica pneumática = Fecha com ar, em linha de produção
+Compressor pneumático = Gera o ar que move cilindro e garra
+@actuator.valve 2b
+Válvula solenoide 2/2 = Abre e fecha: irrigação e bebedouro
+@~actuator.valve 3c
+Válvula solenoide 3/2 = Comanda cilindro de simples ação
+Válvula solenoide 5/2 = Comanda cilindro de dupla ação
+Válvula solenoide proporcional = Abre só o quanto se pede
+@actuator.gripper 1b
+Garra robótica elétrica = Pega objeto com um servo
+@mech.vacuum.cup 2c
+Ventosa a vácuo = Pega chapa, vidro e caixa
+@actuator.pump.mini 1a
+Bomba de água DC = Rega de vaso e fonte
+@actuator.pump.12v 2b
+Bomba peristáltica = Dosa líquido sem encostar nele
+Bomba centrífuga = Muita vazão: aquário e circulação
+Bomba de diafragma = Pressão maior: pulverizador
+Bomba de ar = Aquário e objeto inflável
+Bomba de vácuo = Alimenta a ventosa do braço
+@actuator.fan.axial 1b
+Cooler axial = Resfria placa e driver
+@actuator.fan.axial 2c
+Ventilador centrífugo = Sopra de lado com mais pressão: impressora 3D
+@actuator.peltier 2c
+Pastilha Peltier TEC1-12706 = Um lado gela e o outro esquenta; use com dissipador
+
+# Comunicação sem fio
+@module.bluetooth.hc05 1a
+HC-05 = Controla o robô pelo celular Android
+@module.bluetooth.hc05 1b
+HC-06 = HC-05 que só recebe conexão
+HC-08 = Bluetooth de baixo consumo pela serial
+HM-10 = Bluetooth que também funciona com iPhone
+JDY-23 = Bluetooth de baixo consumo e barato
+JDY-31 = Substituto do HC-06
+@module.radio.nrf24 1b
+nRF24L01 = Controle remoto de robô, até uns 50 m
+@module.radio.nrf24 2b
+nRF24L01+ PA/LNA = Com antena, alcança centenas de metros
+@~module.radio.nrf24 3c
+CC1101 = Rádio de 433 MHz por SPI: portão e sensor
+@module.radio.uart 2b
+HC-12 = Serial sem fio até 1 km em campo aberto
+@module.radio.lora 2b
+SX1276 = LoRa de 868 e 915 MHz; no Brasil se usa 915
+SX1278 = LoRa de 433 MHz
+RFM95 = LoRa de 868 e 915 MHz
+RFM96 = LoRa de 433 MHz
+LoRa Ra-01 = Módulo SX1278 com antena de mola
+LoRa Ra-02 = Módulo SX1278 com conector de antena
+@~module.radio.lora 3c
+SX1262 = LoRa novo, com mais alcance e menos consumo
+RFM69 = Rádio de pacotes com criptografia; não é LoRa
+@module.radio.e32 2c
+LoRa E32 = LoRa pela serial, sem biblioteca difícil
+LoRa E22 = E32 com chip SX1262
+LoRa E220 = E32 mais barato, com chip LLCC68
+@module.radio.xbee 3c
+XBee S2C = Rede Zigbee em que um módulo repassa para o outro
+XBee 3 Zigbee = Menor, com MicroPython
+XBee-PRO = XBee de maior alcance
+Módulo Zigbee = Lâmpada e sensor de casa inteligente
+@- 3c
+CC2530 = Chip Zigbee clássico
+CC2652P = Coordenador Zigbee para o computador
+EFR32MG21 = Chip Zigbee e Thread atual
+Módulo Thread = Rede de casa inteligente baseada em internet
+Módulo Matter = Padrão que une marcas de casa inteligente
+DWM1000 UWB = Mede distância entre módulos com erro de uns 10 cm
+DWM3000 UWB = UWB compatível com celular novo
+Módulo Wi-Fi HaLow = Wi-Fi de longo alcance, para campo
+@module.rf433.tx 1c
+Módulo RF 315 MHz = Par transmissor e receptor para controle simples
+Módulo RF 433 MHz = Campainha e tomada sem fio
+@module.rf433.rx 2c
+Receptor super-heteródino = Recebe melhor e com menos ruído
+@indicator.ir.led 1b
+Transmissor infravermelho = Imita o controle da TV e do ar
+@sensor.ir.receiver 1a
+Receptor infravermelho VS1838B = Recebe o controle remoto da TV
+
+# RFID e NFC
+@module.rfid 1a
+MFRC522 = Abre porta com cartão ou chaveiro
+Leitor RFID HF 13,56 MHz = Cartão de ônibus e crachá
+@module.nfc 2b
+PN532 = Lê cartão e conversa com celular por NFC
+@~module.nfc 3c
+PN5180 = Lê mais longe e mais tipos de cartão
+ST25R3916 = Leitor NFC de alto desempenho
+@module.rfid.125k 2c
+RDM6300 = Crachá de 125 kHz
+Leitor RFID LF 125 kHz = Portaria e identificação de animal
+@~module.rfid.125k 2c
+EM-18 = Leitor de 125 kHz pronto
+ID-12LA = Leitor compacto de 125 kHz
+@- 3c
+Leitor RFID UHF = Lê várias etiquetas a metros: estoque e cronometragem
+@- 1b
+Tag EM4100 = Chaveiro de 125 kHz só de leitura
+Tag T5577 = Chaveiro de 125 kHz regravável
+Tag MIFARE Classic = Cartão que vem com o MFRC522
+Tag NTAG213 = Etiqueta NFC para abrir link no celular
+Tag NTAG215 = Etiqueta NFC de 504 bytes
+Tag NTAG216 = Etiqueta NFC de 888 bytes
+@- 2c
+Tag MIFARE DESFire = Cartão com criptografia forte
+Tag RFID UHF EPC Gen2 = Etiqueta de estoque e de corrida
+
+# Comunicação por cabo
+@module.rs232 2c
+MAX232 = Liga Arduino a equipamento com porta serial antiga
+MAX3232 = MAX232 para 3,3 V
+Módulo RS-232 = Balança, leitor e máquina com conector DB9
+@module.rs485 2b
+MAX485 = Serial por até 1,2 km de fio
+SP3485 = RS-485 para 3,3 V
+SN75176 = Equivalente ao MAX485
+Módulo RS-485 = Modbus com sensor e inversor
+@- 3c
+Módulo RS-422 = Serial longa com fios separados para ida e volta
+Módulo CAN FD = CAN mais rápido, de carro novo
+Módulo conversor SPI = Liga aparelho SPI à USB ou a outro barramento
+@module.can 2c
+MCP2515 = Dá CAN ao Arduino: carro e robô com várias placas
+Módulo CAN Bus = Várias placas em dois fios, sem confundir mensagem
+@~module.can.transceiver 3c
+MCP2551 = Transceptor CAN de 5 V
+MCP2562 = Sucessor do MCP2551
+TJA1050 = Transceptor CAN de 5 V, comum em módulo
+TJA1051 = Transceptor CAN mais novo
+@module.can.transceiver 2c
+SN65HVD230 = Liga o CAN do ESP32 e do STM32 ao fio
+@module.ethernet 2c
+W5100 = Rede com fio no Shield Ethernet
+W5500 = Rede com fio estável e rápida
+ENC28J60 = Rede com fio mais barata
+@- 3c
+LAN8720 = Rede com fio própria do ESP32
+@module.usb.ttl 1b
+CH340G = O conversor USB dos Arduinos compatíveis
+CH340C = CH340 sem cristal externo
+CP2102 = O conversor USB comum nos ESP32
+CP2104 = CP2102 atualizado
+FT232RL = Conversor USB muito compatível
+CH9102F = Conversor USB de placas ESP32 novas
+Módulo USB-TTL = Grava Pro Mini e mostra mensagens no computador
+@module.expander 1b
+Módulo conversor I2C = Liga o LCD 16×2 com só dois fios
+@module.level_shifter.4ch 1a
+Conversor de nível lógico bidirecional = Une peça de 5 V e de 3,3 V sem queimar
+
+# GPS e GNSS
+@sensor.gps 1b
+u-blox NEO-6M = Localização com erro de uns 2,5 m
+@sensor.gps 2c
+u-blox NEO-7M = Mais rápido para achar satélite
+u-blox NEO-M8N = GPS e outros satélites: drone
+u-blox NEO-M9N = Quatro sistemas de satélite ao mesmo tempo
+u-blox NEO-M10 = Baixo consumo, para rastreador
+u-blox MAX-M10S = M10 em tamanho mínimo
+Quectel L76 = Rastreador barato
+ATGM336H = Opção barata ao NEO-6M
+BN-220 = GPS pequeno com antena, para drone
+@~sensor.gps 2c
+BN-880 = GPS com bússola junto
+Módulo GPS com bússola = Posição e direção para drone e barco
+@~sensor.gps 3c
+Quectel LC29H = Posição com erro de centímetros, com correção
+u-blox ZED-F9P = Centímetros: trator e topografia
+Módulo GNSS RTK = Recebe correção de uma base e acerta em centímetros
+@- 1c
+Antena GPS ativa = Tem amplificador, para cabo longo
+Antena GPS passiva = Simples, colada ao módulo
+@- 3c
+Antena GNSS multibanda = Necessária para RTK
+
+# Comunicação celular
+@module.gsm 2c
+SIM800L = SMS e dados por 2G; confira se ainda há 2G na região
+SIM800C = SIM800L com alimentação parecida e menor
+SIM900A = Modelo antigo de 2G
+A6 GSM = Alternativa ao SIM800L
+Quectel M66 = 2G pequeno, para rastreador
+Módulo GSM = Alarme que avisa por SMS
+@~module.gsm 2c
+SIM808 = 2G com GPS
+SIM868 = 2G com GPS e Bluetooth
+@~module.gsm 3c
+SIM7000 = Rede de baixo consumo com GPS
+SIM7070 = Baixo consumo, com 2G de reserva
+SIM7080 = Só rede de baixo consumo
+SIM7600 = 4G rápido, com voz e GPS
+SIM7670 = 4G econômico
+A7670 = 4G barato para trocar o SIM800L
+Quectel EC25 = 4G para Raspberry Pi e roteador
+Quectel EG915 = 4G econômico para rastreador
+Quectel BG95 = Baixo consumo com GPS
+Quectel BG96 = Antecessor do BG95
+Módulo LTE = Internet 4G em qualquer lugar com sinal
+Módulo LTE-M = Medidor em movimento, com pouca energia
+Módulo NB-IoT = Medidor parado, com anos de bateria
+
+# Displays e telas
+@display.lcd1602 1a
+LCD 1602 = Duas linhas de texto: primeiro mostrador
+@display.lcd2004 1b
+LCD 2004 = Quatro linhas de texto, para menu
+@display.lcd12864 2c
+LCD 12864 = Gráfico simples de 128 × 64 pontos
+LCD gráfico ST7920 = O das impressoras 3D
+@~display.lcd12864 3c
+LCD gráfico KS0108 = Gráfico antigo, com muitos fios
+@display.nokia5110 1b
+LCD Nokia 5110 = Gasta quase nada e se lê no sol
+@display.oled.ssd1306 1a
+OLED SSD1306 = Texto e gráfico nítidos em 0,96 polegada
+OLED SH1106 = Parecido, em 1,3 polegada; pede outra biblioteca
+@~display.oled.ssd1306 2c
+OLED SSD1327 = Dezesseis tons de cinza
+@~display.tft.round 2c
+OLED SSD1331 = Colorido de 96 × 64
+OLED SSD1351 = Colorido de 128 × 128
+@display.tft 2b
+TFT ST7735 = Colorido de 1,8 polegada, barato
+TFT ST7789 = Colorido com cores vivas, para relógio
+TFT ILI9341 = Colorido de 2,4 a 2,8 polegadas
+@display.tft 2c
+TFT ILI9488 = 3,5 polegadas por SPI
+@~display.tft 2c
+TFT ILI9486 = 3,5 polegadas, comum em shield
+TFT HX8357 = 3,5 polegadas de boa qualidade
+Tela touchscreen resistiva = Aceita luva e caneta
+Tela touchscreen capacitiva = Toque leve como no celular
+@display.tft.round 2b
+Display circular GC9A01 = Relógio, velocímetro e olho de robô
+@display.nextion 2c
+Display Nextion Basic = Desenha a tela no computador e manda só os dados
+Display Nextion Enhanced = Com relógio e mais memória
+Display Nextion Intelligent = Com vídeo, som e toque melhor
+@display.epaper 2c
+Display e-Paper = Mantém a imagem sem energia: crachá e etiqueta
+Display e-Ink = Tela de leitor de livro
+@- 3c
+Display VFD = Letras verdes brilhantes, de som e caixa registradora
+@display.7seg 1a
+Display de sete segmentos = Contador e placar
+@display.tm1637 1b
+Display TM1637 = Relógio de quatro dígitos com dois fios
+@display.max7219 1b
+Display MAX7219 = Comanda matriz ou oito dígitos com três fios
+Matriz LED 8×8 = Desenhos e letras
+@~display.max7219 2c
+Matriz LED 16×16 = Desenho maior, com vários módulos
+@display.hub75 3c
+Painel LED HUB75 = Placar colorido grande
+Matriz LED 32×32 = Painel colorido para desenhos
+@~display.hub75 3c
+Painel LED P10 = Letreiro de loja, visto de longe
+
+# LEDs e iluminação
+@indicator.led.5mm 1a {"color":"red"}
+LED vermelho = Aviso e primeiro circuito, cerca de 2 V
+@indicator.led.5mm 1a {"color":"green"}
+LED verde = Ligado e tudo certo
+@indicator.led.5mm 1a {"color":"blue"}
+LED azul = Cerca de 3 V
+@indicator.led.5mm 1a {"color":"yellow"}
+LED amarelo = Atenção
+@indicator.led.5mm 1a
+LED branco = Iluminação, cerca de 3 V
+@indicator.led.5mm 1b {"color":"yellow"}
+LED âmbar = Seta e alerta
+LED laranja = Alerta
+@indicator.ir.led 1b
+LED infravermelho = Invisível: controle remoto e barreira
+@- 2c
+LED ultravioleta = Cura resina e revela nota falsa; proteja os olhos
+LED bicolor = Duas cores em uma peça: carga da bateria
+LED SMD 2835 = Lâmpada e fita de iluminação
+LED SMD 3528 = Fita simples e antiga
+LED SMD 5050 = Três LEDs em um: fita forte
+LED SMD 5630 = Iluminação mais forte
+LED SMD 5730 = Parecido com o 5630
+@indicator.led.rgb 1b
+LED RGB cátodo comum = Qualquer cor com três pinos PWM
+@~indicator.led.rgb 1b
+LED RGB ânodo comum = O pino comum vai no positivo e a lógica se inverte
+@indicator.neopixel.strip 1b
+LED WS2812B = Cada LED com sua cor e um fio só
+LED WS2813 = Se um queima, os outros continuam
+LED SK6812 = Versão com branco de verdade
+Fita LED endereçável = Efeito de luz em robô e sala
+@~indicator.neopixel.strip 2c
+LED WS2811 = Chip de fita de 12 V, em grupos de três LEDs
+LED WS2815 = Fita de 12 V com sinal reserva
+LED APA102 = Dois fios de sinal e muito mais rápido
+LED HD107S = APA102 ainda mais rápido
+@- 1b
+Fita LED RGB = Uma cor por vez na fita toda; pede 12 V e três MOSFETs
+@- 2c
+LED COB = Muitos LEDs juntos, luz sem pontinhos
+@indicator.led.power 2c
+LED de potência de 1 W = Lanterna; pede dissipador
+LED de potência de 3 W = Farol de robô; pede dissipador
+@~indicator.led.power 2c
+LED de potência de 5 W = Refletor pequeno; pede fonte de corrente
+LED de potência de 10 W = Refletor; em geral trabalha com 9 a 12 V
+@indicator.neopixel.ring 1b
+Anel NeoPixel = Olho de robô e relógio de luz
+@indicator.neopixel.8 1b
+Barra LED = Nível de som, bateria ou distância
+@indicator.laser.ky008 1b
+Módulo laser 650 nm = Ponto vermelho, para barreira e mira
+@- 2c
+Módulo laser 532 nm = Ponto verde, mais visível e mais perigoso para os olhos
+
+# Relés e chaveamento
+@module.relay.bare 2b
+Relé eletromecânico 5 V = A bobina pede um transistor e um diodo
+@~module.relay.bare 2c
+Relé eletromecânico 12 V = Carro e portão
+Relé eletromecânico 24 V = Painel de máquina
+Relé reed = Pequeno e rápido, para sinal
+Relé biestável = Fica na posição sem gastar energia
+@module.relay.1ch 1a
+Módulo relé de 1 canal = Liga bomba, trava ou lâmpada
+@module.relay.2ch 1b
+Módulo relé de 2 canais = Dois aparelhos, ou inverter um motor
+@module.relay.4ch 1b
+Módulo relé de 4 canais = Casa automatizada em miniatura
+@module.relay.8ch 1c
+Módulo relé de 8 canais = Painel com muitas cargas
+@~module.relay.8ch 2c
+Módulo relé de 16 canais = Painel grande; pede fonte própria
+@module.ssr 2c !
+Relé de estado sólido AC = Aquecedor e forno, sem barulho e sem desgaste
+@~module.ssr 2c
+Relé de estado sólido DC = Carga contínua forte, sem contato que gasta
+@- 2c
+Relé temporizador = Liga por um tempo marcado, sem programa
+@- 3c
+Relé de segurança = Para a máquina mesmo se um contato falhar
+@module.contactor 3c !
+Contator monofásico = Liga motor e aquecedor grande
+Contator trifásico = Liga motor trifásico
+Contator auxiliar = Multiplica contatos no painel
+@- 3c !
+Relé térmico = Desliga o motor em sobrecarga
+@driver.mosfet.irf520 1b
+Módulo MOSFET de potência = Liga motor ou fita com PWM
+@ic.opto4 2b
+Optoacoplador PC817 = Passa o sinal por luz e isola a placa
+@ic.opto6 2c
+Optoacoplador 4N25 = Isola sinal de máquina
+Optoacoplador 4N35 = 4N25 com mais ganho
+@- 3c
+Optoacoplador 6N137 = Isola sinal muito rápido
+@- 3c !
+Optotriac MOC3021 = Dispara o TRIAC a qualquer momento: dimmer
+Optotriac MOC3041 = Dispara quando a tensão passa por zero, com menos ruído
+Optotriac MOC3063 = Como o MOC3041, para tensão maior
+
+# Alimentação e conversores
+@power.regulator.7805 1b
+LM7805 = Bateria de 9 V vira 5 V; esquenta com corrente alta
+@power.regulator.7809 2c
+LM7809 = Saída de 9 V
+@power.regulator.7812 2c
+LM7812 = Saída de 12 V
+@~power.regulator.7812 2c
+LM7815 = Saída de 15 V
+@- 3c
+LM7905 = Tensão negativa de 5 V, para áudio e amplificador
+LM7912 = Tensão negativa de 12 V
+LM337 = Tensão negativa ajustável
+@power.regulator.lm317 2b
+LM317 = Saída ajustável com dois resistores
+@power.regulator.ams1117 1b
+AMS1117-3.3 = 5 V viram 3,3 V para sensor e ESP
+LD1117 = Equivalente ao AMS1117
+@~power.regulator.ams1117 2c
+AMS1117-5.0 = Saída de 5 V com pouca sobra
+MCP1700 = 3,3 V gastando quase nada, para bateria
+AP2112 = 3,3 V com 600 mA, bom para ESP32
+@power.regulator.lm2596 1a
+LM2596 = Bateria do robô vira 5 ou 6 V sem esquentar tanto
+Conversor buck = Abaixa a tensão com pouca perda
+@power.regulator.lm2596 2c
+LM2576 = LM2596 mais antigo
+XL4015 = Até 5 A, para muitos servos
+XL4016 = Até 8 A
+MP1584 = Muito pequeno, até 3 A de pico
+MP2307 = Pequeno, até 3 A
+TPS5430 = 3 A com pouco ruído
+@power.converter.boost 1b
+MT3608 = 3,7 V viram 5 ou 12 V, com até 2 A na entrada
+XL6009 = Sobe a tensão com mais corrente
+Conversor boost = Sobe a tensão da bateria
+@~power.converter.boost 2c
+TPS63060 = Mantém a tensão com a bateria cheia ou fraca
+LTC3780 = Sobe ou abaixa com muita potência
+Conversor buck-boost = Saída fixa com entrada acima ou abaixo dela
+Conversor SEPIC = Sobe e abaixa sem inverter o sinal
+@- 3c
+Conversor DC-DC isolado = Separa os dois lados, contra ruído e choque
+@~power.supply.5v 2c !
+Conversor AC-DC = Tomada vira tensão baixa dentro do aparelho
+@power.supply.12v 1b !
+Fonte chaveada = Alimenta fita de LED e motor direto da tomada
+@- 2c !
+Fonte linear = Pouco ruído, para áudio e medição
+Fonte ATX = Fonte de computador reaproveitada na bancada
+@power.supply.24v 3c !
+Fonte industrial para trilho DIN = Painel com CLP
+@- 1a !
+Fonte ajustável de bancada = Escolhe tensão e limite de corrente para testar sem queimar
+@power.module.mb102 1a
+Módulo MB102 = 5 V e 3,3 V direto na protoboard
+Módulo alimentador de protoboard = Alimenta as duas trilhas da protoboard
+@- 3c
+Módulo PoE = Energia pelo cabo de rede
+Injetor PoE = Coloca energia no cabo de rede
+Splitter PoE = Separa energia e dados no fim do cabo
+
+# Baterias e energia
+@power.battery.18650 1a
+Bateria Li-ion 18650 = Recarregável de 3,7 V para robô
+@power.battery.18650 2c
+Bateria Li-ion 21700 = Maior e com mais carga que a 18650
+Bateria Li-ion 26650 = Grossa, para muita corrente
+Bateria Li-ion 14500 = Tamanho de pilha AA, mas com 3,7 V: não troque por pilha comum
+@power.battery.lipo1s 1b
+Bateria LiPo 1S = Leve, para projeto pequeno
+@power.battery.lipo2s 1b
+Bateria LiPo 2S = Seguidor rápido e mini-sumô
+@power.battery.lipo3s 2b
+Bateria LiPo 3S = Drone e robô de sumô
+@power.battery.lipo4s 2c
+Bateria LiPo 4S = Drone de corrida
+@power.battery.lipo6s 3c
+Bateria LiPo 6S = Drone grande e robô de combate
+@power.battery.lifepo4 2c
+Bateria LiFePO4 = Mais segura e dura mais ciclos
+@power.battery.nimh4 1b
+Bateria NiMH = Recarregável comum, em pacote de quatro
+Bateria NiCd = Tipo antigo, com metal tóxico: descarte em ponto de coleta
+@power.battery.lead12 2c
+Bateria de chumbo-ácido = Pesada e barata: nobreak e carrinho
+Bateria AGM = Chumbo selada, sem vazar
+@power.battery.4xaa 1a
+Bateria alcalina AA = Quatro em série dão 6 V para motor e servo
+@power.battery.3xaa 1b
+Bateria alcalina AAA = Três em série dão 4,5 V, com menos carga que a AA
+@power.battery.9v 1b
+Bateria de 9 V = Alimenta só a placa; é fraca para motor
+@power.battery.cr2032 1b
+Pilha CR2032 = Relógio e controle pequeno
+@power.battery.cr2032 1c
+Pilha CR2016 = Mais fina, com menos carga
+Pilha CR2025 = Entre a CR2016 e a CR2032
+@power.charger.tp4056 1a
+TP4056 = Carrega uma 18650 pela USB com segurança
+@~power.charger.tp4056 2c
+TP5100 = Carrega uma ou duas células, até 2 A
+TP5000 = Carrega também LiFePO4
+MCP73831 = Carregador mínimo para LiPo pequena
+BQ24074 = Carrega e alimenta ao mesmo tempo, também por painel solar
+@power.bms 2b
+BMS 3S = Protege três células contra carga e descarga demais
+@~power.bms 2c
+BMS 1S = Protege uma célula
+BMS 2S = Protege duas células
+BMS 4S = Protege quatro células
+BMS 6S = Protege seis células: ferramenta
+BMS 8S = Protege oito células: LiFePO4 de 24 V
+@- 2c
+Balanceador ativo = Passa carga da célula mais cheia para a mais fraca
+Balanceador passivo = Gasta o excesso da célula mais cheia
+@sensor.voltage 1b
+Módulo indicador de carga = Mostra quanto resta na bateria
+@~sensor.power.i2c 2c
+Medidor de combustível de bateria MAX17048 = Dá a porcentagem da bateria de uma célula
+@- 1a
+Suporte para baterias 18650 = Encaixa a bateria sem soldar nela
+Suporte para pilhas AA = Encaixa as pilhas já em série
+@power.solar.controller 2c
+Controlador de carga solar PWM = Carrega bateria com painel, simples
+Controlador de carga solar MPPT = Aproveita mais a energia do painel
+@power.solar.panel 1b
+Painel solar monocristalino = Rende mais por área
+Painel solar policristalino = Mais barato e um pouco maior
+
+# Circuitos integrados
+@ic.ne555 1a
+NE555 = Pisca-pisca, temporizador e som, sem programar
+LM555 = NE555 de outro fabricante
+@ic.ne555 2c
+TLC555 = 555 que gasta menos e funciona com 3 V
+@ic.ne556 2c
+NE556 = Dois 555 no mesmo chip
+@ic.opamp2 2b
+LM358 = Amplifica sensor com fonte única
+@ic.opamp2 2c
+TL072 = Áudio com pouco ruído
+TL082 = Parecido com o TL072
+MCP6002 = Trabalha com 1,8 a 6 V e chega perto dos extremos
+@ic.opamp4 2c
+LM324 = Quatro amplificadores em um chip
+TL074 = Quatro TL072
+TL084 = Quatro TL082
+@ic.comparator2 2b
+LM393 = Compara sensor com um limite; está em quase todo módulo
+@ic.comparator4 2c
+LM339 = Quatro comparadores
+@ic.opamp1 2c
+LM741 = O amplificador das aulas; pede tensão mais alta
+OP07 = Muito preciso para sinal lento
+OP27 = Preciso e com pouco ruído
+@- 2c
+MCP6001 = Um MCP6002 sozinho, em peça mínima
+TXS0108E = Oito canais de 5 V para 3,3 V
+TXB0108 = Oito canais com sentido automático
+@ic.lm386 1b
+LM386 = Amplificador para alto-falante pequeno
+@ic.inamp 3c
+AD620 = Amplifica sinal minúsculo de sensor e do corpo
+@~ic.inamp 3c
+INA128 = Alternativa ao AD620
+INA333 = Baixo consumo, para bateria
+@ic.74hc00 1b
+74HC00 = Porta NÃO-E: com ela se faz qualquer outra
+@ic.74hc02 2c
+74HC02 = Porta NÃO-OU
+@ic.74hc04 1b
+74HC04 = Seis inversores
+@ic.74hc08 1b
+74HC08 = Porta E: só liga com as duas entradas
+@ic.74hc14 2b
+74HC14 = Inversor que limpa o tremor do botão
+@ic.74hc32 1b
+74HC32 = Porta OU: liga com qualquer entrada
+@ic.74hc74 2c
+74HC74 = Guarda um bit: memória de liga e desliga
+@ic.74hc86 2c
+74HC86 = OU exclusivo: faz soma binária
+@ic.74hc125 2c
+74HC125 = Solta ou passa o sinal para o mesmo fio
+@ic.74hc138 2c
+74HC138 = Três pinos escolhem uma entre oito saídas
+@ic.74hc165 2b
+74HC165 = Lê oito botões com três pinos
+@ic.74hc245 2c
+74HC245 = Reforça oito sinais de uma vez
+@ic.74hc595 1a
+74HC595 = Oito saídas com três pinos
+@module.mux16 2b
+74HC4067 = Dezesseis sensores em uma entrada analógica
+@ic.cd4017 1b
+CD4017 = Sequência de dez luzes, sem programar
+@ic.cd4026 2c
+CD4026 = Conta e já mostra no sete segmentos
+@ic.cd4040 2c
+CD4040 = Divide o relógio por até 4096
+@ic.cd4051 2b
+CD4051 = Oito sensores em uma entrada
+@ic.cd4052 2c
+CD4052 = Duas chaves de quatro posições
+@ic.cd4053 2c
+CD4053 = Três chaves de duas posições
+@ic.cd4060 2c
+CD4060 = Gera o próprio relógio e divide: tempo longo
+@ic.cd4066 2c
+CD4066 = Quatro chaves ligadas por sinal
+@ic.cd4093 2b
+CD4093 = NÃO-E que aceita sinal lento: pisca e toque
+@module.expander 1b
+PCF8574 = Mais oito pinos pelo I2C
+@ic.mcp23017 2b
+MCP23017 = Mais dezesseis pinos pelo I2C
+@- 3c
+MCP23S17 = MCP23017 por SPI, mais rápido
+@module.i2cmux 2b
+TCA9548A = Oito sensores I2C de mesmo endereço
+
+# Conversores ADC e DAC
+@module.adc 1b
+ADS1115 = Quatro entradas de 16 bits para o ESP e o Raspberry
+@module.adc 2c
+ADS1015 = Mais rápido que o ADS1115, com 12 bits
+@- 3c
+ADS1256 = 24 bits, para balança e laboratório
+ADS1220 = 24 bits para termopar e ponte
+ADS1262 = 32 bits, para laboratório
+Conversor ADC de aproximação sucessiva = Rápido: é o tipo que há dentro do Arduino
+Conversor ADC sigma-delta = Lento e muito exato: balança e termopar
+MCP4728 = Quatro saídas analógicas por I2C
+MCP4921 = Saída analógica por SPI
+MCP4922 = Duas saídas analógicas por SPI
+@~ic.mcp3008 2c
+MCP3002 = Duas entradas por SPI
+MCP3004 = Quatro entradas por SPI
+MCP3204 = Quatro entradas de 12 bits
+MCP3208 = Oito entradas de 12 bits
+@ic.mcp3008 1b
+MCP3008 = Oito entradas analógicas para o Raspberry Pi
+@~module.adc 2c
+PCF8591 = Quatro entradas e uma saída, de 8 bits
+@module.dac 2b
+MCP4725 = Saída analógica de verdade
+@~module.dac 3c
+AD5693R = Saída analógica de 16 bits
+@module.dds 2c
+AD9833 = Gera onda de até 12,5 MHz
+@~module.dds 3c
+AD9850 = Gera onda de até 40 MHz
+AD9851 = Gera onda de até 70 MHz
+Gerador de sinais DDS = Onda limpa com frequência por programa
+@passive.resistor.network 2b
+Conversor DAC R-2R = Saída analógica feita só com resistores
+
+# Câmeras e visão
+@sensor.camera.ov7670 3c
+OV7670 = Câmera de baixa resolução direto no microcontrolador; difícil de usar
+@board.esp32.cam 2b
+OV2640 = A câmera que vem no ESP32-CAM
+@~board.esp32.cam 2c
+OV3660 = 3 megapixels para ESP32
+OV5640 = 5 megapixels com foco automático
+@- 3c
+OV9281 = Preto e branco sem borrão em movimento rápido
+Raspberry Pi Global Shutter Camera = Filma objeto rápido sem entortar
+OpenMV Cam H7 Plus = OpenMV com mais memória e resolução
+Intel RealSense D435 = Imagem com a distância de cada ponto
+Intel RealSense D455 = Vê profundidade mais longe
+Luxonis OAK-D = Profundidade e IA dentro da câmera
+Luxonis OAK-D Lite = OAK-D mais barata
+Luxonis OAK-D Pro = OAK-D que vê no escuro
+NVIDIA Jetson CSI Camera = Câmera de cabo chato para Jetson
+Câmera estéreo = Duas lentes medem distância como os olhos
+Câmera industrial GigE = Inspeção de peça por cabo de rede
+Câmera industrial USB3 Vision = Inspeção de peça por USB
+Câmera de profundidade ToF = Mede distância pelo tempo da luz
+@- 2c
+Raspberry Pi Camera V1 = 5 megapixels para Raspberry
+Raspberry Pi Camera V2 = 8 megapixels para Raspberry
+Raspberry Pi HQ Camera = Aceita lente trocável
+Arducam Mini = Câmera SPI para Arduino
+Arducam USB Camera = Câmera USB para Raspberry e computador
+@- 2b
+Raspberry Pi Camera Module 3 = 12 megapixels com foco automático, para visão no robô
+@sensor.camera.serial 2b
+OpenMV Cam H7 = Visão em MicroPython que avisa o robô pela serial
+HuskyLens = Aprende rosto, cor e linha com um botão
+Pixy2 CMUcam5 = Segue cor e linha e manda a posição pronta
+@sensor.thermal.cam 3c
+FLIR Lepton = Imagem térmica de verdade
+Câmera térmica = Ponto quente em motor, painel e pessoa
+
+# Memória e relógio
+@module.sd 1b
+Módulo MicroSD = Guarda leituras para abrir no computador
+Módulo SD = Mesmo uso, com cartão grande
+@ic.eeprom 2c
+EEPROM 24C02 = 256 bytes que não se apagam
+EEPROM 24C04 = 512 bytes
+EEPROM 24C08 = 1 KB
+EEPROM 24C16 = 2 KB
+EEPROM 24C32 = 4 KB; vem no módulo do DS3231
+EEPROM 24C64 = 8 KB
+EEPROM 24C256 = 32 KB de ajustes e registros
+EEPROM 24C512 = 64 KB
+FRAM MB85RC256 = Grava sem gastar: registro contínuo
+@ic.flash 2c
+Flash W25Q32 = 4 MB para imagem e som
+Flash W25Q64 = 8 MB
+Flash W25Q128 = 16 MB
+@~ic.flash 3c
+SRAM 23LC1024 = Mais 128 KB de memória rápida, que se apaga sem energia
+@~module.rtc 2c
+DS1302 = Relógio barato com três fios próprios; atrasa mais
+@module.rtc 2c
+DS1307 = Relógio de 5 V que atrasa com a temperatura
+PCF8563 = Relógio de baixo consumo
+RV-3028 = Relógio de consumo mínimo
+@module.rtc 1a
+DS3231 = Relógio exato: despertador e irrigação por horário
+Módulo RTC = Sabe a hora mesmo sem energia, com pilha
+
+# Botões, chaves e controle
+@input.button.tactile 1a
+Push button = Começar, parar e escolher
+Botão de pressão normalmente aberto = Fecha o contato enquanto apertado
+@input.button.tactile 2c
+Botão tátil SMD = Botão pequeno, soldado na placa
+@~input.button.module 2c
+Botão de pressão normalmente fechado = Abre o contato quando apertado: parada
+@input.emergency 1b
+Botão de emergência = Corta a energia do robô na hora
+@input.switch.limit 1a
+Micro switch = Para-choque e fim de curso
+@input.switch.toggle 1a
+Chave gangorra = Liga e desliga geral do robô
+@input.switch.toggle 1b
+Chave alavanca = Liga e desliga que se sente no dedo
+@input.switch.slide 1b
+Chave deslizante = Liga e desliga pequeno
+@input.switch.rotary 1c
+Chave rotativa = Escolhe entre vários modos
+@~input.switch.rotary 2c
+Chave seletora = Manual ou automático no painel
+@input.switch.dip 1b
+Chave DIP switch = Endereço ou estratégia do robô sem regravar
+@sensor.reed 1b
+Chave magnética = Alarme de porta com ímã
+@sensor.touch 1a
+Chave capacitiva TTP223 = Liga com um toque, até através de plástico fino
+@sensor.touch.4 1b
+Módulo capacitivo TTP224 = Quatro toques
+@~sensor.touch.4 2c
+Módulo capacitivo TTP229 = Dezesseis toques: teclado sem peça móvel
+@sensor.touch.i2c 2b
+MPR121 = Doze toques: piano de frutas
+@input.keypad.3x4 1b
+Teclado matricial 3×4 = Senha com números
+@input.keypad.4x4 1a
+Teclado matricial 4×4 = Senha e calculadora
+@input.joystick.ky023 1a
+Joystick de dois eixos = Dirige o robô
+@input.encoder 1b
+Encoder rotativo com botão = Escolhe no menu e confirma
+@- 1a
+Controle infravermelho = O controle do kit; par do receptor VS1838B
+@~input.switch.limit 2c
+Pedal elétrico = Deixa as mãos livres em máquina e música
+@~input.joystick.ky023 2c
+Sensor de toque resistivo = Diz onde o dedo apertou
+
+# Áudio
+@indicator.buzzer.piezo 1a
+Buzzer ativo = Apita só com energia: alarme
+@indicator.buzzer.passive 1a
+Buzzer passivo = Toca notas e músicas
+Buzzer piezoelétrico = Som agudo gastando pouco
+@indicator.speaker 1b
+Alto-falante 8 Ω = Música e voz com amplificador
+@indicator.speaker 2c
+Alto-falante 4 Ω = Mais potência com a mesma tensão
+Alto-falante 16 Ω = Gasta menos corrente
+@module.audio.mp3 1b
+Módulo DFPlayer Mini = O robô fala com áudios do cartão
+@~module.audio.mp3 2c
+Módulo JQ6500 = Áudio guardado na própria placa
+Módulo VS1053 = Toca MP3 e MIDI com boa qualidade
+@module.audio.recorder 1b
+Módulo ISD1820 = Grava e repete 10 segundos
+@~module.audio.recorder 2c
+Módulo APR33A3 = Grava vários recados, um por botão
+@module.audio.amp 1b
+PAM8403 = 3 W por lado com 5 V
+@~module.audio.amp 2c
+PAM8610 = 10 W por lado com 12 V
+TPA3110 = 15 W por lado
+TPA3116D2 = 50 W por lado: caixa de som
+@- 3c
+TDA2030 = 14 W, clássico de caixa amplificada
+TDA2050 = TDA2030 mais forte
+PT2399 = Eco e efeito de guitarra
+Amplificador classe A = Som fiel, mas esquenta muito
+Amplificador classe AB = Equilíbrio entre qualidade e calor
+@module.audio.i2s 2b
+MAX98357A = Som digital do ESP32 direto no alto-falante
+Amplificador classe D = Esquenta pouco: caixa a bateria
+@~module.audio.i2s 2c
+PCM5102A = Som digital limpo para amplificador externo
+
+# Conectores e cabos
+@- 1a
+Jumper macho-macho = Liga pontos da protoboard; na bancada é o próprio fio
+Jumper macho-fêmea = Da protoboard ao pino do módulo
+Jumper fêmea-fêmea = De módulo a módulo
+Conector Dupont = As pontas dos jumpers; dá para montar no tamanho certo
+Barra de pinos macho = Soldada no módulo para encaixar na protoboard
+Barra de pinos fêmea = Soquete para trocar a placa sem soldar
+Cabo de silicone = Flexível e forte, para bateria e motor
+@passive.terminal 1a
+Conector borne parafuso = Prende fio de motor e bateria
+@passive.terminal 1b
+Conector borne mola = Prende fio sem parafuso
+@~passive.terminal 1b
+Conector XT30 = Bateria pequena, até uns 30 A
+Conector XT60 = Bateria de robô e drone, até uns 60 A
+Conector P4 DC = Entrada de fonte do Arduino
+@~passive.terminal 2c
+Conector XT90 = Bateria grande, até uns 90 A
+Conector Anderson Powerpole = Encaixe igual dos dois lados, para muita corrente
+Conector T-Deans = Bateria de automodelo
+Conector banana = Cabo de fonte e multímetro
+@- 1b
+Conector JST-XH = Balanceador da LiPo
+Conector JST-PH = Bateria pequena e sensor
+Conector JST-SM = Emenda de fita de LED
+Conector Micro USB = Placas e carregadores antigos
+Conector USB-A = O lado do computador
+Conector USB-B = O quadrado do Arduino Uno
+Conector Mini USB = Arduino Nano comum
+Conector USB-C = Encaixa dos dois lados, em placa nova
+Cabo flat IDC = Muitos sinais lado a lado
+Conector ICSP = Os seis pinos para gravar o chip
+@- 2c
+Conector JST-GH = Com trava, em drone
+Conector Molex Micro-Fit = Com trava, até uns 5 A por pino
+Conector Molex Mini-Fit = O da fonte de computador
+Conector BNC = Osciloscópio e sonda de pH
+Conector SMA = Antena de rádio
+Conector RP-SMA = Antena de Wi-Fi; não casa com SMA comum
+Conector U.FL = Antena em placa pequena
+Conector RJ45 = Cabo de rede
+Conector RJ11 = Telefone; EV3 e NXT usam um parecido, com trava deslocada
+Conector GX12 = Conector de metal com rosca, para painel
+Conector GX16 = GX12 maior
+Conector M8 = Sensor industrial pequeno
+Conector M12 = Sensor industrial, à prova de respingo
+Cabo FFC = Fita fina de tela e câmera
+Cabo FPC = Circuito flexível dentro de aparelho
+Cabo coaxial = Sinal de rádio e vídeo
+Cabo blindado = Malha que protege do ruído de motor
+Fio esmaltado = Enrola bobina, motor e eletroímã
+
+# Proteção elétrica
+@passive.fuse 1b
+Fusível de vidro = Queima antes do circuito; dá para ver por dentro
+Porta-fusível = Troca o fusível sem ferramenta
+@passive.fuse 2c
+Fusível cerâmico = Interrompe corrente maior que o de vidro
+Fusível automotivo = Robô com bateria forte
+Fusível térmico = Abre com calor: cafeteira e ferro
+@passive.ptc 2b
+Fusível rearmável PTC = Abre no curto e volta sozinho quando esfria
+@- 2c !
+Disjuntor termomagnético = Protege a instalação elétrica
+Dispositivo diferencial residual (DR) = Desliga quando há choque em alguém
+Dispositivo de proteção contra surtos (DPS) = Desvia raio e surto
+@- 2c
+Disjuntor DC = Bateria grande e painel solar
+@passive.varistor 2c !
+Varistor de proteção = Corta surto na entrada do aparelho
+@passive.diode 2c
+Diodo TVS unidirecional = Protege linha de alimentação contínua
+Diodo TVS bidirecional = Protege linha de dados que vai dos dois lados
+@passive.mosfet.p 2b
+Protetor contra inversão de polaridade = Bateria invertida não queima nada
+@- 2c
+Limitador de corrente = Segura a corrente no máximo escolhido
+@passive.ntc 3c !
+NTC de limitação de corrente de partida = Suaviza o tranco ao ligar a fonte
+@~passive.scr 3c
+Circuito crowbar = Faz curto de propósito para queimar o fusível e salvar a carga
+@ic.opto4 2b
+Módulo isolador galvânico = Separa a placa do lado com ruído e tensão alta
+@- 3c
+Isolador digital = Isola sinal rápido, como SPI
+@passive.choke 3c !
+Filtro EMI = Barra interferência da rede
+Filtro RFI = Barra interferência de rádio
+
+# Automação industrial
+@board.plc 3c
+CLP Siemens LOGO! = CLP pequeno para começar: portão e bomba
+CLP Siemens S7-1200 = O mais pedido em curso e indústria
+CLP Schneider Modicon M221 = Máquina pequena
+CLP Allen-Bradley Micro820 = Máquina pequena, com rede
+CLP WEG CLIC = CLP brasileiro e simples
+CLP Delta DVP = CLP de bom preço
+Controlador lógico programável = Lê sensores e comanda a máquina sem parar
+@~board.plc 3c
+CLP Siemens S7-1500 = Linha de produção grande
+CLP Schneider Modicon M241 = Máquina com movimento
+CLP Allen-Bradley Micro850 = Micro820 com expansão
+CLP Mitsubishi FX5U = Máquina rápida
+@- 3c
+Módulo de entradas digitais = Mais sensores de liga e desliga no CLP
+Módulo de saídas digitais = Mais válvulas e lâmpadas no CLP
+Módulo de entradas analógicas = Temperatura e pressão no CLP
+Módulo de saídas analógicas = Comanda inversor e válvula proporcional
+Módulo de expansão de CLP = Aumenta o CLP sem trocá-lo
+Controlador PID = Mantém temperatura, nível ou velocidade
+Gateway Modbus TCP = Leva Modbus para a rede Ethernet
+Gateway Profinet = Liga aparelho à rede da Siemens
+Gateway EtherCAT = Rede muito rápida, para servos
+Gateway CANopen = Liga drives e robôs móveis
+Switch Ethernet industrial = Rede que aguenta calor e vibração
+Cortina de luz de segurança = Para a prensa se alguém põe a mão
+@- 3c !
+Controlador de temperatura = Forno e estufa com sonda própria
+@~display.nextion 3c
+Interface homem-máquina (IHM) = Tela de toque da máquina
+@module.rs485 3c
+Gateway Modbus RTU = Conversa com sensores industriais por RS-485
+@power.supply.24v 2c !
+Fonte industrial 24 V = Alimenta CLP e sensores
+@~sensor.encoder.incremental 3c
+Encoder industrial = Conta a esteira, em 5 a 24 V
+@~sensor.prox.industrial 3c
+Transmissor de corrente 4–20 mA = Leva a medida longe; fio partido vira 0 mA
+@~indicator.tower 2c
+Sinaleiro industrial = Uma luz de aviso no painel
+@indicator.tower 2c
+Torre de sinalização = Verde, amarelo e vermelho vistos de longe
+
+# Mecânica para robótica
+@mech.wheel.rubber 1a
+Roda de borracha = Agarra bem no piso liso
+@mech.wheel.silicone 2b
+Roda de silicone = Muita aderência: seguidor e sumô
+@mech.wheel.omni 2c
+Roda omnidirecional = Desliza de lado: futebol de robôs
+@mech.wheel.mecanum 2b
+Roda mecanum = Anda de lado sem girar, com quatro motores
+@mech.wheel.caster 1a
+Roda boba = Terceiro apoio do carrinho
+Roda caster = Apoio que gira para qualquer lado
+@mech.track 2b
+Esteira de borracha = Sobe obstáculo e anda na areia
+@mech.track 2c
+Esteira modular = Troca só o elo que quebrou
+@mech.gear.spur 1b
+Engrenagem reta = Troca velocidade por força
+@mech.gear.spur 2c
+Engrenagem helicoidal = Mais silenciosa que a reta
+@mech.gear.bevel 2c
+Engrenagem cônica = Vira o giro em 90 graus
+@mech.gear.planetary 3c
+Engrenagem planetária = Muita redução em pouco espaço
+@mech.gear.worm 2c
+Engrenagem sem-fim = Grande redução que não volta sozinha
+@mech.gear.rack 2b
+Cremalheira = Giro vira movimento reto
+@mech.gear.pinion 1b
+Pinhão = A engrenagem pequena do eixo do motor
+@mech.pulley.gt2 2b
+Polia GT2 = Impressora 3D e CNC leve
+@mech.pulley.gt2 2c
+Polia HTD = Mais força que a GT2
+@mech.belt.gt2 2b
+Correia GT2 = Movimento sem folga
+@mech.belt.gt2 2c
+Correia HTD = Esteira e máquina com mais carga
+Correia em V = Compressor e furadeira; pode escorregar
+@mech.chain 2c
+Corrente de transmissão = Muita força, como na bicicleta
+@mech.bearing.608 1b
+Rolamento 608ZZ = O do skate, eixo de 8 mm
+@mech.bearing.625 2c
+Rolamento 625ZZ = Eixo de 5 mm, para roldana
+@mech.bearing.6000 2c
+Rolamento 6000ZZ = Eixo de 10 mm
+@mech.bearing.6200 2c
+Rolamento 6200ZZ = Eixo de 10 mm, com mais carga que o 6000
+@mech.bearing.lm8uu 2b
+Rolamento linear LM8UU = Desliza em eixo de 8 mm
+@mech.bearing.lm10uu 2c
+Rolamento linear LM10UU = Desliza em eixo de 10 mm
+@mech.rail.mgn9 2c
+Guia linear MGN9 = Trilho preciso e leve
+@mech.rail.mgn12 2b
+Guia linear MGN12 = O mais comum em impressora 3D
+@mech.rail.mgn15 2c
+Guia linear MGN15 = Trilho para CNC
+@mech.screw.t8 2b
+Fuso trapezoidal T8 = Sobe a mesa da impressora 3D
+@mech.screw.ball 3c
+Fuso de esferas = CNC precisa, quase sem atrito
+@mech.coupling.rigid 1c
+Acoplamento rígido = Une eixos bem alinhados
+@mech.coupling.flex 2b
+Acoplamento flexível = Une motor e fuso com pequeno desalinhamento
+@mech.coupling.cardan 2c
+Acoplamento universal = Passa o giro em ângulo
+Junta cardan = Direção e robô de longo alcance
+@mech.profile.2020 2b
+Perfil de alumínio 2020 = Estrutura de robô e impressora 3D
+@mech.profile.2040 2c
+Perfil de alumínio 2040 = Viga mais firme em um sentido
+@mech.profile.3030 2c
+Perfil de alumínio 3030 = Bancada e máquina
+@mech.profile.4040 3c
+Perfil de alumínio 4040 = Máquina pesada
+@mech.chassis.2wd 1a
+Chassi robótico 2WD = Primeiro robô com rodas
+@mech.chassis.4wd 1b
+Chassi robótico 4WD = Mais força e espaço
+@mech.chassis.6wd 2c
+Chassi robótico 6WD = Terreno irregular
+@mech.chassis.tank 2c
+Chassi robótico de esteira = Resgate e terreno fofo
+@mech.arm.4dof 2b
+Braço robótico de 4 graus de liberdade = Pega e solta objeto em aula
+@mech.arm.6dof 3c
+Braço robótico de 6 graus de liberdade = Chega em qualquer posição, como na indústria
+
+# Prototipagem e fabricação
+@~base.breadboard.400 1b
+Protoboard de 170 pontos = Cabe em cima do robô
+Protoboard de 830 pontos = Projeto grande, com duas trilhas de energia
+@base.breadboard.400 1a
+Protoboard de 400 pontos = Monta e desmonta sem soldar
+@mech.perfboard 1b
+Placa perfurada = Passa o circuito da protoboard para a solda
+Placa universal de fenolite = Barata, fácil de cortar
+@mech.perfboard 2c
+Placa universal FR4 = Mais resistente que a de fenolite
+@- 2c
+Placa de circuito impresso de face simples = Trilhas de um lado, dá para fazer em casa
+Placa de circuito impresso de dupla face = Trilhas dos dois lados, feita em fábrica
+Shield RAMPS 1.4 = Controla impressora 3D com Arduino Mega
+Shield RAMPS 1.6 = RAMPS com dissipação melhor
+Adaptador SOP para DIP = Usa chip de superfície na protoboard
+Adaptador QFP para DIP = Usa chip de muitos pinos na protoboard
+Soquete ZIF = Troca chip com uma alavanca, para gravar vários
+@- 3c
+Placa de circuito impresso multicamadas = Placa densa, como a de celular
+@- 1b
+Shield Arduino = Encaixa em cima do Uno e dá uma função pronta
+Shield de expansão de sensores = Três pinos para cada sensor, sem protoboard
+Shield CNC = Três ou quatro motores de passo no Uno
+Shield de prototipagem = Solda o circuito em cima do Uno
+Soquete DIP = Troca o chip sem dessoldar
+Pasta térmica = Leva o calor do chip ao dissipador
+Almofada térmica = Como a pasta, mas preenche espaço
+Tubo termorretrátil = Isola a emenda do fio com calor
+Fita Kapton = Isola e aguenta calor de solda e impressora
+@module.ethernet 2c
+Shield Ethernet = Rede com fio no Uno
+@~driver.l293d 1b
+Shield de motores = Quatro motores pequenos no Uno, com dois L293D
+@mech.spacer.nylon 1b
+Espaçador de nylon = Prende a placa sem risco de curto
+@mech.spacer.metal 1b
+Espaçador metálico = Empilha os andares do robô
+@mech.heatsink 1b
+Dissipador de alumínio = Esfria driver e regulador
+
+# Ferramentas e laboratório
+@- 1a
+Multímetro digital = Mede tensão, corrente e continuidade: o primeiro a comprar
+Ferro de solda = Une fio e componente com estanho
+Estação de solda = Ferro com temperatura ajustável
+Fonte de bancada = Alimenta o teste com limite de corrente
+Alicate de corte = Corta perna de componente rente
+Alicate decapador = Tira a capa do fio sem cortar o cobre
+Sugador de solda = Puxa a solda para trocar a peça
+@- 1b
+Multímetro analógico = O ponteiro mostra bem a variação
+Testador de componentes = Diz que peça é e se está boa
+Testador de baterias = Mostra a carga de cada célula
+Medidor de potência USB = Quanto a placa gasta
+Malha dessoldadora = Limpa a solda da trilha
+Alicate de crimpagem = Faz ponta de jumper e conector
+Pinça ESD = Segura peça pequena sem descarga elétrica
+Pulseira antiestática = Descarrega o corpo antes de tocar no chip
+Tapete antiestático = Mesa que não acumula carga
+Programador USBasp = Grava ATmega e ATtiny
+@- 2b
+Osciloscópio digital = Vê o sinal no tempo: PWM, serial e ruído
+Analisador lógico = Lê I2C, SPI e serial no computador
+Estação de ar quente = Solda e tira peça de superfície
+Debugger ST-Link = Grava e depura STM32
+@- 2c
+Alicate amperímetro = Mede corrente sem cortar o fio
+Osciloscópio analógico = Vê o sinal em tubo; bom para aula
+Gerador de funções = Cria onda para testar circuito
+Medidor LCR = Mede bobina, capacitor e resistor
+Medidor ESR = Acha capacitor cansado sem tirar da placa
+Testador de transistores = Ganho e pernas do transistor
+Carga eletrônica = Testa fonte e bateria puxando corrente certa
+Microscópio eletrônico de bancada = Aumenta a solda na tela
+Microscópio óptico para soldagem = Solda fina com as duas mãos livres
+Câmera termográfica = Acha o que esquenta na placa
+Programador AVRISP = Grava chips AVR
+Programador PICkit = Grava PIC
+Programador CH341A = Lê e grava memória de BIOS
+Programador TL866 = Grava memórias e chips antigos
+Debugger CMSIS-DAP = Depura vários ARM com padrão aberto
+@- 3c
+Analisador de espectro = Vê as frequências de um rádio
+Gerador de sinais RF = Testa receptor de rádio
+Estação de retrabalho BGA = Troca chip com bolinhas de solda embaixo
+Debugger J-Link = Depuração profissional de ARM
