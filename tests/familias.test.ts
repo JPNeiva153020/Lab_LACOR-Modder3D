@@ -92,7 +92,7 @@ describe('chips na bancada', () => {
 
 describe('transistor, relé e chave', () => {
   it('o MOSFET controla o motor com PWM, e o BC547 acende o LED', () => {
-    const { out } = bench([uno, part('b', 'power.battery.4xaa'), part('q', 'passive.mosfet.n'), part('m', 'actuator.motor.n20')], ['b:VCC>m:M_POS', 'm:M_NEG>q:D', 'q:S>b:GND', 'b:GND>u:GND_1', 'u:D9>q:G']);
+    const { out } = bench([uno, part('b', 'power.battery.4xaa'), part('q', 'passive.mosfet.n'), part('m', 'actuator.motor.n20')], ['b:VCC_6V>m:M_POS', 'm:M_NEG>q:D', 'q:S>b:GND', 'b:GND>u:GND_1', 'u:D9>q:G']);
     expect([0, 0.25, 1].map((d) => spinSpeed(out.m.spin!, board(5, {}, { duty: { D9: d } })))).toEqual([0, 0.25, 1]);
     const npn = bench([uno, part('q', 'passive.transistor.bc547'), r('rb', 1000), r('r'), led('l')], ['u:D4>rb:A', 'rb:B>q:B', 'q:E>u:GND_1', 'u:5V>r:A', 'r:B>l:ANODE', 'l:CATHODE>q:C']);
     expect([false, true].map((D4) => lit(npn.out, 'l', board(5, { D4 })))).toEqual([0, 1]);

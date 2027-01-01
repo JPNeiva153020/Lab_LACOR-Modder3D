@@ -438,7 +438,7 @@ const byId: Record<string, Look> = {
 
   // ---------- botões e chaves ----------
   'input.emergency': { header: 'none', shapes: [rod(20, 22, CHIP, 0, 0, 0), rod(19, 5, '#facc15', 0, 22, 0), rod(8, 10, CHIP, 0, 27, 0), { geo: () => new THREE.LatheGeometry([[0, 0], [16, 0], [17, 3], [15, 9], [0, 12]].map(([x, y]) => new THREE.Vector2(x, y)), 40), color: '#dc2626', at: [0, 36, 0] }] },
-  'input.switch.toggle': { header: 'none', shapes: [box(21, 11, 15, CHIP, 0, 0, 0), box(21, 2, 15, '#1f2937', 0, 11, 0), box(15, 4, 10, '#dc2626', 0, 12, 0, { turn: [0, 0, 0.14] })] },
+  'input.switch.toggle': { header: 'none', shapes: [box(21, 11, 15, CHIP, 0, 0, 0), box(21, 2, 15, '#1f2937', 0, 11, 0), { geo: () => new THREE.BoxGeometry(15, 4, 10).rotateZ(0.14), color: '#dc2626', at: [0, 14, 0] }] },
   'input.switch.rotary': { header: 'pins', shapes: [rod(12, 9, '#4b5563', 0, 0, -2), rod(4.5, 5, STEEL, 0, 9, -2, metal), rod(8, 10, CHIP, 0, 14, -2), box(1, 0.3, 7, WHITE, 0, 24, -5)] },
   'input.keypad.3x4': { header: 'pins', shapes: [box(53, 0.8, 70, '#1f2937', 0, 0, -3.5), ...many(12, (i) => box(13, 0.5, 12, '#1d4ed8', spread(3, 16)(i % 3), 0.8, -28 + Math.floor(i / 3) * 15.5))] },
 
