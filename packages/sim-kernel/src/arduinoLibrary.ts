@@ -39,6 +39,7 @@ void __printLong(long valor) {
   __printULong(valor);
 }
 void __printFloat(float valor, int casas) {
+  if (isnan(valor)) { Serial.print("nan"); return; }
   if (valor < 0) { Serial.print("-"); valor = -valor; }
   if (valor > 4294967040.0) { Serial.print("ovf"); return; }
   float meio = 0.5;
@@ -192,6 +193,38 @@ long __parseInt() {
   if (c >= 0) __held = c + 1;
   return menos ? -valor : valor;
 }
+void __shiftOut(int dado, int relogio, int ordem, int valor) {
+  for (int i = 0; i < 8; i++) {
+    digitalWrite(dado, (valor >> (ordem ? 7 - i : i)) & 1);
+    digitalWrite(relogio, HIGH);
+    digitalWrite(relogio, LOW);
+  }
+}
+int __shiftIn(int dado, int relogio, int ordem) {
+  int valor = 0;
+  for (int i = 0; i < 8; i++) {
+    digitalWrite(relogio, HIGH);
+    if (digitalRead(dado)) valor = valor | (1 << (ordem ? 7 - i : i));
+    digitalWrite(relogio, LOW);
+  }
+  return valor;
+}
+void __step(int motor, int passos) {
+  int lado = passos < 0 ? -1 : 1;
+  int espera = __host(motor, 4);
+  int pinos[4];
+  for (int i = 0; i < 4; i++) pinos[i] = __host(motor, 3, i);
+  while (passos != 0) {
+    int bits = __host(motor, 2, lado);
+    for (int i = 0; i < 4; i++) if (pinos[i] >= 0) digitalWrite(pinos[i], (bits >> i) & 1);
+    __pause(espera);
+    passos -= lado;
+  }
+}
+void __pause(unsigned int decimos) {
+  while (decimos >= 100) { delay(1); decimos -= 100; }
+  delayMicroseconds((int)decimos * 10);
+}
 `;
 
 let parsed: Map<string, FunctionDecl> | null = null;
@@ -206,6 +239,8 @@ export const LIBRARY_CALLS: Record<string, { name: string; params: number; defau
   map: { name: '__map', params: 5 },
   round: { name: '__round', params: 1 },
   randomSeed: { name: '__randomSeed', params: 1 },
+  shiftOut: { name: '__shiftOut', params: 4 },
+  shiftIn: { name: '__shiftIn', params: 3 },
   isDigit: { name: '__isDigit', params: 1 },
   isAlpha: { name: '__isAlpha', params: 1 },
   isSpace: { name: '__isSpace', params: 1 },

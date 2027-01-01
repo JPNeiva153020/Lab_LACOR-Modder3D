@@ -2,6 +2,7 @@ import {
   AVRADC,
   AVRClock,
   AVRIOPort,
+  AVRTWI,
   AVRTimer,
   AVRUSART,
   CPU,
@@ -15,9 +16,12 @@ import {
   timer0Config,
   timer1Config,
   timer2Config,
+  twiConfig,
   usart0Config,
 } from 'avr8js';
 import type { DebugVariable, ServoSlot } from './arduinoCompiler.js';
+import { BenchDevices, type BenchDevice, type DeviceView, type HostIo } from './benchDevices.js';
+import { HOST, HostBridge } from './hostLibraries.js';
 import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
@@ -180,6 +184,30 @@ export class AvrSimulationRunner {
   /** Letras digitadas no monitor serial que a placa ainda não leu. */
   private serialQueue: number[] = [];
   private serialCallback: ((byte: number) => void) | null = null;
+  private noteCallback: ((text: string) => void) | null = null;
+  private readonly io: HostIo = {
+    drive: (pin) => {
+      const state = this.stateOf(pin);
+      return state === PinState.High ? true : state === PinState.Low ? false : null;
+    },
+    read: (pin) => {
+      // O registrador PIN só muda depois do aviso de troca; se a placa manda no pino, vale o que ela pôs
+      const state = this.stateOf(pin);
+      if (state === PinState.High || state === PinState.Low) return state === PinState.High;
+      const [address, bit] = pin < 8 ? [0x29, pin] : pin < 14 ? [0x23, pin - 8] : [0x26, pin - 14];
+      return (this.cpu.data[address] & (1 << bit)) !== 0;
+    },
+    set: (pin, high) => this.setExternalPinInput(pin, high),
+    volts: (pin, volts) => {
+      if (pin >= 14) this.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
+    },
+    memory: () => this.cpu.data,
+    timeMs: () => this.cpu.cycles / CYCLES_PER_MS,
+    pin: (sketchPin) => sketchPin,
+    note: (text) => this.noteCallback?.(text),
+  };
+  private readonly devices = new BenchDevices(this.io);
+  private readonly host = new HostBridge(this.io, this.devices);
 
   constructor() {
     this.cpu = new CPU(this.flashWords);
@@ -199,11 +227,15 @@ export class AvrSimulationRunner {
     this.analogVolts.forEach((volts, channel) => (this.adc.channelValues[channel] = volts));
     this.usart = new AVRUSART(this.cpu, usart0Config, ATMEGA328P_FREQ_HZ);
 
+    this.host.reset();
+    this.connectHost();
+
     this.portB.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) {
         this.trackPin(`D${8 + bit}`, this.portB.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      if (this.devices.active) this.devices.onPins();
     });
 
     this.portD.addListener(() => {
@@ -211,10 +243,12 @@ export class AvrSimulationRunner {
         this.trackPin(`D${bit}`, this.portD.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      if (this.devices.active) this.devices.onPins();
     });
     this.portC.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) this.trackPin(`A${bit}`, this.portC.pinState(bit) === PinState.High);
       this.watchSonars();
+      if (this.devices.active) this.devices.onPins();
     });
     for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
 
@@ -233,6 +267,70 @@ export class AvrSimulationRunner {
     for (const key of this.traces.keys()) this.traces.set(key, new EdgeRing());
     this.servoAngleD9 = null;
     this.cpu.data[DATA_GPIOR0] = this.distanceCm;
+    this.devices.onPins();
+  }
+
+  /** As chamadas das bibliotecas e o barramento I²C chegam às peças da bancada. */
+  private connectHost(): void {
+    const { cpu, host, devices } = this;
+    cpu.writeHooks[HOST.op] = (op) => {
+      host.call(op);
+      return true;
+    };
+    cpu.writeHooks[HOST.char] = (code) => {
+      host.char(code);
+      return true;
+    };
+    cpu.writeHooks[HOST.out] = () => {
+      host.flush();
+    };
+    const twi = new AVRTWI(cpu, twiConfig, ATMEGA328P_FREQ_HZ);
+    let chip: ReturnType<BenchDevices['i2c']> = null;
+    let sent: number[] = [];
+    const close = () => {
+      if (sent.length > 0) chip?.write(sent);
+      sent = [];
+    };
+    twi.eventHandler = {
+      start: () => {
+        close();
+        twi.completeStart();
+      },
+      stop: () => {
+        close();
+        twi.completeStop();
+      },
+      connectToSlave: (address) => {
+        chip = devices.i2c(address);
+        twi.completeConnect(chip !== null);
+      },
+      writeByte: (value) => {
+        sent.push(value);
+        twi.completeWrite(chip !== null);
+      },
+      readByte: () => twi.completeRead(chip?.read() ?? 0xff),
+    };
+  }
+
+  /** Troca as peças da bancada que conversam por protocolo. */
+  setDevices(list: BenchDevice[]): void {
+    this.devices.set(list);
+  }
+
+  /** Tensão em cada entrada dessas peças: `id/PINO` → volts. */
+  setDeviceVolts(volts: Record<string, number>): void {
+    this.devices.inputs = volts;
+    if (this.devices.active) this.devices.onPins();
+  }
+
+  /** O que essas peças mostram e põem nos fios. */
+  get deviceState(): { views: ReadonlyMap<string, DeviceView>; outputs: Readonly<Record<string, number>>; servos: Readonly<Record<string, number>> } {
+    return this.devices;
+  }
+
+  /** Recados das peças: fio que falta, mensagem que chegou ao celular. */
+  onNote(cb: (text: string) => void): void {
+    this.noteCallback = cb;
   }
 
   private trackPin(key: string, high: boolean): void {
@@ -299,13 +397,18 @@ export class AvrSimulationRunner {
     return this.analogVolts[channel] ?? 0;
   }
 
-  private readPin(pin: number): boolean {
+  private stateOf(pin: number): PinState {
     const [port, bit] = pin < 8 ? [this.portD, pin] : pin < 14 ? [this.portB, pin - 8] : [this.portC, pin - 14];
-    return port.pinState(bit) === PinState.High;
+    return port.pinState(bit);
+  }
+
+  private readPin(pin: number): boolean {
+    return this.stateOf(pin) === PinState.High;
   }
 
   /** Manda texto para a placa, no ritmo da Serial. O que ela não ler a tempo espera na fila. */
   sendSerial(text: string): void {
+    this.host.typed(text);
     for (const c of text.slice(0, SERIAL_QUEUE - this.serialQueue.length)) this.serialQueue.push(c.charCodeAt(0) & 0xff);
   }
 
