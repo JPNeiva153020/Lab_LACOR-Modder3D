@@ -1,4 +1,6 @@
 import type { CircuitPartInstance } from '@lacor/schema';
+import { LEADED_FAMILIES } from './families.js';
+import { FAMILY_BEHAVIOR } from './familyBehavior.js';
 
 type Attrs = CircuitPartInstance['attrs'];
 
@@ -130,13 +132,27 @@ export const PART_BEHAVIOR: Record<string, PartBehavior> = {
   'display.7seg': { lamps: { A: 'A', B: 'B', C: 'C', D: 'D', E: 'E', F: 'F', G: 'G', DP: 'DP' }, common: ['COM', 'COM2'] },
   'indicator.buzzer.passive': { sound: 'S' },
   'indicator.buzzer.piezo': { sound: 'POS' },
+  'passive.capacitor.electrolytic': { controls: [{ key: 'capacitanceUf', label: 'Capacitância', min: 1, max: 2200, unit: ' µF' }] },
+  'passive.capacitor.ceramic': { controls: [{ key: 'capacitanceNf', label: 'Capacitância', min: 1, max: 1000, unit: ' nF' }] },
+  ...FAMILY_BEHAVIOR,
 };
 
 /** Pontes H em que duas entradas movem um motor: entradas e saídas de cada canal. */
-export const MOTOR_DRIVERS: Record<string, { supply: string; channels: Array<{ inputs: [string, string]; outputs: [string, string] }> }> = {
+export interface MotorChannelSpec {
+  inputs: [string, string];
+  outputs: [string, string];
+  /** Pino que libera o canal e aceita PWM. */
+  enable?: string;
+  /** A primeira entrada é a força (PWM) e a segunda é o sentido. */
+  pwmDir?: boolean;
+}
+export const MOTOR_DRIVERS: Record<string, { supply: string; channels: MotorChannelSpec[] }> = {
   'driver.l298n': { supply: 'V12', channels: [{ inputs: ['IN1', 'IN2'], outputs: ['OUT1', 'OUT2'] }, { inputs: ['IN3', 'IN4'], outputs: ['OUT3', 'OUT4'] }] },
   'driver.l9110s': { supply: 'VCC', channels: [{ inputs: ['A-1A', 'A-1B'], outputs: ['OUTA1', 'OUTA2'] }, { inputs: ['B-1A', 'B-1B'], outputs: ['OUTB1', 'OUTB2'] }] },
   'driver.drv8833': { supply: 'VCC', channels: [{ inputs: ['IN1', 'IN2'], outputs: ['OUT1', 'OUT2'] }, { inputs: ['IN3', 'IN4'], outputs: ['OUT3', 'OUT4'] }] },
+  'driver.l293d': { supply: 'VS', channels: [{ inputs: ['IN1', 'IN2'], outputs: ['OUT1', 'OUT2'], enable: 'EN1' }, { inputs: ['IN3', 'IN4'], outputs: ['OUT3', 'OUT4'], enable: 'EN2' }] },
+  'driver.drv8871': { supply: 'VM', channels: [{ inputs: ['IN1', 'IN2'], outputs: ['OUT1', 'OUT2'] }] },
+  'driver.pwmdir': { supply: 'VM', channels: [{ inputs: ['PWM', 'DIR'], outputs: ['OUT1', 'OUT2'], pwmDir: true }] },
 };
 
 /** Placas em que o simulador roda o código do aluno. */
@@ -157,4 +173,5 @@ export const LEADED_PARTS = new Set([
   'passive.diode',
   'passive.transistor.bc547',
   'passive.transistor.tip120',
+  ...LEADED_FAMILIES,
 ]);

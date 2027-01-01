@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Plus, Search, X } from 'lucide-react';
 import { CATALOG_BY_ID, CATALOG_COMPONENTS } from '@lacor/catalog';
 import type { ThumbCircuit } from '../scene/thumbnails.js';
+import type { MasterItem } from '../parts/masterList.js';
 import { mergeParts, usePartsStore } from '../parts/usePartsStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { Thumb } from './Thumb.js';
 
 /** A peça sozinha, como ela aparece na bancada. */
-const partCircuit = (componentId: string): ThumbCircuit => ({
+export const partCircuit = (componentId: string, attrs?: Record<string, string>): ThumbCircuit => ({
   parts: [
     {
       instanceId: 'thumb',
@@ -16,7 +17,7 @@ const partCircuit = (componentId: string): ThumbCircuit => ({
       label: '',
       positionMm: [0, 0],
       rotationDeg: 0,
-      attrs: { ...CATALOG_BY_ID[componentId]?.defaultAttrs },
+      attrs: { ...CATALOG_BY_ID[componentId]?.defaultAttrs, ...attrs },
     },
   ],
   wires: [],
@@ -51,11 +52,27 @@ export function CatalogSidebar() {
   const projectParts = usePartsStore((s) => s.projectParts);
   const setPartsOpen = useUiStore((s) => s.setPartsOpen);
   const all = useMemo(
-    () => [...mergeParts(library, projectParts), ...CATALOG_COMPONENTS],
+    () => [...mergeParts(library, projectParts), ...CATALOG_COMPONENTS.filter((c) => !c.id.startsWith('mech.'))],
     [library, projectParts],
   );
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const setInventory = useUiStore((s) => s.setInventory);
+  const [models, setModels] = useState<MasterItem[]>([]);
+
+  // A lista de modelos só é baixada quando alguém procura
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      setModels([]);
+      return;
+    }
+    let alive = true;
+    const wait = setTimeout(() => void import('../parts/masterList.js').then((m) => alive && setModels(m.searchModels(query).filter((i) => i.works === 'sim' || i.works === 'wiring'))), 150);
+    return () => {
+      alive = false;
+      clearTimeout(wait);
+    };
+  }, [query]);
 
   const filtered = useMemo(() => {
     const words = plain(query).split(/\s+/).filter(Boolean);
@@ -121,8 +138,8 @@ export function CatalogSidebar() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-        {filtered.length === 0 ? (
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-1.5">
+        {filtered.length === 0 && models.length === 0 ? (
           <div className="text-[12px] text-ink-3 text-center py-6 px-2">
             Nenhuma peça encontrada para &quot;{query}&quot;.
           </div>
@@ -170,8 +187,41 @@ export function CatalogSidebar() {
             </button>
           ))
         )}
+        {models.length > 0 && (
+          <div className="pt-2">
+            <h3 className="px-1 pb-1 text-[12px] font-medium text-ink-2">Modelos do inventário</h3>
+            {models.slice(0, 12).map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                data-testid="model-row"
+                onClick={() => addPart(m.componentId!, { model: m.name, ...m.attrs })}
+                className="w-full text-left px-2 py-1.5 rounded hover:bg-raised flex items-center gap-2"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] text-ink truncate">{m.name}</span>
+                  <span className="block text-[11px] text-ink-2 truncate">{m.note}</span>
+                </span>
+                <Plus className="w-3.5 h-3.5 text-ink-3 shrink-0" />
+              </button>
+            ))}
+            {models.length > 12 && (
+              <button type="button" onClick={() => setInventory({ query })} className="w-full h-8 text-[12px] text-accent-ink hover:bg-raised rounded">
+                Ver os {models.length}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="p-2 border-t border-line">
+        <button
+          type="button"
+          data-testid="open-inventory"
+          onClick={() => setInventory({})}
+          className="w-full h-9 rounded text-[13px] font-medium text-ink bg-raised hover:bg-raised/70"
+        >
+          Inventário completo
+        </button>
         <button
           type="button"
           data-testid="open-parts"

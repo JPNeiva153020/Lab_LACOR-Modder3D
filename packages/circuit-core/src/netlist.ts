@@ -153,7 +153,7 @@ export function buildNetlist(
 
     const wireIds = rootToWires.get(root) ?? [];
     // Skip isolated single breadboard pins with no wires to keep netlist compact
-    if (wireIds.length === 0 && entries.every((e) => e.manifest.category === 'base')) {
+    if (wireIds.length === 0 && entries.every((e) => e.manifest.category === 'base' && !LEADED_PARTS.has(e.part.componentId))) {
       continue;
     }
 

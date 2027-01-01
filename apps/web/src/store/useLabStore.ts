@@ -11,10 +11,10 @@ import {
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS, pythonToArduino } from '@lacor/sim-kernel';
-import { feedBenchInputs } from '../sim/benchInputs.js';
+import { feedBenchInputs, feedChips } from '../sim/benchInputs.js';
 import { programOf } from '../sim/program.js';
 import { serialHistory } from '../sim/signals.js';
-import { simController, type DebugStop } from '../sim/simController.js';
+import { simController, simLiveState, type DebugStop } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 
@@ -161,7 +161,8 @@ interface LabState {
   toggleLeft: () => void;
   toggleRight: () => void;
 
-  addPart: (componentId: string) => void;
+  /** `attrs` traz o modelo escolhido no inventário, que dá nome à peça. */
+  addPart: (componentId: string, attrs?: CircuitPartInstance['attrs']) => void;
   /** Põe várias peças e fios de uma vez, em um só passo de desfazer. */
   duplicateSelectedPart: () => void;
   movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
@@ -312,11 +313,16 @@ export const useLabStore = create<LabState>((set, get) => {
     });
   });
 
+  simController.setFeeder(() => feedChips(simController, get().project.circuit.parts, get().ercReport.netlist, simLiveState));
+
   let lineOf = (line: number) => line;
 
   /** Grava o código na placa, sem ligar. */
   const flash = (): boolean => {
-    const program = programOf({ ...get().firmwareByPartId[get().activeMcuPartId ?? ''], code: get().firmwareCode });
+    // Circuito só com bateria e chips (555, portas, relé): não há programa para compilar
+    const { parts } = get().project.circuit;
+    const noBoard = !parts.some((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu') && parts.some((p) => p.componentId.startsWith('power.'));
+    const program = noBoard ? programOf({ code: 'void setup() {}\nvoid loop() {}' }) : programOf({ ...get().firmwareByPartId[get().activeMcuPartId ?? ''], code: get().firmwareCode });
     const res = program.ok ? simController.compileAndLoadSource(program.code) : program;
     if (!res.ok) {
       set({
@@ -501,7 +507,7 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    addPart: (componentId) => {
+    addPart: (componentId, attrs) => {
       const manifest = CATALOG_BY_ID[componentId];
       if (!manifest) return;
       get().pushHistorySnapshot();
@@ -511,10 +517,10 @@ export const useLabStore = create<LabState>((set, get) => {
       const newPart: CircuitPartInstance = {
         instanceId,
         componentId,
-        label: `${manifest.shortName} #${count}`,
+        label: `${String(attrs?.model ?? manifest.shortName).slice(0, 48)} #${count}`,
         positionMm: findFreeSpot(project.circuit.parts, componentId, [0, 55]),
         rotationDeg: 0,
-        attrs: { ...manifest.defaultAttrs },
+        attrs: { ...manifest.defaultAttrs, ...attrs },
       };
       const parts = [...project.circuit.parts, newPart];
       const next: ProjectDocument = {

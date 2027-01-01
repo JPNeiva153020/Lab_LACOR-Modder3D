@@ -55,7 +55,7 @@ interface AssemblyState {
   removeSelected: () => void;
   duplicateSelected: () => void;
 
-  addCatalogPart: (componentId: string) => void;
+  addCatalogPart: (componentId: string, name?: string) => void;
   addWheelPart: (kind: 'wheel.slick' | 'wheel.offroad' | 'wheel.mecanum') => void;
   addPropellerPart: (direction: 'CW' | 'CCW') => void;
   addActiveCadChassis: (cadResult: CadEvalResult, docName: string, colorHex: string) => void;
@@ -158,14 +158,14 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
       return { doc, analysis: analyzeRobotAssembly(doc), selectedPartId: null, extraIds: [] };
     }),
 
-  addCatalogPart: (componentId) => {
+  addCatalogPart: (componentId, name) => {
     const manifest = CATALOG_BY_ID[componentId];
     if (!manifest) return;
     const id = `asm_${manifest.shortName.toLowerCase().replace(/[^a-z0-9]/g, '')}_${Date.now().toString(36).slice(-4)}`;
     const d = manifest.physical.dimensionsMm;
     const node: AssemblyPartNode = {
       id,
-      name: manifest.shortName,
+      name: name ?? manifest.shortName,
       sourceKind: 'catalog',
       refId: manifest.id,
       positionMm: [0, 26, 0],

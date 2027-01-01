@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeStatic } from '../scene/mergeStatic.js';
 import { createFrameLoop } from '../scene/frameLoop.js';
+import { SmoothRun, TICK, ease, mixTelemetry } from '../scene/motion.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import {
   Activity,
@@ -83,6 +84,7 @@ import { trackKeyOf } from '../sim/lapHistory.js';
 import { LapPanel } from './LapPanel.js';
 import { VisionPanel } from './VisionPanel.js';
 import { PinScope, SerialPlot } from './SignalPlots.js';
+import { Live, createFeed, useFeed } from './Live.js';
 import { MissionPanel } from './MissionPanel.js';
 import { TrackEditor } from './TrackEditor.js';
 import { ObrScoreSheet } from './ObrScoreSheet.js';
@@ -119,12 +121,12 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
   const [running, setRunning] = useState(true);
   const [cameraMode, setCameraMode] = useState<ArenaCameraMode>('follow');
   const [ready, setReady] = useState(false);
-  const [telemetry, setTelemetry] = useState<ArenaTelemetry>(() =>
-    new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry(),
-  );
+  // O painel de números não redesenha a tela toda: isso roubava o tempo do robô na pista
+  const [feed] = useState(() => createFeed<ArenaTelemetry>(new ArenaPhysicsEngine(DEFAULT_ARENA_CONFIG).getTelemetry()));
+  const setTelemetry = feed.set;
   const [signals, setSignals] = useState<'serial' | 'pins' | null>(null);
   const [score, setScore] = useState({ won: 0, lost: 0 });
-  const { sumoResult } = telemetry;
+  const sumoResult = useFeed(feed, (t) => t.sumoResult);
   useEffect(() => {
     if (sumoResult) setScore((s) => ({ ...s, [sumoResult]: s[sumoResult] + 1 }));
   }, [sumoResult]);
@@ -409,9 +411,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
       if (controlMode === 'firmware' && scenario === 'line_follower' && simLiveState.running) recordProgress(t);
     };
 
-    const renderFrame = (now: number, dt: number) => {
-      const dtSec = Math.max(0.008, dt);
+    const run = new SmoothRun(engine.getTelemetry(), mixTelemetry);
+    const renderFrame = (now: number, dtSec: number) => {
       let snap = engine.getTelemetry();
+      // Largada, marcador ou outra pista: começa dali, sem deslizar até lá
+      if (run.latest !== snap) run.sync(snap);
       if (runningRef.current) {
         const keys = keysRef.current;
         const forward =
@@ -422,8 +426,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
         const strafe = (keys.has('e') ? 1 : 0) - (keys.has('q') ? 1 : 0);
         const fireBall = keys.has(' ');
-        snap = engine.step(dtSec, { forward, turn, strafe, fireBall }, firmwareStep);
-        logTrack(snap);
+        snap = run.advance(dtSec, () => {
+          const next = engine.step(TICK, { forward, turn, strafe, fireBall }, firmwareStep);
+          logTrack(next);
+          return next;
+        });
         syncVisualsFromTelemetry(snap, dtSec);
       }
 
@@ -442,8 +449,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               : configRef.current.scenario === 'ftc_modular'
                 ? new THREE.Vector3(rx + 560, ry + 480, rz + 720)
                 : new THREE.Vector3(rx + 360, ry + 320, rz + 380);
-        controls.target.lerp(desiredTarget, 0.12);
-        camera.position.lerp(desiredCam, 0.08);
+        controls.target.lerp(desiredTarget, ease(0.12, dtSec));
+        camera.position.lerp(desiredCam, ease(0.08, dtSec));
       } else if (camMode === 'top') {
         const rx = snap.posMm[0];
         const rz = snap.posMm[2];
@@ -453,11 +460,11 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           // Pista por ladrilhos: do alto, a mesa inteira
           const half = Math.tan((camera.fov * Math.PI) / 360);
           const height = (1.12 * Math.max(board.board.depth, board.board.width / camera.aspect)) / 2 / half;
-          controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.14);
-          camera.position.lerp(new THREE.Vector3(0, height, 40), 0.1);
+          controls.target.lerp(new THREE.Vector3(0, 0, 0), ease(0.14, dtSec));
+          camera.position.lerp(new THREE.Vector3(0, height, 40), ease(0.1, dtSec));
         } else {
-          controls.target.lerp(new THREE.Vector3(rx, 0, rz), 0.14);
-          camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), 0.1);
+          controls.target.lerp(new THREE.Vector3(rx, 0, rz), ease(0.14, dtSec));
+          camera.position.lerp(new THREE.Vector3(rx, 760, rz + 40), ease(0.1, dtSec));
         }
       }
 
@@ -468,8 +475,8 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
       if (runningRef.current && now - lastUiPush >= 70) {
         lastUiPush = now;
-        setTelemetry(snap);
-        noteProgress(snap);
+        setTelemetry(run.latest);
+        noteProgress(run.latest);
       }
 
       return runningRef.current;
@@ -596,7 +603,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           await useCadStore.getState().triggerEvaluate();
         }
       },
-      getTelemetry: () => engineRef.current?.getTelemetry() ?? telemetry,
+      getTelemetry: () => engineRef.current?.getTelemetry() ?? feed.get(),
       getPerfStats: () => ({
         geometries: renderer.info.memory.geometries,
         textures: renderer.info.memory.textures,
@@ -747,7 +754,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
   const updatePartAttr = useLabStore((s) => s.updatePartAttr);
   const { camera } = wiring;
-  const camPose = { xMm: telemetry.posMm[0], zMm: telemetry.posMm[2], yawRad: (telemetry.yawDeg * Math.PI) / 180 };
+  const camPose = ({ posMm, yawDeg }: ArenaTelemetry) => ({ xMm: posMm[0], zMm: posMm[2], yawRad: (yawDeg * Math.PI) / 180 });
   const wired = followsWiring(wiring, config.scenario);
   const duel = config.scenario === 'sumo_push' && (config.sumoRival ?? 'box') !== 'box';
   const codeDrivesWheels = config.controlMode === 'firmware' && wired && wiring.motors !== null;
@@ -966,7 +973,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                   {compileError}
                 </p>
               )}
-              {wired && config.scenario !== 'torque_ramp' ? (
+              <Live feed={feed}>{(telemetry) => wired && config.scenario !== 'torque_ramp' ? (
                 <>
                   {config.scenario === 'sumo_push' && (
                     <p className="text-ink-2 leading-snug">
@@ -995,7 +1002,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 <p className="text-ink-2 leading-snug">
                   D5 anda para a frente, D6 para trás e D7 vira. Obstáculo a {telemetry.frontObstacleDistCm} cm.
                 </p>
-              )}
+              )}</Live>
             </div>
           )}
 
@@ -1504,6 +1511,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
         {config.scenario === 'line_follower' && config.controlMode !== 'firmware' && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-panel/92 backdrop-blur border border-line rounded-md px-3 py-1.5 flex items-center gap-3">
             <span className="font-mono-tech text-[11px] text-ink-2">BARRA 8× IR</span>
+            <Live feed={feed}>{(telemetry) => (<>
             <div className="flex items-center gap-1.5">
               {telemetry.irBinary.map((on, idx) => (
                 <div
@@ -1521,6 +1529,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
               ERR: {telemetry.lineError >= 0 ? '+' : ''}
               {telemetry.lineError.toFixed(2)}
             </span>
+            </>)}</Live>
           </div>
         )}
 
@@ -1529,7 +1538,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           data-testid="arena-status-pill"
           className="absolute bottom-14 left-3 bg-panel/90 backdrop-blur border border-line rounded px-2.5 py-1 font-mono-tech text-[11px] text-ink"
         >
-          {telemetry.statusMessage}
+          <Live feed={feed}>{(telemetry) => telemetry.statusMessage}</Live>
         </div>
       </div>
 
@@ -1543,7 +1552,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             Telemetria Física 60 Hz
           </span>
           <span className="font-mono-tech text-[11px] text-ink-3">
-            {telemetry.simTimeSec.toFixed(1)}s
+            <Live feed={feed}>{(telemetry) => `${telemetry.simTimeSec.toFixed(1)}s`}</Live>
           </span>
         </div>
 
@@ -1551,13 +1560,14 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
 
         {active && camera && config.scenario === 'line_follower' && config.controlMode === 'firmware' && (
           <div data-testid="arena-camera" className="rounded border border-line bg-input">
+            <Live feed={feed}>{(telemetry) => (
             <VisionPanel
               camera={camera.view}
               track={lineTrackOf(config)}
-              pose={camPose}
+              pose={camPose(telemetry)}
               objects={telemetry.objects}
               reading={
-                camera.missing ?? `Serial: ${describeView(lineTrackOf(config), { pose: camPose, objects: telemetry.objects }, camera.view)}`
+                camera.missing ?? `Serial: ${describeView(lineTrackOf(config), { pose: camPose(telemetry), objects: telemetry.objects }, camera.view)}`
               }
               onChange={(next) => {
                 for (const key of ['heightMm', 'tiltDeg', 'fovDeg', 'threshold'] as const) {
@@ -1565,6 +1575,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
                 }
               }}
             />
+            )}</Live>
           </div>
         )}
 
@@ -1589,6 +1600,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
           </div>
         )}
 
+        <Live feed={feed}>{(telemetry) => (<>
         {/* Speed & Mass */}
         <div className="grid grid-cols-2 gap-1.5 font-mono-tech">
           <div className="bg-input border border-line rounded p-2">
@@ -1807,6 +1819,7 @@ export function ArenaStudio({ active }: ArenaStudioProps) {
             </>
           )}
         </div>
+        </>)}</Live>
       </aside>
       </div>
     </div>

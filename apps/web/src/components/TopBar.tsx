@@ -14,7 +14,6 @@ import {
   Flag,
   Home,
   Maximize2,
-  MessageCircleQuestionMark,
   MousePointer2,
   Palette,
   PanelLeft,
@@ -34,7 +33,9 @@ import { useProjectStore, type SaveStatus } from '../project/useProjectStore.js'
 import { goBack, goStart, useTrail } from '../project/trail.js';
 import { redoStudio, undoStudio, useStudioHistory } from '../project/studioRegistry.js';
 import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
+import { usePrefs } from '../store/prefs.js';
 import { useUiStore } from '../store/useUiStore.js';
+import { AgentIcon } from './AgentIcon.js';
 
 const TABS: { id: WorkspaceTab; label: string; hint: string; icon: LucideIcon }[] = [
   { id: 'electronics', label: 'Eletrônica', hint: 'Ligar as peças, programar e simular', icon: CircuitBoard },
@@ -167,9 +168,13 @@ function ElectronicsTools() {
   );
 }
 
+/** Sozinho, para o relógio não redesenhar a barra toda a cada leitura. */
+function SimClock() {
+  return <span className="font-mono-tech text-ink-2">{useLabStore((s) => (s.simTimeMs / 1000).toFixed(1))}s</span>;
+}
+
 function SimulationControls() {
   const simRunning = useLabStore((s) => s.simRunning);
-  const simTimeMs = useLabStore((s) => s.simTimeMs);
   const drawerOpen = useLabStore((s) => s.drawerOpen);
   const rightOpen = useLabStore((s) => s.rightOpen);
   const { critical, warning } = useLabStore((s) => s.ercReport.summary);
@@ -226,7 +231,7 @@ function SimulationControls() {
           <>
             <Square className="w-3.5 h-3.5 fill-current" />
             Parar
-            <span className="font-mono-tech text-ink-2">{(simTimeMs / 1000).toFixed(1)}s</span>
+            <SimClock />
           </>
         ) : (
           <>
@@ -252,6 +257,7 @@ export function TopBar() {
   const exportCurrent = useProjectStore((s) => s.exportCurrent);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const assistant = usePrefs((s) => s.assistant);
   const manualOpen = useUiStore((s) => s.manualOpen);
   const hasManual = tab === 'lego' || tab === 'electronics';
   const toggleManual = () => useUiStore.getState().setManualOpen(!manualOpen);
@@ -302,7 +308,6 @@ export function TopBar() {
             {label}
           </button>
         ))}
-        <span aria-hidden="true" className="max-[640px]:hidden w-px h-5 mx-1 shrink-0 bg-line" />
         {hasManual && (
           <button
             type="button"
@@ -316,17 +321,6 @@ export function TopBar() {
             Manual
           </button>
         )}
-        <button
-          type="button"
-          data-testid="btn-ai"
-          aria-pressed={aiOpen}
-          title="Assistentes que orientam na montagem, na programação e na equipe"
-          onClick={toggleAi}
-          className={`${HELP} ${aiOpen ? 'border-accent text-ink' : 'border-transparent text-ink-2 hover:text-ink'}`}
-        >
-          <MessageCircleQuestionMark className="w-4 h-4" />
-          Assistentes
-        </button>
       </nav>
 
       <div className="flex-auto max-[640px]:flex-none flex items-center justify-center min-h-11">
@@ -363,10 +357,12 @@ export function TopBar() {
               <BookOpenCheck className="w-4 h-4" />
             </IconButton>
           )}
-          <IconButton label="Assistentes" data-testid="btn-ai-small" active={aiOpen} aria-pressed={aiOpen} onClick={toggleAi}>
-            <MessageCircleQuestionMark className="w-4 h-4" />
-          </IconButton>
         </span>
+        {assistant && (
+          <IconButton label="Assistentes: tirar dúvidas" data-testid="btn-ai" active={aiOpen} aria-pressed={aiOpen} onClick={toggleAi}>
+            <AgentIcon className="w-[18px] h-[18px]" />
+          </IconButton>
+        )}
         <IconButton label="Aparência" wide data-testid="btn-appearance" onClick={() => setAppearanceOpen(true)}>
           <Palette className="w-4 h-4" />
         </IconButton>

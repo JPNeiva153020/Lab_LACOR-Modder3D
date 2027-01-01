@@ -22,14 +22,16 @@ describe('espaço livre na bancada', () => {
     for (const c of [...CATALOG_COMPONENTS, ...CATALOG_COMPONENTS]) {
       parts.push(place(c.id, findFreeSpot(parts, c.id, [0, 55]), `p${parts.length}`));
     }
+    const overlaps: string[] = [];
     for (let i = 0; i < parts.length; i++) {
       for (let j = i + 1; j < parts.length; j++) {
         const a = CATALOG_BY_ID[parts[i].componentId].physical.dimensionsMm;
         const b = CATALOG_BY_ID[parts[j].componentId].physical.dimensionsMm;
         const dx = Math.abs(parts[i].positionMm[0] - parts[j].positionMm[0]);
         const dz = Math.abs(parts[i].positionMm[1] - parts[j].positionMm[1]);
-        expect(dx >= (a.width + b.width) / 2 || dz >= (a.depth + b.depth) / 2).toBe(true);
+        if (dx < (a.width + b.width) / 2 && dz < (a.depth + b.depth) / 2) overlaps.push(`${parts[i].componentId} × ${parts[j].componentId}`);
       }
     }
-  });
+    expect(overlaps).toEqual([]);
+  }, 30_000);
 });

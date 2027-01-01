@@ -33,7 +33,7 @@ export function circuitManual(parts: CircuitPartInstance[], wires: Wire[], issue
   const steps: ManualStep[] = [];
 
   const twins = (p: CircuitPartInstance) => known.filter((o) => o.componentId === p.componentId).length > 1;
-  const nameOf = (p: CircuitPartInstance) => (twins(p) ? p.label : CATALOG_BY_ID[p.componentId].shortName);
+  const nameOf = (p: CircuitPartInstance) => (twins(p) ? p.label : String(p.attrs.model ?? CATALOG_BY_ID[p.componentId].shortName));
   for (const role of [...Object.values(ROLE), POWER]) {
     const mine = known.filter((p) => roleOf(p) === role);
     groups(mine, 3).forEach((some, i) => {
@@ -41,7 +41,7 @@ export function circuitManual(parts: CircuitPartInstance[], wires: Wire[], issue
         title: i === 0 ? role.title : `${role.title}, continuação`,
         text: `Ponha na mesa, no lugar do desenho: ${some.map(nameOf).join(', ')}.`,
         say: role.say,
-        rows: total(some.map((p): PieceRow => ({ key: p.componentId, name: CATALOG_BY_ID[p.componentId].name, count: 1, source: 'buy', sample: `part:${p.instanceId}` }))),
+        rows: total(some.map((p): PieceRow => ({ key: `${p.componentId}${p.attrs.model ?? ''}`, name: String(p.attrs.model ?? CATALOG_BY_ID[p.componentId].name), count: 1, source: 'buy', sample: `part:${p.instanceId}` }))),
         links: [],
         show: some.map((p) => `part:${p.instanceId}`),
       });

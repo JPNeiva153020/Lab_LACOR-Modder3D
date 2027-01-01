@@ -36,7 +36,8 @@ export interface ErcReport {
 }
 
 const RANGE_CHECKED = new Set(MORE_PARTS.map((p) => p.id));
-const MOTORS = new Set(['actuator.motor.tt', 'actuator.motor.fa130', 'actuator.pump.mini']);
+/** Motores e bobinas de dois fios. */
+const MOTORS = new Set(Object.values(CATALOG_BY_ID).filter((c) => c.pins.some((p) => p.id === 'M_POS')).map((c) => c.id));
 
 function getNetForPin(
   netlist: NetlistResult,

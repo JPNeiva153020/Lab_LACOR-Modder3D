@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, CircuitBoard, Code2, ExternalLink, Flag, LifeBuoy, Lightbulb, Trash2, Users, Wrench, X, type LucideIcon } from 'lucide-react';
-import { ART } from '../art/index.js';
+import { usePrefs } from '../store/prefs.js';
+import { AgentIcon } from './AgentIcon.js';
 import { AGENTS, agentOf } from '../guide/agents.js';
 import { suggest } from '../guide/answer.js';
 import type { AgentId, Topic } from '../guide/types.js';
@@ -71,6 +72,7 @@ function Tips({ turn }: { turn: Extract<GuideTurn, { from: 'tips' }> }) {
 export function GuidePanel() {
   const { agent, turns, asked } = useGuideStore();
   const { choose, ask, write, clear, follow } = useGuideStore.getState();
+  const assistant = usePrefs((s) => s.assistant);
   const context = useGuideContext(350);
   const [text, setText] = useState('');
   const [outside, setOutside] = useState<string | null>(null);
@@ -128,7 +130,9 @@ export function GuidePanel() {
 
           <div ref={list} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4 select-text">
             <div className="flex items-end gap-2">
-              <img src={ART.robo} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
+              <span className="w-9 h-9 rounded-full bg-accent/15 text-accent-ink grid place-items-center shrink-0">
+                <AgentIcon className="w-5 h-5" />
+              </span>
               <p data-testid="guide-hello" className="rounded-lg rounded-bl-none bg-raised px-3 py-2 leading-relaxed">
                 {me.hello(context)}
               </p>
@@ -195,6 +199,10 @@ export function GuidePanel() {
                 Levar para outra IA <ExternalLink className="w-3 h-3" />
               </button>
             </div>
+            <label className="flex items-center gap-2 min-h-7 px-1 text-[11.5px] text-ink-2 cursor-pointer hover:text-ink">
+              <input type="checkbox" data-testid="guide-keep" checked={assistant} onChange={(e) => usePrefs.getState().set({ assistant: e.target.checked })} />
+              {assistant ? 'Deixar o ícone na barra de cima' : 'Ícone retirado. Para me chamar: Ctrl+K e “Assistentes”'}
+            </label>
           </form>
         </>
       )}
