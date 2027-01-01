@@ -33,30 +33,35 @@ export function findFreeSpot(
     const [w, d] = halfFootprint(p.componentId, p.rotationDeg);
     return { x: p.positionMm[0], z: p.positionMm[1], w, d };
   });
-  const clear = (t: (typeof taken)[number], x: number, z: number) =>
-    Math.abs(x - t.x) >= hw + t.w + CLEARANCE_MM || Math.abs(z - t.z) >= hd + t.d + CLEARANCE_MM;
   // Quem tapou o ponto anterior quase sempre tapa o vizinho: perguntar a ele primeiro poupa a lista toda
-  let blocker: (typeof taken)[number] | undefined;
-  const isFree = (x: number, z: number) => {
-    if (blocker && !clear(blocker, x, z)) return false;
-    blocker = taken.find((t) => !clear(t, x, z));
-    return !blocker;
-  };
+  let last: (typeof taken)[number] | undefined;
+  const hits = (t: (typeof taken)[number], x: number, z: number) =>
+    Math.abs(x - t.x) < hw + t.w + CLEARANCE_MM && Math.abs(z - t.z) < hd + t.d + CLEARANCE_MM;
+  const blockerAt = (x: number, z: number) => (last && hits(last, x, z) ? last : (last = taken.find((t) => hits(t, x, z))));
 
   const origin: [number, number] = [onGrid(near[0]), onGrid(near[1])];
   for (let ring = 0; ring <= MAX_RINGS; ring++) {
     let best: [number, number] | null = null;
     let bestDist = Infinity;
-    for (let i = -ring; i <= ring; i++) {
-      // Só a borda do anel: o miolo já foi visto
-      const hop = Math.abs(i) === ring ? 1 : 2 * ring;
-      for (let j = -ring; j <= ring; j += hop) {
-        const x = origin[0] + i * STEP_MM;
-        const z = origin[1] + j * STEP_MM;
-        const dist = i * i + j * j;
-        if (dist < bestDist && isFree(x, z)) {
-          best = [onGrid(x), onGrid(z)];
-          bestDist = dist;
+    // Os quatro lados do anel. O ponto livre mais perto do meio do lado ganha
+    for (const side of [-1, 1]) {
+      for (const upright of [true, false]) {
+        for (let k = -ring; k <= ring; k++) {
+          const [i, j] = upright ? [side * ring, k] : [k, side * ring];
+          const x = origin[0] + i * STEP_MM;
+          const z = origin[1] + j * STEP_MM;
+          const t = blockerAt(x, z);
+          if (t) {
+            // Salta direto para depois da peça que está no caminho
+            const end = upright ? t.z + hd + t.d - origin[1] : t.x + hw + t.w - origin[0];
+            k = Math.max(k, Math.ceil((end + CLEARANCE_MM) / STEP_MM - 1e-9) - 1);
+            continue;
+          }
+          const dist = i * i + j * j;
+          if (dist < bestDist) {
+            best = [onGrid(x), onGrid(z)];
+            bestDist = dist;
+          }
         }
       }
     }
