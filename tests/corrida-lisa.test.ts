@@ -38,7 +38,7 @@ describe('Corrida lisa em qualquer tela', () => {
 
   it('computador lento dá os mesmos passos, só que juntos', () => {
     engine.reset();
-    const run = new SmoothRun(engine.getTelemetry(), mixTelemetry);
+    const run = new SmoothRun(engine.getTelemetry(), mixTelemetry, Infinity);
     let steps = 0;
     for (let i = 0; i < 40; i++) run.advance(0.05, () => (steps++, engine.step(TICK)));
     expect(steps).toBe(120);

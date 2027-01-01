@@ -4,7 +4,7 @@ import { CATALOG_BY_ID } from '@lacor/catalog';
 const PITCH_MM = 2.54;
 const STEP_MM = PITCH_MM * 2;
 const CLEARANCE_MM = 4;
-const MAX_RINGS = 120;
+const MAX_RINGS = 400;
 
 /** Largura e profundidade reais quando abas ou hélice passam do corpo descrito no catálogo. */
 const OVERHANG_MM: Record<string, { width: number; depth: number }> = {
@@ -33,19 +33,24 @@ export function findFreeSpot(
     const [w, d] = halfFootprint(p.componentId, p.rotationDeg);
     return { x: p.positionMm[0], z: p.positionMm[1], w, d };
   });
-  const isFree = (x: number, z: number) =>
-    taken.every(
-      (t) =>
-        Math.abs(x - t.x) >= hw + t.w + CLEARANCE_MM || Math.abs(z - t.z) >= hd + t.d + CLEARANCE_MM,
-    );
+  const clear = (t: (typeof taken)[number], x: number, z: number) =>
+    Math.abs(x - t.x) >= hw + t.w + CLEARANCE_MM || Math.abs(z - t.z) >= hd + t.d + CLEARANCE_MM;
+  // Quem tapou o ponto anterior quase sempre tapa o vizinho: perguntar a ele primeiro poupa a lista toda
+  let blocker: (typeof taken)[number] | undefined;
+  const isFree = (x: number, z: number) => {
+    if (blocker && !clear(blocker, x, z)) return false;
+    blocker = taken.find((t) => !clear(t, x, z));
+    return !blocker;
+  };
 
   const origin: [number, number] = [onGrid(near[0]), onGrid(near[1])];
   for (let ring = 0; ring <= MAX_RINGS; ring++) {
     let best: [number, number] | null = null;
     let bestDist = Infinity;
     for (let i = -ring; i <= ring; i++) {
-      for (let j = -ring; j <= ring; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
+      // Só a borda do anel: o miolo já foi visto
+      const hop = Math.abs(i) === ring ? 1 : 2 * ring;
+      for (let j = -ring; j <= ring; j += hop) {
         const x = origin[0] + i * STEP_MM;
         const z = origin[1] + j * STEP_MM;
         const dist = i * i + j * j;

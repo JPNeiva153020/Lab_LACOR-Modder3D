@@ -58,6 +58,7 @@ export class SmoothRun<T> {
   constructor(
     first: T,
     private readonly mix: (a: T, b: T, k: number) => T,
+    private readonly budgetMs = BUDGET_MS,
   ) {
     this.from = this.to = first;
   }
@@ -86,7 +87,7 @@ export class SmoothRun<T> {
       this.debt -= TICK;
       this.from = this.to;
       this.to = next;
-      if (performance.now() - began > BUDGET_MS) this.debt %= TICK;
+      if (performance.now() - began > this.budgetMs) this.debt %= TICK;
     }
     return this.mix(this.from, this.to, Math.max(0, this.debt / TICK));
   }

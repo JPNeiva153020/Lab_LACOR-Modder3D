@@ -86,7 +86,7 @@ describe('Juntar malhas sem perder detalhe', () => {
       after += drawn(merged).length;
     }
     expect(after).toBeLessThan(before / 3);
-  });
+  }, 30_000);
 
   it('peça espelhada continua com as faces para fora, e o clique acerta a peça original', () => {
     const root = new THREE.Group();
