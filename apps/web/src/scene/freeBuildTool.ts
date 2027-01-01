@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { SLOT_LIMITS, parsePick, pickId, type Pick } from '../lego/freeBuild.js';
+import { parsePick, pickId, slotLimits, type Pick } from '../lego/freeBuild.js';
 import type { RobotLayout } from '../lego/parts.js';
 import { firstSolidHit, onSceneClick, pickedId } from './directEdit.js';
 import type { LegoRobotVisual } from './legoRobot.js';
@@ -80,7 +80,7 @@ export function createFreeBuildTool({
         outline.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(...(part.size.map((v) => v + 1.5) as [number, number, number])));
         current = { visual, pick, mesh, meshFrom: mesh?.position.clone() ?? new THREE.Vector3() };
         gizmo.setTranslationSnap(stepMm);
-        const free = (k: number) => typeof pick === 'number' || SLOT_LIMITS[pick][k][1] > SLOT_LIMITS[pick][k][0];
+        const free = (k: number) => typeof pick === 'number' || slotLimits(pick)[k][1] > slotLimits(pick)[k][0];
         [gizmo.showX, gizmo.showY, gizmo.showZ] = [free(0), free(1), free(2)];
         gizmo.attach(handle);
       }

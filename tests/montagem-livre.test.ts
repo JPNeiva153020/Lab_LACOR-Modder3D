@@ -73,7 +73,7 @@ describe('peças soltas', () => {
     const parse = (build: unknown) => LegoSectionSchema.safeParse({ ...lego, build });
     expect(parse({ extras: [{ piece: 'beam7', at: [0, 1e9, 0] }] }).success).toBe(false);
     expect(parse({ extras: [{ piece: 'laser', at: [0, 0, 0] }] }).success).toBe(false);
-    expect(parse({ extras: Array(81).fill(weight([0, 0, 0])) }).success).toBe(false);
+    expect(parse({ extras: Array(151).fill(weight([0, 0, 0])) }).success).toBe(false);
     expect(parse({ moves: { hub: [0, 0, Number.NaN] } }).success).toBe(false);
     const wild = parse({ moves: { hub: [400, -400, 400], caster: [400, 400, -400] }, extras: [weight([-400, -400, 400])] });
     expect(wild.success).toBe(true);

@@ -2,7 +2,7 @@ import { CATALOG_COMPONENTS } from '@lacor/catalog';
 import { getTrackLayout } from '@lacor/physics-arena';
 import type { CircuitPartInstance, ErcIssue, LegoSection, Wire } from '@lacor/schema';
 import { DEVICES, HUBS, trackOf } from '../lego/config.js';
-import { layoutRobot } from '../lego/parts.js';
+import { BOARDS, BOARD_MODULES, DEFAULT_BOARD, devicesOf, layoutRobot } from '../lego/parts.js';
 import type { WorkspaceTab } from '../store/useLabStore.js';
 
 export interface LabSnapshot {
@@ -64,6 +64,8 @@ function legoRobot({ lego, legoRun }: LabSnapshot): string {
     `## Robô ${HUBS[lego.hub].name}`,
     'Portas:',
     ...Object.entries(lego.ports).map(([port, device]) => `- ${port}: ${device} (${DEVICES[device]})`),
+    ...(lego.second ? ['Portas da segunda central:', ...Object.entries(lego.second.ports).map(([port, device]) => `- ${port}: ${device} (${DEVICES[device]})`)] : []),
+    devicesOf(lego).includes('board') ? `Placa ${BOARDS[(lego.board ?? DEFAULT_BOARD).model].short} com: ${(lego.board ?? DEFAULT_BOARD).modules.map((m) => BOARD_MODULES[m].name).join('; ')}.` : '',
     `Rodas de ${build.wheel.diameter} mm, ${Math.round(build.trackMm)} mm entre elas. Motores ${build.motor.name}.`,
     `Peso ${Math.round(grams)} g; ${sizeMm.map((v) => Math.round(v)).join(' × ')} mm (largura, altura, comprimento).`,
     ...Object.entries(eyes).map(
@@ -75,6 +77,7 @@ function legoRobot({ lego, legoRun }: LabSnapshot): string {
     `Pista: ${typeof track === 'string' ? track : 'desenhada pela equipe'}${room ? ', com Sala de Resgate (2 vítimas vivas prateadas e 1 morta preta)' : ''}.`,
     'Programa em Python (Pybricks):',
     block('python', cut(lego.code, MAX_CODE)),
+    ...(lego.second ? ['Programa da segunda central. Sua sugestão troca só o da primeira:', block('python', cut(lego.second.code, MAX_CODE))] : []),
     legoRun.output.length ? `Últimas linhas que o programa escreveu:\n${cut(legoRun.output.slice(-30).join('\n'), 3000)}` : '',
     legoRun.error ? `Erro ao rodar: ${legoRun.error}` : '',
   ].join('\n');
@@ -101,6 +104,8 @@ const PYTHON = `Aba EV3 e SPIKE. Programa em um bloco \`\`\`python, com a biblio
 - DriveBase: straight(mm), turn(graus, positivo é direita), drive(mm/s, graus/s), stop, brake, distance, angle, reset, settings
 - ColorSensor: reflection, color, ambient. UltrasonicSensor: distance (mm). ForceSensor e TouchSensor: pressed. Giroscópio do EV3: angle; do SPIKE: hub.imu.heading
 - from lacor.vision import Camera: line() dá -100 a 100 ou None; angle(); blob(Color.GREEN) dá (x, y, área) ou None; ball() dá (x, y, área, Color.GRAY viva ou Color.BLACK morta) ou None; brightness(x, y); threshold(valor)
+- from lacor.board import Board (placa de eletrônica): line() dá 8 valores de 0 preto a 100 branco; position() dá -100 a 100 ou None; left() e right() em mm; tilt() em graus
+- Com duas centrais: hub.ble.broadcast(valor) e hub.ble.observe(canal), que dá None sem aviso
 - wait(ms), StopWatch, print, math e random
 Não existem: classes, try, with, yield, async, raise, input, *args e módulos de fora.
 Mantenha as linhas de import e de ligação das portas do programa atual.

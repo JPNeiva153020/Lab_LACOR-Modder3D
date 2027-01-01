@@ -391,7 +391,7 @@ export function buildWheel(kit: LegoKit, hub: LegoHub, id: WheelId, diameter: nu
 
 /** Esfera de aço de 18 mm no suporte. */
 /** Peças de catálogo, desenhadas pelas medidas. A caixa de cada uma é `size`. */
-function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color: string): THREE.Group {
+export function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color: string): THREE.Group {
   const root = new THREE.Group();
   const [GRAY, DARKER, BLACK, RUBBER] = ['#6b7178', '#4b5158', '#2a2e33', '#1b1d20'];
   const spots = (n: number, r: number, x: number): Vec[] => Array.from({ length: n }, (_, i) => [x, Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r] as const);
@@ -582,6 +582,12 @@ function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color: strin
       for (let z = -d / 2 + 5; z < d / 2 - 28; z += 5) kit.box(root, [1.8, h - 2, 2.4], RUBBER, [3.2, 0, z], 0.5);
       break;
     }
+    case 'blocks':
+      for (const b of shape.blocks) {
+        if ('box' in b) kit.box(root, [...b.box], b.paint, [...b.at], Math.min(0.5, Math.min(...b.box) / 4));
+        else kit.disc(root, b.disc[0], b.disc[1], b.disc[2], b.paint, [...b.at], 0.2);
+      }
+      break;
     case 'basket':
       kit.box(root, [w, 2.4, d], color, [0, -h / 2 + 1.2, 0], 0.6);
       for (const s of [-1, 1]) {

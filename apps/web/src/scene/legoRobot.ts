@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { mergeStatic } from './mergeStatic.js';
 import type { LegoPort, LegoSection } from '@lacor/schema';
-import { CLAW, clawGapMm, layoutRobot, type PlacedPart } from '../lego/parts.js';
-import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildPiece, buildSensor, buildWheel } from './legoParts.js';
+import { CLAW, cameraSpec, clawGapMm, layoutRobot, type PlacedPart } from '../lego/parts.js';
+import { CABLE_COLOR, FRAME_COLOR, LEGO_HEX, LegoKit, buildCaster, buildHub, buildMotor, buildPiece, buildSensor, buildWheel, drawShape } from './legoParts.js';
 import { pickId } from '../lego/freeBuild.js';
 import { can } from './partShapes.js';
 
@@ -15,7 +15,7 @@ export interface LegoRobotVisual {
   /** Gira a roda e o disco do motor dela. */
   spin: (side: -1 | 1, rad: number) => void;
   /** Escreve na tela do hub e acende a luz. */
-  setHub: (screen: string, light: string | null) => void;
+  setHub: (screen: string, light: string | null, second?: boolean) => void;
   /** Quanto o braço desceu, em graus. */
   setArm: (deg: number) => void;
   /** Quanto a garra fechou, em graus. */
@@ -24,7 +24,7 @@ export interface LegoRobotVisual {
 
 /** O robô EV3 ou SPIKE montado, peça por peça. O chão fica em y = -groundMm. Frente para -Z. */
 export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVisual {
-  const { hub, ports, camera } = lego;
+  const { hub, camera } = lego;
   const { parts, beams, build, armPivot, armFixed, armLimitDeg, clawArmMm, cameraAheadMm } = layoutRobot(lego);
   const kit = new LegoKit();
   const root = new THREE.Group();
@@ -53,7 +53,7 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     body.add(mesh);
   }
 
-  const { root: hubMesh, set: setHub } = buildHub(kit, hub);
+  const hubs = [buildHub(kit, hub), ...(lego.second ? [buildHub(kit, hub)] : [])];
   const turning: Record<-1 | 1, THREE.Object3D[]> = { [-1]: [], 1: [] };
   /** Onde o cabo sai de cada peça. */
   const outlets = new Map<string, { from: [number, number, number]; out: [number, number, number] }>();
@@ -66,7 +66,11 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     const { kind, side = 1, at, size } = part;
     const [x, y, z] = at;
     const outlet = (from: [number, number, number], out: [number, number, number]) => part.device && outlets.set(part.device, { from, out });
-    if (kind === 'hub') place(hubMesh, part);
+    if (kind === 'hub') place(hubs[part.slot === 'hub2' ? 1 : 0].root, part);
+    else if (part.blocks) {
+      place(drawShape(kit, { kind: 'blocks', blocks: part.blocks }, [...size], frameColor), part);
+      outlet([x + size[0] / 2, y, z], [1, 0.4, 0]);
+    }
     else if (part.extra !== undefined) {
       const { piece, turn = [0, 0, 0], color } = lego.build!.extras![part.extra];
       place(buildPiece(kit, piece, color ? LEGO_HEX[color] : frameColor), part).rotation.set(...(turn.map((q) => (q * Math.PI) / 2) as [number, number, number]));
@@ -144,8 +148,8 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   }
 
   // Cabos até as portas certas
-  const brick = parts.find((p) => p.kind === 'hub')!;
-  for (const port of Object.keys(ports) as LegoPort[]) {
+  for (const [slot, ports] of [['hub', lego.ports], ['hub2', lego.second?.ports ?? {}]] as const) for (const port of Object.keys(ports) as LegoPort[]) {
+    const brick = parts.find((p) => p.slot === slot)!;
     const outlet = outlets.get(ports[port]!);
     if (!outlet) continue;
     const [hx, hy, hz] = brick.at;
@@ -168,9 +172,25 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
 
   if (camera) {
     const dark = kit.mat('#23272e');
+    const mount = new THREE.Group();
     const head = new THREE.Group();
-    head.position.set(0, camera.heightMm, -cameraAheadMm);
+    mount.position.set(0, camera.heightMm, -cameraAheadMm);
+    mount.userData.pickId = 'camera';
+    pickable.set('camera', mount);
+    mount.add(head);
     head.rotation.x = -(camera.tiltDeg * Math.PI) / 180;
+    if (camera.model && camera.model !== 'openmv') {
+      const [w, h, d] = cameraSpec(camera).size;
+      const pi = camera.model === 'pizero';
+      kit.box(head, [w, h, 1.6], camera.model === 'huskylens' ? '#20242a' : pi ? '#1e6b3c' : '#16181c', [0, 0, 0], 0.4);
+      kit.box(head, [9, 9, 5], '#23272e', [0, h / 4, -3], 0.6);
+      kit.add(head, can(4, 4, 0.5).rotateX(Math.PI / 2), dark, [0, h / 4, -7]);
+      kit.add(head, new THREE.CircleGeometry(2.8, 24).rotateY(Math.PI), kit.mat('#3b82f6', 0.1, 0.4), [0, h / 4, -9.1]);
+      // Atrás: a tela da HuskyLens, os pinos do Raspberry ou o módulo do ESP32
+      if (camera.model === 'huskylens') kit.box(head, [w - 8, h - 10, 2], '#0b2b45', [0, 0, d / 2 - 5], 0.4);
+      else kit.box(head, pi ? [51, 5, 8] : [18, 20, 3], pi ? '#0c0e11' : '#b9bfc6', [0, pi ? h / 2 - 3.5 : -4, pi ? 4.6 : 2.3], 0.4);
+      body.add(mount);
+    } else {
     // Placa em pé, lente rosqueada na frente e conectores atrás
     kit.box(head, [36, 45, 1.6], '#16181c', [0, 0, 0], 0.4);
     kit.box(head, [16, 16, 5], '#23272e', [0, 4, -3], 0.8);
@@ -178,7 +198,8 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     kit.add(head, new THREE.CircleGeometry(5, 28).rotateY(Math.PI), kit.mat('#3b82f6', 0.1, 0.4), [0, 4, -17.2]);
     kit.box(head, [12, 7, 6], '#b8bec5', [0, -19, 3.5], 0.6);
     for (const s of [-1, 1]) kit.box(head, [2.5, 30, 8.5], '#0c0e11', [s * 15.5, 1, 5], 0.3);
-    body.add(head);
+    body.add(mount);
+    }
   }
 
   body.traverse((o) => {
@@ -187,13 +208,15 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
       o.receiveShadow = true;
     }
   });
-  let shown = '\0';
-  const show = (screen: string, light: string | null) => {
-    if (`${screen}|${light}` === shown) return;
-    shown = `${screen}|${light}`;
-    setHub(screen, light);
+  const shown = ['\0', '\0'];
+  const show = (screen: string, light: string | null, second = false) => {
+    const i = second ? 1 : 0;
+    if (!hubs[i] || `${screen}|${light}` === shown[i]) return;
+    shown[i] = `${screen}|${light}`;
+    hubs[i].set(screen, light);
   };
   show('', null);
+  show('', null, true);
   const setArm = (deg: number) => {
     arm.rotation.x = -((armFixed ? armLimitDeg : deg) * Math.PI) / 180;
   };

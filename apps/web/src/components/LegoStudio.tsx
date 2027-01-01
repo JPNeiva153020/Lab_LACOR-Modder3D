@@ -1,11 +1,11 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Camera, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
+import { Camera, CircuitBoard, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
 import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, TILE_TEMPLATES, TILE_TEMPLATE_GROUPS, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, roundUp, tileTemplate, type ArenaTelemetry, type TileTemplateGroup } from '@lacor/physics-arena';
-import { LEGO_HUBS, type LegoDevice } from '@lacor/schema';
+import { LEGO_BOARDS, LEGO_BOARD_MODULES, LEGO_CAMERAS, LEGO_HUBS, type LegoBoardModel, type LegoCameraModel, type LegoDevice } from '@lacor/schema';
 import type { PythonStatus } from '@lacor/sim-kernel';
-import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, trackOf, type LegoProgram, type ProgramId } from '../lego/config.js';
+import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, isStock, trackOf, type Brain, type LegoProgram, type ProgramId } from '../lego/config.js';
 import { LegoRobot } from '../lego/robot.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { buildLegoRobot, type LegoRobotVisual } from '../scene/legoRobot.js';
@@ -22,7 +22,7 @@ import { useLegoStore } from '../store/useLegoStore.js';
 import { MissionPanel } from './MissionPanel.js';
 import { RobotSetup } from './RobotSetup.js';
 import { FreeBuildPanel } from './FreeBuildPanel.js';
-import { layoutRobot } from '../lego/parts.js';
+import { BOARDS, BOARD_MODULES, CAMERAS, DEFAULT_BOARD, devicesOf, layoutRobot } from '../lego/parts.js';
 import { viewAheadMm } from '../lego/vision.js';
 import type { Pick } from '../lego/freeBuild.js';
 import { createFreeBuildTool, type FreeBuildTool } from '../scene/freeBuildTool.js';
@@ -44,7 +44,7 @@ declare global {
 
 interface View {
   telemetry: ArenaTelemetry | null;
-  status: PythonStatus | null;
+  status: (PythonStatus & { brain: Brain }) | null;
   line: number;
   paused: boolean;
   variables: Array<[string, string]>;
@@ -53,12 +53,15 @@ const IDLE: View = { telemetry: null, status: null, line: 0, paused: false, vari
 
 export function LegoStudio({ active }: { active: boolean }) {
   const config = useLegoStore((s) => s.config);
-  const { update, setHub, plug, toggleCamera, loadProgram, recordProgress } = useLegoStore.getState();
+  const { update, setHub, plug, toggleCamera, toggleSecond, toggleBoard, loadProgram, recordProgress } = useLegoStore.getState();
   const [tiling, setTiling] = useState(false);
   const [judging, setJudging] = useState(false);
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
-  const { hub, ports, camera, track, mode, code, build } = config;
+  const { hub, ports, camera, track, mode, code, build, second, board } = config;
+  const [brainTab, setBrain] = useState<Brain>(1);
+  const brain: Brain = second ? brainTab : 1;
+  const hasBoard = devicesOf(config).includes('board');
   const { codeSide, codeWidth, setupOpen, set: setPrefs } = usePrefs();
   const [running, setRunning] = useState(false);
   const [fast, setFast] = useState(false);
@@ -130,7 +133,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       // Parado antes da largada, o robô já aparece com as rodas no chão
       mesh.root.position.set(t.posMm[0], t.simTimeSec === 0 ? GROUND_MM : t.posMm[1], t.posMm[2]);
       mesh.root.quaternion.set(...t.quat);
-      mesh.setHub(state.robot?.hub.screen ?? '', state.robot?.hub.light ?? null);
+      for (const i of [0, 1]) mesh.setHub(state.robot?.brains[i]?.screen.screen ?? '', state.robot?.brains[i]?.screen.light ?? null, i === 1);
       mesh.setArm(state.robot?.armDeg ?? 0);
       mesh.setClaw(state.robot?.clawDeg ?? 0);
       poseSeesaws(state.seesaws, t.seesaws);
@@ -150,7 +153,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       const telemetry = engine.getTelemetry();
       setView({
         telemetry,
-        status: robot?.python.status ?? null,
+        status: robot?.status ?? null,
         line: robot?.python.line ?? 0,
         paused: robot?.python.paused ?? false,
         // Só para ler: o programa continua com todas as casas
@@ -170,7 +173,7 @@ export function LegoStudio({ active }: { active: boolean }) {
         if (typeof trackOf(useLegoStore.getState().config.track) === 'string') recordProgress(t, state.start, robot.used);
         // Importar biblioteca não tem o que ver: o passo a passo pula essas linhas
         if (robot.python.paused && imports.has(robot.python.line)) robot.python.step();
-        if (robot.python.status.state !== 'running' && Math.abs(t.speedMs) < 0.005) {
+        if ((!robot.running || robot.status.state === 'error') && Math.abs(t.speedMs) < 0.005) {
           setRunning(false);
           live.current.running = false;
           break;
@@ -271,6 +274,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.robotMesh?.root.position.set(t.posMm[0], GROUND_MM, t.posMm[2]);
     w.robotMesh?.root.quaternion.set(...t.quat);
     w.robotMesh?.setHub('', null);
+    w.robotMesh?.setHub('', null, true);
     w.robotMesh?.setArm(0);
     w.robotMesh?.setClaw(0);
     for (const ball of w.victims) {
@@ -288,7 +292,8 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.wake();
   };
 
-  const layout = useMemo(() => layoutRobot({ hub, ports, camera, build }), [hub, ports, camera, build]);
+  const layout = useMemo(() => layoutRobot({ hub, ports, camera, build, second, board }), [hub, ports, camera, build, second, board]);
+  const secondPorts = JSON.stringify(second?.ports ?? null);
   // Trocar peça, câmera ou pista remonta o robô na largada
   useEffect(() => {
     const w = world.current;
@@ -305,7 +310,7 @@ export function LegoStudio({ active }: { active: boolean }) {
     w.robotMesh = buildLegoRobot(config, GROUND_MM);
     w.scene.add(w.stage, w.robotMesh.root);
     rewind();
-  }, [hub, ports, camera?.heightMm, camera?.tiltDeg, camera === null, track, build]);
+  }, [hub, ports, secondPorts, board, camera?.heightMm, camera?.tiltDeg, camera?.model, camera === null, track, build]);
 
   // As alças voltam para a peça depois que o robô é redesenhado
   useEffect(() => {
@@ -346,7 +351,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   };
   const step = () => {
     const w = world.current;
-    if (!w?.robot || w.robot.python.status.state !== 'running') return start(true);
+    if (!w?.robot || !w.robot.running) return start(true);
     w.robot.python.step();
     setRunning(true);
     w.wake();
@@ -374,21 +379,24 @@ export function LegoStudio({ active }: { active: boolean }) {
   });
 
   const download = () => {
-    const url = URL.createObjectURL(new Blob([code], { type: 'text/x-python' }));
+    const url = URL.createObjectURL(new Blob([brain === 2 ? second!.code : code], { type: 'text/x-python' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${projectName.normalize('NFD').replace(/[^\w-]+/g, '-').slice(0, 40) || 'programa'}.py`;
+    a.download = `${projectName.normalize('NFD').replace(/[^\w-]+/g, '-').slice(0, 40) || 'programa'}${second ? `-central-${brain}` : ''}.py`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const { telemetry: t, status } = view;
   const failed = status?.state === 'error' ? status : null;
-  const failure = failed ? `${failed.line ? `linha ${failed.line}: ` : ''}${failed.message}` : null;
+  const failure = failed ? `${second ? `central ${failed.brain}, ` : ''}${failed.line ? `linha ${failed.line}: ` : ''}${failed.message}` : null;
   useEffect(() => useLegoStore.setState({ lastRun: { output: lines, error: failure } }), [lines, failure]);
   const victims = t?.objects ?? [];
-  const mark = failed ? failed.line : running && view.paused ? view.line : null;
+  const mark = failed ? (failed.brain === brain ? failed.line : null) : running && brain === 1 && view.paused ? view.line : null;
   const pose = t ? { xMm: t.posMm[0], zMm: t.posMm[2], yawRad: (t.yawDeg * Math.PI) / 180 } : { xMm: -620, zMm: 140, yawRad: 0 };
+  const wired = board ?? DEFAULT_BOARD;
+  const freeForBoard = [ports, second?.ports].some((used) => used && HUBS[hub].ports.some((p) => !used[p] && devicesFor(hub, p).includes('board')));
+  const [dropping, setDropping] = useState(false);
   const ownTrack = customTrack ? encodeTrack(customTrack) : null;
   const select = 'w-full h-8 bg-input border border-line rounded px-2 text-ink';
   const tool = 'h-8 px-2.5 rounded bg-raised hover:bg-raised/70 text-ink flex items-center gap-1.5 text-[12px]';
@@ -416,7 +424,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           </div>
 
           <fieldset className="space-y-1.5">
-            <legend className="mb-1.5 text-ink">Portas</legend>
+            <legend className="mb-1.5 text-ink">{second ? 'Portas da central 1' : 'Portas'}</legend>
             {HUBS[hub].ports.map((port) => (
               <label key={port} className="flex items-center gap-2">
                 <span className="w-5 text-ink-2 font-mono-tech">{port}</span>
@@ -436,6 +444,46 @@ export function LegoStudio({ active }: { active: boolean }) {
               </label>
             ))}
           </fieldset>
+          {second && (
+            <fieldset data-testid="lego-second-ports" className="space-y-1.5">
+              <legend className="mb-1.5 text-ink">Portas da central 2</legend>
+              {HUBS[hub].ports.map((port) => (
+                <label key={port} className="flex items-center gap-2">
+                  <span className="w-5 text-ink-2 font-mono-tech">{port}</span>
+                  <select
+                    data-testid={`lego-port2-${port}`}
+                    value={second.ports[port] ?? ''}
+                    onChange={(e) => plug(port, (e.target.value || null) as LegoDevice | null, 2)}
+                    className={select}
+                  >
+                    <option value="">Vazia</option>
+                    {devicesFor(hub, port).map((d) => (
+                      <option key={d} value={d}>
+                        {DEVICES[d]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <p className="text-[11px] text-ink-2 leading-snug">
+                Cada central roda o próprio programa, e as duas conversam pelo rádio.{hub === 'ev3' ? ' No EV3 de verdade, essa conversa usa outra biblioteca, a pybricks.messaging.' : ''}
+              </p>
+            </fieldset>
+          )}
+          <button
+            type="button"
+            data-testid="lego-second"
+            aria-pressed={Boolean(second)}
+            onClick={() => {
+              if (second && !dropping && !isStock(config)) return setDropping(true);
+              setDropping(false);
+              setBrain(second ? 1 : 2);
+              toggleSecond();
+            }}
+            className={`w-full min-h-8 rounded ${second ? 'bg-accent/15 text-accent-ink' : 'bg-raised text-ink'}`}
+          >
+            {dropping && second ? 'Tirar e apagar o programa dela' : second ? 'Tirar a segunda central' : 'Pôr uma segunda central'}
+          </button>
 
           <button
             type="button"
@@ -447,6 +495,60 @@ export function LegoStudio({ active }: { active: boolean }) {
             <Camera className="w-4 h-4" />
             {camera ? 'Câmera ligada' : 'Ligar câmera'}
           </button>
+          {camera && (
+            <label className="block space-y-1">
+              <span className="text-ink-2">Modelo da câmera</span>
+              <select data-testid="lego-camera-model" value={camera.model ?? 'openmv'} onChange={(e) => update({ camera: { ...camera, model: e.target.value as LegoCameraModel } })} className={select}>
+                {LEGO_CAMERAS.map((id) => (
+                  <option key={id} value={id}>
+                    {CAMERAS[id].name}
+                  </option>
+                ))}
+              </select>
+              <span className="block text-[11px] text-ink-2 leading-snug">{CAMERAS[camera.model ?? 'openmv'].note}</span>
+            </label>
+          )}
+
+          <button
+            type="button"
+            data-testid="lego-board"
+            aria-pressed={hasBoard}
+            disabled={!hasBoard && !freeForBoard}
+            title={!hasBoard && !freeForBoard ? 'Libere uma porta de sensor ou ligue a segunda central' : undefined}
+            onClick={toggleBoard}
+            className={`w-full min-h-8 rounded flex items-center justify-center gap-1.5 disabled:text-ink-3 ${hasBoard ? 'bg-accent/15 text-accent-ink' : 'bg-raised text-ink'}`}
+          >
+            <CircuitBoard className="w-4 h-4" />
+            {hasBoard ? 'Placa de eletrônica ligada' : 'Ligar placa de eletrônica'}
+          </button>
+          {hasBoard && (
+            <fieldset data-testid="lego-board-setup" className="space-y-1.5">
+              <legend className="sr-only">Placa de eletrônica</legend>
+              <select data-testid="lego-board-model" aria-label="Modelo da placa" value={wired.model} onChange={(e) => update({ board: { ...wired, model: e.target.value as LegoBoardModel } })} className={select}>
+                {LEGO_BOARDS.map((id) => (
+                  <option key={id} value={id}>
+                    {BOARDS[id].short}
+                  </option>
+                ))}
+              </select>
+              {LEGO_BOARD_MODULES.map((id) => (
+                <label key={id} className="flex gap-2 items-start cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid={`lego-module-${id}`}
+                    checked={wired.modules.includes(id)}
+                    onChange={(e) => update({ board: { ...wired, modules: LEGO_BOARD_MODULES.filter((m) => (m === id ? e.target.checked : wired.modules.includes(m))) } })}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="block text-ink">{BOARD_MODULES[id].name}</span>
+                    <code className="block text-[11px] text-ink-2 font-mono-tech">{BOARD_MODULES[id].note}</code>
+                  </span>
+                </label>
+              ))}
+              <p className="text-[11px] text-ink-2 leading-snug">A placa lê os sensores e manda o resultado para a central pela porta. Confira no regulamento da sua prova se a eletrônica é permitida.</p>
+            </fieldset>
+          )}
 
           <RobotSetup config={config} />
           <FreeBuildPanel config={config} building={building && active} pick={pick} step={stepMm} onBuilding={toggleBuilding} onPick={setPick} onStep={setStepMm} />
@@ -638,19 +740,33 @@ export function LegoStudio({ active }: { active: boolean }) {
               type="button"
               data-testid={`lego-mode-${id}`}
               aria-pressed={mode === id}
-              onClick={() => update({ mode: id })}
+              onClick={() => {
+                setBrain(1);
+                update({ mode: id });
+              }}
               className={`h-7 px-3 rounded ${mode === id ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}
             >
               {id === 'blocks' ? 'Blocos' : 'Python'}
             </button>
           ))}
+          {second && (
+            <div role="group" aria-label="Programa de qual central" className="ml-2 pl-2 flex gap-1 border-l border-line">
+              {([1, 2] as const).map((n) => (
+                <button key={n} type="button" data-testid={`lego-brain-${n}`} aria-pressed={brain === n} onClick={() => setBrain(n)} className={`h-7 px-2 rounded whitespace-nowrap ${brain === n ? 'bg-raised text-ink' : 'text-ink-2 hover:text-ink'}`}>
+                  Central {n}
+                </button>
+              ))}
+            </div>
+          )}
           <button type="button" onClick={download} title="Baixar o programa em .py" aria-label="Baixar o programa em .py" className="ml-auto h-7 w-7 grid place-items-center rounded text-ink-2 hover:text-ink hover:bg-raised">
             <Download className="w-4 h-4" />
           </button>
         </div>
         <div className="flex-1 min-h-[140px]">
           <Suspense fallback={<p className="p-3 text-[12px] text-ink-2">Carregando o editor…</p>}>
-            {mode === 'python' ? (
+            {second && brain === 2 ? (
+              <PythonEditor key="2" code={second.code} line={mark} onChange={(next) => update({ second: { ...second, code: next } })} onRun={() => start(false)} />
+            ) : mode === 'python' ? (
               <PythonEditor code={code} line={mark} onChange={(next) => update({ code: next })} onRun={() => start(false)} />
             ) : (
               active && (
@@ -665,6 +781,7 @@ export function LegoStudio({ active }: { active: boolean }) {
         <div className="shrink-0 max-h-[52%] overflow-y-auto border-t border-line">
           {failed && (
             <p role="alert" data-testid="lego-error" className="px-3 py-2 text-[12px] text-danger-ink leading-snug">
+              {second ? `Central ${failed.brain}. ` : ''}
               {failed.line ? `Linha ${failed.line}: ` : ''}
               {failed.message}
             </p>

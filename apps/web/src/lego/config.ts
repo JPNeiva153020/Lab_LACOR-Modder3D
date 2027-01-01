@@ -1,4 +1,4 @@
-import type { LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
+import type { LegoBoardModule, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
 import { decodeTrack, LINE_TRACK_TEMPLATES, type RobotArenaConfig, type TrackRef } from '@lacor/physics-arena';
 import { buildOf, layoutRobot, type Assembled, type LegoHub } from './parts.js';
 
@@ -29,6 +29,7 @@ export const DEVICES: Record<LegoDevice, string> = {
   distance: 'Distância',
   touch: 'Toque',
   gyro: 'Giroscópio',
+  board: 'Placa de eletrônica',
 };
 
 export const DEFAULT_CAMERA: LegoCamera = { heightMm: 110, tiltDeg: 55, fovDeg: 60, threshold: 45 };
@@ -61,15 +62,19 @@ export const defaultLego = (hub: LegoHub = 'spike'): LegoSection => ({
 
 /** Tira do arquivo o que não cabe no hub, como um motor em porta de sensor. */
 export function sanitizeLego(lego: LegoSection): LegoSection {
-  const ports: LegoSection['ports'] = {};
   const used = new Set<LegoDevice>();
-  for (const port of HUBS[lego.hub].ports) {
-    const device = lego.ports[port];
-    if (!device || used.has(device) || !devicesFor(lego.hub, port).includes(device)) continue;
-    used.add(device);
-    ports[port] = device;
-  }
-  return { ...lego, ports, track: trackOf(lego.track) ? lego.track : 'chicane_s' };
+  const fit = (from: LegoSection['ports']) => {
+    const ports: LegoSection['ports'] = {};
+    for (const port of HUBS[lego.hub].ports) {
+      const device = from[port];
+      if (!device || used.has(device) || !devicesFor(lego.hub, port).includes(device)) continue;
+      used.add(device);
+      ports[port] = device;
+    }
+    return ports;
+  };
+  const ports = fit(lego.ports);
+  return { ...lego, ports, ...(lego.second && { second: { ...lego.second, ports: fit(lego.second.ports) } }), track: trackOf(lego.track) ? lego.track : 'chicane_s' };
 }
 
 export const trackOf = (track: string): TrackRef | null =>
@@ -134,13 +139,18 @@ export function arenaConfigOf(lego: Assembled & Pick<LegoSection, 'track'>): Par
 /** Altura fixa do casco: dela sai a altura do centro do robô parado, usada no desenho. */
 const HULL_HEIGHT_MM = 80;
 
-type Wiring = Pick<LegoSection, 'hub' | 'ports' | 'build'>;
+type Wiring = Pick<LegoSection, 'hub' | 'ports' | 'build' | 'second' | 'board'>;
+/** Qual das centrais: a primeira leva o hub de sempre; a segunda é opcional. */
+export type Brain = 1 | 2;
 export const portOf = ({ ports }: Pick<Wiring, 'ports'>, device: LegoDevice): LegoPort | undefined =>
   (Object.keys(ports) as LegoPort[]).find((p) => ports[p] === device);
 
 /** Começo do programa: importa e cria cada peça ligada, com as portas certas. */
-export function setupCode(wiring: Wiring, camera = false): string {
+export function setupCode(robot: Wiring, camera = false, brain: Brain = 1): string {
+  const wiring = brain === 1 ? robot : { ...robot, ports: robot.second?.ports ?? {} };
   const { hub } = wiring;
+  // Com duas centrais, cada uma fala em um canal e escuta o da outra
+  const radio = robot.second ? `broadcast_channel=${brain}, observe_channels=[${3 - brain}]` : '';
   const has = (d: LegoDevice) => portOf(wiring, d);
   const color = (['color_center', 'color_left', 'color_right'] as const).filter(has);
   const ev3 = hub === 'ev3';
@@ -152,7 +162,7 @@ export function setupCode(wiring: Wiring, camera = false): string {
     has('gyro') && 'GyroSensor',
   ].filter(Boolean);
   const base = has('motor_left') && has('motor_right');
-  const { wheel, trackMm } = buildOf(wiring);
+  const { wheel, trackMm } = buildOf(robot);
   const names = { color_center: 'cor', color_left: 'cor_esq', color_right: 'cor_dir' };
   return [
     `from pybricks.hubs import ${ev3 ? 'EV3Brick' : 'PrimeHub'}`,
@@ -161,8 +171,9 @@ export function setupCode(wiring: Wiring, camera = false): string {
     base && 'from pybricks.robotics import DriveBase',
     'from pybricks.tools import wait, StopWatch',
     camera && 'from lacor.vision import Camera',
+    has('board') && 'from lacor.board import Board',
     '',
-    `hub = ${ev3 ? 'EV3Brick' : 'PrimeHub'}()`,
+    `hub = ${ev3 ? 'EV3Brick' : 'PrimeHub'}(${radio})`,
     // No SPIKE o motor esquerdo fica espelhado
     has('motor_left') && `esquerdo = Motor(Port.${has('motor_left')}${ev3 ? '' : ', Direction.COUNTERCLOCKWISE'})`,
     has('motor_right') && `direito = Motor(Port.${has('motor_right')})`,
@@ -174,6 +185,7 @@ export function setupCode(wiring: Wiring, camera = false): string {
     has('touch') && `toque = ${ev3 ? 'TouchSensor' : 'ForceSensor'}(Port.${has('touch')})`,
     has('gyro') && `giro = GyroSensor(Port.${has('gyro')})`,
     camera && 'camera = Camera()',
+    has('board') && `placa = Board(Port.${has('board')})`,
   ]
     .filter((line) => line !== false && line !== undefined && line !== null)
     .join('\n');
@@ -186,6 +198,10 @@ export interface LegoProgram {
   camera?: boolean;
   /** Ajustes da câmera que o programa precisa. */
   view?: Partial<LegoCamera>;
+  /** O que a placa de eletrônica precisa ler. */
+  modules?: LegoBoardModule[];
+  /** Programa e peças da segunda central. */
+  second?: { needs: LegoDevice[]; code: (wiring: Wiring) => string };
   /** Pista em que o programa faz sentido. */
   track?: string;
   code: (wiring: Wiring) => string;
@@ -281,6 +297,61 @@ while True:
         ultima = linha
         robo.drive(110 - abs(linha) * 0.6, linha * 1.4)
     wait(20)
+`,
+  },
+  board: {
+    name: 'Seguir linha com a barra de 8 sensores',
+    needs: ['motor_left', 'motor_right', 'board'],
+    modules: ['line8'],
+    code: (w) => `${setupCode(w)}
+
+# A placa lê 8 sensores de uma vez e diz onde a linha está:
+# -100 é a ponta esquerda da barra, 100 é a direita. Sem linha, dá None.
+ultima = 0
+
+while True:
+    linha = placa.position()
+    if linha is None:
+        # Saiu da linha: gira para o lado em que ela sumiu
+        robo.drive(50, 110 if ultima > 0 else -110)
+    else:
+        robo.drive(190 - abs(linha) * 1.2, linha * 2 + (linha - ultima) * 3)
+        ultima = linha
+    wait(10)
+`,
+  },
+  twoHubs: {
+    name: 'Duas centrais: uma dirige, a outra mexe o braço',
+    needs: ['motor_left', 'motor_right'],
+    second: {
+      needs: ['motor_tool'],
+      code: (w) => `${setupCode(w, false, 2)}
+
+# Esta central só cuida do braço. Ela espera o aviso da primeira.
+while True:
+    aviso = hub.ble.observe(1)
+    if aviso == "baixar":
+        braco.run_until_stalled(200, duty_limit=40)
+        hub.ble.broadcast("pronto")
+    elif aviso == "levantar":
+        braco.run_target(300, 0)
+        hub.ble.broadcast("em cima")
+    wait(20)
+`,
+    },
+    code: (w) => `${setupCode(w)}
+
+# Esta central dirige e manda avisos para a outra pelo rádio.
+robo.straight(150)
+hub.ble.broadcast("baixar")
+while hub.ble.observe(2) != "pronto":
+    wait(20)
+print("O braço está embaixo")
+robo.straight(-100)
+hub.ble.broadcast("levantar")
+while hub.ble.observe(2) != "em cima":
+    wait(20)
+print("O braço está em cima")
 `,
   },
   arm: {
@@ -421,17 +492,39 @@ hub.speaker.beep()
 } satisfies Record<string, LegoProgram>;
 export type ProgramId = keyof typeof PROGRAMS;
 
-type Built = Pick<LegoSection, 'hub' | 'ports' | 'camera' | 'code' | 'build'>;
+type Built = Pick<LegoSection, 'hub' | 'ports' | 'camera' | 'code' | 'build' | 'second' | 'board'>;
 /** O que vem depois da preparação das peças; null quando a pessoa mudou esse começo. */
-function afterSetup(lego: Built): string | null {
-  const setup = [true, false].map((camera) => setupCode(lego, camera)).find((text) => lego.code.startsWith(`${text}\n`));
-  return setup === undefined ? null : lego.code.slice(setup.length);
+function afterSetup(lego: Built, brain: Brain = 1): string | null {
+  const code = brain === 1 ? lego.code : (lego.second?.code ?? '');
+  const setup = [true, false].map((camera) => setupCode(lego, camera, brain)).find((text) => code.startsWith(`${text}\n`));
+  return setup === undefined ? null : code.slice(setup.length);
 }
 
 /** Troca só o começo do programa quando as peças mudam. O que a pessoa escreveu fica como está. */
 export function rewire<T extends Built>(before: T, after: T): T {
   const rest = afterSetup(before);
-  return rest === null ? after : { ...after, code: setupCode(after, after.camera !== null || /\bcamera\b/.test(rest)) + rest };
+  const next = rest === null ? after : { ...after, code: setupCode(after, after.camera !== null || /\bcamera\b/.test(rest)) + rest };
+  const other = before.second && next.second ? afterSetup(before, 2) : null;
+  return other === null ? next : { ...next, second: { ...next.second!, code: setupCode(after, /\bcamera\b/.test(other), 2) + other } };
+}
+
+const SECOND_NOTES = `
+
+# Programa da segunda central: roda ao mesmo tempo que o da primeira.
+# Mande um aviso com hub.ble.broadcast("texto ou número").
+# Leia o aviso da outra com hub.ble.observe(1). Sem aviso, dá None.
+while True:
+    aviso = hub.ble.observe(1)
+    hub.display.text("2")
+    wait(50)
+`;
+/** O programa da segunda central ainda é o que veio pronto. */
+export const isStock = (lego: LegoSection): boolean => [SECOND_NOTES, SECOND_NOTES.replace('hub.display.text', 'hub.screen.print')].includes(afterSetup(lego, 2) ?? '');
+/** Liga a segunda central, ainda sem nada nas portas. */
+export function withSecond(lego: LegoSection): LegoSection {
+  const added = { ...lego, second: { ports: {}, code: '' } };
+  const notes = lego.hub === 'ev3' ? SECOND_NOTES.replace('hub.display.text', 'hub.screen.print') : SECOND_NOTES;
+  return rewire(lego, { ...added, second: { ports: {}, code: setupCode(added, false, 2) + notes } });
 }
 
 /** Ainda não há programa da pessoa: só a preparação, comentários ou o exemplo inicial. */

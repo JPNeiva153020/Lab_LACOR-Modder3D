@@ -46,7 +46,7 @@ export function restingY(piece: Solid, others: Solid[]): number {
 }
 
 /** Para onde cada peça do robô pode ir, em mm a partir do lugar dela. */
-export const SLOT_LIMITS: Record<LegoSlot, [x: Vec2, y: Vec2, z: Vec2]> = {
+const SLOT_LIMITS: Record<LegoSlot, [x: Vec2, y: Vec2, z: Vec2]> = {
   hub: [[-32, 32], [0, 40], [-40, 40]],
   // A esfera tem de continuar no chão
   caster: [[0, 0], [0, 0], [0, 60]],
@@ -57,10 +57,27 @@ export const SLOT_LIMITS: Record<LegoSlot, [x: Vec2, y: Vec2, z: Vec2]> = {
   distance: [[0, 0], [-60, 60], [-60, 60]],
   touch: [[0, 0], [-10, 60], [-60, 60]],
   gyro: [[-60, 60], [-60, 60], [-60, 60]],
+  hub2: [[-60, 60], [-60, 60], [-60, 60]],
+  board: [[-60, 60], [-60, 60], [-60, 60]],
+  // A altura da câmera se ajusta no painel dela
+  camera: [[0, 0], [0, 0], [-60, 60]],
+  line8: [[0, 0], [0, 20], [-60, 60]],
+  tof_left: [[-60, 60], [-60, 60], [-60, 60]],
+  tof_right: [[-60, 60], [-60, 60], [-60, 60]],
+};
+/** Sem as vigas de fábrica, nada prende a peça perto do lugar dela. */
+const WIDE: [x: Vec2, y: Vec2, z: Vec2] = [[-90, 90], [-90, 160], [-130, 130]];
+export const slotLimits = (slot: LegoSlot, bare = false): [x: Vec2, y: Vec2, z: Vec2] => {
+  const near = SLOT_LIMITS[slot];
+  if (!bare) return near;
+  if (slot === 'caster') return [[0, 0], [0, 0], [-30, 90]];
+  return near.map((range, k) => (range[0] === range[1] ? range : WIDE[k])) as [Vec2, Vec2, Vec2];
 };
 type Vec2 = [number, number];
-export const clampMove = (slot: LegoSlot, move: Vec): Vec =>
-  move.map((v, k) => Math.min(SLOT_LIMITS[slot][k][1], Math.max(SLOT_LIMITS[slot][k][0], v))) as Vec;
+export const clampMove = (slot: LegoSlot, move: Vec, bare = false): Vec => {
+  const limits = slotLimits(slot, bare);
+  return move.map((v, k) => Math.min(limits[k][1], Math.max(limits[k][0], v))) as Vec;
+};
 
 export const SLOT_NAME: Record<LegoSlot, string> = {
   hub: 'Hub e bateria',
@@ -71,6 +88,12 @@ export const SLOT_NAME: Record<LegoSlot, string> = {
   distance: 'Sensor de distância',
   touch: 'Sensor de toque',
   gyro: 'Giroscópio',
+  hub2: 'Segunda central e bateria',
+  board: 'Placa de eletrônica',
+  camera: 'Câmera',
+  line8: 'Barra de 8 sensores de linha',
+  tof_left: 'Distância a laser, à esquerda',
+  tof_right: 'Distância a laser, à direita',
 };
 
 /** Peça escolhida na tela: do robô, pelo nome, ou solta, pela posição na lista. */

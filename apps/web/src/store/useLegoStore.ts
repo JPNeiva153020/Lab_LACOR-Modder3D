@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { ArenaTelemetry } from '@lacor/physics-arena';
 import type { LegoBuild, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
-import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, type LegoHub, type LegoProgram, type ProgramId } from '../lego/config.js';
+import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, withSecond, type Brain, type LegoHub, type LegoProgram, type ProgramId } from '../lego/config.js';
+import { DEFAULT_BOARD } from '../lego/parts.js';
 import { clampMove, type Pick } from '../lego/freeBuild.js';
 import { registerStudio } from '../project/studioRegistry.js';
 
@@ -32,6 +33,9 @@ interface LegoState {
   update: (patch: Partial<LegoSection>) => void;
   setHub: (hub: LegoHub) => void;
   toggleCamera: () => void;
+  toggleSecond: () => void;
+  /** Liga a placa na primeira porta livre, em qualquer central, ou a desliga. */
+  toggleBoard: () => void;
   /** Muda a montagem: rodas, motores, posição dos sensores. */
   adjust: (patch: LegoBuild) => void;
   /** Montagens anteriores e desfeitas. */
@@ -42,7 +46,7 @@ interface LegoState {
   /** Leva uma peça da montagem livre para o lado, para cima ou para a frente. */
   movePick: (pick: Pick, delta: [number, number, number]) => void;
   /** Uma peça fica em uma porta só; ligar em outra tira da anterior. */
-  plug: (port: LegoPort, device: LegoDevice | null) => void;
+  plug: (port: LegoPort, device: LegoDevice | null, brain?: Brain) => void;
   loadProgram: (id: ProgramId) => void;
   recordProgress: (t: ArenaTelemetry, start: [number, number], used: ReadonlySet<string>) => void;
 }
@@ -66,10 +70,10 @@ export const useLegoStore = create<LegoState>((set, get) => ({
       return { future: s.future.slice(0, -1), past: [...s.past, s.config.build], config: rewire(s.config, { ...s.config, build }), touched: true };
     }),
   movePick: (pick, delta) => {
-    const { moves = {}, extras = [] } = get().config.build ?? {};
+    const { moves = {}, extras = [], bare } = get().config.build ?? {};
     const shifted = (from: [number, number, number]) => from.map((v, k) => round(v + delta[k])) as [number, number, number];
     if (typeof pick === 'number') get().adjust({ extras: extras.map((e, i) => (i === pick ? { ...e, at: shifted(e.at) } : e)) });
-    else get().adjust({ moves: { ...moves, [pick]: clampMove(pick, shifted(clampMove(pick, moves[pick] ?? [0, 0, 0]))) } });
+    else get().adjust({ moves: { ...moves, [pick]: clampMove(pick, shifted(clampMove(pick, moves[pick] ?? [0, 0, 0], bare)), bare) } });
   },
   config: defaultLego(),
   touched: false,
@@ -80,6 +84,24 @@ export const useLegoStore = create<LegoState>((set, get) => ({
       config: rewire(s.config, { ...s.config, camera: s.config.camera ? null : { ...DEFAULT_CAMERA } }),
       touched: true,
     })),
+  toggleSecond: () =>
+    set((s) => ({
+      config: s.config.second ? rewire(s.config, { ...s.config, second: null }) : withSecond(s.config),
+      touched: true,
+    })),
+  toggleBoard: () => {
+    const { config, plug } = get();
+    for (const brain of [1, 2] as const) {
+      const ports = brain === 1 ? config.ports : config.second?.ports;
+      const on = ports && (Object.keys(ports) as LegoPort[]).find((p) => ports[p] === 'board');
+      if (on) return plug(on, null, brain);
+    }
+    for (const brain of [1, 2] as const) {
+      const ports = brain === 1 ? config.ports : config.second?.ports;
+      const free = ports && HUBS[config.hub].ports.filter((p) => !ports[p] && devicesFor(config.hub, p).includes('board')).at(-1);
+      if (free) return plug(free, 'board', brain);
+    }
+  },
   adjust: (patch) =>
     set((s) => {
       const build = { ...s.config.build, ...patch };
@@ -89,37 +111,59 @@ export const useLegoStore = create<LegoState>((set, get) => ({
   setHub: (hub) =>
     set((s) => {
       if (hub === s.config.hub) return s;
-      const after = { ...s.config, hub, ports: defaultLego(hub).ports, build: undefined };
+      const after = { ...s.config, hub, ports: defaultLego(hub).ports, build: undefined, second: null };
       return { config: rewire(s.config, after), touched: true, past: [], future: [] };
     }),
-  plug: (port, device) =>
+  plug: (port, device, brain = 1) =>
     set((s) => {
-      const ports: LegoSection['ports'] = {};
-      for (const [key, value] of Object.entries(s.config.ports) as Array<[LegoPort, LegoDevice]>) {
-        if (key !== port && value !== device) ports[key] = value;
-      }
-      if (device && devicesFor(s.config.hub, port).includes(device)) ports[port] = device;
-      return { config: rewire(s.config, { ...s.config, ports }), touched: true };
+      const { hub, second } = s.config;
+      const without = (from: LegoSection['ports'], here: boolean) => {
+        const ports: LegoSection['ports'] = {};
+        for (const [key, value] of Object.entries(from) as Array<[LegoPort, LegoDevice]>) {
+          if (!(here && key === port) && value !== device) ports[key] = value;
+        }
+        if (here && device && devicesFor(hub, port).includes(device)) ports[port] = device;
+        return ports;
+      };
+      const next = {
+        ...s.config,
+        ports: without(s.config.ports, brain === 1),
+        ...(second && { second: { ...second, ports: without(second.ports, brain === 2) } }),
+        ...(device === 'board' && !s.config.board && { board: DEFAULT_BOARD }),
+      };
+      return { config: rewire(s.config, next), touched: true };
     }),
   loadProgram: (id) =>
     set((s) => {
-      const program = PROGRAMS[id];
-      const ports = { ...s.config.ports };
-      // Liga sozinho o que o programa pede e ainda não está em nenhuma porta
-      for (const device of program.needs) {
-        if (Object.values(ports).includes(device)) continue;
-        const fits = HUBS[s.config.hub].ports.filter((p) => devicesFor(s.config.hub, p).includes(device));
-        const free = fits.find((p) => !ports[p]) ?? fits.find((p) => !(program.needs as string[]).includes(ports[p]!));
-        if (free) ports[free] = device;
-      }
-      const { view, track = s.config.track }: LegoProgram = program;
+      const program: LegoProgram = PROGRAMS[id];
+      /** Liga sozinho o que o programa pede e ainda não está em nenhuma porta. */
+      const fit = (from: LegoSection['ports'], needs: LegoDevice[], elsewhere: LegoDevice[]) => {
+        const ports = Object.fromEntries(Object.entries(from).filter(([, d]) => !elsewhere.includes(d))) as LegoSection['ports'];
+        for (const device of needs) {
+          if (Object.values(ports).includes(device)) continue;
+          const fits = HUBS[s.config.hub].ports.filter((p) => devicesFor(s.config.hub, p).includes(device));
+          const free = fits.find((p) => !ports[p]) ?? fits.find((p) => !needs.includes(ports[p]!));
+          if (free) ports[free] = device;
+        }
+        return ports;
+      };
+      const other = program.second;
+      const ports = fit(s.config.ports, program.needs, other?.needs ?? []);
+      const second = other || s.config.second ? { code: '', ...s.config.second, ports: fit(s.config.second?.ports ?? {}, other?.needs ?? [], program.needs) } : s.config.second;
+      const { view, modules, track = s.config.track } = program;
       const config = {
         ...s.config,
         ports,
         track,
-        camera: 'camera' in program ? { ...(s.config.camera ?? DEFAULT_CAMERA), ...view } : s.config.camera,
+        second,
+        ...(modules && { board: { model: s.config.board?.model ?? DEFAULT_BOARD.model, modules: [...new Set([...(s.config.board?.modules ?? []), ...modules])] } }),
+        camera: program.camera ? { ...(s.config.camera ?? DEFAULT_CAMERA), ...view } : s.config.camera,
       };
-      return { config: { ...config, mode: 'python', code: program.code(config) }, touched: true };
+      const wired = { ...config, mode: 'python' as const, code: program.code(config) };
+      if (!second) return { config: wired, touched: true };
+      // Sem programa próprio, a segunda central fica com o que já tinha, com as portas de agora
+      const kept = s.config.second ? rewire(s.config, { ...wired, second: { ...second } }).second!.code : '';
+      return { config: { ...wired, second: { ...second, code: other ? other.code(config) : kept } }, touched: true };
     }),
   recordProgress: (t, start, used) =>
     set(({ progress }) => {

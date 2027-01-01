@@ -181,7 +181,13 @@ export const LEGO_DEVICES = [
   'distance',
   'touch',
   'gyro',
+  'board',
 ] as const;
+/** Câmeras que a equipe pode usar; o tamanho, o peso e a velocidade de cada uma ficam no estúdio. */
+export const LEGO_CAMERAS = ['openmv', 'huskylens', 'pizero', 'esp32cam'] as const;
+/** Placa de eletrônica ligada a uma porta do hub, e o que ela lê. */
+export const LEGO_BOARDS = ['nano', 'pico', 'esp32', 'pizero'] as const;
+export const LEGO_BOARD_MODULES = ['line8', 'tof_left', 'tof_right', 'tilt'] as const;
 
 /** Cores de viga e de roda. O desenho de cada uma fica no estúdio. */
 export const LEGO_COLORS = ['azure', 'yellow', 'red', 'orange', 'green', 'blue', 'purple', 'white', 'gray', 'black'] as const;
@@ -196,10 +202,12 @@ export const LEGO_PIECES = [
   'joiner', 'axle2', 'axle3', 'axle5', 'axle6', 'axle7', 'axle9', 'axle10', 'axle11', 'axle4s', 'axle8s', 'gear8', 'gear12', 'gear16',
   'gear20', 'gear28', 'gear36', 'knob', 'worm', 'rack', 'turntable', 'tyre30', 'tyre43', 'tyre56', 'weight25', 'handle', 'shade', 'bumper',
   'shovel', 'finger', 'basket',
+  'uno', 'nano', 'esp32', 'pico', 'pizero', 'pi5', 'protoboard', 'driver', 'regulator', 'lipo', 'servo', 'servoBig', 'sonar', 'tof', 'imu', 'oled',
+  'switch', 'buzzer', 'acrylic', 'acrylicBig', 'mount3d', 'spacer',
 ] as const;
 /** Peças do robô que podem sair do lugar de fábrica. */
-export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro'] as const;
-export const MAX_LEGO_EXTRAS = 80;
+export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro', 'hub2', 'board', 'camera', 'line8', 'tof_left', 'tof_right'] as const;
+export const MAX_LEGO_EXTRAS = 150;
 
 const Mm = z.number().min(-400).max(400);
 const QuarterTurns = z.number().int().min(0).max(3);
@@ -228,6 +236,8 @@ export const LegoBuildSchema = z.object({
   /** Quanto cada peça saiu do lugar, em mm. */
   moves: z.partialRecord(z.enum(LEGO_SLOTS), z.tuple([Mm, Mm, Mm])).optional(),
   extras: z.array(LegoExtraSchema).max(MAX_LEGO_EXTRAS).optional(),
+  /** Sem as vigas de fábrica: a equipe monta a estrutura inteira. */
+  bare: z.boolean().optional(),
 });
 
 /** Robô com hub EV3 ou SPIKE: o que está em cada porta e o programa. */
@@ -241,9 +251,25 @@ export const LegoSectionSchema = z.object({
       tiltDeg: z.number().min(10).max(90),
       fovDeg: z.number().min(30).max(110),
       threshold: z.number().min(1).max(99),
+      model: z.enum(LEGO_CAMERAS).optional(),
     })
     .nullable()
     .default(null),
+  /** Segunda central do mesmo tipo, com portas e programa próprios. */
+  second: z
+    .object({
+      ports: z.partialRecord(z.enum(LEGO_PORTS), z.enum(LEGO_DEVICES)),
+      code: z.string().max(50_000),
+    })
+    .nullable()
+    .optional(),
+  /** Qual placa está na porta com a peça 'board'. */
+  board: z
+    .object({
+      model: z.enum(LEGO_BOARDS),
+      modules: z.array(z.enum(LEGO_BOARD_MODULES)).max(LEGO_BOARD_MODULES.length),
+    })
+    .optional(),
   build: LegoBuildSchema.optional(),
   /** Id de uma pista pronta ou uma pista desenhada em texto. */
   track: z.string().max(2000),
@@ -314,6 +340,9 @@ export type LegoBuild = z.infer<typeof LegoBuildSchema>;
 export type LegoColor = (typeof LEGO_COLORS)[number];
 export type LegoDevice = (typeof LEGO_DEVICES)[number];
 export type LegoPort = (typeof LEGO_PORTS)[number];
+export type LegoCameraModel = (typeof LEGO_CAMERAS)[number];
+export type LegoBoardModel = (typeof LEGO_BOARDS)[number];
+export type LegoBoardModule = (typeof LEGO_BOARD_MODULES)[number];
 export type LegoPiece = (typeof LEGO_PIECES)[number];
 export type LegoSlot = (typeof LEGO_SLOTS)[number];
 export type LegoExtra = z.infer<typeof LegoExtraSchema>;

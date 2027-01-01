@@ -300,6 +300,8 @@ export interface FirmwareSensors {
   colors?: { left: Rgb; right: Rgb };
   /** Onde o robô está e para onde olha, para sensores em outras posições. */
   pose: { xMm: number; zMm: number; yawRad: number };
+  /** Inclinação do robô: positivo com a frente para cima. */
+  pitchDeg?: number;
   /** Vítimas da Sala de Resgate, para a câmera. */
   objects?: ArenaObject[];
   /** Largura do que está entre os dedos da garra; null quando não há nada. */

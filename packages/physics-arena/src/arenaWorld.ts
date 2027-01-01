@@ -933,6 +933,7 @@ export class ArenaPhysicsEngine {
                 )
               : undefined,
           pose: { xMm: pos.x * 1000, zMm: pos.z * 1000, yawRad },
+          pitchDeg: this.lastTelemetry.pitchDeg,
           objects: this.victims.length > 0 ? this.victimViews() : undefined,
           betweenMm: this.between() ? 2 * VICTIM.radiusMm : null,
           seed: this.stepCount,
