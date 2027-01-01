@@ -169,6 +169,17 @@ function AreaPage({ area }: { area: HomeArea }) {
       {area === 'events' && (
         <section className="mt-10 p-4 rounded-md bg-panel flex flex-wrap items-center gap-4">
           <div className="flex-1 min-w-[220px] text-[13px]">
+            <h2 className="text-[14px] font-medium">Corrida de robôs EV3 e SPIKE</h2>
+            <p className="text-ink-2">Corra contra outra equipe pela internet, participe dos desafios e suba na tabela da liga.</p>
+          </div>
+          <button type="button" data-testid="btn-race" onClick={() => useUiStore.getState().setRaceOpen(true)} className="h-9 px-4 rounded bg-accent-solid text-white text-[13px] font-medium">
+            Abrir a corrida
+          </button>
+        </section>
+      )}
+      {area === 'events' && (
+        <section className="mt-3 p-4 rounded-md bg-panel flex flex-wrap items-center gap-4">
+          <div className="flex-1 min-w-[220px] text-[13px]">
             <h2 className="text-[14px] font-medium">Duelo de sumô</h2>
             <p className="text-ink-2">Dois robôs no mesmo dojô: contra outra pessoa pela internet ou neste computador.</p>
           </div>

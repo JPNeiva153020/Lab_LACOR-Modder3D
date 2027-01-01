@@ -2,6 +2,8 @@ import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@s
 import { SESSION_KEY, sessionStore } from './session.js';
 import { RemoteError, type RemoteErrorKind } from './remoteError.js';
 import type { RemoteProjects } from './syncEngine.js';
+import type { LegoRobotDoc } from '@lacor/schema';
+import type { Kept } from '../project/garage.js';
 import type { RemoteRobots } from './syncGarage.js';
 
 const TIMEOUT_MS = 20_000;
@@ -52,6 +54,7 @@ export interface CloudClient {
   deleteAccount: () => Promise<void>;
   projects: RemoteProjects;
   robots: RemoteRobots;
+  legoRobots: RemoteRobots<LegoRobotDoc>;
 }
 
 const withTimeout: typeof fetch = (input, init) =>
@@ -98,6 +101,13 @@ export function createCloudClient(url: string, key: string): CloudClient {
     const kind = KIND_BY_MESSAGE[error.message] ?? (status === 401 ? 'auth' : 'other');
     throw new RemoteError(kind, error.message);
   };
+
+  const robotsOf = <T extends Kept>(kind: 'sumo' | 'lego'): RemoteRobots<T> => ({
+    list: () => rpc(`list_${kind}_robots`),
+    get: (id) => rpc(`get_${kind}_robot`, { p_id: id }),
+    put: (robot, rev) => rpc(`put_${kind}_robot`, { p_id: robot.id, p_doc: robot, p_expected_rev: rev }),
+    remove: (id, rev) => rpc(`delete_${kind}_robot`, { p_id: id, p_expected_rev: rev }),
+  });
 
   return {
     sendCode: async (email) => {
@@ -154,11 +164,7 @@ export function createCloudClient(url: string, key: string): CloudClient {
       put: (doc, rev) => rpc('put_project', { p_id: doc.projectId, p_doc: doc, p_expected_rev: rev }),
       remove: (id, rev) => rpc('delete_project', { p_id: id, p_expected_rev: rev }),
     },
-    robots: {
-      list: () => rpc('list_sumo_robots'),
-      get: (id) => rpc('get_sumo_robot', { p_id: id }),
-      put: (robot, rev) => rpc('put_sumo_robot', { p_id: robot.id, p_doc: robot, p_expected_rev: rev }),
-      remove: (id, rev) => rpc('delete_sumo_robot', { p_id: id, p_expected_rev: rev }),
-    },
+    robots: robotsOf('sumo'),
+    legoRobots: robotsOf('lego'),
   };
 }

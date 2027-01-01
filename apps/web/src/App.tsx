@@ -38,6 +38,7 @@ const ArenaStudio = lazy(() =>
 const ChallengeStage = lazy(() => import('./components/ChallengeStage.js').then((m) => ({ default: m.ChallengeStage })));
 const ChallengePanel = lazy(() => import('./components/ChallengePanel.js').then((m) => ({ default: m.ChallengePanel })));
 const DuelArena = lazy(() => import('./components/DuelArena.js').then((m) => ({ default: m.DuelArena })));
+const RaceArena = lazy(() => import('./components/RaceArena.js').then((m) => ({ default: m.RaceArena })));
 const LegoStudio = lazy(() =>
   import('./components/LegoStudio.js').then((m) => ({ default: m.LegoStudio })),
 );
@@ -60,6 +61,7 @@ export function App() {
   const rightOpen = useLabStore((s) => s.rightOpen);
   const picking = useLabStore((s) => s.selectedPartId !== null || s.rightTab === 'erc');
   const duelOpen = useUiStore((s) => s.duelOpen);
+  const raceOpen = useUiStore((s) => s.raceOpen);
   const tourStep = useUiStore((s) => s.tourStep);
   const appearanceOpen = useUiStore((s) => s.appearanceOpen);
   // Lazy-mount secondary studios on first visit, then keep alive with CSS `hidden`
@@ -105,7 +107,7 @@ export function App() {
         ui.setPaletteOpen(!ui.paletteOpen);
         return;
       }
-      if (ui.paletteOpen || ui.duelOpen || ui.stage || ui.tourStep !== null || project.homeOpen) return;
+      if (ui.paletteOpen || ui.duelOpen || ui.raceOpen || ui.stage || ui.tourStep !== null || project.homeOpen) return;
 
       const target = e.target instanceof HTMLElement ? e.target : null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
@@ -280,6 +282,11 @@ export function App() {
       {duelOpen && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo o dojô…</div>}>
           <DuelArena />
+        </Suspense>
+      )}
+      {raceOpen && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-canvas grid place-items-center text-[13px] text-ink-2">Abrindo a pista…</div>}>
+          <RaceArena />
         </Suspense>
       )}
       {stage && (

@@ -36,6 +36,8 @@ interface UiState {
   setAiOpen: (open: boolean) => void;
   duelOpen: boolean;
   setDuelOpen: (open: boolean) => void;
+  raceOpen: boolean;
+  setRaceOpen: (open: boolean) => void;
   /** Passo do tutorial; null quando fechado. */
   tourStep: number | null;
   setTourStep: (step: number | null) => void;
@@ -65,6 +67,8 @@ export const useUiStore = create<UiState>((set) => ({
   setAiOpen: (aiOpen) => set({ aiOpen }),
   duelOpen: false,
   setDuelOpen: (duelOpen) => set({ duelOpen }),
+  raceOpen: false,
+  setRaceOpen: (raceOpen) => set({ raceOpen }),
   tourStep: null,
   setTourStep: (tourStep) => set({ tourStep }),
 }));

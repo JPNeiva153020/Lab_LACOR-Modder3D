@@ -1,27 +1,29 @@
-import { SumoRobotSchema } from '@lacor/schema';
 import { RemoteError } from './syncEngine.js';
+import type { GarageEntry, GarageStore, Kept } from '../project/garage.js';
+import { useGarage } from '../sumo/useGarage.js';
 import type { SumoRobot } from '../sumo/robots.js';
-import { useGarage, type GarageEntry } from '../sumo/useGarage.js';
 
 /** A oficina vista pelo sincronizador, com as mesmas regras de revisão dos projetos. */
-export interface RemoteRobots {
+export interface RemoteRobots<T extends Kept = SumoRobot> {
   list: () => Promise<Array<{ id: string; rev: number }>>;
   get: (id: string) => Promise<{ rev: number; doc: unknown } | null>;
-  put: (robot: SumoRobot, expectedRev: number) => Promise<number | null>;
+  put: (robot: T, expectedRev: number) => Promise<number | null>;
   remove: (id: string, expectedRev: number) => Promise<boolean>;
 }
 
 const COPY_SUFFIX = ' (deste aparelho)';
 
-/** Deixa a oficina deste navegador igual à da conta. Mudou nos dois lados: ficam os dois robôs. */
-export async function syncGarage(remote: RemoteRobots, owner: string): Promise<void> {
+export const syncGarage = (remote: RemoteRobots, owner: string): Promise<void> => syncRobots(remote, owner, useGarage);
+
+/** Deixa os robôs deste navegador iguais aos da conta. Mudou nos dois lados: ficam os dois. */
+export async function syncRobots<T extends Kept>(remote: RemoteRobots<T>, owner: string, store: GarageStore<T>): Promise<void> {
   const revs = new Map((await remote.list()).map((r) => [r.id, r.rev]));
-  const garage = useGarage.getState;
+  const garage = store.getState;
   const active = () => garage().owner === owner;
   /** Robô de uma versão mais nova do site não abre aqui; continua na nuvem. */
-  const pull = async (id: string): Promise<GarageEntry | null> => {
+  const pull = async (id: string): Promise<GarageEntry<T> | null> => {
     const found = await remote.get(id);
-    const robot = SumoRobotSchema.safeParse(found?.doc).data;
+    const robot = store.parse(found?.doc);
     return found && robot ? { robot, rev: found.rev, dirty: false, deleted: false } : null;
   };
 
