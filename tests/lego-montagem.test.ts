@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LegoSectionSchema, type LegoBuild, type LegoDevice, type LegoPort, type LegoSection } from '@lacor/schema';
 import { DEFAULT_CAMERA, HUBS, arenaConfigOf, defaultLego, devicesFor, setupCode, type LegoHub } from '../apps/web/src/lego/config.js';
-import { WHEELS, buildOf, layoutRobot, type WheelId } from '../apps/web/src/lego/parts.js';
+import { CAMERA_AHEAD_MM, WHEELS, buildOf, layoutRobot, type WheelId } from '../apps/web/src/lego/parts.js';
 import { useLegoStore } from '../apps/web/src/store/useLegoStore.js';
 import { driveLego } from './helpers/lego.js';
 
@@ -17,6 +17,19 @@ function wired(hub: LegoHub, devices: LegoDevice[]): LegoSection['ports'] {
 const [WHEEL_MOTORS, SENSORS]: LegoDevice[][] = [['motor_left', 'motor_right'], ['color_center', 'color_left', 'color_right', 'distance', 'touch', 'motor_tool', 'gyro', 'motor_claw']];
 
 describe('montagem com peças reais', () => {
+  it('a câmera não atravessa o motor do braço em nenhuma altura, e sem braço continua no lugar', () => {
+    for (const hub of ['spike', 'ev3'] as const) {
+      for (let heightMm = 90; heightMm <= 220; heightMm += 5) {
+        const camera = { ...DEFAULT_CAMERA, heightMm };
+        for (const devices of [['motor_tool'], ['motor_tool', 'motor_claw']] as LegoDevice[][]) {
+          const { issues } = layoutRobot({ hub, ports: wired(hub, [...WHEEL_MOTORS, ...devices]), camera });
+          expect(issues, `${hub} ${heightMm}`).toEqual([]);
+        }
+        expect(layoutRobot({ hub, ports: wired(hub, WHEEL_MOTORS), camera }).cameraAheadMm).toBe(CAMERA_AHEAD_MM);
+      }
+    }
+  });
+
   it('nenhuma peça atravessa outra, em qualquer combinação', () => {
     const bad = new Set<string>();
     let robots = 0;

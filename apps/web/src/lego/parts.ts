@@ -82,6 +82,8 @@ export const HUB_PARTS: Record<LegoHub, { hub: PartSpec; battery: PartSpec }> = 
 };
 /** Medidas da OpenMV Cam H7 Plus, uma câmera programável em Python que cabe em robôs deste tamanho. */
 export const CAMERA_PART: PartSpec = { name: 'Câmera (OpenMV H7 Plus)', size: [36, 45, 29], grams: 17 };
+/** Quanto o centro da câmera fica à frente do eixo das rodas, sem nada no caminho. */
+export const CAMERA_AHEAD_MM = 76;
 
 const PIN_GRAMS = 0.2;
 /** Cada viga é presa por dois pinos em cada ponta. */
@@ -229,6 +231,8 @@ export interface RobotLayout {
   eyes: Partial<Record<LegoDevice, { aheadMm: number; sideMm: number; heightMm: number }>>;
   /** Peça que tapa o sensor de distância, a tantos mm dele; null com a frente livre. */
   blockedMm: number | null;
+  /** Quanto o centro da câmera fica à frente do eixo. */
+  cameraAheadMm: number;
   /** O que está errado na montagem livre. */
   issues: string[];
   /** Quanto cada olho fica à frente do eixo. */
@@ -438,8 +442,11 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     const at = moved('gyro', [0, hubBottom + gyro!.size[1] / 2, hubZ + set.hub.size[2] / 2 + 1 + gyro!.size[2] / 2], gyro!.size[1]);
     put('gyro', gyro!, at, { device: 'gyro', slot: 'gyro' });
   }
+  // Na altura do motor do braço, a câmera vai para a frente dele
+  const besideTool = tool && camera && Math.abs(camera.heightMm - toolY) < (CAMERA_PART.size[1] + toolSize[1]) / 2;
+  const cameraAheadMm = besideTool ? Math.max(CAMERA_AHEAD_MM, Math.ceil(toolSize[2] / 2 - toolZ + CAMERA_PART.size[2] / 2) + 1) : CAMERA_AHEAD_MM;
   if (camera) {
-    put('camera', CAMERA_PART, [0, camera.heightMm, -76]);
+    put('camera', CAMERA_PART, [0, camera.heightMm, -cameraAheadMm]);
     beam(frameY, Math.max(frameY + 16, camera.heightMm - 6), 'y', [0, 0, -56], 'z', 'dark');
   }
 
@@ -514,6 +521,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
   }
   return {
     eyes: seen,
+    cameraAheadMm,
     blockedMm,
     issues,
     build,

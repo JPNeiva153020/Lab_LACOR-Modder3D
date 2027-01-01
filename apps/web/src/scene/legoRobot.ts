@@ -25,7 +25,7 @@ export interface LegoRobotVisual {
 /** O robô EV3 ou SPIKE montado, peça por peça. O chão fica em y = -groundMm. Frente para -Z. */
 export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVisual {
   const { hub, ports, camera } = lego;
-  const { parts, beams, build, armPivot, armFixed, armLimitDeg, clawArmMm } = layoutRobot(lego);
+  const { parts, beams, build, armPivot, armFixed, armLimitDeg, clawArmMm, cameraAheadMm } = layoutRobot(lego);
   const kit = new LegoKit();
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -169,7 +169,7 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   if (camera) {
     const dark = kit.mat('#23272e');
     const head = new THREE.Group();
-    head.position.set(0, camera.heightMm, -76);
+    head.position.set(0, camera.heightMm, -cameraAheadMm);
     head.rotation.x = -(camera.tiltDeg * Math.PI) / 180;
     // Placa em pé, lente rosqueada na frente e conectores atrás
     kit.box(head, [36, 45, 1.6], '#16181c', [0, 0, 0], 0.4);

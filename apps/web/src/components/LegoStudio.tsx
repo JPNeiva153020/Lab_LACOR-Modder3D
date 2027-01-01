@@ -23,6 +23,7 @@ import { MissionPanel } from './MissionPanel.js';
 import { RobotSetup } from './RobotSetup.js';
 import { FreeBuildPanel } from './FreeBuildPanel.js';
 import { layoutRobot } from '../lego/parts.js';
+import { viewAheadMm } from '../lego/vision.js';
 import type { Pick } from '../lego/freeBuild.js';
 import { createFreeBuildTool, type FreeBuildTool } from '../scene/freeBuildTool.js';
 import { VisionPanel } from './VisionPanel.js';
@@ -686,7 +687,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           <div ref={outputRef} data-testid="lego-output" aria-label="Saída do programa" className="h-[76px] overflow-y-auto px-3 py-1.5 text-[11px] font-mono-tech text-ink whitespace-pre-wrap select-text">
             {lines.length > 0 ? lines.join('\n') : <span className="text-ink-2">O que o programa escrever com print aparece aqui.</span>}
           </div>
-          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} objects={victims} onChange={(next) => update({ camera: next })} />}
+          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} objects={victims} aheadMm={viewAheadMm(layout.cameraAheadMm)} onChange={(next) => update({ camera: next })} />}
         </div>
       </section>
     </div>

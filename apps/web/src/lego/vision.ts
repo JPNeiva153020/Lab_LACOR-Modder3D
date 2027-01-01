@@ -10,11 +10,14 @@ import {
   type TrackRef,
 } from '@lacor/physics-arena';
 import type { LegoCamera } from './config.js';
+import { CAMERA_AHEAD_MM } from './parts.js';
 
 export const FRAME_W = 48;
 export const FRAME_H = 36;
 /** Quanto a câmera fica à frente do centro do robô. */
 const AHEAD_MM = 70;
+/** O mesmo, para uma câmera que a montagem empurrou para a frente. */
+export const viewAheadMm = (cameraAheadMm: number): number => AHEAD_MM + cameraAheadMm - CAMERA_AHEAD_MM;
 const MM_PER_CELL = 4;
 const gridOf = (track: TrackRef): [cols: number, rows: number] => {
   const { board } = getTrackLayout(track);
@@ -104,7 +107,7 @@ const visibleVictims = (objects: ArenaObject[]) => objects.filter((o) => !o.held
  * Tira uma foto: um raio por ponto da imagem, até o chão, um obstáculo, uma parede ou uma vítima.
  * Em labels, se vier, fica o número da vítima vista em cada ponto (0 = nenhuma).
  */
-export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array): Frame {
+export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, objects: ArenaObject[] = [], labels?: Uint8Array, aheadMm = AHEAD_MM): Frame {
   const board = boardOf(track);
   const { obstacles, room, tiles, board: size } = getTrackLayout(track);
   const [cols, rows] = gridOf(track);
@@ -127,7 +130,7 @@ export function renderFrame(track: TrackRef, pose: Pose, camera: LegoCamera, obj
   const spanX = Math.tan((camera.fovDeg * Math.PI) / 360);
   const spanY = (spanX * FRAME_H) / FRAME_W;
   const [sinY, cosY] = [Math.sin(pose.yawRad), Math.cos(pose.yawRad)];
-  const origin: [number, number, number] = [pose.xMm - sinY * AHEAD_MM, camera.heightMm, pose.zMm - cosY * AHEAD_MM];
+  const origin: [number, number, number] = [pose.xMm - sinY * aheadMm, camera.heightMm, pose.zMm - cosY * aheadMm];
   for (let row = 0; row < FRAME_H; row++) {
     const v = (1 - (2 * (row + 0.5)) / FRAME_H) * spanY;
     const forward = Math.cos(tilt) + v * Math.sin(tilt);
