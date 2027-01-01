@@ -66,7 +66,12 @@ for (const line of source.split(/\r?\n/)) {
 export function searchModels(query: string, list = MASTER_LIST): MasterItem[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   if (!words.length) return list;
-  const named = (item: MasterItem) => (words.every((w) => plain(item.name).includes(w)) ? 0 : 1);
+  /** Primeiro o nome igual, depois o que começa com a busca, o que a contém e, por fim, o uso. */
+  const whole = words.join(' ');
+  const named = ({ name }: MasterItem) => {
+    const n = plain(name);
+    return n === whole ? 0 : n.startsWith(whole) ? 1 : words.every((w) => n.includes(w)) ? 2 : 3;
+  };
   return list.filter((item) => words.every((w) => item.hay.includes(w))).sort((a, b) => named(a) - named(b));
 }
 
@@ -86,6 +91,8 @@ export function compatibility({ componentId, works, mains }: MasterItem): string
   const bus = part.pins.some((p) => p.type === 'i2c_sda') && part.category !== 'mcu' ? 'Usa os dois fios do I2C. ' : '';
   let fits = '';
   if (part.category === 'mcu') fits = logic === 3.3 ? 'Os pinos aceitam até 3,3 V: peça de 5 V pede conversor de nível.' : 'Os pinos trabalham com 5 V: peça de 3,3 V pede conversor de nível.';
+  else if (part.id.startsWith('actuator.servo') || part.id === 'actuator.gripper') fits = 'O sinal serve em qualquer placa. Com mais de um servo, use fonte à parte e GND em comum.';
+  else if (part.id.startsWith('driver.')) fits = 'Fica entre a placa e o motor, com o GND em comum.';
   else if (part.pins.some((p) => p.id === 'M_POS')) fits = 'Precisa de driver, relé ou transistor: nunca direto no pino da placa.';
   else if (min && max) {
     if (min <= 3.3 && max >= 5) fits = 'Combina com Arduino de 5 V e com ESP32 e Pico.';

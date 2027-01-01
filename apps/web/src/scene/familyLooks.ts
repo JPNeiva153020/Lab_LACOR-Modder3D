@@ -94,7 +94,7 @@ function slotGeo(length: number, w: number, h: number): THREE.BufferGeometry {
   return geo;
 }
 /** Correia ou corrente fechada em volta de duas polias, deitada na mesa. */
-function loopGeo(length: number, width: number, thick: number, h: number): THREE.BufferGeometry {
+function loopGeo(length: number, width: number, thick: number, h: number, upright = false): THREE.BufferGeometry {
   const outline = (r: number, half: number) => {
     const s = new THREE.Shape();
     s.absarc(half, 0, r, -Math.PI / 2, Math.PI / 2, false);
@@ -106,7 +106,8 @@ function loopGeo(length: number, width: number, thick: number, h: number): THREE
   const shape = outline(r, length / 2 - r);
   shape.holes.push(outline(r - thick, length / 2 - r));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 24 });
-  geo.rotateX(-Math.PI / 2);
+  if (upright) geo.rotateY(Math.PI / 2);
+  else geo.rotateX(-Math.PI / 2);
   return geo;
 }
 /** Rosca: um cordão enrolado no eixo, ao longo de X. */
@@ -153,7 +154,7 @@ const MECH: Record<MechShape, (w: number, d: number, h: number, id: string) => S
   mecanum: (w, d) => [lying(d * 0.33, w * 0.72, '#dc2626', 0, d / 2, 0, 'x'), lying(d * 0.39, 1.6, ALU, -w * 0.38, d / 2, 0, 'x', metal), lying(d * 0.39, 1.6, ALU, w * 0.38, d / 2, 0, 'x', metal), ...rollers(d / 2, w, 9, 0.78)],
   caster: (w, d, h) => [box(w, 1.6, d, ALU, 0, h - 1.6, 0, metal), rod(w * 0.42, h * 0.6, ALU, 0, h * 0.36, 0, metal), ball(w * 0.34, STEEL, [0, w * 0.34, 0], metal)],
   track: (w, d, h) => [
-    { geo: () => loopGeo(d, h, 3.4, w), color: '#1c1f25', at: [-w / 2, h / 2, 0], turn: [0, Math.PI / 2, -Math.PI / 2], finish: 'matte' },
+    { geo: () => loopGeo(d, h, 3.4, w, true), color: '#1c1f25', at: [-w / 2, h / 2, 0], finish: 'matte' },
     ...[-1, 1].map((s) => lying(h / 2 - 4, w * 0.8, '#f5c518', 0, h / 2, s * (d / 2 - h / 2), 'x')),
     ...[-0.5, 0, 0.5].map((s) => lying(h * 0.19, w * 0.8, ALU, 0, h * 0.27, s * (d - h) * 0.6, 'x', metal)),
   ],
@@ -230,17 +231,21 @@ const MECH: Record<MechShape, (w: number, d: number, h: number, id: string) => S
     ];
   },
   arm: (w, _d, h, id) => {
-    const servo = (y: number, x = 0): Shape[] => [box(22, 22, 12, '#1d63c4', x, y, 0), rod(5.5, 4, '#f8fafc', x + 5, y + 22, 0)];
-    const long = id.includes('6') ? h * 0.3 : h * 0.34;
+    const servo = (x: number, y: number): Shape[] => [box(24, 22, 14, '#1d63c4', x, y, 0), lying(5.5, 20, '#f8fafc', x, y + 11, 0, 'z')];
+    const plates = (x: number, y: number, size: [number, number]): Shape[] => [-1, 1].map((s) => box(size[0], size[1], 2.4, ALU, x, y, s * 9.4, metal));
+    const shoulder = 20;
+    const elbow = h - 34;
+    const reach = id.includes('6') ? h * 0.4 : h * 0.5;
     return [
       rod(w / 2, 6, DARK, 0, 0, 0),
-      rod(w * 0.36, 8, '#111827', 0, 6, 0),
-      ...servo(14),
-      ...[-1, 1].map((s) => box(9, long, 2.4, ALU, 0, 34, s * 9, metal)),
-      ...servo(34 + long * 0.8).slice(0, 1),
-      ...[-1, 1].map((s) => box(long, 9, 2.4, ALU, long * 0.45, h - 46, s * 9, metal)),
-      box(18, 14, 12, '#1d63c4', long * 0.9, h - 49, 0),
-      ...[-1, 1].map((s) => box(26, 5, 3, DARK, long * 0.9 + 22, h - 44, s * 7, { turn: [0, s * 0.25, 0] })),
+      rod(w * 0.36, 14, '#111827', 0, 6, 0),
+      ...servo(0, shoulder),
+      ...plates(0, shoulder + 6, [10, elbow - shoulder + 10]),
+      ...servo(0, elbow),
+      ...plates(reach / 2, elbow + 6, [reach + 10, 10]),
+      ...servo(reach, elbow),
+      ...(id.includes('6') ? [lying(7, 16, ALU, reach + 19, elbow + 11, 0, 'x', metal), box(14, 18, 14, '#1d63c4', reach + 33, elbow + 2, 0)] : []),
+      ...[-1, 1].map((s) => box(30, 5, 3, DARK, reach + (id.includes('6') ? 54 : 26), elbow + 9, s * 7, { turn: [0, s * 0.2, 0] })),
     ];
   },
   cylinder: (w, d, h, id) => {
@@ -320,7 +325,7 @@ const byId: Record<string, Look> = {
   'passive.choke': { header: 'none', shapes: [{ geo: () => new THREE.TorusGeometry(6, 2.8, 16, 36), color: '#2f5d3a', at: [0, 9, 0], turn: [0, Math.PI / 2, 0] }, ...[-1, 1].flatMap((s) => many(6, (i) => ({ geo: () => new THREE.TorusGeometry(3.1, 0.4, 8, 18), color: '#b45309', at: [0, 9 + Math.sin((i - 2.5) * 0.28) * 6, s * Math.cos((i - 2.5) * 0.28) * 6] as Vec, turn: [0, Math.PI / 2, 0] as Vec, ...metal }))), box(18, 1.4, 16, CHIP, 0, 0, 0)] },
   'passive.resistor.network': { shapes: [box(22.6, 4.6, 2.4, '#1f2937', 0, 1.4, 0), rod(0.5, 0.1, WHITE, -10, 6, 0)] },
   'passive.fuse': { header: 'none', shapes: [box(27, 3, 9, CHIP, 0, 0, 0), lying(2.5, 20, '#dbeafe', 0, 5.6, 0, 'x', glass), lying(2.65, 4.6, STEEL, -8.6, 5.6, 0, 'x', metal), lying(2.65, 4.6, STEEL, 8.6, 5.6, 0, 'x', metal), lying(0.2, 14, '#94a3b8', 0, 5.6, 0, 'x', metal)] },
-  'passive.bridge': { shapes: [box(15, 10, 4.4, CHIP, 0, 1.6, 0)] },
+  'passive.bridge': { header: 'none', shapes: [box(15, 10, 4.4, CHIP, 0, 4, 0), ...[-3.81, -1.27, 1.27, 3.81].map((x) => box(0.8, 4, 0.5, STEEL, x, 0, 0, metal))] },
   'sensor.photodiode': { shapes: [rod(2.5, 4.6, '#1f2937', 0, 2, 0), dome(2.5, '#1f2937', 0, 6.6, 0)] },
   'passive.terminal': { header: 'none', shapes: [box(13, 9, 9, '#15803d', 0, 0, 0), ...[-2.54, 2.54].map((x) => rod(1.8, 0.4, STEEL, x, 9, 0, metal))] },
 

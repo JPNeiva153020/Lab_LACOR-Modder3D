@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CATALOG_BY_ID, CATALOG_COMPONENTS } from '@lacor/catalog';
 import { MASTER_LIST, SECTIONS, compatibility, inventoryCsv, searchModels } from '../apps/web/src/parts/masterList.js';
 import { useLabStore } from '../apps/web/src/store/useLabStore.js';
@@ -39,5 +39,21 @@ describe('inventário mestre', () => {
     const csv = inventoryCsv(MASTER_LIST, { [searchModels('bc547')[0].key]: 12 }).split('\r\n');
     expect(csv).toHaveLength(1441);
     expect(csv.find((l) => l.includes('"BC547"'))).toMatch(/"12"$/);
+  });
+});
+
+describe('bancada sem placa', () => {
+  it('bateria e chip rodam sem programa', () => {
+    const lab = useLabStore.getState;
+    for (const p of [...lab().project.circuit.parts]) lab().removePart(p.instanceId);
+    lab().addPart('power.battery.9v');
+    lab().addPart('ic.ne555', { model: 'NE555' });
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    lab().startSimulation();
+    expect(lab().compileStatus?.ok).toBe(true);
+    expect(lab().simRunning).toBe(true);
+    lab().stopSimulation();
+    vi.unstubAllGlobals();
   });
 });

@@ -319,7 +319,10 @@ export const useLabStore = create<LabState>((set, get) => {
 
   /** Grava o código na placa, sem ligar. */
   const flash = (): boolean => {
-    const program = programOf({ ...get().firmwareByPartId[get().activeMcuPartId ?? ''], code: get().firmwareCode });
+    // Circuito só com bateria e chips (555, portas, relé): não há programa para compilar
+    const { parts } = get().project.circuit;
+    const noBoard = !parts.some((p) => CATALOG_BY_ID[p.componentId]?.category === 'mcu') && parts.some((p) => p.componentId.startsWith('power.'));
+    const program = noBoard ? programOf({ code: 'void setup() {}\nvoid loop() {}' }) : programOf({ ...get().firmwareByPartId[get().activeMcuPartId ?? ''], code: get().firmwareCode });
     const res = program.ok ? simController.compileAndLoadSource(program.code) : program;
     if (!res.ok) {
       set({

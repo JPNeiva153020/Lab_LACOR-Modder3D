@@ -138,7 +138,7 @@ export function CatalogSidebar() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-1.5">
         {filtered.length === 0 && models.length === 0 ? (
           <div className="text-[12px] text-ink-3 text-center py-6 px-2">
             Nenhuma peça encontrada para &quot;{query}&quot;.
