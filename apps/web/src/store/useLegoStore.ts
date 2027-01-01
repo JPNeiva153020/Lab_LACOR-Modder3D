@@ -31,6 +31,8 @@ interface LegoState {
   progress: LegoProgress;
   /** O que o último programa escreveu e o erro que o parou, para o assistente explicar. */
   lastRun: { output: string[]; error: string | null };
+  /** Montagem livre aberta e a peça escolhida nela, para o assistente acompanhar. */
+  bench: { building: boolean; pick: Pick | null };
   update: (patch: Partial<LegoSection>) => void;
   setHub: (hub: LegoHub) => void;
   toggleCamera: () => void;
@@ -115,6 +117,7 @@ export const useLegoStore = create<LegoState>((set, get) => ({
   touched: false,
   progress: NO_PROGRESS,
   lastRun: { output: [], error: null },
+  bench: { building: false, pick: null },
   toggleCamera: () =>
     set((s) => ({
       config: rewire(s.config, { ...s.config, camera: s.config.camera ? null : { ...DEFAULT_CAMERA } }),

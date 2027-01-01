@@ -25,7 +25,9 @@ import { useUiStore } from './store/useUiStore.js';
 // Fora do primeiro carregamento: a tela inicial abre sem o 3D e sem os editores
 const WorkbenchViewport = lazy(() => import('./components/WorkbenchViewport.js').then((m) => ({ default: m.WorkbenchViewport })));
 const FirmwareDrawer = lazy(() => import('./components/FirmwareDrawer.js').then((m) => ({ default: m.FirmwareDrawer })));
-const AiPanel = lazy(() => import('./components/AiPanel.js').then((m) => ({ default: m.AiPanel })));
+const GuidePanel = lazy(() => import('./components/GuidePanel.js').then((m) => ({ default: m.GuidePanel })));
+const GuideButton = lazy(() => import('./components/GuideButton.js').then((m) => ({ default: m.GuideButton })));
+const AssemblyManual = lazy(() => import('./components/AssemblyManual.js').then((m) => ({ default: m.AssemblyManual })));
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
 );
@@ -55,6 +57,8 @@ export function App() {
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const manualOpen = useUiStore((s) => s.manualOpen);
+  const hasManual = workspaceTab === 'lego' || workspaceTab === 'electronics';
   const stage = useUiStore((s) => s.stage);
   const inChallenge = useProjectStore((s) => s.currentChallenge !== null);
   /** No projeto de cenário, o guia usa a coluna toda até a pessoa escolher uma peça ou abrir a conferência. */
@@ -160,8 +164,8 @@ export function App() {
       {currentId && (
         <>
           <TopBar />
-          <div className="flex-1 flex min-h-0">
-          <div className="flex-1 flex flex-col min-w-0 min-h-0">
+          <div className="flex-1 flex min-h-0 relative">
+          <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
 
           {/* Electronics Workspace (kept alive when hidden; on-demand render sleeps at 0% GPU) */}
           <div
@@ -264,10 +268,20 @@ export function App() {
               </Suspense>
             </main>
           )}
+          {manualOpen && hasManual && (
+            <Suspense fallback={<div className="absolute inset-0 z-30 grid place-items-center bg-panel text-[12px] text-ink-2">Escrevendo o manual…</div>}>
+              <AssemblyManual key={`${currentId}-${workspaceTab}`} kind={workspaceTab === 'lego' ? 'lego' : 'circuit'} />
+            </Suspense>
+          )}
+          {hasManual && !aiOpen && (
+            <Suspense fallback={null}>
+              <GuideButton />
+            </Suspense>
+          )}
           </div>
           {aiOpen && (
-            <Suspense fallback={<div className="w-[360px] shrink-0 bg-panel border-l border-line p-3 text-[12px] text-ink-2">Abrindo o assistente…</div>}>
-              <AiPanel />
+            <Suspense fallback={<div className="w-[360px] max-[900px]:absolute max-[900px]:inset-0 max-[900px]:w-full z-40 shrink-0 bg-panel border-l border-line p-3 text-[12px] text-ink-2">Chamando os assistentes…</div>}>
+              <GuidePanel />
             </Suspense>
           )}
           </div>

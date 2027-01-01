@@ -775,3 +775,26 @@ input[type='checkbox'] {
     background: white !important;
   }
 }
+
+/* Falas dos assistentes e do manual chegam de baixo, uma vez */
+.guide-pop {
+  animation: guide-pop 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes guide-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media print {
+  .manual-paper {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .manual-sheet {
+    break-inside: avoid;
+    margin-top: 22px;
+    padding-top: 12px;
+    border-top: 1px solid #bbb;
+  }
+}

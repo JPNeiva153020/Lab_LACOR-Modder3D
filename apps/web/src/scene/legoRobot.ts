@@ -12,6 +12,8 @@ export interface LegoRobotVisual {
   body: THREE.Group;
   /** Peças que a equipe pode escolher na montagem livre. */
   pickable: Map<string, THREE.Object3D>;
+  /** Tudo que se monta: as peças (part:i), as vigas (beam:i), a câmera e os cabos (cable1:A), para o manual. */
+  items: Map<string, THREE.Object3D[]>;
   /** Gira a roda e o disco do motor dela. */
   spin: (side: -1 | 1, rad: number) => void;
   /** Escreve na tela do hub e acende a luz. */
@@ -22,8 +24,8 @@ export interface LegoRobotVisual {
   setClaw: (deg: number) => void;
 }
 
-/** O robô EV3 ou SPIKE montado, peça por peça. O chão fica em y = -groundMm. Frente para -Z. */
-export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVisual {
+/** O robô EV3 ou SPIKE montado, peça por peça. Com apart, cada item continua separado para entrar na sua vez. O chão fica em y = -groundMm. Frente para -Z. */
+export function buildLegoRobot(lego: LegoSection, groundMm: number, apart = false): LegoRobotVisual {
   const { hub, camera } = lego;
   const { parts, beams, build, armPivot, armFixed, armLimitDeg, clawArmMm, cameraAheadMm } = layoutRobot(lego);
   const kit = new LegoKit();
@@ -32,6 +34,14 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   body.position.y = -groundMm;
   root.add(body);
   const pickable = new Map<string, THREE.Object3D>();
+  const items: LegoRobotVisual['items'] = new Map();
+  /** Guarda com este nome o que make acrescentar ao robô. */
+  const item = (id: string, make: () => void) => {
+    const before = [body.children.length, arm.children.length];
+    make();
+    items.set(id, [...body.children.slice(before[0]), ...arm.children.slice(before[1])]);
+  };
+  const arm = new THREE.Group();
   const place = <T extends THREE.Object3D>(object: T, part: PlacedPart): T => {
     object.position.set(...part.at);
     body.add(object);
@@ -47,22 +57,22 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   const frameColor = LEGO_HEX[lego.build?.frameColor ?? frame];
   const crossColor = LEGO_HEX[lego.build?.accentColor ?? accent];
   const TONE = { frame: frameColor, accent: crossColor, dark: '#2a2e33' };
-  for (const { holes, along, through, at, tone } of beams) {
+  beams.forEach(({ holes, along, through, at, tone }, i) => {
     const mesh = kit.beam(holes, along, through, TONE[tone]);
     mesh.position.set(...at);
     body.add(mesh);
-  }
+    items.set(`beam:${i}`, [mesh]);
+  });
 
   const hubs = [buildHub(kit, hub), ...(lego.second ? [buildHub(kit, hub)] : [])];
   const turning: Record<-1 | 1, THREE.Object3D[]> = { [-1]: [], 1: [] };
   /** Onde o cabo sai de cada peça. */
   const outlets = new Map<string, { from: [number, number, number]; out: [number, number, number] }>();
-  const arm = new THREE.Group();
   const fingers: THREE.Object3D[] = [];
   arm.position.set(...armPivot);
   body.add(arm);
 
-  for (const part of parts) {
+  parts.forEach((part, index) => item(`part:${index}`, () => {
     const { kind, side = 1, at, size } = part;
     const [x, y, z] = at;
     const outlet = (from: [number, number, number], out: [number, number, number]) => part.device && outlets.set(part.device, { from, out });
@@ -145,13 +155,13 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
         arm.add(finger);
       }
     }
-  }
+  }));
 
   // Cabos até as portas certas
-  for (const [slot, ports] of [['hub', lego.ports], ['hub2', lego.second?.ports ?? {}]] as const) for (const port of Object.keys(ports) as LegoPort[]) {
+  for (const [slot, ports] of [['hub', lego.ports], ['hub2', lego.second?.ports ?? {}]] as const) for (const port of Object.keys(ports) as LegoPort[]) item(`cable${slot === 'hub' ? 1 : 2}:${port}`, () => {
     const brick = parts.find((p) => p.slot === slot)!;
     const outlet = outlets.get(ports[port]!);
-    if (!outlet) continue;
+    if (!outlet) return;
     const [hx, hy, hz] = brick.at;
     if (hub === 'spike') {
       const i = 'ABCDEF'.indexOf(port);
@@ -168,9 +178,9 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
       const around = (fromZ - hz) * end < 0 ? [-1, 1].map((k) => [lane, hy - 12, hz + k * end * 44] as const) : [];
       kit.cable(body, outlet.from, outlet.out, [hx - 24 + i * 16, hy - 1, hz + end * 55.6], [0, 0, end], CABLE_COLOR.ev3, around);
     }
-  }
+  });
 
-  if (camera) {
+  if (camera) item(`part:${parts.findIndex((p) => p.kind === 'camera')}`, () => {
     const dark = kit.mat('#23272e');
     const mount = new THREE.Group();
     const head = new THREE.Group();
@@ -200,7 +210,7 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
     for (const s of [-1, 1]) kit.box(head, [2.5, 30, 8.5], '#0c0e11', [s * 15.5, 1, 5], 0.3);
     body.add(mount);
     }
-  }
+  });
 
   body.traverse((o) => {
     if (o instanceof THREE.Mesh && !(o.material instanceof THREE.MeshBasicMaterial)) {
@@ -225,6 +235,6 @@ export function buildLegoRobot(lego: LegoSection, groundMm: number): LegoRobotVi
   setClaw(0);
   const spin = (side: -1 | 1, rad: number) => turning[side].forEach((o) => (o.rotation.x += rad));
   // Cada peça que se pega, gira ou abre continua sendo um grupo próprio
-  mergeStatic(root, [arm, ...fingers, ...turning[-1], ...turning[1], ...pickable.values()]);
-  return { root, body, pickable, spin, setHub: show, setArm, setClaw };
+  mergeStatic(root, [arm, ...fingers, ...turning[-1], ...turning[1], ...pickable.values(), ...(apart ? [...items.values()].flat() : [])]);
+  return { root, body, pickable, items, spin, setHub: show, setArm, setClaw };
 }

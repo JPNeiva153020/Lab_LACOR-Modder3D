@@ -21,8 +21,9 @@ Plataforma **Web-First** (Local → Nuvem SaaS) desenvolvida para a **LACOR (Lig
 6. **Missões guiadas:** desafios com dicas, do primeiro LED ao robô desenhado, montado e levado à pista pelo aluno. Cada passo é conferido no circuito, no ERC, no CAD, na simulação ou na pista. A tela inicial separa **Treino** e **Eventos LACOR**.
 7. **Peças da equipe:** cadastro por formulário, sem programar, com conferência de tensão, contagem do armário e lista para exportar e importar.
 8. **Robôs EV3 e SPIKE e visão computacional:** peças com medida, peso e motor dos catálogos, montagem ajustável (rodas, motores, sensores, braço, garra, cores e peças soltas em qualquer lugar), nas mesmas pistas e na Sala de Resgate, programados em blocos ou Python (comandos da biblioteca Pybricks), linha por linha se quiser, e com uma câmera simulada que mostra a foto, o limiar e a linha encontrada, também no robô com Arduino. LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia este projeto.
-9. **Assistente de IA:** Claude, ChatGPT ou Gemini leem a aba aberta, orientam e sugerem código, montagem ou circuito, que só entra no projeto se a pessoa escolher. Funciona com chave de API, guardada só enquanto a página está aberta, ou copiando e colando.
-10. **Sem internet:** depois da primeira visita ao site publicado, tudo abre e simula sem rede.
+9. **Manual de montagem:** o robô EV3 ou SPIKE e o circuito da bancada viram um passo a passo em 3D, com lista de peças, dicas, conferência final e versão para imprimir.
+10. **Assistentes:** seis assistentes (montagem, programação, eletrônica, estratégia, equipe e dúvidas) olham o projeto, oferecem as perguntas certas e respondem em pistas. Funcionam sem conta, sem chave e sem mandar nada para fora. Quem quiser pode levar a pergunta para o Claude, o ChatGPT ou o Gemini, copiando e colando ou com chave de API. Nenhum deles muda o projeto.
+11. **Sem internet:** depois da primeira visita ao site publicado, tudo abre e simula sem rede.
 
 ---
 

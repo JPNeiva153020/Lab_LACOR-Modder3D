@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Blocks,
+  BookOpenCheck,
   Box,
   Cable,
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Flag,
   Home,
   Maximize2,
+  MessageCircleQuestionMark,
   MousePointer2,
   Palette,
   PanelLeft,
@@ -24,7 +26,6 @@ import {
   Scissors,
   Search,
   ShieldAlert,
-  Sparkles,
   Square,
   Undo2,
   type LucideIcon,
@@ -80,6 +81,9 @@ function IconButton({
 const GO = 'h-8 min-w-8 px-2 shrink-0 rounded flex items-center justify-center gap-1.5 text-[12px] text-ink-2 hover:bg-raised hover:text-ink';
 /** Some onde a barra fica cheia: no celular e com tudo em uma linha só. */
 const GO_TEXT = 'max-[640px]:hidden min-[1441px]:max-[1759px]:hidden';
+
+/** Ajudas ao lado das abas: abrem por cima, sem trocar de estúdio. */
+const HELP = 'max-[640px]:hidden h-full px-2 flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap border-b-2';
 
 function ProjectName() {
   const name = useProjectStore((s) => s.currentName);
@@ -248,6 +252,10 @@ export function TopBar() {
   const exportCurrent = useProjectStore((s) => s.exportCurrent);
   const setPaletteOpen = useUiStore((s) => s.setPaletteOpen);
   const aiOpen = useUiStore((s) => s.aiOpen);
+  const manualOpen = useUiStore((s) => s.manualOpen);
+  const hasManual = tab === 'lego' || tab === 'electronics';
+  const toggleManual = () => useUiStore.getState().setManualOpen(!manualOpen);
+  const toggleAi = () => useUiStore.getState().setAiOpen(!aiOpen);
   const setAppearanceOpen = useUiStore((s) => s.setAppearanceOpen);
   const viewing = useProjectStore((s) => s.viewing);
   const history = useStudioHistory((s) => s[tab]);
@@ -294,6 +302,31 @@ export function TopBar() {
             {label}
           </button>
         ))}
+        <span aria-hidden="true" className="max-[640px]:hidden w-px h-5 mx-1 shrink-0 bg-line" />
+        {hasManual && (
+          <button
+            type="button"
+            data-testid="btn-manual"
+            aria-pressed={manualOpen}
+            title={tab === 'lego' ? 'Passo a passo para montar este robô de verdade' : 'Passo a passo para ligar este circuito de verdade'}
+            onClick={toggleManual}
+            className={`${HELP} ${manualOpen ? 'border-accent text-ink' : 'border-transparent text-ink-2 hover:text-ink'}`}
+          >
+            <BookOpenCheck className="w-4 h-4" />
+            Manual
+          </button>
+        )}
+        <button
+          type="button"
+          data-testid="btn-ai"
+          aria-pressed={aiOpen}
+          title="Assistentes que orientam na montagem, na programação e na equipe"
+          onClick={toggleAi}
+          className={`${HELP} ${aiOpen ? 'border-accent text-ink' : 'border-transparent text-ink-2 hover:text-ink'}`}
+        >
+          <MessageCircleQuestionMark className="w-4 h-4" />
+          Assistentes
+        </button>
       </nav>
 
       <div className="flex-auto max-[640px]:flex-none flex items-center justify-center min-h-11">
@@ -324,9 +357,16 @@ export function TopBar() {
         <IconButton label="Exportar projeto" data-testid="btn-export" onClick={exportCurrent}>
           <Download className="w-4 h-4" />
         </IconButton>
-        <IconButton label="Assistente de IA" data-testid="btn-ai" active={aiOpen} aria-pressed={aiOpen} onClick={() => useUiStore.getState().setAiOpen(!aiOpen)}>
-          <Sparkles className="w-4 h-4" />
-        </IconButton>
+        <span className="flex min-[641px]:hidden">
+          {hasManual && (
+            <IconButton label="Manual" data-testid="btn-manual-small" active={manualOpen} aria-pressed={manualOpen} onClick={toggleManual}>
+              <BookOpenCheck className="w-4 h-4" />
+            </IconButton>
+          )}
+          <IconButton label="Assistentes" data-testid="btn-ai-small" active={aiOpen} aria-pressed={aiOpen} onClick={toggleAi}>
+            <MessageCircleQuestionMark className="w-4 h-4" />
+          </IconButton>
+        </span>
         <IconButton label="Aparência" wide data-testid="btn-appearance" onClick={() => setAppearanceOpen(true)}>
           <Palette className="w-4 h-4" />
         </IconButton>

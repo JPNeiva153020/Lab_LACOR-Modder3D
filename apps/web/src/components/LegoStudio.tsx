@@ -322,6 +322,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   useEffect(() => {
     world.current?.tool.show(building ? world.current.robotMesh : null, layout, pick, stepMm);
   }, [building, layout, pick, stepMm, track]);
+  useEffect(() => useLegoStore.setState({ bench: { building: building && active, pick } }), [building, active, pick]);
   const toggleBuilding = (on: boolean) => {
     setBuilding(on);
     setPick(null);

@@ -1,33 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardCopy, ExternalLink, KeyRound, Send, Square, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ClipboardCopy, ExternalLink, KeyRound, Send, Square, Trash2 } from 'lucide-react';
 import { PROVIDERS, type ProviderId } from '../ai/providers.js';
-import { checkBlock, splitReply, type Suggestion } from '../ai/replies.js';
+import { splitReply } from '../ai/replies.js';
 import { MAX_QUESTION, MAX_REPLY, promptToCopy, useAiStore, type ChatTurn } from '../ai/useAiStore.js';
-import { useLabStore, type WorkspaceTab } from '../store/useLabStore.js';
-import { useLegoStore } from '../store/useLegoStore.js';
-import { useUiStore } from '../store/useUiStore.js';
-
-const IDEAS: Record<WorkspaceTab, string[]> = {
-  electronics: ['O que falta para este circuito funcionar?', 'Explique este código linha por linha', 'Acrescente um LED com resistor'],
-  cad: ['Esta peça vai imprimir bem?', 'Que folga eu uso nos encaixes?'],
-  assembly: ['O robô está equilibrado?', 'Como deixar mais leve?'],
-  arena: ['Por que o robô sai da linha?', 'Como ajustar o PID?'],
-  lego: ['Por que o robô sai da linha?', 'Melhore meu programa', 'Que montagem é melhor para esta pista?'],
-};
-
-const USE_LABEL: Record<Suggestion['kind'], string> = {
-  python: 'Usar este programa',
-  firmware: 'Usar este código',
-  lego: 'Usar esta montagem',
-  circuit: 'Pôr na bancada',
-};
+import { useLabStore } from '../store/useLabStore.js';
 
 const field = 'w-full rounded bg-input border border-line px-2 text-ink placeholder:text-ink-3';
 const solid = 'min-h-8 px-3 rounded bg-accent-solid text-white hover:bg-accent-solid/85 disabled:opacity-40 flex items-center gap-1.5';
 const soft = 'min-h-8 px-2.5 rounded bg-raised text-ink hover:bg-raised/70 disabled:opacity-40 flex items-center gap-1.5';
 
 /** Só negrito e código curto. Links e imagens da resposta ficam como texto, para nada sair da página. */
-function Prose({ text }: { text: string }) {
+export function Prose({ text }: { text: string }) {
   return (
     <p className="whitespace-pre-wrap break-words leading-relaxed">
       {text
@@ -40,32 +23,16 @@ function Prose({ text }: { text: string }) {
   );
 }
 
-function CodeBlock({ turnId, index, language, text }: { turnId: number; index: number; language: string; text: string }) {
-  const lego = useLegoStore((s) => s.config);
-  const circuit = useLabStore((s) => s.project.circuit);
-  const applied = useAiStore((s) => s.applied);
-  const { apply, undoApplied } = useAiStore.getState();
-  const checked = useMemo(() => checkBlock({ language, text }, lego, circuit), [language, text, lego, circuit]);
-  const used = applied?.turnId === turnId && applied.index === index;
+function CodeBlock({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
   return (
     <div className="rounded border border-line overflow-hidden">
       <pre className="max-h-60 overflow-auto p-2 bg-input font-mono-tech text-[11px] leading-snug">{text}</pre>
-      {(used || checked) && (
-        <div className="flex items-center gap-2 p-1.5 border-t border-line">
-          {used ? (
-            <>
-              <span role="status" className="text-ok-ink mr-auto">Aplicado ao projeto</span>
-              <button type="button" data-testid="ai-undo" onClick={undoApplied} className={soft}>Desfazer</button>
-            </>
-          ) : checked?.ok ? (
-            <button type="button" data-testid={`ai-use-${checked.suggestion.kind}`} onClick={() => apply(turnId, index, { language, text })} className={solid}>
-              {USE_LABEL[checked.suggestion.kind]}
-            </button>
-          ) : (
-            <span className="text-warn-ink">{checked?.reason}</span>
-          )}
-        </div>
-      )}
+      <div className="p-1.5 border-t border-line">
+        <button type="button" data-testid="ai-copy-code" onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => setCopied(false))} className={soft}>
+          <ClipboardCopy className="w-3.5 h-3.5" /> {copied ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -76,7 +43,7 @@ function Message({ turn, writing }: { turn: ChatTurn; writing: boolean }) {
   return (
     <div className="space-y-2" data-testid="ai-reply">
       {writing && <p className="whitespace-pre-wrap break-words leading-relaxed">{turn.text || 'Lendo o projeto e pensando…'}</p>}
-      {parts?.map((part, i) => (part.kind === 'text' ? <Prose key={i} text={part.text} /> : <CodeBlock key={i} turnId={turn.id} index={i} language={part.language} text={part.text} />))}
+      {parts?.map((part, i) => (part.kind === 'text' ? <Prose key={i} text={part.text} /> : <CodeBlock key={i} text={part.text} />))}
       {turn.notice && <p className="text-warn-ink">{turn.notice}</p>}
     </div>
   );
@@ -181,12 +148,13 @@ function KeyForm() {
   );
 }
 
-export function AiPanel() {
+/** Caminho opcional: a pergunta vai para a IA que a pessoa já usa. Ela responde em texto e não mexe no projeto. */
+export function AiPanel({ first, onBack }: { first: string; onBack: () => void }) {
   const { provider, key, models, model, turns, busy, error } = useAiStore();
   const { setProvider, setModel, forgetKey, ask, stop, clear } = useAiStore.getState();
   const tab = useLabStore((s) => s.workspaceTab);
   const [way, setWay] = useState<'copy' | 'key'>('copy');
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(first);
   const [preview, setPreview] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const last = turns.at(-1);
@@ -204,14 +172,13 @@ export function AiPanel() {
   };
 
   return (
-    <aside aria-label="Assistente de IA" data-testid="ai-panel" className="w-[360px] shrink-0 flex flex-col min-h-0 bg-panel border-l border-line text-[12px] text-ink">
-      <div className="h-10 shrink-0 flex items-center gap-0.5 pl-3 pr-1 border-b border-line">
-        <h2 className="text-[13px] font-medium mr-auto">Assistente de IA</h2>
+    <div data-testid="ai-panel" className="flex-1 min-h-0 flex flex-col">
+      <div className="h-10 shrink-0 flex items-center gap-1 px-1 border-b border-line">
+        <button type="button" data-testid="ai-back" onClick={onBack} className="h-8 px-2 flex items-center gap-1.5 rounded text-ink-2 hover:bg-raised hover:text-ink mr-auto">
+          <ArrowLeft className="w-4 h-4" /> Voltar aos assistentes
+        </button>
         <button type="button" aria-label="Limpar conversa" title="Limpar conversa" disabled={!turns.length} onClick={clear} className="w-8 h-8 grid place-items-center rounded enabled:hover:bg-raised disabled:opacity-35">
           <Trash2 className="w-4 h-4" />
-        </button>
-        <button type="button" aria-label="Fechar assistente" title="Fechar assistente" onClick={() => useUiStore.getState().setAiOpen(false)} className="w-8 h-8 grid place-items-center rounded hover:bg-raised">
-          <X className="w-4 h-4" />
         </button>
       </div>
 
@@ -249,13 +216,10 @@ export function AiPanel() {
 
       <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 select-text">
         {turns.length === 0 && (
-          <div className="space-y-2">
-            <p className="text-ink-2">A IA lê a aba aberta, orienta e sugere código, peças ou montagem. Nada muda sem você escolher usar.</p>
-            <div className="flex flex-col items-start gap-1.5">
-              {IDEAS[tab].map((idea) => (
-                <button key={idea} type="button" onClick={() => setQuestion(idea)} className="text-left rounded border border-line px-2.5 py-1.5 hover:bg-raised">{idea}</button>
-              ))}
-            </div>
+          <div className="space-y-2 text-ink-2">
+            <p>Aqui você leva a pergunta para a conta que já tem no Claude, no ChatGPT ou no Gemini. O texto copiado conta como está o seu projeto.</p>
+            <p>A resposta é só orientação: nada muda sozinho. Confira antes de seguir, porque uma IA pode errar.</p>
+            <p>Claude e Gemini pedem 18 anos ou mais. Se você é mais novo, use os assistentes do laboratório ou peça a um adulto.</p>
           </div>
         )}
         {turns.map((turn) => <Message key={turn.id} turn={turn} writing={busy && turn.id === last?.id} />)}
@@ -301,6 +265,6 @@ export function AiPanel() {
           <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words p-2 rounded bg-input font-mono-tech text-[11px] select-text">{preview}</pre>
         </details>
       </div>
-    </aside>
+    </div>
   );
 }
