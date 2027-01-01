@@ -1,8 +1,9 @@
 import { create } from 'zustand';
 import type { ArenaTelemetry } from '@lacor/physics-arena';
-import type { LegoBuild, LegoDevice, LegoPort, LegoSection } from '@lacor/schema';
+import { MAX_LEGO_EXTRAS, type LegoBuild, type LegoDevice, type LegoPort, type LegoSection } from '@lacor/schema';
 import { DEFAULT_CAMERA, HUBS, PROGRAMS, defaultLego, devicesFor, rewire, sanitizeLego, withSecond, type Brain, type LegoHub, type LegoProgram, type ProgramId } from '../lego/config.js';
-import { DEFAULT_BOARD } from '../lego/parts.js';
+import { DEFAULT_BOARD, beamsAsPieces, bodiesOf, hubLinks, layoutRobot } from '../lego/parts.js';
+import { snapAt } from '../lego/joints.js';
 import { clampMove, type Pick } from '../lego/freeBuild.js';
 import { registerStudio } from '../project/studioRegistry.js';
 
@@ -43,8 +44,12 @@ interface LegoState {
   future: Array<LegoBuild | undefined>;
   undoBuild: () => void;
   redoBuild: () => void;
-  /** Leva uma peça da montagem livre para o lado, para cima ou para a frente. */
-  movePick: (pick: Pick, delta: [number, number, number]) => void;
+  /** Leva uma peça da montagem livre para o lado, para cima ou para a frente. Com ímã, ela para no furo mais perto. */
+  movePick: (pick: Pick, delta: [number, number, number], magnet?: boolean) => void;
+  /** Encaixa a peça solta no furo mais perto; false quando não há nenhum por perto. */
+  snapPick: (index: number) => boolean;
+  /** Põe vigas entre as duas centrais. */
+  fastenHubs: () => void;
   /** Uma peça fica em uma porta só; ligar em outra tira da anterior. */
   plug: (port: LegoPort, device: LegoDevice | null, brain?: Brain) => void;
   loadProgram: (id: ProgramId) => void;
@@ -69,11 +74,42 @@ export const useLegoStore = create<LegoState>((set, get) => ({
       const build = s.future[s.future.length - 1];
       return { future: s.future.slice(0, -1), past: [...s.past, s.config.build], config: rewire(s.config, { ...s.config, build }), touched: true };
     }),
-  movePick: (pick, delta) => {
+  movePick: (pick, delta, magnet) => {
     const { moves = {}, extras = [], bare } = get().config.build ?? {};
     const shifted = (from: [number, number, number]) => from.map((v, k) => round(v + delta[k])) as [number, number, number];
-    if (typeof pick === 'number') get().adjust({ extras: extras.map((e, i) => (i === pick ? { ...e, at: shifted(e.at) } : e)) });
+    if (typeof pick === 'number') {
+      const { config } = get();
+      const { piece, turn, at: from } = extras[pick];
+      const at = shifted(from);
+      const spot = magnet ? snapAt(piece, at, turn, bodiesOf(layoutRobot(config), config, pick)) : null;
+      get().adjust({ extras: extras.map((e, i) => (i === pick ? { ...e, at: spot ?? at } : e)) });
+    }
     else get().adjust({ moves: { ...moves, [pick]: clampMove(pick, shifted(clampMove(pick, moves[pick] ?? [0, 0, 0], bare)), bare) } });
+  },
+  snapPick: (index) => {
+    const { config, adjust } = get();
+    const extras = config.build?.extras ?? [];
+    const { piece, at, turn } = extras[index];
+    const spot = snapAt(piece, at, turn, bodiesOf(layoutRobot(config), config, index), 60);
+    if (spot && spot.some((v, k) => Math.abs(v - at[k]) > 0.05)) adjust({ extras: extras.map((e, i) => (i === index ? { ...e, at: spot } : e)) });
+    return spot !== null;
+  },
+  fastenHubs: () => {
+    const { config, adjust } = get();
+    const { extras = [], moves = {}, bare } = config.build ?? {};
+    const links = (from: LegoSection) => {
+      const [one, two] = ['hub', 'hub2'].map((slot) => layoutRobot(from).parts.find((p) => p.slot === slot)!.at);
+      return beamsAsPieces(hubLinks(config.hub, one, two).filter((b) => b.holes > 1));
+    };
+    const free = MAX_LEGO_EXTRAS - extras.length;
+    const made = links(config);
+    if (made.length > 0 && made.length <= free) return adjust({ extras: [...extras, ...made] });
+    // Longe demais uma da outra: a segunda volta para junto da primeira
+    const home = { ...moves };
+    delete home.hub2;
+    const back = { ...config, build: { ...config.build, moves: home } };
+    const again = bare ? links(back).slice(0, Math.max(0, free)) : [];
+    adjust({ moves: home, ...(again.length > 0 && { extras: [...extras, ...again] }) });
   },
   config: defaultLego(),
   touched: false,
@@ -84,11 +120,15 @@ export const useLegoStore = create<LegoState>((set, get) => ({
       config: rewire(s.config, { ...s.config, camera: s.config.camera ? null : { ...DEFAULT_CAMERA } }),
       touched: true,
     })),
-  toggleSecond: () =>
+  toggleSecond: () => {
     set((s) => ({
       config: s.config.second ? rewire(s.config, { ...s.config, second: null }) : withSecond(s.config),
       touched: true,
-    })),
+    }));
+    // Na montagem do zero não há vigas de fábrica: ela já chega presa à primeira
+    const { config, fastenHubs } = get();
+    if (config.build?.bare && layoutRobot(config).hub2Held === 0) fastenHubs();
+  },
   toggleBoard: () => {
     const { config, plug } = get();
     for (const brain of [1, 2] as const) {

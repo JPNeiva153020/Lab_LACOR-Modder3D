@@ -204,6 +204,13 @@ export const LEGO_PIECES = [
   'shovel', 'finger', 'basket',
   'uno', 'nano', 'esp32', 'pico', 'pizero', 'pi5', 'protoboard', 'driver', 'regulator', 'lipo', 'servo', 'servoBig', 'sonar', 'tof', 'imu', 'oled',
   'switch', 'buzzer', 'acrylic', 'acrylicBig', 'mount3d', 'spacer',
+  'thin6', 'beam2x', 'brick2', 'brick4', 'brick6', 'brick8', 'brick12', 'brick16', 'plate24', 'plate26', 'plate28', 'beamU', 'beamX', 'triangle',
+  'elbow1', 'elbow2', 'elbow3', 'elbow4', 'elbow5', 'pinJoiner', 'pinFree', 'pinFree3', 'axlePin', 'axlePin3', 'pinStop', 'cross32', 'crossTwin', 'pinsH',
+  'pinsL', 'universal', 'link9', 'link6', 'shock65', 'shock95', 'hubPlate5', 'hubPlate7', 'hubPlate9', 'hubPlate13', 'hubTray', 'towerSpike', 'towerEv3', 'axle3s', 'axle16',
+  'gear12s', 'gear20s', 'gear16e', 'gear24c', 'gear24e', 'turntable60', 'rack4', 'rack13', 'differential', 'actuatorS', 'actuatorL', 'sprocket', 'track', 'pulley36',
+  'omni48', 'omni58', 'tyre62', 'tyre82', 'weight200', 'weightBrick', 'intake', 'funnel', 'wedge', 'skid', 'sensorArm', 'pi4', 'jetson', 'coral',
+  'picam', 'esp32s3', 'mega', 'teensy', 'tb6612', 'pca9685', 'tcs', 'mux', 'bluetooth', 'level', 'cells', 'powerbank', 'n20', 'gearmotor',
+  'ledbar', 'fan', 'screen', 'mdf', 'aluPlate', 'aluL', 'mast', 'plate57', 'plate915', 'aluLong', 'camTilt', 'lipoBox', 'adaptUno', 'adaptPi', 'adaptServo', 'adaptMotor',
 ] as const;
 /** Peças do robô que podem sair do lugar de fábrica. */
 export const LEGO_SLOTS = ['hub', 'caster', 'color_center', 'color_left', 'color_right', 'distance', 'touch', 'gyro', 'hub2', 'board', 'camera', 'line8', 'tof_left', 'tof_right'] as const;
