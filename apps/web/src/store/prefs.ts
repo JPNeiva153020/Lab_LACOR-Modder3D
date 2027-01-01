@@ -15,9 +15,11 @@ export interface Prefs {
   codeWidth: number;
   /** Painel de portas e montagem à mostra. */
   setupOpen: boolean;
+  /** Ícone dos assistentes na barra de cima. Sem ele, ainda se chega pela busca. */
+  assistant: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { theme: 'dark', accent: 'blue', motion: 'system', codeSide: 'right', codeWidth: CODE_WIDTH.default, setupOpen: true };
+export const DEFAULT_PREFS: Prefs = { theme: 'dark', accent: 'blue', motion: 'system', codeSide: 'right', codeWidth: CODE_WIDTH.default, setupOpen: true, assistant: true };
 const KEY = 'lacor_prefs';
 
 /** Só aceita o que a tela conhece: o que estiver estragado volta ao padrão. */
@@ -29,7 +31,7 @@ export function readPrefs(text: string | null): Prefs {
   } catch {
     // Texto estragado: fica o padrão
   }
-  const { theme, accent, motion, codeSide, codeWidth, setupOpen } = saved;
+  const { theme, accent, motion, codeSide, codeWidth, setupOpen, assistant } = saved;
   return {
     theme: typeof theme === 'string' && Object.hasOwn(THEMES, theme) ? (theme as Prefs['theme']) : DEFAULT_PREFS.theme,
     accent: typeof accent === 'string' && Object.hasOwn(ACCENTS, accent) ? (accent as Prefs['accent']) : DEFAULT_PREFS.accent,
@@ -40,6 +42,7 @@ export function readPrefs(text: string | null): Prefs {
         ? Math.min(CODE_WIDTH.max, Math.max(CODE_WIDTH.min, Math.round(codeWidth)))
         : CODE_WIDTH.default,
     setupOpen: setupOpen !== false,
+    assistant: assistant !== false,
   };
 }
 

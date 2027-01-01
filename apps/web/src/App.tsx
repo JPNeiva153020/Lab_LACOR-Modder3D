@@ -26,7 +26,6 @@ import { useUiStore } from './store/useUiStore.js';
 const WorkbenchViewport = lazy(() => import('./components/WorkbenchViewport.js').then((m) => ({ default: m.WorkbenchViewport })));
 const FirmwareDrawer = lazy(() => import('./components/FirmwareDrawer.js').then((m) => ({ default: m.FirmwareDrawer })));
 const GuidePanel = lazy(() => import('./components/GuidePanel.js').then((m) => ({ default: m.GuidePanel })));
-const GuideButton = lazy(() => import('./components/GuideButton.js').then((m) => ({ default: m.GuideButton })));
 const AssemblyManual = lazy(() => import('./components/AssemblyManual.js').then((m) => ({ default: m.AssemblyManual })));
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
@@ -271,11 +270,6 @@ export function App() {
           {manualOpen && hasManual && (
             <Suspense fallback={<div className="absolute inset-0 z-30 grid place-items-center bg-panel text-[12px] text-ink-2">Escrevendo o manual…</div>}>
               <AssemblyManual key={`${currentId}-${workspaceTab}`} kind={workspaceTab === 'lego' ? 'lego' : 'circuit'} />
-            </Suspense>
-          )}
-          {hasManual && !aiOpen && (
-            <Suspense fallback={null}>
-              <GuideButton />
             </Suspense>
           )}
           </div>

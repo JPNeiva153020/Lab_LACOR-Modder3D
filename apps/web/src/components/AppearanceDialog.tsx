@@ -95,6 +95,17 @@ export function AppearanceDialog() {
             <p className="mt-1.5 text-ink-2">Arraste a divisa entre o editor e a cena para mudar a largura.</p>
           </fieldset>
           <fieldset>
+            <legend className="mb-1.5 text-ink-2">Ícone dos assistentes na barra de cima</legend>
+            <div className="flex gap-1.5">
+              {([[true, 'Manter'], [false, 'Tirar']] as const).map(([on, name]) => (
+                <button key={name} type="button" data-testid={`assistant-${on ? 'on' : 'off'}`} aria-pressed={prefs.assistant === on} onClick={() => prefs.set({ assistant: on })} className={chip(prefs.assistant === on)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-ink-2">Sem o ícone, você ainda os chama pela busca: Ctrl+K e “Assistentes”.</p>
+          </fieldset>
+          <fieldset>
             <legend className="mb-1.5 text-ink-2">Imagem 3D neste computador</legend>
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(QUALITY) as QualityMode[]).map((id) => (

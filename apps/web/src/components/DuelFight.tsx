@@ -13,6 +13,7 @@ import {
 } from '@lacor/physics-arena';
 import type { DuelRobot } from '@lacor/schema';
 import { createFrameLoop } from '../scene/frameLoop.js';
+import { TICK, mixNumber, mixPoint, mixTurn } from '../scene/motion.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { duelBody, duelDriver } from '../sim/duelRobot.js';
@@ -56,6 +57,17 @@ interface Frame {
   lifted: number;
   from: DuelTelemetry['liftedFrom'];
 }
+const mixFrame = (a: Frame, b: Frame, k: number): Frame => ({
+  ...b,
+  lifted: mixNumber(a.lifted, b.lifted, k),
+  pose: { ...b.pose, pos: mixPoint(a.pose.pos, b.pose.pos, k), quat: mixTurn(a.pose.quat, b.pose.quat, k), open: mixNumber(a.pose.open, b.pose.open, k) },
+});
+/** O filme em um instante entre dois passos: sem isto a câmera lenta passa aos pulos. */
+const filmAt = (film: Record<DuelSide, Frame>[], at: number): Record<DuelSide, Frame> | undefined => {
+  const i = Math.max(0, Math.min(film.length - 1, Math.floor(at)));
+  const [now, next] = [film[i], film[i + 1]];
+  return now && next ? { a: mixFrame(now.a, next.a, at - i), b: mixFrame(now.b, next.b, at - i) } : now;
+};
 type Phase = { kind: 'countdown'; left: number; again: boolean } | { kind: 'fight'; round: number; sec: number } | { kind: 'replay' } | { kind: 'over' };
 
 export function roundText({ winner, reason }: Round, names: Record<DuelSide, string>): string {
@@ -261,17 +273,19 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
         owed += simulated;
         const until = performance.now() + Math.max(FRAME_BUDGET_MS, dt * 500);
         try {
-          while (owed >= 1 / 60 && !duel.winner && !duel.restart && performance.now() < until) {
+          while (owed >= TICK && !duel.winner && !duel.restart && performance.now() < until) {
             duel.step();
             film.push(capture(duel));
             if (film.length > REPLAY_FRAMES) film.shift();
-            owed -= 1 / 60;
+            owed -= TICK;
           }
         } catch (err) {
           return fail(err);
         }
         owed = Math.min(owed, 1 / 30);
-        draw(film.at(-1) ?? capture(duel), simulated);
+        // Rodada decidida: mostra o último passo, e não o meio do caminho até ele
+        const ahead = duel.winner ? 1 : Math.min(1, owed / TICK);
+        draw(filmAt(film, Math.max(0, film.length - 2) + ahead) ?? capture(duel), simulated);
         show({ kind: 'fight', round: results.length + 1, sec: Math.floor(duel.elapsedSec) });
         panel(duel, now);
         if (duel.winner && duel.reason) {
@@ -289,7 +303,7 @@ export function DuelFight({ robots, names, seed, controls, onDone }: Props) {
       if (now < nextAt && !skip.current) return;
       if (playhead < film.length && !skip.current) {
         show({ kind: 'replay' });
-        draw(film[Math.floor(playhead)], dt * REPLAY_SPEED);
+        draw(filmAt(film, playhead)!, dt * REPLAY_SPEED);
         playhead += dt * 60 * REPLAY_SPEED;
         if (playhead >= film.length) nextAt = now + AFTER_MS;
         return;

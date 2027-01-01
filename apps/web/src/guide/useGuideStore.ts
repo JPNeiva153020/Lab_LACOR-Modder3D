@@ -23,8 +23,6 @@ interface GuideState {
   ask: (topic: Topic, c: GuideContext) => void;
   write: (question: string, c: GuideContext) => void;
   more: (id: number) => void;
-  /** Guarda uma pergunta do balão que a pessoa não quis. */
-  skip: (topicId: string) => void;
   clear: () => void;
 }
 
@@ -59,7 +57,6 @@ export const useGuideStore = create<GuideState>((set, get) => {
       } else add([mine, found.kind === 'maybe' ? { id: nextId++, from: 'maybe', topics: found.topics } : { id: nextId++, from: 'none', text }]);
     },
     more: (id) => set((s) => ({ turns: s.turns.map((t) => (t.id === id && t.from === 'tips' ? { ...t, shown: Math.min(t.tips.length, t.shown + 1) } : t)) })),
-    skip: (topicId) => set((s) => ({ asked: new Set(s.asked).add(topicId) })),
     clear: () => set({ turns: [], asked: new Set(), chosen: false }),
   };
 });

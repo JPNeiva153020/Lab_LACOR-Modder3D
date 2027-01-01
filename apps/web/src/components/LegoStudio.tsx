@@ -14,11 +14,13 @@ import { TileEditor } from './TileEditor.js';
 import { buildArenaStageMesh, buildVictim, poseSeesaws } from '../scene/robotArenaBuilder.js';
 import { mergeStatic } from '../scene/mergeStatic.js';
 import { createFrameLoop } from '../scene/frameLoop.js';
+import { SmoothRun, TICK, ease, mixNumber, mixTelemetry } from '../scene/motion.js';
 import { applyStudioLight } from '../scene/studioLight.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { CODE_WIDTH, usePrefs } from '../store/prefs.js';
 import { useArenaStore } from '../store/useArenaStore.js';
 import { useLegoStore } from '../store/useLegoStore.js';
+import { Live, createFeed, useFeed } from './Live.js';
 import { MissionPanel } from './MissionPanel.js';
 import { RobotSetup } from './RobotSetup.js';
 import { RobotShelf } from './RobotShelf.js';
@@ -36,13 +38,20 @@ const PythonEditor = lazy(() => import('./PythonEditor.js'));
 /** Altura do centro do robô parado no chão, na física. */
 const GROUND_MM = 44.3;
 const MAX_LINES = 200;
-const TICK = 1 / 60;
 
 declare global {
   interface Window {
     __LACOR_LEGO_DEBUG__?: { run: () => void; advance: (seconds: number) => ArenaTelemetry | null };
   }
 }
+
+/** O robô em um passo da física. */
+interface Shot {
+  t: ArenaTelemetry;
+  arm: number;
+  claw: number;
+}
+const mixShot = (a: Shot, b: Shot, k: number): Shot => ({ t: mixTelemetry(a.t, b.t, k), arm: mixNumber(a.arm, b.arm, k), claw: mixNumber(a.claw, b.claw, k) });
 
 interface View {
   telemetry: ArenaTelemetry | null;
@@ -69,7 +78,9 @@ export function LegoStudio({ active }: { active: boolean }) {
   const [running, setRunning] = useState(false);
   const [fast, setFast] = useState(false);
   const [follow, setFollow] = useState(true);
-  const [view, setView] = useState<View>(IDLE);
+  // Os números da corrida redesenham só o quadro deles, e não a tela toda: isso roubava o tempo do robô na pista
+  const [feed] = useState(() => createFeed<View>(IDLE));
+  const setView = feed.set;
   const [lines, setLines] = useState<string[]>([]);
   const [building, setBuilding] = useState(false);
   const [magnet, setMagnet] = useState(true);
@@ -127,19 +138,19 @@ export function LegoStudio({ active }: { active: boolean }) {
 
     const engine = new ArenaPhysicsEngine(arenaConfigOf(useLegoStore.getState().config));
     let closed = false;
-    let debt = 0;
     let pushedAt = 0;
 
-    const place = () => {
-      const t = engine.getTelemetry();
+    const shot = (): Shot => ({ t: engine.getTelemetry(), arm: state.robot?.armDeg ?? 0, claw: state.robot?.clawDeg ?? 0 });
+    const smooth = new SmoothRun<Shot>({ t: engine.getTelemetry(), arm: 0, claw: 0 }, mixShot);
+    const place = ({ t, arm, claw }: Shot = shot()) => {
       const mesh = state.robotMesh;
       if (!mesh) return;
       // Parado antes da largada, o robô já aparece com as rodas no chão
       mesh.root.position.set(t.posMm[0], t.simTimeSec === 0 ? GROUND_MM : t.posMm[1], t.posMm[2]);
       mesh.root.quaternion.set(...t.quat);
       for (const i of [0, 1]) mesh.setHub(state.robot?.brains[i]?.screen.screen ?? '', state.robot?.brains[i]?.screen.light ?? null, i === 1);
-      mesh.setArm(state.robot?.armDeg ?? 0);
-      mesh.setClaw(state.robot?.clawDeg ?? 0);
+      mesh.setArm(arm);
+      mesh.setClaw(claw);
       poseSeesaws(state.seesaws, t.seesaws);
       t.objects.forEach((o, i) => {
         const ball = state.victims[i];
@@ -165,32 +176,43 @@ export function LegoStudio({ active }: { active: boolean }) {
       });
       setLines((old) => (old.length === state.output.length && old.at(-1) === state.output.at(-1) ? old : [...state.output]));
     };
+    /** Um passo da física e do programa, ou null se a corrida parou ou espera o passo a passo. */
+    const tick = (): Shot | null => {
+      const { robot, imports } = state;
+      if (!robot || robot.python.paused || !live.current.running) return null;
+      const t = engine.step(TICK, undefined, (s, dt) => robot.step(s, dt));
+      // Volta em pista desenhada não conta para a missão: ela pode ser minúscula
+      if (typeof trackOf(useLegoStore.getState().config.track) === 'string') recordProgress(t, state.start, robot.used);
+      // Importar biblioteca não tem o que ver: o passo a passo pula essas linhas
+      if (robot.python.paused && imports.has(robot.python.line)) robot.python.step();
+      if ((!robot.running || robot.status.state === 'error') && Math.abs(t.speedMs) < 0.005) {
+        setRunning(false);
+        live.current.running = false;
+      }
+      return shot();
+    };
+    const roll = (t: ArenaTelemetry, sec: number) => {
+      state.robotMesh?.spin(-1, -t.wheelAngularVelRadS[0] * sec);
+      state.robotMesh?.spin(1, -t.wheelAngularVelRadS[1] * sec);
+    };
     const advance = (steps: number) => {
-      const { robot } = state;
-      if (!robot) return;
-      const { imports } = state;
-      for (let i = 0; i < steps && !robot.python.paused; i++) {
-        const t = engine.step(TICK, undefined, (s, dt) => robot.step(s, dt));
-        state.robotMesh?.spin(-1, -t.wheelAngularVelRadS[0] * TICK);
-        state.robotMesh?.spin(1, -t.wheelAngularVelRadS[1] * TICK);
-        // Volta em pista desenhada não conta para a missão: ela pode ser minúscula
-        if (typeof trackOf(useLegoStore.getState().config.track) === 'string') recordProgress(t, state.start, robot.used);
-        // Importar biblioteca não tem o que ver: o passo a passo pula essas linhas
-        if (robot.python.paused && imports.has(robot.python.line)) robot.python.step();
-        if ((!robot.running || robot.status.state === 'error') && Math.abs(t.speedMs) < 0.005) {
-          setRunning(false);
-          live.current.running = false;
-          break;
-        }
+      for (let i = 0; i < steps; i++) {
+        const now = tick();
+        if (!now) break;
+        roll(now.t, TICK);
       }
       place();
     };
     const draw = (now: number, elapsed: number) => {
+      let seen = engine.getTelemetry();
       if (live.current.running) {
-        debt += elapsed * (live.current.fast ? 4 : 1);
-        const steps = Math.floor(debt / TICK);
-        debt -= steps * TICK;
-        advance(steps);
+        // Largada ou outra pista: começa dali, sem deslizar até lá
+        if (smooth.latest.t !== engine.getTelemetry()) smooth.sync(shot());
+        const sec = elapsed * (live.current.fast ? 4 : 1);
+        const at = smooth.advance(sec, tick);
+        place(at);
+        seen = at.t;
+        if (!state.robot?.python.paused) roll(at.t, sec);
         if (now - pushedAt > 120 || !live.current.running) {
           pushedAt = now;
           push();
@@ -198,8 +220,8 @@ export function LegoStudio({ active }: { active: boolean }) {
       }
       let gliding = false;
       if (live.current.follow && !live.current.building) {
-        const [x, , z] = engine.getTelemetry().posMm;
-        const shift = new THREE.Vector3(x, 40, z).sub(controls.target).multiplyScalar(0.12);
+        const [x, , z] = seen.posMm;
+        const shift = new THREE.Vector3(x, 40, z).sub(controls.target).multiplyScalar(ease(0.12, elapsed));
         controls.target.add(shift);
         eye.position.add(shift);
         gliding = shift.length() > 0.2;
@@ -394,13 +416,16 @@ export function LegoStudio({ active }: { active: boolean }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const { telemetry: t, status } = view;
-  const failed = status?.state === 'error' ? status : null;
+  // Erro, pausa e linha mudam pouco: só eles redesenham a tela
+  const failedText = useFeed(feed, ({ status }) => (status?.state === 'error' ? JSON.stringify(status) : null));
+  const failed = useMemo(() => (failedText ? (JSON.parse(failedText) as Extract<PythonStatus, { state: 'error' }> & { brain: Brain }) : null), [failedText]);
+  const paused = useFeed(feed, (v) => v.paused);
+  const pausedLine = useFeed(feed, (v) => (v.paused ? v.line : 0));
+  const hasVictims = useFeed(feed, (v) => (v.telemetry?.objects.length ?? 0) > 0);
   const failure = failed ? `${second ? `central ${failed.brain}, ` : ''}${failed.line ? `linha ${failed.line}: ` : ''}${failed.message}` : null;
   useEffect(() => useLegoStore.setState({ lastRun: { output: lines, error: failure } }), [lines, failure]);
-  const victims = t?.objects ?? [];
-  const mark = failed ? (failed.brain === brain ? failed.line : null) : running && brain === 1 && view.paused ? view.line : null;
-  const pose = t ? { xMm: t.posMm[0], zMm: t.posMm[2], yawRad: (t.yawDeg * Math.PI) / 180 } : { xMm: -620, zMm: 140, yawRad: 0 };
+  const mark = failed ? (failed.brain === brain ? failed.line : null) : running && brain === 1 && paused ? pausedLine : null;
+  const poseOf = (t: ArenaTelemetry | null) => t ? { xMm: t.posMm[0], zMm: t.posMm[2], yawRad: (t.yawDeg * Math.PI) / 180 } : { xMm: -620, zMm: 140, yawRad: 0 };
   const wired = board ?? DEFAULT_BOARD;
   const freeForBoard = [ports, second?.ports].some((used) => used && HUBS[hub].ports.some((p) => !used[p] && devicesFor(hub, p).includes('board')));
   const [dropping, setDropping] = useState(false);
@@ -633,7 +658,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           >
             <PanelLeft className="w-4 h-4" />
           </button>
-          {running && !view.paused ? (
+          {running && !paused ? (
             <button type="button" data-testid="lego-stop" onClick={stop} className={tool}>
               <Square className="w-3.5 h-3.5" /> Parar
             </button>
@@ -660,7 +685,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           <button type="button" data-testid="lego-reset" onClick={rewind} className={tool}>
             <RotateCcw className="w-3.5 h-3.5" /> Largada
           </button>
-          {victims.length > 0 && (
+          {hasVictims && (
             <button
               type="button"
               data-testid="lego-shuffle"
@@ -681,7 +706,10 @@ export function LegoStudio({ active }: { active: boolean }) {
             <input type="checkbox" checked={follow} onChange={(e) => { setFollow(e.target.checked); world.current?.wake(); }} /> Seguir o robô
           </label>
         </div>
-        {t && (
+        <Live feed={feed}>{({ telemetry: t }) => {
+          if (!t) return null;
+          const victims = t.objects;
+          return (
           <dl data-testid="lego-readout" className="absolute bottom-2 left-2 px-3 py-2 rounded bg-panel/90 grid grid-cols-[auto_auto] gap-x-3 text-[12px] tabular-nums">
             {[
               ['Tempo', `${t.simTimeSec.toFixed(1).replace('.', ',')} s`],
@@ -705,7 +733,8 @@ export function LegoStudio({ active }: { active: boolean }) {
               </div>
             ))}
           </dl>
-        )}
+          );
+        }}</Live>
       </div>
 
       <div
@@ -790,25 +819,25 @@ export function LegoStudio({ active }: { active: boolean }) {
               {failed.message}
             </p>
           )}
-          {mode === 'blocks' && running && view.paused && (
+          {mode === 'blocks' && running && paused && (
             <p data-testid="lego-paused-at" className="px-3 py-2 text-[12px] text-ink-2">
-              Próximo comando: <code className="text-ink font-mono-tech">{code.split('\n')[view.line - 1]?.trim()}</code>
+              Próximo comando: <code className="text-ink font-mono-tech">{code.split('\n')[pausedLine - 1]?.trim()}</code>
             </p>
           )}
-          {view.variables.length > 0 && (
+          <Live feed={feed}>{({ variables }) => variables.length > 0 && (
             <dl data-testid="lego-variables" className="px-3 py-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] font-mono-tech border-b border-line">
-              {view.variables.map(([name, value]) => (
+              {variables.map(([name, value]) => (
                 <div key={name} className="flex gap-1.5">
                   <dt className="text-ink-2">{name}</dt>
                   <dd className="text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
-          )}
+          )}</Live>
           <div ref={outputRef} data-testid="lego-output" aria-label="Saída do programa" className="h-[76px] overflow-y-auto px-3 py-1.5 text-[11px] font-mono-tech text-ink whitespace-pre-wrap select-text">
             {lines.length > 0 ? lines.join('\n') : <span className="text-ink-2">O que o programa escrever com print aparece aqui.</span>}
           </div>
-          {camera && <VisionPanel camera={camera} track={trackRef} pose={pose} objects={victims} aheadMm={viewAheadMm(layout.cameraAheadMm)} onChange={(next) => update({ camera: next })} />}
+          {camera && <Live feed={feed}>{({ telemetry }) => <VisionPanel camera={camera} track={trackRef} pose={poseOf(telemetry)} objects={telemetry?.objects ?? []} aheadMm={viewAheadMm(layout.cameraAheadMm)} onChange={(next) => update({ camera: next })} />}</Live>}
         </div>
       </section>
     </div>
