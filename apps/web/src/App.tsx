@@ -26,6 +26,7 @@ import { useUiStore } from './store/useUiStore.js';
 const WorkbenchViewport = lazy(() => import('./components/WorkbenchViewport.js').then((m) => ({ default: m.WorkbenchViewport })));
 const FirmwareDrawer = lazy(() => import('./components/FirmwareDrawer.js').then((m) => ({ default: m.FirmwareDrawer })));
 const GuidePanel = lazy(() => import('./components/GuidePanel.js').then((m) => ({ default: m.GuidePanel })));
+const InventoryDialog = lazy(() => import('./components/InventoryDialog.js').then((m) => ({ default: m.InventoryDialog })));
 const AssemblyManual = lazy(() => import('./components/AssemblyManual.js').then((m) => ({ default: m.AssemblyManual })));
 const CadStudio = lazy(() =>
   import('./components/CadStudio.js').then((m) => ({ default: m.CadStudio })),
@@ -55,6 +56,7 @@ export function App() {
   const paletteOpen = useUiStore((s) => s.paletteOpen);
   const studioMission = findMission(currentMissionId)?.usesStudios;
   const partsOpen = useUiStore((s) => s.partsOpen);
+  const inventory = useUiStore((s) => s.inventory);
   const aiOpen = useUiStore((s) => s.aiOpen);
   const manualOpen = useUiStore((s) => s.manualOpen);
   const hasManual = workspaceTab === 'lego' || workspaceTab === 'electronics';
@@ -285,6 +287,11 @@ export function App() {
       {ready && (homeOpen || !currentId) && <HomeHub />}
       {paletteOpen && <CommandPalette />}
       {partsOpen && currentId && <PartsDialog />}
+      {inventory && currentId && (
+        <Suspense fallback={<div className="fixed inset-0 z-50 bg-black/60 grid place-items-center text-[13px] text-white">Abrindo o inventário…</div>}>
+          <InventoryDialog start={inventory} />
+        </Suspense>
+      )}
       {appearanceOpen && <AppearanceDialog />}
       {accountOpen && <AccountDialog />}
       {duelOpen && (

@@ -161,7 +161,8 @@ interface LabState {
   toggleLeft: () => void;
   toggleRight: () => void;
 
-  addPart: (componentId: string) => void;
+  /** `attrs` traz o modelo escolhido no inventário, que dá nome à peça. */
+  addPart: (componentId: string, attrs?: CircuitPartInstance['attrs']) => void;
   /** Põe várias peças e fios de uma vez, em um só passo de desfazer. */
   duplicateSelectedPart: () => void;
   movePart: (partId: string, pos: [number, number], exact?: boolean) => void;
@@ -503,7 +504,7 @@ export const useLabStore = create<LabState>((set, get) => {
       });
     },
 
-    addPart: (componentId) => {
+    addPart: (componentId, attrs) => {
       const manifest = CATALOG_BY_ID[componentId];
       if (!manifest) return;
       get().pushHistorySnapshot();
@@ -513,10 +514,10 @@ export const useLabStore = create<LabState>((set, get) => {
       const newPart: CircuitPartInstance = {
         instanceId,
         componentId,
-        label: `${manifest.shortName} #${count}`,
+        label: `${String(attrs?.model ?? manifest.shortName).slice(0, 48)} #${count}`,
         positionMm: findFreeSpot(project.circuit.parts, componentId, [0, 55]),
         rotationDeg: 0,
-        attrs: { ...manifest.defaultAttrs },
+        attrs: { ...manifest.defaultAttrs, ...attrs },
       };
       const parts = [...project.circuit.parts, newPart];
       const next: ProjectDocument = {

@@ -30,6 +30,9 @@ interface UiState {
   setPaletteOpen: (open: boolean) => void;
   partsOpen: boolean;
   setPartsOpen: (open: boolean) => void;
+  /** Inventário mestre aberto, com a busca com que ele começa. */
+  inventory: { query?: string; works?: 'sim' | 'wiring' | 'assembly' | 'sheet' } | null;
+  setInventory: (inventory: UiState['inventory']) => void;
   appearanceOpen: boolean;
   setAppearanceOpen: (open: boolean) => void;
   /** Painel dos assistentes. */
@@ -66,6 +69,8 @@ export const useUiStore = create<UiState>((set) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   partsOpen: false,
   setPartsOpen: (partsOpen) => set({ partsOpen }),
+  inventory: null,
+  setInventory: (inventory) => set({ inventory }),
   appearanceOpen: false,
   setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
   aiOpen: false,

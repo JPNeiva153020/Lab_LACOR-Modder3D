@@ -51,7 +51,7 @@ function readStock(raw: unknown): Record<string, number> {
   if (typeof raw !== 'object' || raw === null) return {};
   return Object.fromEntries(
     Object.entries(raw)
-      .slice(0, 2000)
+      .slice(0, 5000)
       .filter(([, n]) => Number.isInteger(n) && n >= 0 && n <= MAX_STOCK),
   );
 }

@@ -1,3 +1,4 @@
+import { useUiStore } from '../store/useUiStore.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -768,6 +769,14 @@ export function AssemblyStudio({ active }: AssemblyStudioProps) {
           >
             <Zap className="w-3.5 h-3.5" />
             <span>Importar Bancada Eletrônica</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-mechanics"
+            onClick={() => useUiStore.getState().setInventory({ works: 'assembly' })}
+            className="w-full h-7 rounded bg-raised hover:bg-raised/70 border border-line text-ink font-medium"
+          >
+            Rodas, engrenagens e chassis
           </button>
           <div className="grid grid-cols-3 gap-1 text-[11px]">
             {(

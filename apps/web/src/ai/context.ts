@@ -1,4 +1,4 @@
-import { CATALOG_COMPONENTS } from '@lacor/catalog';
+import { CATALOG_COMPONENTS, FAMILY_GUIDE } from '@lacor/catalog';
 import { getTrackLayout } from '@lacor/physics-arena';
 import type { CircuitPartInstance, ErcIssue, LegoSection, Wire } from '@lacor/schema';
 import { DEVICES, HUBS, trackOf } from '../lego/config.js';
@@ -51,7 +51,8 @@ function bench({ parts, wires, issues, firmware, firmwareError }: LabSnapshot): 
     block('cpp', cut(firmware, MAX_CODE)),
     firmwareError ? `Erro ao compilar: ${firmwareError}` : '',
     'Modelos do catálogo e seus pinos:',
-    ...CATALOG_COMPONENTS.map((c) => `- ${c.id} (${c.name}): ${c.pins.length > 40 ? 'furos de protoboard' : c.pins.map((p) => p.id).join(' ')}`),
+    ...CATALOG_COMPONENTS.filter((c) => !FAMILY_GUIDE[c.id] || parts.some((p) => p.componentId === c.id)).map((c) => `- ${c.id} (${c.name}): ${c.pins.length > 40 ? 'furos de protoboard' : c.pins.map((p) => p.id).join(' ')}`),
+    `Outros modelos do catálogo: ${CATALOG_COMPONENTS.filter((c) => FAMILY_GUIDE[c.id] && !c.id.startsWith('mech.')).map((c) => c.id).join(', ')}`,
   ].join('\n');
 }
 

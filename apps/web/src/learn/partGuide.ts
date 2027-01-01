@@ -1,3 +1,4 @@
+import { FAMILY_GUIDE } from '@lacor/catalog';
 import type { ModuleId } from './types.js';
 
 /** Peça → módulo em que ela é estudada, como funciona e onde se usa. */
@@ -137,4 +138,5 @@ export const PART_GUIDE: Record<string, [module: ModuleId, how: string, use: str
   'sensor.color.tcs3200': ['linha', 'Filtros vermelho, verde e azul medem a cor. A resposta vem como frequência.', 'Achar a marca verde da pista ou separar peças por cor.'],
   'sensor.color.tcs34725': ['linha', 'Mede vermelho, verde, azul e luz total e entrega os números por I²C.', 'Cor com mais precisão que o TCS3200.'],
   'sensor.camera.serial': ['linha', 'Olha a pista adiante e manda a posição da linha pela porta serial.', 'Ver a curva antes de chegar nela.'],
+  ...FAMILY_GUIDE,
 };

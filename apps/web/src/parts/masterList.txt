@@ -1358,14 +1358,14 @@ LED vermelho = Aviso e primeiro circuito, cerca de 2 V
 @indicator.led.5mm 1a {"color":"green"}
 LED verde = Ligado e tudo certo
 @indicator.led.5mm 1a {"color":"blue"}
-LED azul = Cerca de 3 V
+LED azul = Mostra Bluetooth ou rede ligada, cerca de 3 V
 @indicator.led.5mm 1a {"color":"yellow"}
-LED amarelo = Atenção
+LED amarelo = Aviso de atenção, como no semáforo
 @indicator.led.5mm 1a
 LED branco = Iluminação, cerca de 3 V
 @indicator.led.5mm 1b {"color":"yellow"}
 LED âmbar = Seta e alerta
-LED laranja = Alerta
+LED laranja = Seta, alerta e aquecimento
 @indicator.ir.led 1b
 LED infravermelho = Invisível: controle remoto e barreira
 @- 2c
@@ -1757,18 +1757,18 @@ Módulo MicroSD = Guarda leituras para abrir no computador
 Módulo SD = Mesmo uso, com cartão grande
 @ic.eeprom 2c
 EEPROM 24C02 = 256 bytes que não se apagam
-EEPROM 24C04 = 512 bytes
-EEPROM 24C08 = 1 KB
-EEPROM 24C16 = 2 KB
+EEPROM 24C04 = 512 bytes para senhas e ajustes
+EEPROM 24C08 = 1 KB para ajustes do aparelho
+EEPROM 24C16 = 2 KB para recordes e contagens
 EEPROM 24C32 = 4 KB; vem no módulo do DS3231
-EEPROM 24C64 = 8 KB
+EEPROM 24C64 = 8 KB para registro curto
 EEPROM 24C256 = 32 KB de ajustes e registros
-EEPROM 24C512 = 64 KB
+EEPROM 24C512 = 64 KB para registro longo
 FRAM MB85RC256 = Grava sem gastar: registro contínuo
 @ic.flash 2c
 Flash W25Q32 = 4 MB para imagem e som
-Flash W25Q64 = 8 MB
-Flash W25Q128 = 16 MB
+Flash W25Q64 = 8 MB para telas, fontes e sons
+Flash W25Q128 = 16 MB para áudio e registro de voo
 @~ic.flash 3c
 SRAM 23LC1024 = Mais 128 KB de memória rápida, que se apaga sem energia
 @~module.rtc 2c

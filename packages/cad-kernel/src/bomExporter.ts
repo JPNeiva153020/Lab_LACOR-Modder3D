@@ -47,14 +47,16 @@ export function generateFabricationBomMarkdown(opts: FabricationBomOptions): str
   } else {
     const grouped = new Map<
       string,
-      { qty: number; manifest: ComponentManifest }
+      { qty: number; manifest: ComponentManifest; name: string }
     >();
     for (const part of opts.electronicsParts) {
       const m = catalog[part.componentId];
       if (!m) continue;
-      const existing = grouped.get(m.id);
+      const name = String(part.attrs.model ?? m.name);
+      const key = `${m.id} ${name}`;
+      const existing = grouped.get(key);
       if (existing) existing.qty += 1;
-      else grouped.set(m.id, { qty: 1, manifest: m });
+      else grouped.set(key, { qty: 1, manifest: m, name });
     }
 
     lines.push(
@@ -63,12 +65,12 @@ export function generateFabricationBomMarkdown(opts: FabricationBomOptions): str
     );
 
     let totalElecMass = 0;
-    for (const { qty, manifest } of grouped.values()) {
+    for (const { qty, manifest, name } of grouped.values()) {
       const subMass = qty * manifest.physical.massGrams;
       totalElecMass += subMass;
       const d = manifest.physical.dimensionsMm;
       lines.push(
-        `| ${qty}× | ${manifest.name} | ${d.width}×${d.depth}×${d.height} | ${manifest.physical.massGrams.toFixed(1)} g | ${subMass.toFixed(1)} g |`,
+        `| ${qty}× | ${name} | ${d.width}×${d.depth}×${d.height} | ${manifest.physical.massGrams.toFixed(1)} g | ${subMass.toFixed(1)} g |`,
       );
     }
 
