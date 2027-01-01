@@ -115,6 +115,7 @@ describe('acervo de peças', () => {
       const { netlist } = check([board, { ...piece, positionMm: pos }], []);
       for (const { id: pin } of CATALOG_BY_ID[id].pins) {
         const net = netlist.netById[netlist.pinToNetId[`p:${pin}`]];
+        expect(net, `${id} ${pin}`).toBeDefined();
         expect(net.pins.some((p) => p.partId === 'b'), `${id} ${pin}`).toBe(true);
       }
     }

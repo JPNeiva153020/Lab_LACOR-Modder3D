@@ -62,6 +62,8 @@ class SimController {
   /** Última vez em que a Arena conduziu o relógio do código. */
   private lastExternalStep = -Infinity;
   private uiHandler: UiTickHandler | null = null;
+  /** Leva à placa o que os chips da bancada estão fazendo. */
+  private feeder: (() => void) | null = null;
   /** null quando o programa veio de um .hex: não há linhas para mostrar. */
   private debugInfo: SketchDebugInfo | null = null;
   private stepRafId = 0;
@@ -108,6 +110,10 @@ class SimController {
         this.serialBuffer += ch;
       }
     });
+  }
+
+  setFeeder(feeder: () => void): void {
+    this.feeder = feeder;
   }
 
   setUiHandler(handler: UiTickHandler): void {
@@ -250,6 +256,7 @@ class SimController {
   }
 
   private advance(cycles: number): AvrRuntimeSnapshot {
+    this.feeder?.();
     const snap = this.runner.stepCycles(cycles);
     this.sampleAnalog(snap.simTimeMs);
     simLiveState.cycles = snap.cycles;

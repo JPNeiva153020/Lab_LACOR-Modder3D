@@ -11,10 +11,10 @@ import {
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { runErc, type ErcReport } from '@lacor/circuit-core';
 import { FIRMWARE_PRESETS, pythonToArduino } from '@lacor/sim-kernel';
-import { feedBenchInputs } from '../sim/benchInputs.js';
+import { feedBenchInputs, feedChips } from '../sim/benchInputs.js';
 import { programOf } from '../sim/program.js';
 import { serialHistory } from '../sim/signals.js';
-import { simController, type DebugStop } from '../sim/simController.js';
+import { simController, simLiveState, type DebugStop } from '../sim/simController.js';
 import { findFreeSpot } from './freeSpot.js';
 import { registerStudio, setHistoryStatus } from '../project/studioRegistry.js';
 
@@ -311,6 +311,8 @@ export const useLabStore = create<LabState>((set, get) => {
       };
     });
   });
+
+  simController.setFeeder(() => feedChips(simController, get().project.circuit.parts, get().ercReport.netlist, simLiveState));
 
   let lineOf = (line: number) => line;
 

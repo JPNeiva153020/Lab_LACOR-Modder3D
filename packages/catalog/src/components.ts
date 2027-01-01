@@ -1,5 +1,5 @@
 import { ComponentManifestSchema, type ComponentManifest, type PinSpec } from '@lacor/schema';
-import { MORE_PARTS } from './moreParts.js';
+import { ALL_MORE_PARTS } from './families.js';
 
 const PITCH = 2.54;
 
@@ -933,7 +933,7 @@ const rawCatalog: ComponentManifest[] = [
   },
 ];
 
-export const CATALOG_COMPONENTS: ComponentManifest[] = [...rawCatalog, ...MORE_PARTS].map((item) =>
+export const CATALOG_COMPONENTS: ComponentManifest[] = [...rawCatalog, ...ALL_MORE_PARTS].map((item) =>
   ComponentManifestSchema.parse(item),
 );
 

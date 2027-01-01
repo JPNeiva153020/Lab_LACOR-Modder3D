@@ -11,8 +11,10 @@ export {
   ldrOhms,
   type PartBehavior,
   type PartControl,
+  type MotorChannelSpec,
 } from './partBehavior.js';
-export { MORE_PARTS } from './moreParts.js';
+export { ALL_MORE_PARTS as MORE_PARTS, FAMILY_GUIDE, FAMILY_PARTS, MECH_SHAPES, type MechShape } from './families.js';
+export { PART_GATES, PART_SWITCHES, TIMED_CHIPS, type GateOp, type PartSwitch } from './familyBehavior.js';
 export { LACOR_PRESETS } from './presets.js';
 export {
   getResistorColorBands,

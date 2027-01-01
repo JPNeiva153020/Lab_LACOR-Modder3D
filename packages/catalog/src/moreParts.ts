@@ -18,6 +18,14 @@ const PIN_KINDS: Record<string, Pick<PinSpec, 'type'> & Partial<PinSpec>> = {
   p5: { type: 'power', nominalVoltageV: 5 },
   p74: { type: 'power', nominalVoltageV: 7.4 },
   p9: { type: 'power', nominalVoltageV: 9 },
+  p12: { type: 'power', nominalVoltageV: 12 },
+  p24: { type: 'power', nominalVoltageV: 24 },
+  p32: { type: 'power', nominalVoltageV: 3.2 },
+  p48: { type: 'power', nominalVoltageV: 4.8 },
+  p6: { type: 'power', nominalVoltageV: 6 },
+  p111: { type: 'power', nominalVoltageV: 11.1 },
+  p148: { type: 'power', nominalVoltageV: 14.8 },
+  p222: { type: 'power', nominalVoltageV: 22.2 },
   g: { type: 'ground' },
   a: { type: 'analog' },
   /** entrada digital de 5 V */
@@ -43,7 +51,7 @@ const PIN_KINDS: Record<string, Pick<PinSpec, 'type'> & Partial<PinSpec>> = {
 };
 
 /** "VCC p|GND g|OUT o5 OUT (0V = chama)": id, letra do tipo e, se for outro, o nome. */
-function row(text: string, z: number, options: { y?: number; pitch?: number; centerX?: number } = {}): PinSpec[] {
+export function row(text: string, z: number, options: { y?: number; pitch?: number; centerX?: number } = {}): PinSpec[] {
   const { y = 2.5, pitch = PITCH, centerX = 0 } = options;
   const items = text.split('|');
   return items.map((item, i) => {
@@ -57,15 +65,15 @@ function row(text: string, z: number, options: { y?: number; pitch?: number; cen
   });
 }
 
-type Volts = [min: number, max: number, logic?: number, currentMa?: number];
+export type Volts = [min: number, max: number, logic?: number, currentMa?: number];
 
-interface Extra {
+export interface Extra {
   attrs?: ComponentManifest['defaultAttrs'];
   stallMa?: number;
   holes?: Array<[x: number, z: number, diameter: number]>;
 }
 
-const part = (
+export const part = (
   id: string,
   name: string,
   shortName: string,
@@ -97,7 +105,7 @@ const part = (
 });
 
 /** Mesma conta para cima e para baixo dos dois lados da placa. */
-const corners = (x: number, z: number, d: number): Extra['holes'] => [[-x, -z, d], [x, -z, d], [-x, z, d], [x, z, d]];
+export const corners = (x: number, z: number, d: number): Extra['holes'] => [[-x, -z, d], [x, -z, d], [-x, z, d], [x, z, d]];
 
 const NANO_TOP = 'D12 b5|D11 w5 D11 (PWM)|D10 w5 D10 (PWM)|D9 w5 D9 (PWM)|D8 b5|D7 b5|D6 w5 D6 (PWM)|D5 w5 D5 (PWM)|D4 b5|D3 w5 D3 (PWM)|D2 b5|GND_1 g GND|RST x RST|D0 b5 D0 (RX)|D1 b5 D1 (TX)';
 const NANO_BOTTOM = 'D13 b5 D13 (LED)|3V3 p33 3.3V|AREF x|A0 a|A1 a|A2 a|A3 a|A4 a A4 (SDA)|A5 a A5 (SCL)|A6 a|A7 a|5V p5|RST_2 x RST|GND_2 g GND|VIN p VIN (7–12V)';

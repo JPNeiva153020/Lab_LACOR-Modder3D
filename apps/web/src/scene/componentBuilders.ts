@@ -2390,7 +2390,8 @@ export function buildComponentMesh(opts: BuildPartOptions): THREE.Group {
     }
   }
 
-  addPinHitboxes(group, part, manifest, viewMode);
+  // Peça mecânica não recebe fio
+  if (!manifest.id.startsWith('mech.')) addPinHitboxes(group, part, manifest, viewMode);
 
   // Enable realistic shadows on solid geometry (excluding transparent LED dome & hitboxes)
   group.traverse((obj) => {

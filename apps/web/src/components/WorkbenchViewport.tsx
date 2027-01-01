@@ -20,6 +20,7 @@ import { createFrameLoop } from '../scene/frameLoop.js';
 import { mergePart, pickRaycaster } from '../scene/mergeStatic.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
 import { simLiveState } from '../sim/simController.js';
+import { gripAngle } from '../scene/morePartsBuilder.js';
 import { lampLevel, levelOf, spinSpeed, wiredOutputs, type PartOutputs } from '../sim/benchOutputs.js';
 import { audioEngine } from '../sim/audioEngine.js';
 
@@ -1140,8 +1141,16 @@ export function WorkbenchViewport() {
             } else mat.emissiveIntensity = of(obj.userData.lamp as string) * 2.6;
           } else if (role === 'spin' && out?.spin) {
             const speed = spinSpeed(out.spin, simLiveState);
-            if (obj.userData.axis === 'x') obj.rotation.x += speed * 0.7;
-            else {
+            const axis = obj.userData.axis as string;
+            if (axis === 'x' || axis === 'y' || axis === 'z') obj.rotation[axis] += speed * 0.7;
+            else if (axis === 'slide') {
+              // Haste: vai com corrente e volta com a mola
+              obj.userData.home ??= obj.position.clone();
+              const [x, y, z] = obj.userData.travel as [number, number, number];
+              const push = Math.abs(speed);
+              const home = obj.userData.home as THREE.Vector3;
+              obj.position.lerp(new THREE.Vector3(home.x + x * push, home.y + y * push, home.z + z * push), 0.25);
+            } else {
               // Vibração: treme em volta do lugar
               obj.userData.home ??= obj.position.clone();
               const home = obj.userData.home as THREE.Vector3;
@@ -1151,6 +1160,13 @@ export function WorkbenchViewport() {
           } else if (role === 'servo_horn' && out?.servo && simLiveState.servos[out.servo] !== undefined) {
             const targetRad = THREE.MathUtils.degToRad(simLiveState.servos[out.servo] - 90);
             obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, targetRad, 0.22);
+          } else if (role === 'servo_spin' && out?.servo) {
+            // Servo contínuo: 90 é parado, e cada lado gira para um sentido
+            obj.rotation.y += (((simLiveState.servos[out.servo] ?? 90) - 90) / 90) * 0.12;
+          } else if (role === 'esc_spin' && out?.servo) {
+            obj.rotation.y += ((simLiveState.servos[out.servo] ?? 0) / 180) * 0.9;
+          } else if (role === 'grip' && out?.servo && simLiveState.servos[out.servo] !== undefined) {
+            obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, gripAngle(simLiveState.servos[out.servo], Number(obj.userData.side)), 0.22);
           } else if (role === 'tt_wheel' && out?.spin) {
             obj.rotation.z -= 0.16 * spinSpeed(out.spin, simLiveState);
           }

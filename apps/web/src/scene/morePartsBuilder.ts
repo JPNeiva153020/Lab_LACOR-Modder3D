@@ -1,77 +1,9 @@
 import * as THREE from 'three';
 import type { CircuitPartInstance, ComponentManifest } from '@lacor/schema';
 import { LEADED_PARTS } from '@lacor/catalog';
+import { FAMILY_LOOKS } from './familyLooks.js';
+import { CHIP, STEEL, TAU, TOP, box, chip, dome, gasCan, led, lying, relays, rod, terminal, to92, trimmer, usb, type Finish, type Look, type Shape, type Vec } from './lookKit.js';
 import { cyl, pcbPlate, propellerBlade, rbox } from './partShapes.js';
-
-type Vec = [x: number, y: number, z: number];
-
-/** Acabamentos. O resto é a cor. */
-type Finish = 'metal' | 'gold' | 'glass' | 'matte';
-
-interface Shape {
-  geo: () => THREE.BufferGeometry;
-  color: string;
-  at: Vec;
-  finish?: Finish;
-  turn?: Vec;
-  /** Luz da peça: acende com o pino do mesmo nome. */
-  lamp?: string;
-  glow?: string;
-}
-
-interface Look {
-  /** Cor da placa; sem ela, a peça é só o corpo. */
-  board?: string;
-  /** Tinta do nome na placa. */
-  ink?: string;
-  shapes?: Shape[];
-  /** Barra de pinos virada para cima; as placas grandes têm soquete. */
-  header?: 'pins' | 'socket' | 'none';
-}
-
-const TAU = Math.PI * 2;
-const box = (w: number, h: number, d: number, color: string, x: number, y: number, z: number, more: Partial<Shape> = {}): Shape => ({ geo: () => rbox(w, h, d), color, at: [x, y + h / 2, z], ...more });
-const rod = (r: number, h: number, color: string, x: number, y: number, z: number, more: Partial<Shape> = {}): Shape => ({ geo: () => cyl(r, r, h, 32), color, at: [x, y + h / 2, z], ...more });
-const lying = (r: number, length: number, color: string, x: number, y: number, z: number, axis: 'x' | 'z', more: Partial<Shape> = {}): Shape => ({ geo: () => cyl(r, r, length, 32), color, at: [x, y, z], turn: axis === 'x' ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0], ...more });
-const dome = (r: number, color: string, x: number, y: number, z: number, more: Partial<Shape> = {}): Shape => ({ geo: () => new THREE.SphereGeometry(r, 28, 14, 0, TAU, 0, Math.PI / 2), color, at: [x, y, z], ...more });
-
-const CHIP = '#1b1f26';
-const STEEL = '#cfd6df';
-const TOP = 1.6;
-const chip = (w: number, d: number, x: number, z: number, h = 1.4) => box(w, h, d, CHIP, x, TOP, z);
-const trimmer = (x: number, z: number): Shape[] => [box(6.6, 4.4, 6.6, '#1d4ed8', x, TOP, z), rod(1.5, 0.5, STEEL, x, TOP + 4.4, z, { finish: 'metal' })];
-const led = (x: number, z: number, r: number, color: string, lamp: string, glow: string, h = 5): Shape[] => [
-  rod(r, h, color, x, TOP, z, { finish: 'glass', lamp, glow }),
-  dome(r, color, x, TOP + h, z, { finish: 'glass', lamp, glow }),
-];
-const terminal = (n: number, x: number, z: number, color = '#2563eb'): Shape[] => [
-  box(n * 5.08, 8.5, 7.6, color, x, TOP, z),
-  ...Array.from({ length: n }, (_, i) => rod(1.7, 0.4, STEEL, x + (i - (n - 1) / 2) * 5.08, TOP + 8.5, z, { finish: 'metal' })),
-];
-/** Sirene metálica dos sensores de gás. */
-const gasCan = (color: string): Shape[] => [rod(9.4, 4, '#e8e2d2', 0, TOP, -1), rod(8.6, 13, color, 0, TOP + 4, -1, { finish: 'metal' }), dome(8.6, '#8d97a5', 0, TOP + 17, -1, { finish: 'metal' })];
-const relays = (count: number, z: number): Shape[] =>
-  Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * 17.5).flatMap((x, i) => [
-    box(15.4, 15.4, 19, '#1d4ed8', x, TOP, z),
-    box(11, 0.2, 12, '#3b6ff0', x, TOP + 15.4, z),
-    ...led(x + 5, z + 14.5, 1, '#ef4444', String(i + 1), '#ff2020', 1),
-  ]);
-/** Corpo em D: redondo atrás e reto na frente. */
-const to92 = (): Shape[] => [
-  {
-    geo: () => {
-      const outline = new THREE.Shape();
-      outline.absarc(0, 0, 2.4, -0.62, Math.PI + 0.62, false);
-      outline.closePath();
-      return new THREE.ExtrudeGeometry(outline, { depth: 4.8, bevelEnabled: false, curveSegments: 24 });
-    },
-    color: CHIP,
-    at: [0, 5.4, 0],
-    turn: [-Math.PI / 2, 0, 0],
-    finish: 'matte',
-  },
-];
-const usb = (x: number, z: number, w = 7.6, d = 9): Shape => box(d, 3.8, w, STEEL, x, TOP, z, { finish: 'metal' });
 
 const DIGIT: Array<[name: string, w: number, d: number, x: number, z: number]> = [
   ['A', 5.4, 1.2, 0.5, -6.2],
@@ -184,7 +116,11 @@ const LOOKS: Record<string, Look> = {
   'passive.diode': { shapes: [lying(1.35, 5.2, '#23272e', 0, 2.4, 0, 'x'), lying(1.38, 0.8, '#e2e8f0', 1.8, 2.4, 0, 'x'), lying(0.4, 12.7, STEEL, 0, 2.4, 0, 'x', { finish: 'metal' })] },
   'passive.transistor.bc547': { shapes: to92() },
   'passive.transistor.tip120': { shapes: [box(10.2, 9, 4.4, CHIP, 0, 5.4, 0), box(10.2, 15.5, 1.3, STEEL, 0, 6.4, -1.8, { finish: 'metal' }), lying(1.8, 1.6, '#5b6573', 0, 18.4, -1.8, 'z')] },
+  ...FAMILY_LOOKS,
 };
+
+/** Abertura de um dedo da garra para o ângulo do servo. */
+export const gripAngle = (servoDeg: number, side: number): number => side * (0.05 + (servoDeg / 180) * 0.6);
 
 const materials = new Map<string, THREE.Material>();
 function material(color: string, finish: Finish | undefined): THREE.Material {
@@ -265,7 +201,7 @@ export function buildMorePart(group: THREE.Group, part: CircuitPartInstance, man
     for (const pin of manifest.pins) add(group, new THREE.CylinderGeometry(0.28, 0.28, manifest.id === 'passive.diode' ? 5 : 9.5, 8), material(STEEL, 'metal'), [pin.posMm[0], manifest.id === 'passive.diode' ? 0 : 1, pin.posMm[2]]);
   }
 
-  for (const s of look.shapes ?? []) {
+  const draw = (parent: THREE.Object3D, s: Shape) => {
     let mat = material(s.color, s.finish);
     const data: Record<string, unknown> = {};
     if (s.lamp) {
@@ -277,7 +213,34 @@ export function buildMorePart(group: THREE.Group, part: CircuitPartInstance, man
       mat = lit;
       Object.assign(data, { dynamicRole: 'lamp', lamp: s.lamp, idleColor: s.color });
     }
-    add(group, s.geo(), mat, s.at, s.turn, data);
+    add(parent, s.geo(), mat, s.at, s.turn, data);
+  };
+  for (const s of look.shapes ?? []) draw(group, s);
+  for (const { role, at, axis, travel, side, shapes } of look.moves ?? []) {
+    const pivot = new THREE.Group();
+    pivot.position.set(...at);
+    pivot.userData = { dynamicRole: role, partId: part.instanceId, axis, travel, side };
+    if (role === 'servo_horn') pivot.rotation.y = THREE.MathUtils.degToRad(Number(part.attrs.angleDeg ?? 90) - 90);
+    if (role === 'grip') pivot.rotation.y = gripAngle(Number(part.attrs.angleDeg ?? 90), side ?? 1);
+    for (const s of shapes) draw(pivot, s);
+    group.add(pivot);
+  }
+  if (look.label) {
+    const { at, w, d, ink = '#dbe2ea', text = String(part.attrs.model ?? manifest.shortName) } = look.label;
+    const perMm = Math.min(16, 900 / w);
+    const texture = makeTexture(`name_${text}_${w}x${d}_${ink}`, Math.round(w * perMm), Math.round(d * perMm), (ctx, cw, ch) => {
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      let size = Math.round(ch * 0.8);
+      ctx.font = `bold ${size}px sans-serif`;
+      const wide = ctx.measureText(text).width;
+      if (wide > cw * 0.94) size = Math.max(6, Math.floor((size * cw * 0.94) / wide));
+      ctx.font = `bold ${size}px sans-serif`;
+      ctx.fillText(text, cw / 2, ch / 2);
+    });
+    add(group, new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }), at, [-Math.PI / 2, 0, 0]);
   }
 
   moving(group, part, add);

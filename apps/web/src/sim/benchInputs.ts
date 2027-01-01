@@ -1,7 +1,8 @@
-import { CATALOG_BY_ID, PART_BEHAVIOR, isSimulatedBoard, ldrOhms, type PartBehavior } from '@lacor/catalog';
+import { CATALOG_BY_ID, PART_BEHAVIOR, PART_GATES, PART_SWITCHES, TIMED_CHIPS, isSimulatedBoard, ldrOhms, type PartBehavior } from '@lacor/catalog';
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
 import type { ColorInput, SonarInput, WireLevel } from '@lacor/sim-kernel';
+import { benchNets, rawLevel, type BoardState, type Signal } from './benchNets.js';
 import type { FirmwareRunner } from './firmwareRobot.js';
 
 /** Número do Arduino para um pino do catálogo: D7 → 7, A0 → 14. */
@@ -203,4 +204,39 @@ export function feedBenchInputs(
     }
   }
   runner.setSensorInputs({ sonars: wiredSonars(parts, netlist), colors: wiredColors(parts, netlist) });
+}
+
+const isChip = (id: string) => id in PART_GATES || id in PART_SWITCHES || TIMED_CHIPS.has(id);
+
+interface ChipWire {
+  pins: number[];
+  signal: Signal;
+}
+const chipWires = new WeakMap<NetlistResult, ChipWire[]>();
+
+/** Chips, transistores e relés ligados em pinos da placa: o nível muda sozinho, e por isso é lido a cada quadro. */
+export function feedChips(runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput'>, parts: CircuitPartInstance[], netlist: NetlistResult, board: BoardState): void {
+  let wires = chipWires.get(netlist);
+  if (!wires) {
+    const { incoming, boards } = benchNets(parts, netlist);
+    wires = netlist.nets.flatMap((n) => {
+      // Sensores com valor fixo já chegam pelo feedBenchInputs
+      if (!n.pins.some((p) => boards.has(p.partId)) || n.pins.every((p) => boards.has(p.partId) || !isChip(p.part.componentId))) return [];
+      const pins = n.pins.flatMap((p) => {
+        const number = boards.has(p.partId) ? pinNumber(p.pinId) : null;
+        return number === null ? [] : [number];
+      });
+      const signal = pins.length > 0 ? incoming(n) : null;
+      return signal ? [{ pins, signal }] : [];
+    });
+    chipWires.set(netlist, wires);
+  }
+  for (const { pins, signal } of wires) {
+    const level = rawLevel(signal, board);
+    for (const pin of pins) {
+      // Fio solto: vale o INPUT_PULLUP
+      runner.setExternalPinInput(pin, Number.isNaN(level) || level > 0.5);
+      if (pin >= 14 && !Number.isNaN(level)) runner.setSensorInputs({ analogVolts: { [pin - 14]: level * 5 } });
+    }
+  }
 }
