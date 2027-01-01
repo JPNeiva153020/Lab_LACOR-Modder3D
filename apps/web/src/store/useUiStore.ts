@@ -32,8 +32,13 @@ interface UiState {
   setPartsOpen: (open: boolean) => void;
   appearanceOpen: boolean;
   setAppearanceOpen: (open: boolean) => void;
+  /** Painel dos assistentes. */
   aiOpen: boolean;
   setAiOpen: (open: boolean) => void;
+  manualOpen: boolean;
+  setManualOpen: (open: boolean) => void;
+  /** Título do passo aberto no manual, para o assistente saber do que se fala. */
+  manualStep: string | null;
   duelOpen: boolean;
   setDuelOpen: (open: boolean) => void;
   raceOpen: boolean;
@@ -65,6 +70,9 @@ export const useUiStore = create<UiState>((set) => ({
   setAppearanceOpen: (appearanceOpen) => set({ appearanceOpen }),
   aiOpen: false,
   setAiOpen: (aiOpen) => set({ aiOpen }),
+  manualOpen: false,
+  setManualOpen: (manualOpen) => set({ manualOpen, manualStep: null }),
+  manualStep: null,
   duelOpen: false,
   setDuelOpen: (duelOpen) => set({ duelOpen }),
   raceOpen: false,

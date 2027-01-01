@@ -14,7 +14,7 @@ Se você encontrar uma vulnerabilidade de segurança neste repositório:
 
 - **Código CAD:** um projeto pode vir de outra pessoa. O script roda em um Web Worker sem rede, sem banco de dados e sem compilação de texto (`workerLockdown.ts`), com limite de 4,5 s.
 - **Página:** o build leva uma Content-Security-Policy que só aceita recursos do próprio site e conexão com as três IAs do assistente (Anthropic, OpenAI e Google) e com a nuvem das contas, quando houver.
-- **Assistente de IA:** a chave da pessoa fica só na memória da página. A resposta é tratada como texto não confiável, conferida pelo compilador e aplicada só com um clique.
+- **Assistente de IA:** a chave da pessoa fica só na memória da página. A resposta é tratada como texto não confiável: aparece na tela e nunca muda o projeto. Os assistentes do laboratório respondem no próprio navegador, sem rede.
 - **Arquivos:** projetos passam por validação de esquema e limites de tamanho; HEX passa pela conferência de cada linha.
 - **Dependências:** o CI barra vulnerabilidades altas no que vai para o navegador, e o Dependabot abre atualizações por mês.
 - **Contas:** só entra quem tem convite, com código por e-mail e sem senha. No banco, cada pessoa só lê e grava os próprios projetos, por regra de linha (RLS) e por função. Os testes em `tests/nuvem-banco.test.ts` tentam furar essas regras.

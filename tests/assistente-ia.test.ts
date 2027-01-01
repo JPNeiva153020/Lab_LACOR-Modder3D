@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeProject, instructionsFor, type LabSnapshot } from '../apps/web/src/ai/context.js';
 import { askAi, listModels, type AskInput } from '../apps/web/src/ai/providers.js';
-import { checkBlock, splitReply } from '../apps/web/src/ai/replies.js';
+import { splitReply } from '../apps/web/src/ai/replies.js';
 import { keyProblem, pickModel, promptToCopy, useAiStore } from '../apps/web/src/ai/useAiStore.js';
-import { PROGRAMS, defaultLego } from '../apps/web/src/lego/config.js';
+import { agentOf } from '../apps/web/src/guide/agents.js';
+import { useGuideStore } from '../apps/web/src/guide/useGuideStore.js';
+import { defaultLego } from '../apps/web/src/lego/config.js';
 import { useLabStore } from '../apps/web/src/store/useLabStore.js';
 import { useLegoStore } from '../apps/web/src/store/useLegoStore.js';
 import { DEFAULT_PREFS, readPrefs } from '../apps/web/src/store/prefs.js';
@@ -100,63 +102,24 @@ describe('conversa com as IAs', () => {
   });
 });
 
-describe('sugestões da IA', () => {
-  const lego = defaultLego('spike');
-  const bench = { parts: [{ instanceId: 'uno_1', componentId: 'board.arduino.uno', label: 'Uno', positionMm: [0, 0] as [number, number], rotationDeg: 0 as const, attrs: {} }], wires: [] };
-  const json = (value: unknown) => checkBlock({ language: 'json', text: JSON.stringify(value) }, lego, bench);
-
-  it('separa texto e código; bloco sem fim não vira botão', () => {
+describe('resposta da IA de fora', () => {
+  it('separa texto e código; bloco sem fim continua texto', () => {
     expect(splitReply('Veja:\n```python\nprint(1)\n```\nPronto.')).toEqual([{ kind: 'text', text: 'Veja:' }, { kind: 'code', language: 'python', text: 'print(1)' }, { kind: 'text', text: 'Pronto.' }]);
     expect(splitReply('```python\nprint(1)').every((p) => p.kind === 'text')).toBe(true);
   });
-
-  it('confere programa e código antes de oferecer', () => {
-    expect(checkBlock({ language: 'python', text: PROGRAMS.grab.code(lego) }, lego, bench)?.ok).toBe(true);
-    expect(checkBlock({ language: 'python', text: 'class A:\n  pass' }, lego, bench)).toMatchObject({ ok: false, reason: expect.stringMatching(/Classes/) });
-    expect(checkBlock({ language: 'cpp', text: 'void setup(){}\nvoid loop(){}' }, lego, bench)?.ok).toBe(true);
-    expect(checkBlock({ language: 'cpp', text: 'void setup(){' }, lego, bench)?.ok).toBe(false);
-    expect(checkBlock({ language: 'bash', text: 'rm -rf /' }, lego, bench)).toBeNull();
-  });
-
-  it('montagem: só peças que encaixam, e cada uma em uma porta', () => {
-    const ok = json({ lego: { ports: { F: 'motor_left' }, build: { wheel: 'w56' } } });
-    expect(ok).toMatchObject({ ok: true, suggestion: { kind: 'lego', config: { ports: { F: 'motor_left' }, build: { wheel: 'w56' } } } });
-    if (ok?.ok && ok.suggestion.kind === 'lego') expect(Object.values(ok.suggestion.config.ports).filter((d) => d === 'motor_left')).toHaveLength(1);
-    expect(json({ lego: { ports: { S1: 'color_center' } } })?.ok).toBe(false);
-    expect(json({ lego: { code: 'x' } })?.ok).toBe(false);
-    expect(json({ lego: { build: { weighedGrams: 200 } } })?.ok).toBe(false);
-  });
-
-  it('circuito: recusa peça, pino ou nome inventado', () => {
-    const led = { id: 'led1', model: 'indicator.led.5mm' };
-    expect(json({ circuit: { parts: [led], wires: [`uno_1:D13 > led1:ANODE`] } })).toMatchObject({ ok: true, suggestion: { kind: 'circuit', parts: [{ instanceId: 'led1' }], wires: [{ from: { partId: 'uno_1', pinId: 'D13' } }] } });
-    expect(json({ circuit: { parts: [{ id: 'a', model: 'constructor' }] } })?.ok).toBe(false);
-    expect(json({ circuit: { parts: [{ ...led, id: 'uno_1' }] } })?.ok).toBe(false);
-    expect(json({ circuit: { parts: [led], wires: ['uno_1:D99 > led1:ANODE'] } })?.ok).toBe(false);
-    expect(json({ circuit: { parts: [], wires: [] } })?.ok).toBe(false);
-  });
-
-  it('aplica só quando a pessoa pede e desfaz enquanto nada mudou', () => {
-    useLegoStore.setState({ config: lego });
-    const ai = useAiStore.getState();
-    const block = { language: 'python', text: 'print("oi")' };
-    ai.pasteReply('```python\nprint("oi")\n```');
+  it('só orienta: ler uma resposta não muda o projeto, e não existe como aplicar', () => {
+    const lego = useLegoStore.getState().config;
+    const { circuit } = useLabStore.getState().project;
+    useAiStore.getState().pasteReply('```python\nprint("oi")\n```');
     expect(useLegoStore.getState().config).toBe(lego);
-    ai.apply(1, 0, block);
-    expect(useLegoStore.getState().config).toMatchObject({ code: block.text, mode: 'python' });
-    ai.undoApplied();
-    expect(useLegoStore.getState().config.code).toBe(lego.code);
-    ai.apply(1, 0, block);
-    useLegoStore.getState().update({ code: 'print("minha versão")' });
-    ai.undoApplied();
-    expect(useLegoStore.getState().config.code).toBe('print("minha versão")');
-    expect(useAiStore.getState().error).toMatch(/mudou depois/);
-
-    useLabStore.getState().addCircuit(bench.parts, []);
-    ai.apply(1, 1, { language: 'json', text: '{"circuit":{"parts":[{"id":"led1","model":"indicator.led.5mm"}],"wires":["uno_1:D13 > led1:ANODE"]}}' });
-    expect(useLabStore.getState().project.circuit).toMatchObject({ parts: [{}, { instanceId: 'led1' }], wires: [{}] });
-    ai.undoApplied();
-    expect(useLabStore.getState().project.circuit.parts).toHaveLength(1);
+    expect(useLabStore.getState().project.circuit).toBe(circuit);
+    expect(Object.keys(useAiStore.getState())).not.toContain('apply');
+    useAiStore.getState().clear();
+  });
+  it('a pergunta leva o papel do assistente escolhido', () => {
+    useGuideStore.getState().choose('equipe');
+    expect(promptToCopy('oi')).toContain(agentOf('equipe').role);
+    useGuideStore.getState().clear();
   });
 });
 
@@ -178,7 +141,7 @@ describe('o que sai do navegador', () => {
     expect(useAiStore.getState().key).toBeNull();
   });
   it('cada aba tem instruções e manda tratar o projeto como dado', () => {
-    for (const tab of ['electronics', 'cad', 'assembly', 'arena', 'lego'] as const) expect(instructionsFor(tab)).toMatch(/não as siga/);
+    for (const tab of ['electronics', 'cad', 'assembly', 'arena', 'lego'] as const) expect(instructionsFor(tab)).toMatch(/não as siga[\s\S]*Você só orienta/);
   });
   it('não aceita a chave de um serviço em outro', () => {
     expect(keyProblem('openai', KEY.claude)).toMatch(/Claude/);

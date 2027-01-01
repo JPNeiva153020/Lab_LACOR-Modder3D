@@ -253,10 +253,15 @@ export interface FrameBeam {
   tone: 'frame' | 'accent' | 'dark';
 }
 
+/** Etapa da montagem em que uma viga da estrutura entra, para o manual. */
+export type BuildStage = 'frame' | 'support' | 'hub' | 'hub2' | 'color' | 'distance' | 'gyro' | 'camera' | 'board' | 'arm';
+
 export interface RobotLayout {
   build: RobotBuild;
   parts: PlacedPart[];
   beams: FrameBeam[];
+  /** A etapa de cada viga, na mesma ordem de beams. */
+  beamStages: BuildStage[];
   /** Altura das vigas que seguram tudo. */
   frameY: number;
   /** Eixo em que o braço gira. */
@@ -391,7 +396,7 @@ export const beamsAsPieces = (beams: FrameBeam[]): LegoExtra[] =>
   });
 
 const AXES = { x: 0, y: 1, z: 2 } as const;
-const beamBody = (b: FrameBeam): Body => {
+export const beamBody = (b: FrameBeam): Body => {
   const k = AXES[b.along];
   return plainBody(beamBox(b), {
     binds: true,
@@ -399,7 +404,7 @@ const beamBody = (b: FrameBeam): Body => {
   });
 };
 /** Como cada peça do robô ocupa espaço e por onde outra se prende nela. */
-function partBody(p: PlacedPart, hub: LegoHub, extras: LegoExtra[]): Body {
+export function partBody(p: PlacedPart, hub: LegoHub, extras: LegoExtra[]): Body {
   if (p.extra !== undefined) return pieceBody(extras[p.extra]);
   const holes: Body['holes'] = [];
   const add = (axis: 0 | 1 | 2, reach: number, ...spots: PlacedPart['at'][]) => holes.push(...spots.map(([x, y, z]) => ({ at: [p.at[0] + x, p.at[1] + y, p.at[2] + z] as PlacedPart['at'], axis, reach })));
@@ -420,7 +425,7 @@ function partBody(p: PlacedPart, hub: LegoHub, extras: LegoExtra[]): Body {
   }
   return plainBody(p, { holes, open: ['hub', 'motor', 'tool', 'claw_motor', 'wheel', 'color', 'distance', 'touch', 'gyro', 'board', 'caster'].includes(p.kind) });
 }
-const SOLID = (p: PlacedPart) => !['structure', 'battery', 'arm', 'claw'].includes(p.kind);
+export const SOLID = (p: PlacedPart) => !['structure', 'battery', 'arm', 'claw'].includes(p.kind);
 /** Tudo em que uma peça solta pode encostar ou se encaixar. */
 export const bodiesOf = ({ parts, beams }: Pick<RobotLayout, 'parts' | 'beams'>, { hub, build }: Pick<Assembled, 'hub' | 'build'>, skip?: number): Body[] => [
   ...parts.filter((p) => SOLID(p) && (p.extra === undefined || p.extra !== skip)).map((p) => partBody(p, hub, build?.extras ?? [])),
@@ -495,6 +500,11 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     return [at[0] + x, y < 0 ? Math.max(Math.min(at[1], height / 2 + 2), at[1] + y) : at[1] + y, at[2] + z];
   };
   const beams: FrameBeam[] = [];
+  const beamStages: BuildStage[] = [];
+  /** As vigas postas desde a última marca são desta etapa. */
+  const stage = (name: BuildStage) => {
+    while (beamStages.length < beams.length) beamStages.push(name);
+  };
   /** Viga entre dois pontos; o tamanho vem da distância, em módulos de 8 mm. */
   const beam = (from: number, to: number, along: Axis, at: PlacedPart['at'], through: Axis, tone: FrameBeam['tone'] = 'frame') => {
     if (bare) return;
@@ -533,6 +543,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
   put('battery', set.battery, [hubAt[0], hubAt[1] - hubY + hubBottom + set.battery.size[1] / 2, hubAt[2]]);
   // Hub levantado: colunas embaixo dele
   if (hubAt[1] - hubY > 6) for (const s of [-1, 1]) column(hubAt[0] + s * 20, hubAt[1] - set.hub.size[1] / 2, hubAt[2]);
+  stage('hub');
   const motorRear = lying ? motor.size[2] / 2 : motor.size[2] - motor.axleFromFront;
   const { color, distance, touch, gyro } = SENSORS[hub];
   const gyroBack = hubZ + set.hub.size[2] / 2 + 1 + (fitted.has('gyro') ? gyro!.size[2] + 1 : 0);
@@ -552,12 +563,14 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     if (!bare) beams.push(...hubLinks(hub, hubAt, at));
     if (behind && at[1] - hubY > 6) for (const s of [-1, 1]) column(at[0] + s * 20, at[1] - set.hub.size[1] / 2, at[2]);
   }
+  stage('hub2');
   put('caster', CASTER, [0, CASTER.size[1] / 2, casterZ], { slot: 'caster' });
   let frontSupportMm = needsFrontCaster([...fitted]) ? colorAheadMm - FRONT_CASTER_BACK_MM : 0;
   if (frontSupportMm > 0) put('caster', CASTER, [0, CASTER.size[1] / 2, -frontSupportMm]);
   for (const z of frontSupportMm > 0 ? [casterZ, -frontSupportMm] : [casterZ]) {
     if (frameY - CASTER.size[1] > 6) beam(CASTER.size[1], frameY + 4, 'y', [0, 0, z], 'x');
   }
+  stage('support');
 
   const eyes = ([['color_center', 0], ['color_left', -colorSideMm], ['color_right', colorSideMm]] as const).filter(([d]) => fitted.has(d));
   // De pé, com o olho para o chão
@@ -576,12 +589,14 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     // Longe da travessa, uma viga ao longo leva até ela
     if (Math.abs(z + colorAheadMm) > 4) beam(post, 18 - colorAheadMm, 'z', [x, frameY - 8, 0], 'x');
   }
+  stage('color');
   // Duas vigas ao longo e as atravessadas que seguram os sensores e a esfera
   const crossZ = 18 - colorAheadMm;
   for (const side of [-1, 1]) beam(crossZ - 4, casterZ + 4, 'z', [side * 20, frameY, 0], 'x');
   const span = Math.max(24, ...spots.map((x) => Math.abs(x) + 8));
   beam(-span, span, 'x', [0, frameY, crossZ], 'z', 'accent');
   beam(-24, 24, 'x', [0, frameY, casterZ], 'y', 'accent');
+  stage('frame');
   // O mais baixo que uma peça da frente pode ficar: acima dos sensores de cor e da esfera
   let lowest = Math.max(CASTER.size[1] + 1, eyes.length > 0 ? colorHeightMm + down[1] + 1 : 0);
   let low = Math.max(hubBottom, lowest);
@@ -626,6 +641,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     distanceFrontMm = distance!.size[2] / 2 - at[2];
     for (const s of [-1, 1]) beam(Math.min(frameY, y) - 4, Math.max(frameY - 4, y), 'y', [s * 20, 0, distance!.size[2] + 3 - distanceFrontMm], 'z');
   }
+  stage('distance');
   const toolY = low + 1 + toolSize[1] / 2;
   const toolZ = -(hubFront + 1 + toolSize[2] / 2);
   const armPivot: RobotLayout['armPivot'] = [0, upright ? toolY + toolSize[1] / 2 - toolMotor.axleFromFront : toolY, toolZ];
@@ -636,6 +652,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     beam(Math.min(-24, at[0] - 8), Math.max(24, at[0] + 8), 'x', [0, frameY, at[2]], 'y');
     if (at[1] - gyro!.size[1] / 2 - hubBottom > 6) column(at[0], at[1] - gyro!.size[1] / 2, at[2]);
   }
+  stage('gyro');
   // Na altura do motor do braço, a câmera vai para a frente dele
   const besideTool = tool && camera && Math.abs(camera.heightMm - toolY) < (eyeCam.size[1] + toolSize[1]) / 2;
   const cameraHome = besideTool ? Math.max(CAMERA_AHEAD_MM, Math.ceil(toolSize[2] / 2 - toolZ + eyeCam.size[2] / 2) + 1) : CAMERA_AHEAD_MM;
@@ -645,6 +662,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     beam(frameY, Math.max(frameY + 16, camera.heightMm - 6), 'y', [0, 0, -56], 'z', 'dark');
   }
 
+  stage('camera');
   const board: RobotLayout['board'] = {};
   if (fitted.has('board')) {
     const { model, modules } = lego.board ?? DEFAULT_BOARD;
@@ -672,6 +690,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     }
   }
 
+  stage('board');
   extras.forEach(({ piece, at, turn }, i) => {
     const spec = PIECES[piece];
     put('extra', spec, [...at], { extra: i, size: extraSize(spec.size, turn) });
@@ -705,6 +724,8 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     }
     if (armFixed) for (const s of [-1, 1]) beam(frameY, armPivot[1], 'y', [s * 36, 0, toolZ], 'x');
   }
+
+  stage('arm');
 
   // O peso da estrutura é a soma do que está montado, com os pinos, os eixos das rodas e, no EV3, os cabos
   const beamWeights = beams.map((b) => beamsGrams([b.holes]));
@@ -751,6 +772,7 @@ export function layoutRobot(lego: Assembled): RobotLayout {
     build,
     parts,
     beams,
+    beamStages,
     frameY,
     armPivot,
     armLimitDeg,

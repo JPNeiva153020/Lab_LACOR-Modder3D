@@ -1,24 +1,15 @@
-import { compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import { create } from 'zustand';
-import { rewire } from '../lego/config.js';
-import { captureFromStudios } from '../project/studioRegistry.js';
+import { agentOf } from '../guide/agents.js';
+import { useGuideStore } from '../guide/useGuideStore.js';
 import { useProjectStore } from '../project/useProjectStore.js';
 import { useLabStore } from '../store/useLabStore.js';
-import { useLegoStore } from '../store/useLegoStore.js';
-import { describeProject, instructionsFor, type LabSnapshot } from './context.js';
+import { describeProject, instructionsFor } from './context.js';
+import { snapshot } from './snapshot.js';
 import { AiError, PROVIDERS, askAi, listModels, type ProviderId, type Turn } from './providers.js';
-import { checkBlock } from './replies.js';
 
 export interface ChatTurn extends Turn {
   id: number;
   notice?: string | null;
-}
-
-/** Lembrança de uma sugestão usada, para desfazer enquanto nada mais mudou. */
-interface Applied {
-  turnId: number;
-  index: number;
-  undo: () => boolean;
 }
 
 interface AiState {
@@ -30,7 +21,6 @@ interface AiState {
   turns: ChatTurn[];
   busy: boolean;
   error: string | null;
-  applied: Applied | null;
   setProvider: (provider: ProviderId) => void;
   connect: (key: string) => Promise<void>;
   forgetKey: () => void;
@@ -40,8 +30,6 @@ interface AiState {
   pasteReply: (reply: string) => void;
   stop: () => void;
   clear: () => void;
-  apply: (turnId: number, index: number, block: { language: string; text: string }) => void;
-  undoApplied: () => void;
 }
 
 /** Quantas falas anteriores acompanham a pergunta. O projeto vai só na última, sempre atual. */
@@ -49,29 +37,13 @@ const MAX_TURNS = 12;
 export const MAX_QUESTION = 4000;
 export const MAX_REPLY = 100_000;
 
-export function snapshot(): LabSnapshot {
-  const lab = useLabStore.getState();
-  const { config, lastRun } = useLegoStore.getState();
-  const { parts, wires } = lab.project.circuit;
-  const compiled = lab.workspaceTab === 'electronics' || lab.workspaceTab === 'arena' ? compileArduinoSubsetToAvr(lab.firmwareCode) : null;
-  return {
-    tab: lab.workspaceTab,
-    parts,
-    wires,
-    issues: lab.ercReport.issues,
-    firmware: lab.firmwareCode,
-    firmwareError: compiled && !compiled.ok ? compiled.error : undefined,
-    lego: config,
-    legoRun: lastRun,
-    section: captureFromStudios()?.[lab.workspaceTab] ?? null,
-  };
-}
-
+/** As regras da aba e o papel do assistente escolhido. */
+const rules = () => `${instructionsFor(useLabStore.getState().workspaceTab)}\n\n${agentOf(useGuideStore.getState().agent).role}`;
 const withProject = (question: string) => `${describeProject(snapshot())}\n\n## Pergunta\n${question}`;
 
 /** Tudo em um texto só, para colar na conversa da pessoa com a IA dela. */
 export const promptToCopy = (question: string) =>
-  `${instructionsFor(useLabStore.getState().workspaceTab)}\n\n${withProject(question || 'Analise este projeto e diga o que melhorar primeiro.')}`;
+  `${rules()}\n\n${withProject(question || 'Analise este projeto e diga o que melhorar primeiro.')}`;
 
 /** Chaves têm começo próprio: evita mandar a de um serviço para outro. */
 export function keyProblem(provider: ProviderId, key: string): string | null {
@@ -98,7 +70,6 @@ export const useAiStore = create<AiState>((set, get) => ({
   ...DISCONNECTED,
   turns: [],
   busy: false,
-  applied: null,
 
   setProvider: (provider) => {
     if (provider === get().provider) return;
@@ -144,7 +115,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       const { notice } = await askAi(provider, {
         key,
         model,
-        system: instructionsFor(useLabStore.getState().workspaceTab),
+        system: rules(),
         turns: [...recent.map(({ role, text: said }) => ({ role, text: said })), { role: 'user', text: withProject(question) }],
         signal: mine.signal,
         onText: (delta) => {
@@ -173,55 +144,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   clear: () => {
     controller?.abort();
     controller = null;
-    set({ turns: [], busy: false, error: null, applied: null });
-  },
-
-  apply: (turnId, index, block) => {
-    const lab = useLabStore.getState();
-    const before = useLegoStore.getState().config;
-    // Confere de novo: o projeto pode ter mudado desde que a resposta chegou
-    const checked = checkBlock(block, before, lab.project.circuit);
-    if (!checked) return;
-    if (!checked.ok) return set({ error: checked.reason });
-    const { suggestion } = checked;
-    let undo: () => boolean;
-    if (suggestion.kind === 'python' || suggestion.kind === 'lego') {
-      const after = suggestion.kind === 'python' ? { ...before, code: suggestion.code, mode: 'python' as const } : rewire(before, suggestion.config);
-      useLegoStore.getState().update(after);
-      const done = useLegoStore.getState().config;
-      undo = () => {
-        if (useLegoStore.getState().config !== done) return false;
-        useLegoStore.getState().update(before);
-        return true;
-      };
-      lab.setWorkspaceTab('lego');
-    } else if (suggestion.kind === 'firmware') {
-      const code = lab.firmwareCode;
-      lab.setFirmwareCode(suggestion.code);
-      lab.setDrawerOpen(true);
-      lab.setWorkspaceTab('electronics');
-      const owner = lab.activeMcuPartId;
-      undo = () => {
-        const now = useLabStore.getState();
-        if (now.firmwareCode !== suggestion.code || now.activeMcuPartId !== owner) return false;
-        now.setFirmwareCode(code);
-        return true;
-      };
-    } else {
-      lab.addCircuit(suggestion.parts, suggestion.wires);
-      lab.setWorkspaceTab('electronics');
-      const done = useLabStore.getState().project.circuit;
-      undo = () => {
-        if (useLabStore.getState().project.circuit !== done) return false;
-        useLabStore.getState().undo();
-        return true;
-      };
-    }
-    set({ applied: { turnId, index, undo }, error: null });
-  },
-  undoApplied: () => {
-    const undone = get().applied?.undo();
-    set({ applied: null, error: undone === false ? 'O projeto mudou depois da sugestão. Use o desfazer da própria aba.' : null });
+    set({ turns: [], busy: false, error: null });
   },
 }));
 
