@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { LegoColor, LegoPiece } from '@lacor/schema';
 import { isSpikeWheel, type LegoHub, type MotorSize, type WheelId } from '../lego/parts.js';
-import { PIECES, type PieceShape } from '../lego/pieces.js';
+import { OWN, PIECES, type PieceShape } from '../lego/pieces.js';
 import { can, rbox, tire } from './partShapes.js';
 
 // Peças do EV3 e do SPIKE desenhadas do zero, em mm, nas medidas de lego/parts.ts.
@@ -471,6 +471,22 @@ export function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color
       kit.disc(root, 2.4, d, 'z', BLACK, [0, 0, 0], 0.5);
       kit.disc(root, 3, 1.4, 'z', BLACK, [0, 0, d === 16 ? 0 : -4], 0.2);
       break;
+    case 'elbow': {
+      // O furo de pino no meio e uma ponta com furo de eixo para cada lado
+      const parts = new THREE.Group();
+      kit.disc(parts, 3.9, 7.8, 'y', color, [0, 0, 0], 0.4);
+      kit.pins(parts, 'y', [[0, 3.9, 0], [0, -3.9, 0]], DARK);
+      for (const deg of shape.deg === null ? [0] : [0, shape.deg]) {
+        const tip = new THREE.Group();
+        kit.disc(tip, 3.5, 9, 'z', color, [0, 0, -7.5], 0.4);
+        kit.cross(tip, 'z', [0, 0, -12]);
+        tip.rotation.y = (-deg * Math.PI) / 180;
+        parts.add(tip);
+      }
+      parts.position.set(shape.pivot[0], 0, shape.pivot[1]);
+      root.add(parts);
+      break;
+    }
     case 'crossBlock': {
       // Um furo de eixo atravessado e os outros de pino, virados para cima
       const n = Math.round(d / 8);
@@ -582,12 +598,21 @@ export function drawShape(kit: LegoKit, shape: PieceShape, [w, h, d]: Vec, color
       for (let z = -d / 2 + 5; z < d / 2 - 28; z += 5) kit.box(root, [1.8, h - 2, 2.4], RUBBER, [3.2, 0, z], 0.5);
       break;
     }
-    case 'blocks':
+    case 'blocks': {
+      const bores: Record<Axis, Vec[]> = { x: [], y: [], z: [] };
       for (const b of shape.blocks) {
-        if ('box' in b) kit.box(root, [...b.box], b.paint, [...b.at], Math.min(0.5, Math.min(...b.box) / 4));
-        else kit.disc(root, b.disc[0], b.disc[1], b.disc[2], b.paint, [...b.at], 0.2);
+        const paint = b.paint === OWN ? color : b.paint;
+        if ('disc' in b && b.hole) {
+          // Furo: só as duas bocas aparecem
+          const [, length, axis] = b.disc;
+          const k = 'xyz'.indexOf(axis);
+          bores[axis].push(...[-1, 1].map((s) => b.at.map((v, i) => (i === k ? v + (s * (length - 0.5)) / 2 : v)) as unknown as Vec));
+        } else if ('box' in b) kit.box(root, [...b.box], paint, [...b.at], Math.min(0.5, Math.min(...b.box) / 4));
+        else kit.disc(root, b.disc[0], b.disc[1], b.disc[2], paint, [...b.at], 0.2);
       }
+      for (const axis of ['x', 'y', 'z'] as const) if (bores[axis].length > 0) kit.pins(root, axis, bores[axis], DARK);
       break;
+    }
     case 'basket':
       kit.box(root, [w, 2.4, d], color, [0, -h / 2 + 1.2, 0], 0.6);
       for (const s of [-1, 1]) {

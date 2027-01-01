@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Copy, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { MAX_LEGO_EXTRAS, type LegoColor, type LegoExtra, type LegoSection } from '@lacor/schema';
-import { SLOT_NAME, addTurn, clampMove, newExtra, restingY, slotLimits, type Pick } from '../lego/freeBuild.js';
-import { PIECES, layoutRobot, solidsOf } from '../lego/parts.js';
+import { SLOT_NAME, addTurn, clampMove, restingY, slotLimits, type Pick } from '../lego/freeBuild.js';
+import { newExtra } from '../lego/joints.js';
+import { PIECES, bodiesOf, layoutRobot } from '../lego/parts.js';
 import { FRAME_COLOR } from '../scene/legoParts.js';
 import { isTyping } from '../scene/directEdit.js';
 import { useLegoStore } from '../store/useLegoStore.js';
@@ -49,6 +50,8 @@ export function FreeBuildPanel({
   building,
   pick,
   step,
+  magnet,
+  onMagnet,
   onBuilding,
   onPick,
   onStep,
@@ -57,11 +60,14 @@ export function FreeBuildPanel({
   building: boolean;
   pick: Pick | null;
   step: number;
+  /** Ao soltar, a peça para no furo mais perto. */
+  magnet: boolean;
+  onMagnet: (on: boolean) => void;
   onBuilding: (on: boolean) => void;
   onPick: (pick: Pick | null) => void;
   onStep: (mm: number) => void;
 }) {
-  const { adjust, undoBuild, redoBuild, movePick } = useLegoStore.getState();
+  const { adjust, undoBuild, redoBuild, movePick, snapPick, fastenHubs } = useLegoStore.getState();
   const past = useLegoStore((s) => s.past.length);
   const future = useLegoStore((s) => s.future.length);
   const layout = useMemo(() => layoutRobot(config), [config]);
@@ -69,6 +75,10 @@ export function FreeBuildPanel({
   const moves = config.build?.moves ?? {};
   const part = pick === null ? undefined : layout.parts.find((p) => (typeof pick === 'number' ? p.extra === pick : p.slot === pick));
   const extra = typeof pick === 'number' ? extras[pick] : undefined;
+
+  const [noHole, setNoHole] = useState(false);
+  useEffect(() => setNoHole(false), [pick, extras]);
+  const { hub2Held } = layout;
 
   const change = (index: number, patch: Partial<LegoExtra>) => adjust({ extras: extras.map((e, i) => (i === index ? { ...e, ...patch } : e)) });
   const put = (made: LegoExtra) => {
@@ -134,8 +144,13 @@ export function FreeBuildPanel({
             {config.build?.bare ? 'Usar a estrutura pronta' : 'Começar a estrutura do zero'}
           </button>
           {config.build?.bare && <p className="text-[11px] text-ink-2 leading-snug">Ligue tudo com vigas: os motores um no outro, o hub, a esfera e cada sensor. Os avisos mostram o que ainda falta prender.</p>}
-          <PiecePicker hub={config.hub} full={extras.length >= MAX_LEGO_EXTRAS} onPut={(piece) => put(newExtra(piece, solidsOf(layout), PIECES[piece].size))} />
+          <p className="text-[11px] text-ink-2 leading-snug">{part ? 'A próxima peça já chega encaixada na que está escolhida.' : 'Escolha uma peça do robô para a próxima já chegar encaixada nela.'}</p>
+          <PiecePicker hub={config.hub} full={extras.length >= MAX_LEGO_EXTRAS} onPut={(piece) => put(newExtra(piece, bodiesOf(layout, config), part))} />
 
+          <label className="flex items-center gap-2 min-h-7 cursor-pointer text-ink">
+            <input type="checkbox" data-testid="free-magnet" checked={magnet} onChange={(e) => onMagnet(e.target.checked)} />
+            Encaixar nos furos ao soltar
+          </label>
           <div className="flex items-center gap-1">
             <span className="flex-1 text-ink-2">Passo (mm)</span>
             {STEPS.map((mm) => (
@@ -184,10 +199,13 @@ export function FreeBuildPanel({
                       type="button"
                       data-testid="free-rest"
                       title="Desce até encostar no que estiver embaixo"
-                      onClick={() => change(pick, { at: [part.at[0], restingY(part, solidsOf(layout, pick)), part.at[2]] })}
+                      onClick={() => change(pick, { at: [part.at[0], restingY(part, bodiesOf(layout, config, pick).flatMap((b) => b.boxes)), part.at[2]] })}
                       className={small}
                     >
                       Encostar
+                    </button>
+                    <button type="button" data-testid="free-snap" title="Leva até o furo mais perto" onClick={() => setNoHole(!snapPick(pick))} className={small}>
+                      Encaixar
                     </button>
                     <button
                       type="button"
@@ -204,6 +222,7 @@ export function FreeBuildPanel({
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  {noHole && <p role="status" className="text-[11px] text-warn-ink leading-snug">Nenhum furo livre a menos de 6 cm, com a peça virada assim. Gire ou chegue mais perto.</p>}
                   <Swatches id="free-color" label="Cor" value={extra.color ?? FRAME_COLOR[config.hub][0]} onChange={(color: LegoColor) => change(pick, { color })} />
                 </>
               ) : (
@@ -240,6 +259,16 @@ export function FreeBuildPanel({
         </>
       )}
 
+      {hub2Held !== null && hub2Held > 0 && (
+        <p data-testid="hubs-held" className="text-[11px] text-ink-2 leading-snug">
+          Centrais unidas: {hub2Held} {hub2Held === 1 ? 'peça prende' : 'peças prendem'} a segunda ao robô.
+        </p>
+      )}
+      {hub2Held === 0 && (
+        <button type="button" data-testid="hubs-fasten" onClick={fastenHubs} className="w-full min-h-8 px-2 rounded bg-accent-solid hover:bg-accent-solid/85 text-white">
+          Prender a segunda central
+        </button>
+      )}
       {layout.issues.length > 0 && (
         <ul data-testid="free-issues" className="space-y-1 text-[11px] text-warn-ink leading-snug">
           {layout.issues.slice(0, 4).map((issue) => (

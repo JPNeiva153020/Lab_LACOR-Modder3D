@@ -72,8 +72,9 @@ export function LegoStudio({ active }: { active: boolean }) {
   const [view, setView] = useState<View>(IDLE);
   const [lines, setLines] = useState<string[]>([]);
   const [building, setBuilding] = useState(false);
-  const live = useRef({ active, running, fast, follow, building });
-  live.current = { active, running, fast, follow, building };
+  const [magnet, setMagnet] = useState(true);
+  const live = useRef({ active, running, fast, follow, building, magnet });
+  live.current = { active, running, fast, follow, building, magnet };
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -231,7 +232,7 @@ export function LegoStudio({ active }: { active: boolean }) {
       controls,
       wake,
       onPick: setPick,
-      onMove: (picked, delta) => useLegoStore.getState().movePick(picked, delta),
+      onMove: (picked, delta) => useLegoStore.getState().movePick(picked, delta, live.current.magnet),
     });
     const zoom = () => {
       const [x, , z] = engine.getTelemetry().posMm;
@@ -296,6 +297,8 @@ export function LegoStudio({ active }: { active: boolean }) {
   };
 
   const layout = useMemo(() => layoutRobot({ hub, ports, camera, build, second, board }), [hub, ports, camera, build, second, board]);
+  /** Duas centrais sem nada que as una não são um robô só. */
+  const apart = layout.hub2Held === 0;
   const secondPorts = JSON.stringify(second?.ports ?? null);
   // Trocar peça, câmera ou pista remonta o robô na largada
   useEffect(() => {
@@ -337,7 +340,7 @@ export function LegoStudio({ active }: { active: boolean }) {
 
   const start = (stepping: boolean) => {
     const w = world.current;
-    if (!w?.ready) return;
+    if (!w?.ready || apart) return;
     setBuilding(false);
     rewind();
     const { output } = w;
@@ -554,7 +557,7 @@ export function LegoStudio({ active }: { active: boolean }) {
           )}
 
           <RobotSetup config={config} />
-          <FreeBuildPanel config={config} building={building && active} pick={pick} step={stepMm} onBuilding={toggleBuilding} onPick={setPick} onStep={setStepMm} />
+          <FreeBuildPanel config={config} building={building && active} pick={pick} step={stepMm} magnet={magnet} onMagnet={setMagnet} onBuilding={toggleBuilding} onPick={setPick} onStep={setStepMm} />
 
           <label className="block space-y-1">
             <span className="text-ink-2">Pista</span>
@@ -598,6 +601,14 @@ export function LegoStudio({ active }: { active: boolean }) {
 
       <div className="studio-view relative flex-1 min-w-0 order-2">
         <div ref={containerRef} className="absolute inset-0" />
+        {apart && (
+          <div role="alert" data-testid="hubs-apart" className="absolute z-10 left-1/2 -translate-x-1/2 top-16 w-[min(92%,26rem)] rounded-lg border border-line bg-panel p-3 text-[12px] text-ink space-y-2 shadow-lg">
+            <p>A segunda central está solta. Para rodar, as duas precisam estar presas por peças, no mesmo robô.</p>
+            <button type="button" onClick={() => useLegoStore.getState().fastenHubs()} className="h-8 px-3 rounded bg-accent-solid hover:bg-accent-solid/85 text-white">
+              Prender com vigas
+            </button>
+          </div>
+        )}
         {judging && active && <ObrScoreSheet board={(typeof trackRef !== 'string' && trackRef.tiles) || null} onClose={() => setJudging(false)} />}
         {tiling && active && (
           <TileEditor

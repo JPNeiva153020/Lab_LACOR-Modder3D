@@ -1,4 +1,4 @@
-import type { LegoExtra, LegoPiece, LegoSlot } from '@lacor/schema';
+import type { LegoSlot } from '@lacor/schema';
 
 type Vec = [number, number, number];
 
@@ -21,6 +21,10 @@ export function addTurn(turn: Vec, axis: 0 | 1 | 2): Vec {
   const goal = ([[1, 0, 0], [0, 1, 0]] as Vec[]).map((v) => turnVec(turnVec(v, turn), quarter));
   return TURNS.find((t) => same(turnVec([1, 0, 0], t), goal[0]) && same(turnVec([0, 1, 0], t), goal[1]))!;
 }
+
+/** Giro que leva o comprimento (Z) e os furos (Y) de uma peça para estes eixos. */
+export const turnFor = (along: 0 | 1 | 2, through: 0 | 1 | 2): Vec =>
+  TURNS.find((t) => Math.abs(turnVec([0, 0, 1], t)[along]) === 1 && Math.abs(turnVec([0, 1, 0], t)[through]) === 1)!;
 
 export interface Solid {
   at: Vec;
@@ -100,10 +104,3 @@ export const SLOT_NAME: Record<LegoSlot, string> = {
 export type Pick = LegoSlot | number;
 export const pickId = (pick: Pick): string => (typeof pick === 'number' ? `extra:${pick}` : pick);
 export const parsePick = (id: string): Pick => (id.startsWith('extra:') ? Number(id.slice(6)) : (id as LegoSlot));
-
-export const newExtra = (piece: LegoPiece, others: Solid[], size: Vec): LegoExtra => {
-  // Nasce em cima do robô, encostada
-  const at: Vec = [0, 380, 24];
-  at[1] = restingY({ at, size }, others);
-  return { piece, at };
-};
