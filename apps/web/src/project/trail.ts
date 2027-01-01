@@ -9,8 +9,9 @@ import { useProjectStore } from './useProjectStore.js';
 export type Place =
   | { at: 'home'; area: HomePage; lesson: string | null }
   | { at: 'project'; id: string; tab: WorkspaceTab; viewing: boolean }
-  | { at: 'stage'; stage: Stage; under: Exclude<Place, { at: 'stage' | 'duel' }> }
-  | { at: 'duel' };
+  | { at: 'stage'; stage: Stage; under: Exclude<Place, { at: 'stage' | 'duel' | 'race' }> }
+  | { at: 'duel' }
+  | { at: 'race' };
 export interface Step {
   place: Place;
   /** Quanto a página inicial estava rolada ao sair dela. */
@@ -30,7 +31,7 @@ const AREA_NAMES: Record<HomePage, string> = {
 const TAB_NAMES: Record<WorkspaceTab, string> = { electronics: 'Eletrônica', cad: 'CAD 3D', assembly: 'Montagem 3D', arena: 'Arena 3D', lego: 'EV3 e SPIKE' };
 
 export const placeName = (p: Place): string =>
-  p.at === 'home' ? (p.area === 'learn' && p.lesson ? 'Aula' : AREA_NAMES[p.area]) : p.at === 'project' ? TAB_NAMES[p.tab] : p.at === 'stage' ? 'Cenário' : 'Sumô';
+  p.at === 'home' ? (p.area === 'learn' && p.lesson ? 'Aula' : AREA_NAMES[p.area]) : p.at === 'project' ? TAB_NAMES[p.tab] : p.at === 'stage' ? 'Cenário' : p.at === 'race' ? 'Corrida' : 'Sumô';
 
 export const samePlace = (a: Place, b: Place): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -58,6 +59,7 @@ function here(): Place {
   const ui = useUiStore.getState();
   const project = useProjectStore.getState();
   if (ui.duelOpen) return { at: 'duel' };
+  if (ui.raceOpen) return { at: 'race' };
   const under: Place =
     project.homeOpen || !project.currentId
       ? { at: 'home', area: ui.homeArea, lesson: ui.homeArea === 'learn' ? ui.lesson : null }
@@ -131,11 +133,10 @@ async function openUnder(place: Extract<Place, { at: 'home' | 'project' }>): Pro
 
 async function restore(place: Place): Promise<void> {
   const ui = useUiStore.getState();
-  if (place.at === 'duel') {
-    ui.setStage(null);
-    return ui.setDuelOpen(true);
-  }
-  ui.setDuelOpen(false);
+  if (place.at === 'duel' || place.at === 'race') ui.setStage(null);
+  ui.setDuelOpen(place.at === 'duel');
+  ui.setRaceOpen(place.at === 'race');
+  if (place.at === 'duel' || place.at === 'race') return;
   if (place.at === 'stage') {
     await openUnder(place.under);
     return ui.setStage(place.stage);
@@ -235,6 +236,7 @@ export async function goStart(): Promise<void> {
   const ui = useUiStore.getState();
   ui.setStage(null);
   ui.setDuelOpen(false);
+  ui.setRaceOpen(false);
   ui.setHomeArea('start');
   const project = useProjectStore.getState();
   if (!project.homeOpen) await project.openHome();

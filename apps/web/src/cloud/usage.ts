@@ -42,6 +42,7 @@ export { visitorOf };
 
 export function currentArea(): Area {
   if (useUiStore.getState().duelOpen) return 'sumo';
+  if (useUiStore.getState().raceOpen) return 'lego';
   const { homeOpen, currentId } = useProjectStore.getState();
   return homeOpen || !currentId ? 'inicio' : AREAS[useLabStore.getState().workspaceTab];
 }

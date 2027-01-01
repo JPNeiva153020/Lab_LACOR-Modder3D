@@ -278,6 +278,30 @@ export const LegoSectionSchema = z.object({
   blocks: z.string().max(1_000_000).optional(),
 });
 
+/** Robô guardado na conta. A pista vai junto, mas não é usada ao abrir em outro projeto. */
+export const LegoRobotSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(60),
+  lego: LegoSectionSchema,
+});
+export type LegoRobotDoc = z.infer<typeof LegoRobotSchema>;
+
+/** Pontos do caminho guardados por segundo. O banco confere o tempo com este número. */
+export const TRACE_HZ = 6;
+const TraceRow = z.array(z.number().int().min(-20_000).max(20_000)).length(9);
+/** Corrida mandada ao outro competidor: a montagem, sem o programa, e o caminho feito. */
+export const RaceRunSchema = z.object({
+  name: z.string().min(1).max(60),
+  /** Tempo de quem completou a pista. */
+  ms: z.number().int().min(3000).max(300_000).nullable(),
+  /** Até onde chegou, em milésimos da pista. */
+  progress: z.number().int().min(0).max(1000),
+  look: LegoSectionSchema,
+  /** x, y, z em mm; quatérnio em milésimos; graus do braço e da garra. */
+  trace: z.array(TraceRow).min(1).max(1900),
+});
+export type RaceRun = z.infer<typeof RaceRunSchema>;
+
 export const MAX_CUSTOM_PARTS = 200;
 
 /** Peça cadastrada pela equipe. O prefixo no id impede um arquivo de trocar uma peça do catálogo. */

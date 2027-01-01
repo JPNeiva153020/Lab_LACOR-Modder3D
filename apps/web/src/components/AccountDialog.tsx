@@ -13,7 +13,7 @@ const FIELD = 'w-full h-9 px-2.5 rounded bg-input border border-line text-[13px]
 function Privacy() {
   return (
     <ul className="list-disc pl-4 space-y-1 text-ink-2">
-      <li>Guardamos seu e-mail, seu nome, seus projetos, seus robôs de sumô, suas turmas e a data em que você aceitou este texto.</li>
+      <li>Guardamos seu e-mail, seu nome, seus projetos, seus robôs de sumô, EV3 e SPIKE, suas turmas e a data em que você aceitou este texto.</li>
       <li>Tudo fica em São Paulo, no serviço Supabase, que também registra data e endereço IP das entradas.</li>
       <li>Só você vê seus projetos e robôs. Um projeto só aparece para outra pessoa se você compartilhar com a equipe ou por link.</li>
       <li>Quem tem menos de 17 anos só usa a conta com autorização do responsável, que pode ver, baixar, pausar ou apagar tudo.</li>
@@ -27,6 +27,11 @@ function Privacy() {
       <li>Quem recebe o código de um certificado seu e tem conta no laboratório vê seu nome, o curso e a data.</li>
       <li>Guardamos até 20 versões anteriores de cada projeto. O que você exclui fica 30 dias na lixeira, e depois some.</li>
       <li>No duelo pela internet, o outro lado recebe seu nome, o robô com as peças e o programa compilado, nunca o código.</li>
+      <li>Na corrida pela internet, a outra equipe recebe seu nome, a montagem do robô e o caminho que ele fez, nunca o programa.</li>
+      <li>
+        Quem participa de um desafio mostra aos outros participantes o nome, o nome do robô e o resultado. Quem organiza pode abrir o robô
+        com o programa para conferir. Seu nome e seus pontos aparecem na tabela da liga para quem tem conta.
+      </li>
       <li>
         O laboratório está em fase de testes: contamos os dias e minutos em que você usa cada área e o tipo de aparelho, para saber o que
         melhorar. Isso some depois de 90 dias, e você pode desligar no fim da tela inicial.
@@ -293,7 +298,7 @@ function Account() {
             Baixar meus dados
           </button>
           <DeleteAccount>
-            A conta, os robôs de sumô, os projetos na nuvem com suas versões e a lixeira, as entregas e as turmas que você criou somem de vez.
+            A conta, os robôs guardados, as corridas e os pontos, os projetos na nuvem com suas versões e a lixeira, as entregas e as turmas que você criou somem de vez.
             Turmas de instituição passam para quem cuida dela. Projetos seus somem também para a equipe. Os que estão neste
             computador ficam aqui, visíveis para quem usar este navegador.
           </DeleteAccount>

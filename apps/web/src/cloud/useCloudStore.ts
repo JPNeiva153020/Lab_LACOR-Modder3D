@@ -11,8 +11,10 @@ import type { CloudClient, CloudInvite, CloudProfile } from './client.js';
 import { CLOUD_KEY, CLOUD_URL, TERMS_VERSION, cloudAvailable } from './config.js';
 import { clearSession, loadUser, saveUser, setRemember, type CloudUser } from './session.js';
 import { RemoteError, syncProjects } from './syncEngine.js';
-import { syncGarage } from './syncGarage.js';
-import { setGarageListener, useGarage } from '../sumo/useGarage.js';
+import { syncRobots } from './syncGarage.js';
+import { setGarageListener } from '../project/garage.js';
+import { useLegoGarage } from '../lego/useLegoGarage.js';
+import { useGarage } from '../sumo/useGarage.js';
 import { downloadJson } from '../project/downloadJson.js';
 import { useLabStore } from '../store/useLabStore.js';
 
@@ -60,6 +62,11 @@ interface CloudState {
   exportData: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
+
+/** Os robôs de sumô e os EV3 e SPIKE acompanham a conta do mesmo jeito. */
+const GARAGES = [useGarage, useLegoGarage] as const;
+const setOwner = (id: string | null) => GARAGES.forEach((g) => g.getState().setOwner(id));
+const unsent = () => GARAGES.reduce((n, g) => n + (g.getState().entries as Array<{ dirty: boolean }>).filter((e) => e.dirty).length, 0);
 
 let user: CloudUser | null = null;
 let client: Promise<CloudClient> | null = null;
@@ -117,7 +124,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
     lastSync = Date.now();
     set({ sync: 'syncing' });
     try {
-      const { projects, robots } = await cloud();
+      const { projects, robots, legoRobots } = await cloud();
       await oneTab(async () => {
         const result = await syncProjects(projectRepository(), projects, userId, undefined, simulatingId());
         await useProjectStore.getState().applySync(result);
@@ -126,14 +133,14 @@ export const useCloudStore = create<CloudState>((set, get) => {
         if (!kinds.length && Object.values(useProjectStore.getState().cloud).includes('pending')) {
           schedule(PUSH_DELAY_MS);
         }
-        const garage = await syncGarage(robots, userId).then(
-          () => null,
-          (err: unknown) => {
-            if (err instanceof RemoteError && ['offline', 'auth', 'no_profile', 'guardian_pending'].includes(err.kind)) throw err;
-            return 'Os robôs da oficina de sumô não subiram para a conta. Eles continuam salvos neste computador.';
-          },
-        );
-        if (!garage && useGarage.getState().entries.some((e) => e.dirty)) schedule(PUSH_DELAY_MS);
+        const refused = (which: string) => (err: unknown) => {
+          if (err instanceof RemoteError && ['offline', 'auth', 'no_profile', 'guardian_pending'].includes(err.kind)) throw err;
+          return `Os robôs ${which} não subiram para a conta. Eles continuam salvos neste computador.`;
+        };
+        const sumo = await syncRobots(robots, userId, useGarage).then(() => null, refused('da oficina de sumô'));
+        const lego = await syncRobots(legoRobots, userId, useLegoGarage).then(() => null, refused('EV3 e SPIKE'));
+        const garage = sumo ?? lego;
+        if (!garage && unsent() > 0) schedule(PUSH_DELAY_MS);
         set({
           sync: kinds.length || garage ? 'problem' : 'synced',
           message: kinds.includes('full')
@@ -168,7 +175,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
     user = null;
     clearSession();
     client = null;
-    useGarage.getState().setOwner(null);
+    setOwner(null);
     await useProjectStore.getState().setAccount(null, keepOpen);
     set({ phase: 'signed_out', email: '', userId: null, name: '', canTeach: false, profile: null, invite: null, sync: 'synced', message });
   };
@@ -200,7 +207,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
   const enter = async () => {
     if (!user) return;
     await useProjectStore.getState().setAccount(user.id);
-    useGarage.getState().setOwner(user.id);
+    setOwner(user.id);
     set({ phase: 'ready', email: user.email, userId: user.id, name: user.name, canTeach: user.canTeach, message: null });
     void openViewLink();
     await get().syncNow();
@@ -263,7 +270,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
         user = cloudAvailable ? loadUser() : null;
         if (user?.terms === TERMS_VERSION) {
           presetAccount(user.id);
-          useGarage.getState().setOwner(user.id);
+          setOwner(user.id);
         }
         await useProjectStore.getState().init();
         if (!cloudAvailable) return;
@@ -353,10 +360,9 @@ export const useCloudStore = create<CloudState>((set, get) => {
         await get().syncNow();
         if (!user) return;
         const { links, pending } = await pendingIds(id);
-        const garage = useGarage.getState();
-        left = pending.size + links.filter((l) => l.deleted).length + garage.entries.filter((e) => e.dirty).length;
+        left = pending.size + links.filter((l) => l.deleted).length + unsent();
         if (left > 0 && !force) return;
-        garage.release(false);
+        GARAGES.forEach((g) => g.getState().release(false));
         const repo = projectRepository();
         for (const { projectId } of links) {
           // O que já está na nuvem sai do computador; o que não subiu fica, sem dono.
@@ -388,7 +394,7 @@ export const useCloudStore = create<CloudState>((set, get) => {
         const { id } = user;
         if (running) await running;
         await (await cloud()).deleteAccount();
-        useGarage.getState().release(true);
+        GARAGES.forEach((g) => g.getState().release(true));
         const repo = projectRepository();
         for (const link of await repo.links()) {
           if (link.userId === id) await repo.editLink(link.projectId, () => null);

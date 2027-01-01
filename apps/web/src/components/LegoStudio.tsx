@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, CircuitBoard, Dices, Download, FastForward, PanelLeft, Play, RotateCcw, Square, StepForward } from 'lucide-react';
-import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, LINE_TRACK_TEMPLATES, TILE_TEMPLATES, TILE_TEMPLATE_GROUPS, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, roundUp, tileTemplate, type ArenaTelemetry, type TileTemplateGroup } from '@lacor/physics-arena';
+import { ArenaPhysicsEngine, DEFAULT_ARENA_CONFIG, decodeTiles, encodeTiles, encodeTrack, rescueMultiplier, roundUp, tileTemplate, type ArenaTelemetry } from '@lacor/physics-arena';
 import { LEGO_BOARDS, LEGO_BOARD_MODULES, LEGO_CAMERAS, LEGO_HUBS, type LegoBoardModel, type LegoCameraModel, type LegoDevice } from '@lacor/schema';
 import type { PythonStatus } from '@lacor/sim-kernel';
 import { DEVICES, HUBS, PROGRAMS, arenaConfigOf, devicesFor, isStock, trackOf, type Brain, type LegoProgram, type ProgramId } from '../lego/config.js';
@@ -21,6 +21,8 @@ import { useArenaStore } from '../store/useArenaStore.js';
 import { useLegoStore } from '../store/useLegoStore.js';
 import { MissionPanel } from './MissionPanel.js';
 import { RobotSetup } from './RobotSetup.js';
+import { RobotShelf } from './RobotShelf.js';
+import { TrackOptions, readyTrackName } from './TrackOptions.js';
 import { FreeBuildPanel } from './FreeBuildPanel.js';
 import { BOARDS, BOARD_MODULES, CAMERAS, DEFAULT_BOARD, devicesOf, layoutRobot } from '../lego/parts.js';
 import { viewAheadMm } from '../lego/vision.js';
@@ -58,6 +60,7 @@ export function LegoStudio({ active }: { active: boolean }) {
   const [judging, setJudging] = useState(false);
   const customTrack = useArenaStore((s) => s.config.customTrack);
   const projectName = useProjectStore((s) => s.currentName);
+  const projectId = useProjectStore((s) => s.currentId);
   const { hub, ports, camera, track, mode, code, build, second, board } = config;
   const [brainTab, setBrain] = useState<Brain>(1);
   const brain: Brain = second ? brainTab : 1;
@@ -556,22 +559,9 @@ export function LegoStudio({ active }: { active: boolean }) {
           <label className="block space-y-1">
             <span className="text-ink-2">Pista</span>
             <select data-testid="lego-track" value={track} onChange={(e) => update({ track: e.target.value })} className={select}>
-              {Object.values(LINE_TRACK_TEMPLATES).map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name}
-                </option>
-              ))}
-              {(Object.keys(TILE_TEMPLATE_GROUPS) as TileTemplateGroup[]).map((g) => (
-                <optgroup key={g} label={TILE_TEMPLATE_GROUPS[g]}>
-                  {TILE_TEMPLATES.filter((t) => t.group === g).map((t) => (
-                    <option key={t.id} value={t.code}>
-                      {t.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
+              <TrackOptions />
               {ownTrack && <option value={ownTrack}>Minha pista da Arena</option>}
-              {typeof trackRef !== 'string' && track !== ownTrack && !TILE_TEMPLATES.some((t) => t.code === track) && <option value={track}>Pista do projeto</option>}
+              {typeof trackRef !== 'string' && track !== ownTrack && !readyTrackName(track) && <option value={track}>Pista do projeto</option>}
             </select>
           </label>
           <button type="button" data-testid="lego-tiles" onClick={() => setTiling(true)} className="w-full min-h-8 rounded text-accent-ink hover:bg-raised">
@@ -597,6 +587,8 @@ export function LegoStudio({ active }: { active: boolean }) {
               ))}
             </select>
           </label>
+
+          <RobotShelf key={projectId} config={config} />
 
           <p className="text-[11px] text-ink-2 leading-snug">
             Os comandos são os da biblioteca Pybricks. LEGO, SPIKE e MINDSTORMS são marcas do Grupo LEGO, que não patrocina nem apoia este laboratório.

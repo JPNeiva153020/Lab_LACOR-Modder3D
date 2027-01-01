@@ -27,6 +27,7 @@ const OPEN = {
   part: () => void openIn('blank', 'cad'),
   track: () => void openIn('line-follower', 'arena'),
   sumo: () => useUiStore.getState().setDuelOpen(true),
+  race: () => useUiStore.getState().setRaceOpen(true),
   lego: () => void openIn('lego-spike', 'lego'),
   scenario: () => goTo('scenarios'),
   learn: () => goTo('learn'),
@@ -230,6 +231,7 @@ export function HomeStart() {
         busy={busy}
         ways={[
           { title: 'Lutar no sumô', text: 'Monte o robô na oficina e entre no dojô.', run: OPEN.sumo, testId: 'open-sumo' },
+          { title: 'Correr na pista', text: 'Seu EV3 ou SPIKE contra o de outra equipe, pela internet.', run: OPEN.race, testId: 'open-race-home' },
           { title: 'Treinar para eventos', text: 'Robôs de prova, pistas e regulamento.', run: () => goTo('events') },
         ]}
       >
