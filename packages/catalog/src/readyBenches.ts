@@ -34,11 +34,13 @@ const BENCHES: Bench[] = [
     id: 'preset-cofre-teclado',
     name: 'Cofre com senha',
     description: 'Digite 2580 no teclado: o LCD confirma e o servo destranca.',
-    parts: [['teclado', 'input.keypad.4x4', 85, 50], ['lcd', 'display.lcd1602', 70, -30], ['servo', 'actuator.servo.sg90', -10, 80]],
+    parts: [['teclado', 'input.keypad.4x4', 85, 50], ['lcd', 'display.lcd1602', 70, -30], ['servo', 'actuator.servo.sg90', 10, 85], ['pilhas', 'power.battery.4xaa', -60, 95]],
     links: [
       ...['R1', 'R2', 'R3', 'R4', 'C1', 'C2', 'C3', 'C4'].map((pin, i) => `uno_1:D${i + 2}>teclado:${pin}`),
       ...bus('lcd'),
-      ...five('servo'),
+      'pilhas:VCC_6V>servo:VCC',
+      'pilhas:GND>servo:GND',
+      'uno_1:GND_2>pilhas:GND',
       'uno_1:D10>servo:PWM',
     ],
   },
@@ -58,7 +60,7 @@ const BENCHES: Bench[] = [
   },
 ];
 
-const wireColor = (from: string, i: number) => (from.includes(':5V') ? '#ef4444' : from.includes(':GND') ? '#1f2937' : COLORS[i % COLORS.length]);
+const wireColor = (from: string, i: number) => (/:(5V|VCC)/.test(from) ? '#ef4444' : from.includes(':GND') ? '#1f2937' : COLORS[i % COLORS.length]);
 
 export const READY_BENCHES: ProjectDocument[] = BENCHES.map(({ id, name, description, parts, links }) => ({
   schemaVersion: '1.0',

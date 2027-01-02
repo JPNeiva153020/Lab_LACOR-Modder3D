@@ -21,6 +21,7 @@ import {
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
 import { useUiStore } from '../store/useUiStore.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import type { CircuitPartInstance } from '@lacor/schema';
 import { DeviceScreen } from './DeviceScreen.js';
 import { NOT_SIMULATED } from '../sim/simulated.js';
 import { useLabStore } from '../store/useLabStore.js';
@@ -101,6 +102,37 @@ function PartControlField({ control, value, onChange }: { control: PartControl; 
       </span>
       <input type="range" data-testid={`attr-${control.key}`} min={control.min} max={control.max} step={control.step ?? 1} value={Number(value ?? control.min)} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-accent" />
     </label>
+  );
+}
+
+const isKey = (c: PartControl) => 'hold' in c && /^key\d+$/.test(c.key);
+
+/** Teclado na mesma arrumação da peça. */
+function KeyGrid({ part }: { part: CircuitPartInstance }) {
+  const keys = (PART_BEHAVIOR[part.componentId]?.controls ?? []).filter(isKey);
+  const updatePartAttr = useLabStore((s) => s.updatePartAttr);
+  if (keys.length === 0) return null;
+  return (
+    <div className={`grid gap-1.5 pt-2 ${keys.length === 16 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      {keys.map(({ key, label }) => {
+        const on = Boolean(part.attrs[key]);
+        const set = (value: boolean) => value !== on && updatePartAttr(part.instanceId, key, value);
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-label={label}
+            data-testid={`attr-${key}`}
+            onPointerDown={() => set(true)}
+            onPointerUp={() => set(false)}
+            onPointerLeave={() => set(false)}
+            className={`h-10 rounded border font-mono-tech text-[15px] ${on ? 'bg-accent/25 border-accent text-accent-ink' : 'bg-input border-line text-ink hover:border-accent'}`}
+          >
+            {label.replace('Tecla ', '')}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -584,7 +616,8 @@ export function RightInspector() {
                 );
               })}
 
-              {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).map((control) => (
+              <KeyGrid part={selectedPart} />
+              {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).filter((c) => !isKey(c)).map((control) => (
                 <PartControlField key={control.key} control={control} value={selectedPart.attrs[control.key] ?? manifest?.defaultAttrs?.[control.key]} onChange={(v) => updatePartAttr(selectedPart.instanceId, control.key, v)} />
               ))}
               {manifest && !isCustomPart(manifest.id) && (

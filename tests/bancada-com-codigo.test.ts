@@ -35,7 +35,7 @@ function play(parts: CircuitPartInstance[], links: string[] | Wire[], code: stri
   const notes: string[] = [];
   runner.onSerialByte((b) => (serial += String.fromCharCode(b)));
   runner.onNote((n) => notes.push(n));
-  runner.loadWords(c.flashWords, c.servos);
+  runner.loadWords(c.flashWords, c.debug.servos);
   feedBenchInputs(runner, parts, netlist);
   const state = (): BoardState => {
     const s = runner.getState();
@@ -43,8 +43,9 @@ function play(parts: CircuitPartInstance[], links: string[] | Wire[], code: stri
   };
   for (let t = 0; t < ms; t += 16) {
     if (during) {
+      const before = JSON.stringify(parts);
       during(t, parts);
-      feedBenchInputs(runner, parts, netlist);
+      if (JSON.stringify(parts) !== before) feedBenchInputs(runner, parts, netlist);
     }
     feedChips(runner, parts, netlist, state());
     runner.stepCycles(16 * 16_000);
@@ -251,7 +252,7 @@ describe('bancadas prontas', () => {
     const good = ready('cofre-teclado', 1700, type([2, 6, 10, 14]));
     expect((good.views.get('lcd') as { rows: string[] }).rows[0]).toContain('Aberto!');
     expect(good.state.servos.D10).toBeCloseTo(90, -1);
-    const bad = ready('cofre-teclado', 1700, type([2, 6, 10, 13]));
+    const bad = ready('cofre-teclado', 1700, type([2, 6, 10, 15]));
     expect((bad.views.get('lcd') as { rows: string[] }).rows[0]).toContain('Senha errada');
   });
   it('relógio mostra quatro dígitos', () => {

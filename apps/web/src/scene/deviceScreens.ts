@@ -116,7 +116,7 @@ export function paintDeviceView(canvas: HTMLCanvasElement, view: DeviceView, tal
       else if (op.op === 'rect') ctx.strokeRect(op.x + 0.5, op.y + 0.5, op.w - 1, op.h - 1);
       else if (op.op === 'text') {
         ctx.font = `bold ${op.size * 8.6}px monospace`;
-        ctx.fillText(op.text, op.x + op.size * 2.9, op.y + op.size * 4.1);
+        [...op.text].forEach((char, i) => ctx.fillText(char, op.x + op.size * (2.9 + i * 6), op.y + op.size * 4.1));
       } else if (op.op === 'line' || op.op === 'circle' || op.op === 'disc') {
         ctx.beginPath();
         if (op.op === 'line') {
