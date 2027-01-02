@@ -1,3 +1,4 @@
+import { sparseTimer } from './sparseTimer.js';
 import {
   AVRADC,
   AVRClock,
@@ -142,6 +143,11 @@ const WAVES: Record<string, { pin: string; attr: string; volts: (ms: number, val
 /** Laço de espera do delay: subi r26,1 · sbci r27,0 · brne volta. Cada volta leva 4 ciclos. */
 const WAIT_LOOP = [0x50a1, 0x40b0, 0xf7e9] as const;
 const WAIT_CYCLES = 4;
+/** Esperas do analogRead e da Serial: leem o mesmo aviso até o relógio mudar o valor dele. */
+const POLL_LOOPS = [
+  { words: [0x9180, 0x007a, 0x7480, 0xf7e1], address: 0x7a, mask: 0x40, waitsWhile: 0x40, cycles: 5 },
+  { words: [0x9120, 0x00c0, 0x7220, 0xf411, 0x940c], address: 0xc0, mask: 0x20, waitsWhile: 0, cycles: 7 },
+] as const;
 
 const UCSR0A = 0xc0;
 const RX_COMPLETE = 0x80;
@@ -229,9 +235,9 @@ export class AvrSimulationRunner {
     this.portB = new AVRIOPort(this.cpu, portBConfig);
     this.portC = new AVRIOPort(this.cpu, portCConfig);
     this.portD = new AVRIOPort(this.cpu, portDConfig);
-    new AVRTimer(this.cpu, timer0Config);
-    new AVRTimer(this.cpu, timer1Config);
-    new AVRTimer(this.cpu, timer2Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer0Config), timer0Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer1Config), timer1Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer2Config), timer2Config);
     this.adc = new AVRADC(this.cpu, adcConfig);
     this.analogVolts.forEach((volts, channel) => (this.adc.channelValues[channel] = volts));
     this.usart = new AVRUSART(this.cpu, usart0Config, ATMEGA328P_FREQ_HZ);
@@ -578,7 +584,10 @@ export class AvrSimulationRunner {
     const execute = avrInstruction;
     const code = this.flashWords;
     while (cpu.cycles < target && !stop?.()) {
-      if (code[cpu.pc] === WAIT_LOOP[0] && code[cpu.pc + 1] === WAIT_LOOP[1] && code[cpu.pc + 2] === WAIT_LOOP[2] && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
+      const word = code[cpu.pc];
+      if ((word === 0x9180 || word === 0x9120) && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
+        this.skipPoll(word === 0x9180 ? POLL_LOOPS[0] : POLL_LOOPS[1], Math.min(target, queue.nextClockEvent?.cycles ?? target));
+      } else if (word === WAIT_LOOP[0] && code[cpu.pc + 1] === WAIT_LOOP[1] && code[cpu.pc + 2] === WAIT_LOOP[2] && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
         this.skipWait(Math.min(target, queue.nextClockEvent?.cycles ?? target));
       }
       execute(cpu);
@@ -609,6 +618,14 @@ export class AvrSimulationRunner {
     cpu.data[26] = (left - turns) & 0xff;
     cpu.data[27] = (left - turns) >> 8;
     cpu.cycles += turns * WAIT_CYCLES;
+  }
+
+  /** Dá de uma vez as voltas em que o aviso ainda não pode mudar. */
+  private skipPoll({ words, address, mask, waitsWhile, cycles }: (typeof POLL_LOOPS)[number], limit: number): void {
+    const { cpu, flashWords: code } = this;
+    if (limit - cpu.cycles < 2 * cycles || (cpu.data[address] & mask) !== waitsWhile) return;
+    for (let i = 1; i < words.length; i++) if (code[cpu.pc + i] !== words[i]) return;
+    cpu.cycles += (Math.floor((limit - cpu.cycles) / cycles) - 1) * cycles;
   }
 
   private readServos(): Record<string, number> {
