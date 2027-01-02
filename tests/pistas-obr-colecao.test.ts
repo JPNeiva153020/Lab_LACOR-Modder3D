@@ -4,10 +4,10 @@ import {
   ruleWarnings, sheetOf, sheetTotal, tileCenter, tileRoute, tileWarnings, type DrawLevel, type Tile, type TileKind,
 } from '@lacor/physics-arena';
 import { LACOR_PRESETS } from '@lacor/catalog';
-import { codeOf, drive } from './helpers/pista.js';
+import { codeOf, driveTries } from './helpers/pista.js';
 
 const { parts, wires } = LACOR_PRESETS.find((p) => p.id === 'preset-line-follower-color')!.circuit;
-const laps = async (code: string) => (await drive(codeOf('fw-obr-completo'), 40, { track: { points: [], tiles: decodeTiles(code)! }, parts, wires })).end.lapCount;
+const laps = async (code: string) => (await driveTries(codeOf('fw-obr-completo'), 40, { track: { points: [], tiles: decodeTiles(code)! }, parts, wires })).end.lapCount;
 const NEW: TileKind[] = TILE_KINDS.slice(TILE_KINDS.indexOf('sharpS')).filter((k) => k !== 'own' && !TILES[k].ramp);
 
 describe('coleção de pistas da OBR', () => {

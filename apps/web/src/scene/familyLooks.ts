@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FAMILY_PARTS, MECH_SHAPES, type MechShape } from '@lacor/catalog';
 import type { ComponentManifest } from '@lacor/schema';
-import { CHIP, STEEL, TAU, TOP, box, chip, dome, lying, relays, rod, terminal, to92, trimmer, usb, type Look, type Shape, type Vec } from './lookKit.js';
+import { CHIP, STEEL, TAU, TOP, box, chip, dome, lying, relays, rod, stepPointer, terminal, to92, trimmer, usb, type Look, type Shape, type Vec } from './lookKit.js';
 import { spring, tire } from './partShapes.js';
 
 const BLUE = '#1e3a8a';
@@ -389,7 +389,7 @@ const byId: Record<string, Look> = {
   'actuator.servo.continuous': { header: 'none', shapes: [box(22.5, 22.5, 12.2, '#111827', 0, 0, 0), box(32, 2.4, 12.2, '#111827', 0, 15.6, 0), rod(5.9, 4, '#111827', 5.2, 22.5, 0), rod(2.3, 3, WHITE, 5.2, 26.5, 0)], moves: [{ role: 'servo_spin', at: [5.2, 28, 0], shapes: [rod(10.5, 1.8, WHITE, 0, 0, 0), ...many(4, (i) => rod(1.3, 0.1, CHIP, Math.cos((i / 4) * TAU) * 7, 1.8, Math.sin((i / 4) * TAU) * 7))] }] },
   'actuator.gripper': { header: 'none', shapes: [box(40, 3, 44, ALU, 0, 6, 26, metal), box(22, 26, 40, CHIP, 0, 9, 26), rod(8, 3, GOLD, -9, 9, 0, { finish: 'gold' }), rod(8, 3, GOLD, 9, 9, 0, { finish: 'gold' })], moves: [-1, 1].map((side) => ({ role: 'grip', side: -side, at: [side * 9, 12, 0] as Vec, shapes: [box(7, 3, 34, ALU, side * 4, 0, -16, metal), box(5, 10, 26, DARK, side * 1, -3, -40)] })) },
   'actuator.servo.bus': { header: 'none', shapes: [box(32, 40, 44, '#111827', 0, 0, -3), rod(10, 2, ALU, 0, 40, -12, metal), rod(2, 1, CHIP, 0, 42, -12)] },
-  'actuator.motor.nema23': { header: 'none', shapes: [box(57, 10, 57, STEEL, 0, 0, 0, metal), box(57, 30, 57, DARK, 0, 10, 0), box(57, 10, 57, STEEL, 0, 40, 0, metal), rod(19, 2, STEEL, 0, 50, 0, metal), rod(3.2, 20, STEEL, 0, 52, 0, metal), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => rod(2.4, 0.2, CHIP, x * 23.5, 50, z * 23.5)))] },
+  'actuator.motor.nema23': { header: 'none', shapes: [box(57, 10, 57, STEEL, 0, 0, 0, metal), box(57, 30, 57, DARK, 0, 10, 0), box(57, 10, 57, STEEL, 0, 40, 0, metal), rod(19, 2, STEEL, 0, 50, 0, metal), rod(3.2, 20, STEEL, 0, 52, 0, metal), ...[-1, 1].flatMap((x) => [-1, 1].map((z) => rod(2.4, 0.2, CHIP, x * 23.5, 50, z * 23.5)))], moves: [stepPointer(0, 62, 0, 20)] },
   'actuator.motor.brushless': { header: 'none', shapes: [rod(11, 4, ALU, 0, 0, 0, metal), box(30, 2, 7, ALU, 0, 0, 0, metal), ...[-5.08, 0, 5.08].map((x) => lying(1.1, 12, CHIP, x, 2.4, 15, 'z'))], moves: [{ role: 'esc_spin', at: [0, 4.4, 0], shapes: [tube(14, 11.6, 15, '#dc2626', [0, 0, 0], metal), rod(13.8, 2, '#dc2626', 0, 15, 0, metal), rod(2.5, 9, STEEL, 0, 17, 0, metal), ...many(6, (i) => box(3.4, 0.3, 5, CHIP, Math.cos((i / 6) * TAU) * 8.4, 17, Math.sin((i / 6) * TAU) * 8.4, { turn: [0, -(i / 6) * TAU, 0] }))] }] },
   'driver.esc': { header: 'none', shapes: [box(38, 8, 18, '#1f2937', 0, 0, 0), box(30, 0.3, 12, '#f5c518', 0, 8, 0), ...[-7.62, 0, 7.62].map((x) => lying(1.4, 5, CHIP, x, 3, -10.5, 'z'))], label: { at: [0, 8.45, 0], w: 28, d: 7, ink: '#111827', text: 'ESC' } },
   'driver.drv8871': { board: BLUE, shapes: [chip(5, 4, 0, 0, 1.6), ...terminal(2, 0, -6.4, '#2563eb')] },

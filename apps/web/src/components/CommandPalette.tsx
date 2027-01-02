@@ -63,6 +63,7 @@ function buildCommands(tab: WorkspaceTab): Command[] {
     { id: 'wire', group: 'Bancada', label: 'Ligar fio', shortcut: 'W', keywords: 'conectar jumper', run: onBench(() => lab.setToolMode('wire')) },
     { id: 'fit', group: 'Bancada', label: 'Enquadrar bancada', shortcut: 'F', run: onBench(lab.requestFitAll) },
     { id: 'inventory', group: 'Bancada', label: 'Inventário de componentes', keywords: 'catalogo completo modelos estoque lista compra', run: () => useUiStore.getState().setInventory({}) },
+    { id: 'kits', group: 'Bancada', label: 'Kit de peças do projeto', keywords: 'lista compra falta estoque montar', run: () => useUiStore.getState().setInventory({ kit: '' }) },
     { id: 'parts', group: 'Bancada', label: 'Peças da equipe e armário', keywords: 'cadastrar nova peça estoque inventario', run: () => useUiStore.getState().setPartsOpen(true) },
     ...[...allCustomParts(usePartsStore.getState()), ...CATALOG_COMPONENTS].map((part) => ({
       id: `add-${part.id}`,

@@ -22,6 +22,7 @@ import {
   getOledSsd1306Texture,
   getSht31Silkscreen,
 } from './silkscreen.js';
+import { addDeviceScreen } from './deviceScreens.js';
 import { buildMorePart, hasLook } from './morePartsBuilder.js';
 import {
   applyPlanarTopUVs,
@@ -1303,6 +1304,7 @@ function buildOledSsd1306(group: THREE.Group, part: CircuitPartInstance): void {
   screen.position.set(0, 3.25, 2.2);
   screen.userData = { kind: 'part_body', partId: part.instanceId };
   group.add(screen);
+  addDeviceScreen(group, 'display.oled.ssd1306', part.instanceId);
 
   // 4-pin top header plastic base
   const headerBase = new THREE.Mesh(rbox(10.4, 2.4, 2.54), HEADER_PLASTIC_MAT);

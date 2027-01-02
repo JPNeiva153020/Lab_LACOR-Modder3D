@@ -31,7 +31,7 @@ interface UiState {
   partsOpen: boolean;
   setPartsOpen: (open: boolean) => void;
   /** Inventário mestre aberto, com a busca com que ele começa. */
-  inventory: { query?: string; works?: 'sim' | 'wiring' | 'assembly' | 'sheet' } | null;
+  inventory: { query?: string; works?: 'sim' | 'wiring' | 'assembly' | 'sheet'; /** Abre nos kits: de um cenário, ou do projeto aberto com ''. */ kit?: string } | null;
   setInventory: (inventory: UiState['inventory']) => void;
   appearanceOpen: boolean;
   setAppearanceOpen: (open: boolean) => void;

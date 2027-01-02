@@ -14,6 +14,7 @@ export {
   type MotorChannelSpec,
 } from './partBehavior.js';
 export { ALL_MORE_PARTS as MORE_PARTS, FAMILY_GUIDE, FAMILY_PARTS, MECH_SHAPES, type MechShape } from './families.js';
+export { CODE_DEVICES, DEVICE_DEFAULTS, DEVICE_INPUTS, DEVICE_OUTPUTS } from './deviceBehavior.js';
 export { PART_GATES, PART_SWITCHES, TIMED_CHIPS, type GateOp, type PartSwitch } from './familyBehavior.js';
 export { LACOR_PRESETS } from './presets.js';
 export {

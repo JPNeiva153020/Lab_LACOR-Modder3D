@@ -21,6 +21,8 @@ import {
 import { generatePrePowerChecklist } from '@lacor/circuit-core';
 import { useUiStore } from '../store/useUiStore.js';
 import { useProjectStore } from '../project/useProjectStore.js';
+import type { CircuitPartInstance } from '@lacor/schema';
+import { DeviceScreen } from './DeviceScreen.js';
 import { NOT_SIMULATED } from '../sim/simulated.js';
 import { useLabStore } from '../store/useLabStore.js';
 
@@ -51,7 +53,7 @@ function studyPart(id: string): void {
   void useProjectStore.getState().openHome();
 }
 
-function PartControlField({ control, value, onChange }: { control: PartControl; value: string | number | boolean | undefined; onChange: (value: number | boolean) => void }) {
+function PartControlField({ control, value, onChange }: { control: PartControl; value: string | number | boolean | undefined; onChange: (value: number | boolean | string) => void }) {
   if ('toggle' in control) {
     return (
       <label className="flex items-center gap-2 pt-2 text-[12px] text-ink">
@@ -75,6 +77,20 @@ function PartControlField({ control, value, onChange }: { control: PartControl; 
       </button>
     );
   }
+  if ('choices' in control) {
+    return (
+      <label className="block pt-2 text-[12px] text-ink-2">
+        {control.label}
+        <select data-testid={`attr-${control.key}`} value={String(value ?? control.choices[0])} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full h-8 bg-input border border-line rounded px-2 text-ink">
+          {control.choices.map((c) => (
+            <option key={c} value={c}>
+              {c[0].toUpperCase() + c.slice(1)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   return (
     <label className="block pt-2 text-[12px]">
       <span className="flex justify-between text-ink-2">
@@ -86,6 +102,37 @@ function PartControlField({ control, value, onChange }: { control: PartControl; 
       </span>
       <input type="range" data-testid={`attr-${control.key}`} min={control.min} max={control.max} step={control.step ?? 1} value={Number(value ?? control.min)} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-accent" />
     </label>
+  );
+}
+
+const isKey = (c: PartControl) => 'hold' in c && /^key\d+$/.test(c.key);
+
+/** Teclado na mesma arrumação da peça. */
+function KeyGrid({ part }: { part: CircuitPartInstance }) {
+  const keys = (PART_BEHAVIOR[part.componentId]?.controls ?? []).filter(isKey);
+  const updatePartAttr = useLabStore((s) => s.updatePartAttr);
+  if (keys.length === 0) return null;
+  return (
+    <div className={`grid gap-1.5 pt-2 ${keys.length === 16 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+      {keys.map(({ key, label }) => {
+        const on = Boolean(part.attrs[key]);
+        const set = (value: boolean) => value !== on && updatePartAttr(part.instanceId, key, value);
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-label={label}
+            data-testid={`attr-${key}`}
+            onPointerDown={() => set(true)}
+            onPointerUp={() => set(false)}
+            onPointerLeave={() => set(false)}
+            className={`h-10 rounded border font-mono-tech text-[15px] ${on ? 'bg-accent/25 border-accent text-accent-ink' : 'bg-input border-line text-ink hover:border-accent'}`}
+          >
+            {label.replace('Tecla ', '')}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -569,8 +616,9 @@ export function RightInspector() {
                 );
               })}
 
-              {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).map((control) => (
-                <PartControlField key={control.key} control={control} value={selectedPart.attrs[control.key]} onChange={(v) => updatePartAttr(selectedPart.instanceId, control.key, v)} />
+              <KeyGrid part={selectedPart} />
+              {(PART_BEHAVIOR[selectedPart.componentId]?.controls ?? []).filter((c) => !isKey(c)).map((control) => (
+                <PartControlField key={control.key} control={control} value={selectedPart.attrs[control.key] ?? manifest?.defaultAttrs?.[control.key]} onChange={(v) => updatePartAttr(selectedPart.instanceId, control.key, v)} />
               ))}
               {manifest && !isCustomPart(manifest.id) && (
                 <button type="button" data-testid="part-study" onClick={() => studyPart(selectedPart.componentId)} className="mt-2 h-8 -ml-1.5 px-1.5 rounded flex items-center gap-1 text-[12px] text-accent-ink hover:bg-raised">
@@ -578,6 +626,7 @@ export function RightInspector() {
                   Como esta peça funciona
                 </button>
               )}
+              {selectedPart.componentId.startsWith('display.') && <DeviceScreen key={selectedPart.instanceId} partId={selectedPart.instanceId} />}
               {NOT_SIMULATED.has(selectedPart.componentId) && (
                 <p data-testid="part-not-simulated" className="pt-2 text-[12px] text-warn-ink leading-snug">
                   Esta peça serve para montar e conferir os fios. O que ela faz com o código ligado ainda não é simulado.
@@ -625,7 +674,7 @@ export function RightInspector() {
 
               {selectedPart.componentId === 'display.oled.ssd1306' && (
                 <div className="space-y-1.5 pt-2 border-t border-line">
-                  <div className="text-[12px] text-ink-2">Conteúdo OLED 128×64</div>
+                  <div className="text-[12px] text-ink-2">Texto da tela enquanto o código não escreve nela</div>
                   {(['line1', 'line2', 'line3'] as const).map((key, idx) => (
                     <input
                       key={key}

@@ -65,3 +65,11 @@ export async function drive(
   }
   return { start, end: t, onLine: onLine / steps };
 }
+
+/** Como na prova: até três tentativas, cada uma com um ruído de luz um pouco diferente. */
+export async function driveTries(code: string, seconds: number, options: Parameters<typeof drive>[2] = {}) {
+  const noise = options.noisePct ?? DEFAULT_ARENA_CONFIG.ambientLightNoisePct;
+  let run = await drive(code, seconds, options);
+  for (let extra = 1; extra < 3 && run.end.lapCount === 0; extra++) run = await drive(code, seconds, { ...options, noisePct: noise + extra / 2 });
+  return run;
+}

@@ -1,3 +1,5 @@
+import { LIBRARY_PRESETS } from './libraryPresets.js';
+
 export interface FirmwarePreset {
   id: string;
   name: string;
@@ -578,7 +580,7 @@ const int ECHO = 3;
 
 const int BASE = 145;        // 0 a 255. Muito baixo, falta força na rampa
 const int KP = 60;
-const int KD = 90;
+const int KD = 160;
 const int PERTO_CM = 9;      // distância para começar o desvio
 const int VERDE = 1;
 const int VERMELHO = 2;
@@ -617,7 +619,7 @@ bool preto(int sensor) {
 }
 
 // Pulso curto = muita luz da cor escolhida em S2 e S3
-int cor(int saida) {
+int umaCor(int saida) {
   digitalWrite(S2, LOW);
   digitalWrite(S3, LOW);
   long vermelho = pulseIn(saida, LOW, 2500);
@@ -628,6 +630,13 @@ int cor(int saida) {
   if (vermelho >= 90 && verde * 2 < vermelho) return VERDE;  // no preto, os dois são longos
   if (vermelho < 90 && vermelho * 2 < verde) return VERMELHO;  // no branco, os dois são curtos
   return 0;
+}
+
+// Na borda da linha, uma leitura sozinha engana. Só vale a cor vista duas vezes seguidas
+int cor(int saida) {
+  int vista = umaCor(saida);
+  if (vista == 0) return 0;
+  return umaCor(saida) == vista ? vista : 0;
 }
 
 int distanciaCm() {
@@ -682,7 +691,26 @@ void virar(int lado) {
   verdeEsq = 0;
   verdeDir = 0;
   ladoQuina = 0;
+  viuQuina = millis();
   viuLinha = millis();
+}
+
+// Gira no lugar até alguma ponta da barra ver a linha ou o tempo acabar
+bool girar(int lado, int tempo) {
+  unsigned long comecou = millis();
+  andar(120 * lado, -120 * lado);
+  while (millis() - comecou < tempo) {
+    for (int i = 0; i < 5; i++) {
+      if (preto(i)) return true;
+    }
+  }
+  return false;
+}
+
+// Passou da quina: procura de um lado, depois do outro. Sem linha, volta ao rumo de antes
+bool procurar(int lado) {
+  if (lado == 0) lado = 1;
+  return girar(lado, 210) || girar(-lado, 420) || girar(lado, 210);
 }
 
 // Duas marcas verdes: beco sem saída. Dá meia-volta e volta por onde veio.
@@ -691,7 +719,7 @@ void meiaVolta() {
   andar(110, 110);
   delay(150);
   andar(110, -110);
-  delay(250);                            // passa da linha que cruza
+  delay(290);                            // passa da linha que cruza
   while (!preto(2)) {
     delay(1);
   }
@@ -699,6 +727,7 @@ void meiaVolta() {
   verdeEsq = 0;
   verdeDir = 0;
   ladoQuina = 0;
+  viuQuina = millis();
   viuLinha = millis();
 }
 
@@ -751,7 +780,10 @@ void loop() {
     andar(BASE + correcao, BASE - correcao);
     ultimoErro = erro;
     viuLinha = millis();
-  } else if (viuLinha - viuQuina > 150 && millis() - viuLinha < 500) {
+  } else if (viuLinha - viuQuina <= 150) {
+    viuQuina = 0;                  // sumiu logo depois da quina
+    if (!procurar(ladoQuina)) viuLinha = millis();
+  } else if (millis() - viuLinha < 500) {
     andar(BASE, BASE);             // sumiu sem quina: é uma falha, siga reto
   } else if (ladoQuina < 0) {
     andar(-110, 130);              // quina à esquerda
@@ -980,4 +1012,5 @@ void loop() {
 }
 `,
   },
+  ...LIBRARY_PRESETS,
 ];

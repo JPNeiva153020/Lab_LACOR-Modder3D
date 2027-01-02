@@ -1,3 +1,5 @@
+import { HOST_BUILTINS, hostClass } from './hostLibraries.js';
+
 /** Erro no código do aluno. A mensagem já sai pronta para a tela, com a linha. */
 export class SketchError extends Error {
   constructor(
@@ -18,6 +20,8 @@ export type Expr = { line: number } & (
   | { kind: 'call'; name: string; args: Expr[] }
   /** on: o texto em que o método age, quando não é só o nome de um objeto. */
   | { kind: 'method'; object: string; on?: Expr; name: string; args: Expr[] }
+  /** &nome, ou um objeto passado para outro: DallasTemperature sensores(&fio). */
+  | { kind: 'ref'; name: string }
   | { kind: 'cast'; type: VarType; arg: Expr }
   | { kind: 'unary'; op: '-' | '!' | '~'; arg: Expr }
   | { kind: 'binary'; op: BinaryOp; left: Expr; right: Expr }
@@ -64,6 +68,15 @@ export interface Sketch {
   globals: VarDecl[];
   functions: FunctionDecl[];
   servos: Set<string>;
+  /** Objetos de bibliotecas: telas, sensores, teclados. */
+  objects: LibraryObject[];
+}
+
+export interface LibraryObject {
+  name: string;
+  cls: string;
+  args: Expr[];
+  line: number;
 }
 
 interface Token {
@@ -186,6 +199,9 @@ export function parseSketch(source: string): Sketch {
   const tokens = expandDefines(raw, defines);
   const eof: Token = { kind: 'eof', text: 'fim do código', line: raw.at(-1)?.line ?? 1 };
   let pos = 0;
+  const objects = new Map<string, LibraryObject>();
+  /** Colunas das tabelas: mapa[linha][coluna] vira uma lista só. */
+  const columns = new Map<string, Expr>();
 
   const peek = (ahead = 0): Token => tokens[pos + ahead] ?? eof;
   const next = (): Token => tokens[pos++] ?? eof;
@@ -237,8 +253,14 @@ export function parseSketch(source: string): Sketch {
     const list: Expr[] = [];
     expect('(');
     if (accept(')')) return list;
-    do list.push(expression());
-    while (accept(','));
+    do {
+      // DateTime(ano, mês, dia...) e makeKeymap(teclas) só embrulham os valores
+      if (peek().kind === 'id' && ['DateTime', 'makeKeymap'].includes(peek().text) && isOp('(', 1)) {
+        pos++;
+        const inner = args();
+        list.push(...(inner[0]?.kind === 'str' ? [{ kind: 'num' as const, value: 0, line: inner[0].line }] : inner));
+      } else list.push(expression());
+    } while (accept(','));
     expect(')');
     return list;
   };
@@ -263,6 +285,21 @@ export function parseSketch(source: string): Sketch {
     if (name === 'lowByte' && list.length === 1) return join('&', x, number(255));
     if (name === 'highByte' && list.length === 1) return join('&', join('>>', x, number(8)), number(255));
     return null;
+  };
+
+  /** objeto.metodo(x), relogio.now().hour(), leitura.acceleration.x e cartao.uid.uidByte[i] */
+  const member = ({ text: object, line }: Token): Expr => {
+    let name = '';
+    let list: Expr[] = [];
+    while (accept('.')) {
+      name += (name && '.') + identifier().text;
+      if (isOp('(')) list = args();
+      else if (accept('[')) {
+        list = [expression()];
+        expect(']');
+      }
+    }
+    return { kind: 'method', object, name, args: list, line };
   };
 
   const single = (): Expr => {
@@ -296,6 +333,7 @@ export function parseSketch(source: string): Sketch {
       return { kind: 'unary', op: t.text, arg: primary(), line };
     }
     if (t.kind === 'op' && t.text === '+') return primary();
+    if (t.kind === 'op' && t.text === '&') return { kind: 'ref', name: identifier().text, line };
     if (t.kind === 'id') {
       if (t.text === 'String') return { kind: 'call', name: 'String', args: args(), line };
       if (t.text === 'F' && isOp('(')) {
@@ -313,10 +351,17 @@ export function parseSketch(source: string): Sketch {
         const list = args();
         return bitCall(t, list) ?? { kind: 'call', name: t.text, args: list, line };
       }
+      if (isOp('.') && (objects.has(t.text) || HOST_BUILTINS.includes(t.text))) return member(t);
       if (accept('.')) return { kind: 'method', object: t.text, name: identifier().text, args: args(), line };
+      if (t.text === '__DATE__' || t.text === '__TIME__') return { kind: 'str', value: t.text, line };
       if (accept('[')) {
-        const index = expression();
+        let index = expression();
         expect(']');
+        const width = columns.get(t.text);
+        if (width && accept('[')) {
+          index = { kind: 'binary', op: '+', left: { kind: 'binary', op: '*', left: index, right: width, line }, right: expression(), line };
+          expect(']');
+        }
         return { kind: 'index', name: t.text, index, line };
       }
       return { kind: 'var', name: t.text, line };
@@ -379,8 +424,14 @@ export function parseSketch(source: string): Sketch {
       let array: VarDecl['array'] = null;
       let init: Expr | null = null;
       if (accept('[')) {
-        const size = isOp(']') ? null : expression();
+        let size = isOp(']') ? null : expression();
         expect(']');
+        if (accept('[')) {
+          const width = expression();
+          expect(']');
+          columns.set(name, width);
+          if (size) size = { kind: 'binary', op: '*', left: size, right: width, line };
+        }
         const values: Expr[] = [];
         if (accept('=')) {
           if (peek().kind === 'str' && type === 'char') {
@@ -392,8 +443,15 @@ export function parseSketch(source: string): Sketch {
             continue;
           }
           expect('{');
+          const rows = columns.has(name);
           while (!isOp('}')) {
-            values.push(expression());
+            if (rows && accept('{')) {
+              while (!isOp('}')) {
+                values.push(expression());
+                if (!accept(',')) break;
+              }
+              expect('}');
+            } else values.push(expression());
             if (!accept(',')) break;
           }
           expect('}');
@@ -481,7 +539,34 @@ export function parseSketch(source: string): Sketch {
     return { kind: 'switch', value, cases, line };
   }
 
+  /** DHT sensor(2, DHT22); ou DHT sensor = DHT(2, DHT22); ou DateTime agora = relogio.now(); */
+  const atObject = () => peek().kind === 'id' && !HOST_BUILTINS.includes(peek().text) && hostClass(peek().text) !== undefined && peek(1).kind === 'id';
+  const objectDeclaration = (): Stmt => {
+    const { text: cls, line } = next();
+    const body: Stmt[] = [];
+    do {
+      const name = identifier();
+      if (objects.has(name.text) && objects.get(name.text)!.cls !== cls) throw new SketchError(`"${name.text}" já foi declarado.`, name.line);
+      const object: LibraryObject = { name: name.text, cls, args: [], line };
+      objects.set(name.text, object);
+      if (isOp('(')) object.args = args();
+      else if (accept('=')) {
+        if (peek().text === cls) {
+          pos++;
+          object.args = args();
+        } else {
+          const from = expression();
+          if (from.kind !== 'method' || from.name !== 'now') throw new SketchError(`comece "${name.text}" com ${cls}(...).`, line);
+          body.push({ kind: 'expr', expr: { ...from, args: [{ kind: 'ref', name: name.text, line }] }, line });
+        }
+      }
+    } while (accept(','));
+    expect(';');
+    return { kind: 'block', body, line };
+  };
+
   function statement(): Stmt {
+    if (atObject()) return objectDeclaration();
     const t = peek();
     const { line } = t;
     if (isOp('{')) return { kind: 'block', body: block(), line };
@@ -554,7 +639,7 @@ export function parseSketch(source: string): Sketch {
     return s;
   }
 
-  const sketch: Sketch = { globals: [], functions: [], servos: new Set() };
+  const sketch: Sketch = { globals: [], functions: [], servos: new Set(), objects: [] };
 
   const functionRest = (name: Token, returns: VarType | null): FunctionDecl => {
     const params: FunctionDecl['params'] = [];
@@ -579,6 +664,10 @@ export function parseSketch(source: string): Sketch {
       do sketch.servos.add(identifier().text);
       while (accept(','));
       expect(';');
+    } else if (atObject()) {
+      const { line } = t;
+      const made = objectDeclaration();
+      if (made.kind === 'block' && made.body.length > 0) throw new SketchError('leia a hora dentro de uma função.', line);
     } else if (t.text === 'void') {
       pos++;
       sketch.functions.push(functionRest(identifier(), null));
@@ -590,5 +679,6 @@ export function parseSketch(source: string): Sketch {
       throw new SketchError(`não esperava "${t.text}" fora de uma função.`, t.line);
     }
   }
+  sketch.objects = [...objects.values()];
   return sketch;
 }

@@ -1,12 +1,14 @@
-import type { AnalogVolts, AvrRuntimeSnapshot, SensorInputs } from '@lacor/sim-kernel';
+import type { AnalogVolts, AvrRuntimeSnapshot, BenchDevice, SensorInputs } from '@lacor/sim-kernel';
 import type { ArenaScenarioId, FirmwarePinBridgeInput, FirmwareSensors } from '@lacor/physics-arena';
-import { lineVolts, type RobotWiring } from './robotWiring.js';
+import { lineVolts, wheelPower, type RobotWiring } from './robotWiring.js';
 
 /** O que a ponte precisa do simulador do Arduino. */
 export interface FirmwareRunner {
   setSensorInputs: (inputs: SensorInputs) => void;
   setExternalPinInput: (arduinoPin: number, high: boolean) => void;
   step: (dtSec: number) => AvrRuntimeSnapshot;
+  setDevices?: (list: BenchDevice[]) => void;
+  setDeviceVolts?: (volts: Record<string, number>) => void;
 }
 
 /** Na linha a fiação manda sempre; nos outros testes, só com os dois motores ligados. Senão valem D5, D6 e D7. */
@@ -49,7 +51,6 @@ export function stepFirmwareRobot(
 
   watch?.(sensors, dtSec);
   const { pins, duty, servoAngleD9 } = runner.step(dtSec);
-  const power = (pin: string | null) => (pin ? (duty[pin] ?? 0) : 0);
   const { motors } = wiring;
   return {
     running: true,
@@ -61,8 +62,8 @@ export function stepFirmwareRobot(
     wheels:
       followWiring && motors
         ? {
-            left: power(motors.left.forward) - power(motors.left.reverse),
-            right: power(motors.right.forward) - power(motors.right.reverse),
+            left: wheelPower(motors.left, duty),
+            right: wheelPower(motors.right, duty),
           }
         : undefined,
   };

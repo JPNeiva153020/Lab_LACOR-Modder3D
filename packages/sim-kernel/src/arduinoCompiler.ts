@@ -1,12 +1,14 @@
 import { AvrAssembler, INVERSE, type Branch, type Label } from './avrAssembler.js';
 import { LIBRARY_CALLS, libraryFunction } from './arduinoLibrary.js';
 import { emitMathRoutine, negate32, type MathRoutine } from './avrMath.js';
+import { HOST, HOST_BUILTINS, HOST_CLASSES, HOST_CONSTANTS, HOST_MAX_ARGS, hostClass, methodIndex, type HostClass, type HostKind } from './hostLibraries.js';
 import {
   SketchError,
   parseSketch,
   type BinaryOp,
   type Expr,
   type FunctionDecl,
+  type LibraryObject,
   type Stmt,
   type VarDecl,
   type VarType,
@@ -116,6 +118,9 @@ const CONSTANTS: Record<string, number> = {
   INPUT: 0,
   OUTPUT: 1,
   INPUT_PULLUP: 2,
+  CHANGE: 1,
+  FALLING: 2,
+  RISING: 3,
   LED_BUILTIN: 13,
   A0: 14,
   A1: 15,
@@ -170,6 +175,11 @@ const RANGE: Record<VarType, [number, number, string] | null> = {
 
 /** Rotina que conta o tempo pelo Timer0, como no Arduino. */
 const TIMER0_OVERFLOW_VECTOR = 0x20;
+/** Interrupções externas dos pinos D2 e D3. */
+const PIN_VECTORS = [0x02, 0x04];
+const EICRA = 0x69;
+const EIMSK = 0x3d;
+const EIFR = 0x3c;
 
 type Sym =
   | { kind: 'const'; value: number; as: Kind }
@@ -216,6 +226,7 @@ type Routine =
   | 'servoWrite';
 
 const BIT_OPS: ReadonlySet<BinaryOp> = new Set<BinaryOp>(['&', '|', '^', '<<', '>>']);
+const range = ([min, max]: [number, number]) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 const num = (value: number, line: number): Expr => ({ kind: 'num', value, line });
 
 class Compiler {
@@ -232,6 +243,8 @@ class Compiler {
   private readonly usesPwm: boolean;
   /** Endereços do relógio (millis, fração, estouros), quando o código usa o tempo. */
   private readonly clock: { ms: number; fraction: number; overflows: number } | null;
+  /** Funções do aluno chamadas por mudança nos pinos D2 e D3. */
+  private readonly pinInterrupts: Array<{ entry: Label; runs: Set<string> }> | null;
   private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [], servos: [] };
   private readonly servoAddress = new Map<string, number>();
   private readonly debugBySymbol = new Map<Sym, DebugVariable>();
@@ -241,13 +254,20 @@ class Compiler {
   private readonly scratch: number[] = [];
   private hoisted = 0;
   private readonly sketch;
+  /** Objetos de bibliotecas, na ordem: o número de cada um é a posição mais 1. */
+  private readonly objects: LibraryObject[];
 
   constructor(source: string) {
     this.sketch = parseSketch(source);
+    this.objects = [
+      ...this.sketch.objects,
+      ...HOST_BUILTINS.filter((name) => new RegExp(`\\b${name}\\b`).test(source)).map((name) => ({ name, cls: name, args: [], line: 1 })),
+    ];
     this.usesPwm = /\banalogWrite\b/.test(source);
-    this.clock = /\b(millis|micros|pulseIn|readString\w*|parseInt)\b/.test(source)
+    this.clock = /\b(millis|micros|pulseIn|readString\w*|parseInt|Stepper)\b/.test(source)
       ? { ms: this.allocate(4, 1), fraction: this.allocate(1, 1), overflows: this.allocate(4, 1) }
       : null;
+    this.pinInterrupts = /\battachInterrupt\b/.test(source) ? [{ entry: this.asm.label(), runs: new Set() }, { entry: this.asm.label(), runs: new Set() }] : null;
     this.sink = /\b(String|char)\b/.test(source) ? this.allocate(3, 1) : null;
   }
 
@@ -267,12 +287,16 @@ class Compiler {
     }
 
     const start = asm.label();
+    if (this.clock || this.pinInterrupts) asm.jmp(start);
+    this.pinInterrupts?.forEach(({ entry }, i) => {
+      asm.padTo(PIN_VECTORS[i]);
+      asm.jmp(entry);
+    });
     if (this.clock) {
-      asm.jmp(start);
       asm.padTo(TIMER0_OVERFLOW_VECTOR);
       this.emitClockInterrupt(this.clock);
-      asm.place(start);
     }
+    asm.place(start);
     // A pilha começa no fim da SRAM (0x08FF)
     asm.ldi(16, 0xff);
     asm.sts(SPL, 16);
@@ -286,6 +310,7 @@ class Compiler {
     const staticInit = asm.label();
     asm.call(staticInit);
     sketch.globals.forEach((v) => this.declare(v));
+    this.objects.forEach((o) => this.createObject(o));
     if (setup) asm.call(setup.label);
     const again = asm.label();
     asm.place(again);
@@ -294,6 +319,7 @@ class Compiler {
 
     for (const fn of this.functions.values()) this.emitFunction(fn);
     this.rejectRecursion();
+    this.emitPinInterrupts();
     asm.place(staticInit);
     this.staticInits.forEach((init) => init());
     asm.ret();
@@ -371,6 +397,10 @@ class Compiler {
       case 'assign':
         this.assigned.add(s.target.name);
         break;
+      case 'expr':
+        // sensor.getRawData(&r, &g, &b, &c) muda as variáveis
+        if (s.expr.kind === 'method') for (const a of s.expr.args) if (a.kind === 'ref') this.assigned.add(a.name);
+        break;
       case 'if':
         this.collectAssigned(s.then);
         if (s.else) this.collectAssigned(s.else);
@@ -395,6 +425,8 @@ class Compiler {
       if (found) return found;
     }
     if (Object.hasOwn(CONSTANTS, name)) return { kind: 'const', value: CONSTANTS[name], as: 'int' };
+    if (/^B[01]{1,8}$/.test(name)) return { kind: 'const', value: parseInt(name.slice(1), 2), as: 'int' };
+    if (Object.hasOwn(HOST_CONSTANTS, name)) return { kind: 'const', value: HOST_CONSTANTS[name], as: HOST_CONSTANTS[name] > 32767 ? 'long' : 'int' };
     if (Object.hasOwn(FLOAT_CONSTANTS, name)) return { kind: 'const', value: FLOAT_CONSTANTS[name], as: 'float' };
     throw new SketchError(`"${name}" não foi declarado.`, line);
   }
@@ -473,7 +505,7 @@ class Compiler {
     }
 
     const known = v.init ? this.constant(v.init) : null;
-    if (known !== null && !this.assigned.has(v.name) && v.type !== 'byte' && v.type !== 'bool' && v.type !== 'char') {
+    if (known !== null && !this.assigned.has(v.name) && (v.isConst || (v.type !== 'byte' && v.type !== 'bool')) && v.type !== 'char') {
       this.define(v.name, { kind: 'const', value: this.coerce(known, v.type, v.line), as: KIND_OF[v.type] }, v.type);
       return;
     }
@@ -528,8 +560,11 @@ class Compiler {
         if (e.name === 'atof') return 'float';
         return ['map', 'random', 'round', 'atoi'].includes(e.name) ? 'long' : 'int';
       }
-      case 'method':
+      case 'method': {
+        const host = this.hostMethod(e);
+        if (host) return host.returns ?? 'int';
         return e.name === 'toFloat' ? 'float' : e.name === 'toInt' || e.name === 'parseInt' ? 'long' : 'int';
+      }
       default:
         return 'int';
     }
@@ -765,6 +800,8 @@ class Compiler {
       case 'num':
       case 'str':
         break;
+      case 'ref':
+        throw new SketchError(`&${e.name} só funciona ao chamar uma biblioteca.`, e.line);
       case 'var': {
         const sym = this.lookup(e.name, e.line);
         if (sym.kind !== 'var') throw new SketchError(`"${e.name}" é uma lista: use ${e.name}[posição].`, e.line);
@@ -1067,6 +1104,32 @@ class Compiler {
         asm.movw(30, 22);
         asm.stZ(24, 0);
         return false;
+      case 'isnan': {
+        // Expoente todo em 1 e algum bit na fração
+        this.arity(e, 1);
+        this.value(e.args[0], 'float');
+        const no = asm.label();
+        const end = asm.label();
+        asm.add(26, 26);
+        asm.adc(27, 27);
+        asm.cpi(27, 0xff);
+        asm.br('ne', no);
+        asm.or(24, 25);
+        asm.or(24, 26);
+        asm.br('eq', no);
+        asm.ldi(24, 1);
+        asm.jmp(end);
+        asm.place(no);
+        asm.ldi(24, 0);
+        asm.place(end);
+        asm.ldi(25, 0);
+        return true;
+      }
+      // __host(objeto, método, valor): a biblioteca do próprio código usa as peças da bancada
+      case '__host':
+        this.hostCall(e.args[0], this.constant(e.args[1])!, e.args.slice(2));
+        for (let i = 0; i < 2; i++) asm.lds(24 + i, HOST.result + i);
+        return true;
       case '__put':
         this.value(e.args[0]);
         asm.call(this.routine('putc'));
@@ -1159,6 +1222,42 @@ class Compiler {
         asm.call(this.routine('digitalWrite'));
         return false;
       }
+      case 'interrupts':
+      case 'noInterrupts':
+        this.arity(e, 0);
+        if (e.name === 'interrupts') asm.sei();
+        else asm.cli();
+        return false;
+      case 'attachInterrupt':
+      case 'detachInterrupt': {
+        this.arity(e, e.name === 'attachInterrupt' ? 3 : 1);
+        const index = this.interruptOf(e.args[0], e.line);
+        const bits = 0b11 << (2 * index);
+        const change = (address: number, clear: number, set: number) => {
+          asm.lds(18, address);
+          asm.andi(18, ~clear & 0xff);
+          asm.ori(18, set);
+          asm.sts(address, 18);
+        };
+        if (e.name === 'detachInterrupt') {
+          change(EIMSK, 1 << index, 0);
+          return false;
+        }
+        const [, target, modeArg] = e.args;
+        const fn = target.kind === 'var' ? this.functions.get(target.name) : undefined;
+        if (!fn || fn.decl.params.length > 0 || fn.decl.returns !== null) throw new SketchError('o segundo valor de attachInterrupt() é o nome de uma função void, sem parênteses e sem valores.', e.line);
+        const mode = this.constant(modeArg);
+        if (mode === null || mode < 0 || mode > 3) throw new SketchError('o terceiro valor de attachInterrupt() é RISING, FALLING, CHANGE ou LOW.', e.line);
+        const { runs } = this.pinInterrupts![index];
+        if (runs.size > 0 && !runs.has(fn.decl.name)) throw new SketchError(`o pino ${index + 2} já tem outra função de interrupção.`, e.line);
+        runs.add(fn.decl.name);
+        this.notePin(index + 2, 'Interrupção');
+        change(EICRA, bits, mode << (2 * index));
+        asm.ldi(18, 1 << index);
+        asm.sts(EIFR, 18);
+        change(EIMSK, 0, 1 << index);
+        return false;
+      }
       case 'random':
         this.arity(e, 1, 2);
         return this.call({ ...e, name: '__random', args: e.args.length === 1 ? [constant(0), ...e.args] : e.args });
@@ -1226,6 +1325,7 @@ class Compiler {
   /** Devolve true quando deixa um valor em r24:r25. */
   private method(e: MethodCall): boolean {
     const { asm } = this;
+    if (!e.on && this.objectNumber(e.object)) return this.libraryMethod(e);
     if (e.on || (e.object !== 'Serial' && !this.sketch.servos.has(e.object))) return this.textMethod(e);
     if (e.object === 'Serial') {
       if (e.name === 'begin') {
@@ -1249,14 +1349,7 @@ class Compiler {
         if (e.name === 'print') this.arity(e, 1, 2);
         else this.arity(e, 0, 1, 2);
         this.features.add('Serial Monitor');
-        const [arg, format] = e.args;
-        const end = e.name === 'println' ? '\n' : '';
-        if (arg?.kind === 'str') this.printText(arg.value + end);
-        else {
-          if (arg && this.isText(arg)) this.render(this.prepare(this.textParts(arg)));
-          else if (arg) this.printNumber(arg, format);
-          this.printText(end);
-        }
+        this.printArgs(e);
         return false;
       }
       switch (e.name) {
@@ -1304,6 +1397,111 @@ class Compiler {
         this.features.add('Servo PWM');
         return false;
       }
+    }
+    throw new SketchError(`${e.object}.${e.name}() ainda não funciona aqui.`, e.line);
+  }
+
+  private printArgs({ name, args: [arg, format] }: MethodCall): void {
+    const end = name === 'println' ? '\n' : '';
+    if (arg?.kind === 'str') this.printText(arg.value + end);
+    else {
+      if (arg && this.isText(arg)) this.render(this.prepare(this.textParts(arg)));
+      else if (arg) this.printNumber(arg, format);
+      this.printText(end);
+    }
+  }
+
+  // ---------- bibliotecas que falam com as peças ----------
+
+  /** Número do objeto, ou 0 quando o nome não é de uma biblioteca. */
+  private objectNumber(name: string): number {
+    return this.objects.findIndex((o) => o.name === name) + 1;
+  }
+
+  private hostMethod(e: MethodCall): { returns: HostKind | null } | null {
+    const object = e.on ? undefined : this.objects[this.objectNumber(e.object) - 1];
+    return object ? (hostClass(object.cls)!.methods[e.name] ?? null) : null;
+  }
+
+  private createObject({ name, cls, args, line }: LibraryObject): void {
+    const kind = hostClass(cls)!;
+    this.arity({ name: cls, args, line }, ...range(kind.ctor));
+    this.features.add(cls);
+    const handle = num(this.objectNumber(name), line);
+    this.hostCall(handle, 0, [num(HOST_CLASSES.indexOf(kind), line), ...args]);
+    if (cls === 'Stepper') args.slice(1).forEach((pin) => this.call({ kind: 'call', name: 'pinMode', args: [pin, num(1, line)], line }));
+  }
+
+  /** Um valor para a biblioteca: número, endereço de uma lista, ou &variável (endereço + tamanho × 65536). */
+  private hostValue(e: Expr): void {
+    if (e.kind === 'ref' || e.kind === 'var') {
+      const object = this.objectNumber(e.name);
+      if (object) return this.value(num(object, e.line), 'float');
+      const sym = this.lookup(e.name, e.line);
+      if (sym.kind === 'array' || (e.kind === 'ref' && sym.kind === 'var')) {
+        return this.value(num(sym.address + memorySize(sym.type) * 65536, e.line), 'float');
+      }
+      if (e.kind === 'ref') throw new SketchError(`&${e.name} precisa ser uma variável ou um objeto.`, e.line);
+    }
+    this.value(e, 'float');
+  }
+
+  /** Deixa os valores no endereço reservado e chama: quem responde é a peça ligada na bancada. */
+  private hostCall(handle: Expr, op: number, args: Expr[]): void {
+    const { asm } = this;
+    if (args.length > HOST_MAX_ARGS) throw new SketchError('são valores demais aqui.', handle.line);
+    args.forEach((a) => {
+      this.hostValue(a);
+      this.push(4);
+    });
+    this.value(handle);
+    asm.sts(HOST.handle, 24);
+    for (let i = args.length - 1; i >= 0; i--) {
+      this.pop(4);
+      for (let b = 0; b < 4; b++) asm.sts(HOST.args + i * 4 + b, 24 + b);
+    }
+    asm.ldi(24, args.length);
+    asm.sts(HOST.count, 24);
+    asm.ldi(24, op);
+    asm.sts(HOST.op, 24);
+  }
+
+  private libraryMethod(e: MethodCall): boolean {
+    const { asm } = this;
+    const number = this.objectNumber(e.object);
+    const { cls } = this.objects[number - 1];
+    const kind: HostClass = hostClass(cls)!;
+    const handle = num(number, e.line);
+    if (cls === 'Stepper' && e.name === 'step') {
+      this.arity(e, 1);
+      this.library('__step', [handle, e.args[0]], e.line);
+      return false;
+    }
+    const method = kind.methods[e.name];
+    if (method && !e.name.startsWith('#')) {
+      this.arity(e, ...range(method.args));
+      this.hostCall(handle, methodIndex(kind, e.name) + 1, e.args);
+      if (!method.returns) return false;
+      for (let i = 0; i < (method.returns === 'int' ? 2 : 4); i++) asm.lds(24 + i, HOST.result + i);
+      return true;
+    }
+    if (kind.text && ['print', 'println', 'write'].includes(e.name)) {
+      if (e.name === 'print') this.arity(e, 1, 2);
+      else if (e.name === 'write') this.arity(e, 1);
+      else this.arity(e, 0, 1, 2);
+      // O valor é calculado antes: a conta pode escrever na Serial
+      let args = e.args.map((a) => (this.isText(a) ? a : this.hoist(a)));
+      if (e.name === 'write' && !this.isText(args[0])) args = [{ kind: 'cast', type: 'char', arg: args[0], line: e.line }];
+      const parts = args[0] && args[0].kind !== 'str' && this.isText(args[0]) ? this.prepare(this.textParts(args[0])) : null;
+      asm.ldi(24, number);
+      asm.sts(HOST.out, 24);
+      if (parts) {
+        this.render(parts);
+        if (e.name === 'println') this.printText('\n');
+      } else this.printArgs({ ...e, args });
+      asm.ldi(24, 0);
+      asm.sts(HOST.out, 24);
+      return false;
     }
     throw new SketchError(`${e.object}.${e.name}() ainda não funciona aqui.`, e.line);
   }
@@ -1934,7 +2132,35 @@ class Compiler {
     if (this.clock) {
       write(TIMSK0, 0x01);
       asm.sei();
+    } else if (this.pinInterrupts) asm.sei();
+  }
+
+  /** Guarda tudo o que o programa estava usando, chama a função do aluno e volta. */
+  private emitPinInterrupts(): void {
+    const { asm } = this;
+    const saved = [0, 1, ...Array.from({ length: 16 }, (_, i) => 16 + i)];
+    for (const { entry, runs } of this.pinInterrupts ?? []) {
+      asm.place(entry);
+      if (runs.size > 0) {
+        saved.forEach((r) => asm.push(r));
+        asm.in(18, SREG_IO);
+        asm.push(18);
+        for (const name of runs) asm.call(this.functions.get(name)!.label);
+        asm.pop(18);
+        asm.out(SREG_IO, 18);
+        [...saved].reverse().forEach((r) => asm.pop(r));
+      }
+      asm.reti();
     }
+  }
+
+  /** O número da interrupção, que só existe nos pinos 2 e 3. */
+  private interruptOf(arg: Expr, line: number): number {
+    const viaPin = arg.kind === 'call' && arg.name === 'digitalPinToInterrupt' && arg.args.length === 1;
+    const value = this.constant(viaPin ? arg.args[0] : arg);
+    const index = value === null ? -1 : viaPin ? value - 2 : value;
+    if (index !== 0 && index !== 1) throw new SketchError('a interrupção só funciona nos pinos 2 e 3. Use digitalPinToInterrupt(2) ou (3).', line);
+    return index;
   }
 
   /** A cada 1.024 µs: soma 1 ms e guarda os 24 µs que sobram até juntar mais 1 ms. */
@@ -2135,6 +2361,15 @@ class Compiler {
           asm.pop(19);
           asm.ret();
           asm.place(serial);
+        }
+        if (this.objects.some((o) => hostClass(o.cls)!.text)) {
+          const uart = asm.label();
+          asm.lds(18, HOST.out);
+          asm.cpi(18, 0);
+          asm.br('eq', uart);
+          asm.sts(HOST.char, 24);
+          asm.ret();
+          asm.place(uart);
         }
         asm.place(wait);
         asm.lds(18, UCSR0A);

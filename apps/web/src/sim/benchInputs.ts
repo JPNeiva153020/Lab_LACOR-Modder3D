@@ -1,9 +1,12 @@
-import { CATALOG_BY_ID, PART_BEHAVIOR, PART_GATES, PART_SWITCHES, TIMED_CHIPS, isSimulatedBoard, ldrOhms, type PartBehavior } from '@lacor/catalog';
+import { CATALOG_BY_ID, CODE_DEVICES, DEVICE_DEFAULTS, DEVICE_OUTPUTS, PART_BEHAVIOR, PART_GATES, PART_SWITCHES, TIMED_CHIPS, isSimulatedBoard, type PartBehavior } from '@lacor/catalog';
 import type { CircuitPartInstance } from '@lacor/schema';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
-import type { ColorInput, SonarInput, WireLevel } from '@lacor/sim-kernel';
-import { benchNets, rawLevel, type BoardState, type Signal } from './benchNets.js';
+import { SURFACE_RGB, type BenchDevice, type ColorInput, type SonarInput, type WireLevel } from '@lacor/sim-kernel';
+import { benchNets, rawLevel, type BoardState, type Signal, type Source } from './benchNets.js';
 import type { FirmwareRunner } from './firmwareRobot.js';
+import { dividerVolts, sensorVolts } from './sensorVolts.js';
+
+export { ldrShare } from './sensorVolts.js';
 
 /** Número do Arduino para um pino do catálogo: D7 → 7, A0 → 14. */
 const pinNumber = (pinId: string): number | null => {
@@ -37,14 +40,6 @@ export function wiredSonars(parts: CircuitPartInstance[], netlist: NetlistResult
   });
 }
 
-const SURFACES: Record<string, ColorInput['rgb']> = {
-  branco: [0.95, 0.95, 0.95],
-  preto: [0.08, 0.08, 0.08],
-  verde: [0.12, 0.55, 0.22],
-  vermelho: [0.7, 0.12, 0.1],
-  azul: [0.1, 0.25, 0.65],
-};
-
 export interface WiredColor extends ColorInput {
   /** Lado do robô em que o sensor está montado. */
   side: 'left' | 'right';
@@ -69,53 +64,14 @@ export function wiredColors(parts: CircuitPartInstance[], netlist: NetlistResult
       s2: level('S2'),
       s3: level('S3'),
       out,
-      rgb: SURFACES[String(part.attrs.surface)] ?? SURFACES.branco,
+      rgb: SURFACE_RGB[String(part.attrs.surface)] ?? SURFACE_RGB.branco,
       side: part.attrs.side === 'direita' ? ('right' as const) : ('left' as const),
     }];
   });
 }
 
-/** Fração da alimentação no pino S do módulo, com o LDR do lado do GND. */
-export function ldrShare(lightPct: number): number {
-  const ohms = ldrOhms(lightPct);
-  return ohms / (ohms + 10_000);
-}
-
 type NetOf = (part: CircuitPartInstance, pin: string) => ElectricalNet | undefined;
 type PinsOf = (n: ElectricalNet | undefined) => number[];
-
-/** Resistência de uma peça de dois terminais, ou null para as outras. */
-function ohmsOf(part: CircuitPartInstance): number | null {
-  if (part.componentId === 'passive.resistor.tht') return Math.max(1, Number(part.attrs.resistanceOhms ?? 220));
-  return PART_BEHAVIOR[part.componentId]?.ohms?.(part.attrs) ?? null;
-}
-
-/** Divisor de tensão no meio de resistores: a conta que o multímetro mostraria em A0 a A5. */
-function feedDividers(parts: CircuitPartInstance[], net: NetOf, unoPins: PinsOf, set: (pin: number, volts: number) => void): void {
-  const links = parts.flatMap((part) => {
-    const ohms = ohmsOf(part);
-    const [a, b] = [net(part, 'A'), net(part, 'B')];
-    return ohms !== null && a && b && a !== b ? [{ a, b, ohms, sensor: part.componentId !== 'passive.resistor.tht' }] : [];
-  });
-  // Sem um sensor resistivo, resistores são só os dos LEDs e botões
-  if (!links.some((l) => l.sensor)) return;
-  const nodes = [...new Set(links.flatMap((l) => [l.a, l.b]))];
-  const volts = new Map(nodes.map((n) => [n, n.hasPower ? Math.min(5, n.maxSupplyVoltageV) : 0]));
-  const loose = nodes.filter((n) => !n.hasPower && !n.hasGround);
-  // Cada nó é a média dos vizinhos pelo peso da ligação; poucas peças, converge logo
-  for (let i = 0; i < 200; i++) {
-    for (const n of loose) {
-      let [sum, weight] = [0, 0];
-      for (const { a, b, ohms } of links) {
-        if (a !== n && b !== n) continue;
-        sum += volts.get(a === n ? b : a)! / ohms;
-        weight += 1 / ohms;
-      }
-      volts.set(n, sum / weight);
-    }
-  }
-  for (const n of loose) for (const pin of unoPins(n)) if (pin >= 14) set(pin, volts.get(n)!);
-}
 
 /** Chave mecânica: o pino da placa lê o lado que está fechado. Aberto contra o GND, vale o INPUT_PULLUP. */
 function feedContacts(part: CircuitPartInstance, { pairs, closed }: NonNullable<PartBehavior['contacts']>, net: NetOf, unoPins: PinsOf, set: (pin: number, high: boolean) => void): void {
@@ -134,7 +90,7 @@ function feedContacts(part: CircuitPartInstance, { pairs, closed }: NonNullable<
 
 /** Leva ao código os sensores da bancada pelos fios que o aluno ligou. */
 export function feedBenchInputs(
-  runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput'>,
+  runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput' | 'setDevices'>,
   parts: CircuitPartInstance[],
   netlist: NetlistResult,
 ): void {
@@ -149,10 +105,13 @@ export function feedBenchInputs(
   };
 
   const read = (pin: number, level: boolean) => runner.setExternalPinInput(pin, level);
-  feedDividers(parts, net, unoPins, (pin, volts) => {
-    runner.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
-    read(pin, volts > 2.5);
-  });
+  for (const [n, volts] of dividerVolts(parts, net)) {
+    for (const pin of unoPins(n)) {
+      if (pin < 14) continue;
+      runner.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
+      read(pin, volts > 2.5);
+    }
+  }
 
   for (const part of parts) {
     const behavior = PART_BEHAVIOR[part.componentId];
@@ -168,24 +127,13 @@ export function feedBenchInputs(
       continue;
     }
     const supply = net(part, 'VCC');
-    const powered = Boolean(supply?.hasPower && net(part, 'GND')?.hasGround);
-    const vcc = Math.min(5, supply?.maxSupplyVoltageV ?? 0);
+    if (supply?.hasPower && net(part, 'GND')?.hasGround) {
+      const volts = sensorVolts(part, Math.min(5, supply.maxSupplyVoltageV));
+      for (const [pin, value] of Object.entries(volts ?? {})) setVolts(part, pin, value);
+    }
     if (part.componentId === 'sensor.hcsr04') {
       runner.setSensorInputs({ distanceCm: Number(part.attrs.distanceCm ?? 28) });
-    } else if (part.componentId === 'input.potentiometer.10k') {
-      if (powered) setVolts(part, 'SIG', (Number(part.attrs.valuePct ?? 50) / 100) * vcc);
-    } else if (part.componentId === 'sensor.light.ky018') {
-      if (powered) setVolts(part, 'SIG', vcc * ldrShare(Number(part.attrs.lightPct ?? 60)));
-    } else if (part.componentId === 'sensor.pir.hcsr501') {
-      if (powered) setVolts(part, 'OUT', part.attrs.motion ? 3.3 : 0);
-    } else if (part.componentId === 'sensor.ir.fc51') {
-      const near = Number(part.attrs.distanceCm ?? 20) <= Number(part.attrs.rangeCm ?? 10);
-      if (powered) setVolts(part, 'OUT', near ? 0 : vcc);
     } else if (part.componentId === 'input.joystick.ky023') {
-      if (powered) {
-        setVolts(part, 'VRX', (Number(part.attrs.xPct ?? 50) / 100) * vcc);
-        setVolts(part, 'VRY', (Number(part.attrs.yPct ?? 50) / 100) * vcc);
-      }
       // O botão só fecha contra o GND: solto, vale o INPUT_PULLUP
       if (net(part, 'GND')?.hasGround) for (const pin of unoPins(net(part, 'SW'))) runner.setExternalPinInput(pin, !part.attrs.pressed);
     } else if (part.componentId === 'input.button.tactile') {
@@ -204,22 +152,67 @@ export function feedBenchInputs(
     }
   }
   runner.setSensorInputs({ sonars: wiredSonars(parts, netlist), colors: wiredColors(parts, netlist) });
+  runner.setDevices?.(wiredDevices(parts, netlist));
 }
 
-const isChip = (id: string) => id in PART_GATES || id in PART_SWITCHES || TIMED_CHIPS.has(id);
+/** Módulos que aceitam 5 V ou 3,3 V em pinos separados: basta um deles. */
+const ANY_SUPPLY = new Set(['sensor.color.tcs34725', 'sensor.imu.9dof', 'sensor.rtd']);
+
+/** Peças que o código alcança por protocolo: só entram as alimentadas e com o GND em comum. */
+export function wiredDevices(parts: CircuitPartInstance[], netlist: NetlistResult): BenchDevice[] {
+  const { net, unoPins } = unoFinder(parts, netlist);
+  const board = parts.find((p) => isSimulatedBoard(p.componentId));
+  if (!board) return [];
+  const mega = board.componentId === 'board.arduino.mega';
+  /** SDA e SCL da placa: A4 e A5 no Uno, pinos próprios no Mega. */
+  const onBus = (n: ElectricalNet | undefined, ids: string[]) => n?.pins.some((p) => p.partId === board.instanceId && ids.includes(p.pinId)) ?? false;
+  return parts.flatMap((part) => {
+    if (!CODE_DEVICES.has(part.componentId)) return [];
+    const specs = CATALOG_BY_ID[part.componentId].pins;
+    const supplies = specs.filter((p) => p.type === 'power' && p.nominalVoltageV === undefined);
+    const grounds = specs.filter((p) => p.type === 'ground');
+    const fed = (p: { id: string }) => Boolean(net(part, p.id)?.hasPower);
+    if (supplies.length > 0 && !(ANY_SUPPLY.has(part.componentId) ? supplies.some(fed) : supplies.every(fed))) return [];
+    if (grounds.length > 0 && !grounds.some((p) => net(part, p.id)?.hasGround)) return [];
+    const pins: Record<string, number> = {};
+    for (const { id } of specs) {
+      const wire = net(part, id);
+      // O fio de dados pode passar por um resistor, como na fita de LED
+      const near = unoPins(wire)[0] ?? wire?.pins.flatMap((p) => (p.part.componentId === 'passive.resistor.tht' ? unoPins(net(p.part, p.pinId === 'A' ? 'B' : 'A')) : []))[0];
+      if (near !== undefined && near < 20) pins[id] = near;
+    }
+    // No TB6600 o sinal pode entrar pelo lado +, ou pelo − com o + no 5 V
+    if (part.componentId === 'driver.tb6600') for (const id of ['PUL', 'DIR', 'ENA']) if (pins[`${id}+`] === undefined && pins[`${id}-`] !== undefined) pins[`${id}+`] = pins[`${id}-`];
+    const serial = part.componentId === 'ic.74hc595' ? net(part, 'SER')?.pins.find((p) => p.part.componentId === 'ic.74hc595' && p.pinId === 'QHS')?.partId : undefined;
+    return [{
+      id: part.instanceId,
+      kind: part.componentId,
+      pins,
+      i2c: onBus(net(part, 'SDA'), mega ? ['SDA'] : ['A4', 'SDA']) && onBus(net(part, 'SCL'), mega ? ['SCL'] : ['A5', 'SCL']),
+      attrs: { ...DEVICE_DEFAULTS[part.componentId], ...part.attrs },
+      ...(serial ? { from: serial } : {}),
+    }];
+  });
+}
+
+const isChip = (id: string) => id in PART_GATES || id in PART_SWITCHES || TIMED_CHIPS.has(id) || id in DEVICE_OUTPUTS;
 
 interface ChipWire {
   pins: number[];
   signal: Signal;
 }
-const chipWires = new WeakMap<NetlistResult, ChipWire[]>();
+interface ChipFeed {
+  wires: ChipWire[];
+  inputs: Array<{ key: string; from: Source }>;
+}
+const chipWires = new WeakMap<NetlistResult, ChipFeed>();
 
 /** Chips, transistores e relés ligados em pinos da placa: o nível muda sozinho, e por isso é lido a cada quadro. */
-export function feedChips(runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput'>, parts: CircuitPartInstance[], netlist: NetlistResult, board: BoardState): void {
-  let wires = chipWires.get(netlist);
-  if (!wires) {
-    const { incoming, boards } = benchNets(parts, netlist);
-    wires = netlist.nets.flatMap((n) => {
+export function feedChips(runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setExternalPinInput' | 'setDeviceVolts'>, parts: CircuitPartInstance[], netlist: NetlistResult, board: BoardState): void {
+  let feed = chipWires.get(netlist);
+  if (!feed) {
+    const { incoming, boards, deviceInputs } = benchNets(parts, netlist);
+    const wires = netlist.nets.flatMap((n) => {
       // Sensores com valor fixo já chegam pelo feedBenchInputs
       if (!n.pins.some((p) => boards.has(p.partId)) || n.pins.every((p) => boards.has(p.partId) || !isChip(p.part.componentId))) return [];
       const pins = n.pins.flatMap((p) => {
@@ -229,9 +222,18 @@ export function feedChips(runner: Pick<FirmwareRunner, 'setSensorInputs' | 'setE
       const signal = pins.length > 0 ? incoming(n) : null;
       return signal ? [{ pins, signal }] : [];
     });
-    chipWires.set(netlist, wires);
+    feed = { wires, inputs: deviceInputs };
+    chipWires.set(netlist, feed);
   }
-  for (const { pins, signal } of wires) {
+  if (feed.inputs.length > 0) {
+    const volts: Record<string, number> = {};
+    for (const { key, from } of feed.inputs) {
+      const level = rawLevel(from, board);
+      if (!Number.isNaN(level)) volts[key] = level * 5;
+    }
+    runner.setDeviceVolts?.(volts);
+  }
+  for (const { pins, signal } of feed.wires) {
     const level = rawLevel(signal, board);
     for (const pin of pins) {
       // Fio solto: vale o INPUT_PULLUP

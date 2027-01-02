@@ -1,7 +1,9 @@
+import { sparseTimer } from './sparseTimer.js';
 import {
   AVRADC,
   AVRClock,
   AVRIOPort,
+  AVRTWI,
   AVRTimer,
   AVRUSART,
   CPU,
@@ -15,9 +17,12 @@ import {
   timer0Config,
   timer1Config,
   timer2Config,
+  twiConfig,
   usart0Config,
 } from 'avr8js';
 import type { DebugVariable, ServoSlot } from './arduinoCompiler.js';
+import { BenchDevices, type BenchDevice, type DeviceView, type HostIo } from './benchDevices.js';
+import { HOST, HostBridge, heartWave } from './hostLibraries.js';
 import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
@@ -48,6 +53,14 @@ export interface ColorInput {
   out: number;
   /** Quanto a superfície reflete de vermelho, verde e azul, de 0 a 1. */
   rgb: readonly [number, number, number];
+}
+
+/** O sensor de cor em funcionamento: o ritmo de agora e quando o OUT vira. */
+interface ColorPulse extends ColorInput {
+  high: boolean;
+  hz: number;
+  due: number;
+  flip: (() => void) | null;
 }
 
 /** O que o código do aluno enxerga do lado de fora da placa. */
@@ -128,9 +141,21 @@ export interface AvrRuntimeSnapshot {
   servos: Record<string, number>;
 }
 
+/** Sensores que entregam uma onda: pino, o que o aluno escolhe e a tensão em cada instante. */
+const WAVES: Record<string, { pin: string; attr: string; volts: (ms: number, value: number) => number }> = {
+  'sensor.heart': { pin: 'S', attr: 'bpm', volts: (ms, bpm) => 2 + 1.5 * heartWave(ms, bpm) },
+  // Rede de 60 Hz, com a onda em volta de 2,5 V
+  'sensor.voltage.ac': { pin: 'OUT', attr: 'mainsV', volts: (ms, mains) => 2.5 + (2 * mains * Math.sin((ms / 1000) * 60 * 2 * Math.PI)) / 240 },
+};
+
 /** Laço de espera do delay: subi r26,1 · sbci r27,0 · brne volta. Cada volta leva 4 ciclos. */
 const WAIT_LOOP = [0x50a1, 0x40b0, 0xf7e9] as const;
 const WAIT_CYCLES = 4;
+/** Esperas do analogRead e da Serial: leem o mesmo aviso até o relógio mudar o valor dele. */
+const POLL_LOOPS = [
+  { words: [0x9180, 0x007a, 0x7480, 0xf7e1], address: 0x7a, mask: 0x40, waitsWhile: 0x40, cycles: 5 },
+  { words: [0x9120, 0x00c0, 0x7220, 0xf411, 0x940c], address: 0xc0, mask: 0x20, waitsWhile: 0, cycles: 7 },
+] as const;
 
 const UCSR0A = 0xc0;
 const RX_COMPLETE = 0x80;
@@ -171,7 +196,7 @@ export class AvrSimulationRunner {
   private servoSlots: ServoSlot[] = [];
   private distanceCm = 50;
   private sonars: Array<SonarInput & { highSince: number | null; busy: boolean }> = [];
-  private colors: Array<ColorInput & { high: boolean }> = [];
+  private colors: ColorPulse[] = [];
   private readonly analogVolts: number[] = [0, 0, 0, 0, 0, 0];
   private readonly highSince: Record<string, number> = {};
   private readonly highCycles: Record<string, number> = {};
@@ -180,6 +205,32 @@ export class AvrSimulationRunner {
   /** Letras digitadas no monitor serial que a placa ainda não leu. */
   private serialQueue: number[] = [];
   private serialCallback: ((byte: number) => void) | null = null;
+  private noteCallback: ((text: string) => void) | null = null;
+  private readonly io: HostIo = {
+    drive: (pin) => {
+      const state = this.stateOf(pin);
+      return state === PinState.High ? true : state === PinState.Low ? false : null;
+    },
+    read: (pin) => {
+      // O registrador PIN só muda depois do aviso de troca; se a placa manda no pino, vale o que ela pôs
+      const state = this.stateOf(pin);
+      if (state === PinState.High || state === PinState.Low) return state === PinState.High;
+      const [address, bit] = pin < 8 ? [0x29, pin] : pin < 14 ? [0x23, pin - 8] : [0x26, pin - 14];
+      return (this.cpu.data[address] & (1 << bit)) !== 0;
+    },
+    set: (pin, high) => this.setExternalPinInput(pin, high),
+    volts: (pin, volts) => {
+      if (pin >= 14) this.setSensorInputs({ analogVolts: { [pin - 14]: volts } });
+    },
+    memory: () => this.cpu.data,
+    timeMs: () => this.cpu.cycles / CYCLES_PER_MS,
+    pin: (sketchPin) => sketchPin,
+    note: (text) => this.noteCallback?.(text),
+  };
+  private waves: Array<{ channel: number; volts: (ms: number) => number }> = [];
+  private flow: { pin: number; hz: number } | null = null;
+  private readonly devices = new BenchDevices(this.io);
+  private readonly host = new HostBridge(this.io, this.devices);
 
   constructor() {
     this.cpu = new CPU(this.flashWords);
@@ -192,18 +243,25 @@ export class AvrSimulationRunner {
     this.portB = new AVRIOPort(this.cpu, portBConfig);
     this.portC = new AVRIOPort(this.cpu, portCConfig);
     this.portD = new AVRIOPort(this.cpu, portDConfig);
-    new AVRTimer(this.cpu, timer0Config);
-    new AVRTimer(this.cpu, timer1Config);
-    new AVRTimer(this.cpu, timer2Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer0Config), timer0Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer1Config), timer1Config);
+    sparseTimer(this.cpu, new AVRTimer(this.cpu, timer2Config), timer2Config);
     this.adc = new AVRADC(this.cpu, adcConfig);
     this.analogVolts.forEach((volts, channel) => (this.adc.channelValues[channel] = volts));
     this.usart = new AVRUSART(this.cpu, usart0Config, ATMEGA328P_FREQ_HZ);
+
+    this.host.reset();
+    this.connectHost();
+    this.connectWaves();
+    if (this.flow) this.pulseFlow(false);
 
     this.portB.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) {
         this.trackPin(`D${8 + bit}`, this.portB.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      this.retuneColors();
+      if (this.devices.active) this.devices.onPins();
     });
 
     this.portD.addListener(() => {
@@ -211,10 +269,14 @@ export class AvrSimulationRunner {
         this.trackPin(`D${bit}`, this.portD.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      this.retuneColors();
+      if (this.devices.active) this.devices.onPins();
     });
     this.portC.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) this.trackPin(`A${bit}`, this.portC.pinState(bit) === PinState.High);
       this.watchSonars();
+      this.retuneColors();
+      if (this.devices.active) this.devices.onPins();
     });
     for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
 
@@ -233,6 +295,97 @@ export class AvrSimulationRunner {
     for (const key of this.traces.keys()) this.traces.set(key, new EdgeRing());
     this.servoAngleD9 = null;
     this.cpu.data[DATA_GPIOR0] = this.distanceCm;
+    this.devices.onPins();
+  }
+
+  /** As chamadas das bibliotecas e o barramento I²C chegam às peças da bancada. */
+  private connectHost(): void {
+    const { cpu, host, devices } = this;
+    cpu.writeHooks[HOST.op] = (op) => {
+      host.call(op);
+      return true;
+    };
+    cpu.writeHooks[HOST.char] = (code) => {
+      host.char(code);
+      return true;
+    };
+    cpu.writeHooks[HOST.out] = () => {
+      host.flush();
+    };
+    const twi = new AVRTWI(cpu, twiConfig, ATMEGA328P_FREQ_HZ);
+    let chip: ReturnType<BenchDevices['i2c']> = null;
+    let sent: number[] = [];
+    const close = () => {
+      if (sent.length > 0) chip?.write(sent);
+      sent = [];
+    };
+    twi.eventHandler = {
+      start: () => {
+        close();
+        twi.completeStart();
+      },
+      stop: () => {
+        close();
+        twi.completeStop();
+      },
+      connectToSlave: (address) => {
+        chip = devices.i2c(address);
+        twi.completeConnect(chip !== null);
+      },
+      writeByte: (value) => {
+        sent.push(value);
+        twi.completeWrite(chip !== null);
+      },
+      readByte: () => twi.completeRead(chip?.read() ?? 0xff),
+    };
+  }
+
+  /** Troca as peças da bancada que conversam por protocolo. */
+  setDevices(list: BenchDevice[]): void {
+    this.devices.set(list);
+    this.waves = list.flatMap((d) => {
+      const wave = WAVES[d.kind];
+      const pin = wave && d.pins[wave.pin];
+      return wave && pin !== undefined && pin >= 14 ? [{ channel: pin - 14, volts: (ms: number) => wave.volts(ms, Number(d.attrs[wave.attr])) }] : [];
+    });
+    const flow = list.find((d) => d.kind === 'sensor.flow' && d.pins.SIG !== undefined);
+    const wasOff = this.flow === null;
+    // YF-S201: 7,5 pulsos por segundo a cada litro por minuto
+    this.flow = flow ? { pin: flow.pins.SIG, hz: 7.5 * Number(flow.attrs.litersMin ?? 0) } : null;
+    if (wasOff && this.flow) this.pulseFlow(false);
+  }
+
+  private pulseFlow(high: boolean): void {
+    const { flow } = this;
+    if (!flow) return;
+    if (flow.hz > 0) this.setExternalPinInput(flow.pin, high);
+    this.cpu.addClockEvent(() => this.pulseFlow(flow.hz > 0 && !high), Math.round(flow.hz > 0 ? ATMEGA328P_FREQ_HZ / flow.hz / 2 : CYCLES_PER_MS * 20));
+  }
+
+  /** A tensão dessas peças muda o tempo todo: vale a do momento da leitura. */
+  private connectWaves(): void {
+    const { adc } = this;
+    const read = adc.onADCRead;
+    adc.onADCRead = (input) => {
+      for (const { channel, volts } of this.waves) adc.channelValues[channel] = volts(this.cpu.cycles / CYCLES_PER_MS);
+      read.call(adc, input);
+    };
+  }
+
+  /** Tensão em cada entrada dessas peças: `id/PINO` → volts. */
+  setDeviceVolts(volts: Record<string, number>): void {
+    this.devices.inputs = volts;
+    if (this.devices.active) this.devices.onPins();
+  }
+
+  /** O que essas peças mostram e põem nos fios. */
+  get deviceState(): { views: ReadonlyMap<string, DeviceView>; outputs: Readonly<Record<string, number>>; servos: Readonly<Record<string, number>> } {
+    return this.devices;
+  }
+
+  /** Recados das peças: fio que falta, mensagem que chegou ao celular. */
+  onNote(cb: (text: string) => void): void {
+    this.noteCallback = cb;
   }
 
   private trackPin(key: string, high: boolean): void {
@@ -268,20 +421,42 @@ export class AvrSimulationRunner {
     }
   }
 
-  /** Inverte o OUT e marca a próxima inversão, no ritmo da cor escolhida por S2 e S3. */
-  private pulseColor(color: ColorInput & { high: boolean }): void {
-    if (!this.colors.includes(color)) return;
+  /** Quantas vezes por segundo o OUT pisca com o filtro que S2 e S3 pedem agora. Zero é desligado. */
+  private colorHz(color: ColorInput): number {
     const on = (wire: WireLevel) => (typeof wire === 'number' ? this.readPin(wire) : wire);
     const scale = on(color.s0) ? (on(color.s1) ? 1 : 0.2) : on(color.s1) ? 0.02 : 0;
     const [r, g, b] = color.rgb;
     const light = on(color.s2) ? (on(color.s3) ? g : r + g + b) : on(color.s3) ? b : r;
-    const hz = COLOR_FULL_HZ * scale * Math.max(0.01, light);
-    if (scale > 0) {
+    return COLOR_FULL_HZ * scale * Math.max(0.01, light);
+  }
+
+  /** Inverte o OUT e marca a próxima inversão, no ritmo da cor escolhida por S2 e S3. */
+  private pulseColor(color: ColorPulse): void {
+    if (!this.colors.includes(color)) return;
+    color.hz = this.colorHz(color);
+    if (color.hz > 0) {
       color.high = !color.high;
       this.setExternalPinInput(color.out, color.high);
     }
-    const halfPeriod = scale > 0 ? ATMEGA328P_FREQ_HZ / hz / 2 : CYCLES_PER_US * 500;
-    this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(halfPeriod));
+    this.scheduleColor(color, color.hz > 0 ? ATMEGA328P_FREQ_HZ / color.hz / 2 : CYCLES_PER_US * 500);
+  }
+
+  private scheduleColor(color: ColorPulse, wait: number): void {
+    color.due = this.cpu.cycles + wait;
+    color.flip = this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(wait));
+  }
+
+  /** Trocou o filtro no meio de um pulso: o que falta dele passa a correr no ritmo da cor nova. */
+  private retuneColors(): void {
+    for (const color of this.colors) {
+      if (!color.flip || color.hz <= 0) continue;
+      const hz = this.colorHz(color);
+      if (hz <= 0 || hz === color.hz) continue;
+      const left = Math.max(0, color.due - this.cpu.cycles) * (color.hz / hz);
+      this.cpu.clearClockEvent(color.flip);
+      color.hz = hz;
+      this.scheduleColor(color, left);
+    }
   }
 
   /** Escolhe os pinos digitais do osciloscópio. Os demais não gastam nada. */
@@ -299,13 +474,18 @@ export class AvrSimulationRunner {
     return this.analogVolts[channel] ?? 0;
   }
 
-  private readPin(pin: number): boolean {
+  private stateOf(pin: number): PinState {
     const [port, bit] = pin < 8 ? [this.portD, pin] : pin < 14 ? [this.portB, pin - 8] : [this.portC, pin - 14];
-    return port.pinState(bit) === PinState.High;
+    return port.pinState(bit);
+  }
+
+  private readPin(pin: number): boolean {
+    return this.stateOf(pin) === PinState.High;
   }
 
   /** Manda texto para a placa, no ritmo da Serial. O que ela não ler a tempo espera na fila. */
   sendSerial(text: string): void {
+    this.host.typed(text);
     for (const c of text.slice(0, SERIAL_QUEUE - this.serialQueue.length)) this.serialQueue.push(c.charCodeAt(0) & 0xff);
   }
 
@@ -361,7 +541,7 @@ export class AvrSimulationRunner {
       this.sonars = inputs.sonars.map((s) => ({ ...s, highSince: null, busy: false }));
     }
     if (inputs.colors) {
-      this.colors = inputs.colors.map((c) => ({ ...c, high: false }));
+      this.colors = inputs.colors.map((c) => ({ ...c, high: false, hz: 0, due: 0, flip: null }));
       for (const color of this.colors) this.pulseColor(color);
     }
     inputs.colorValues?.forEach((rgb, i) => {
@@ -437,7 +617,10 @@ export class AvrSimulationRunner {
     const execute = avrInstruction;
     const code = this.flashWords;
     while (cpu.cycles < target && !stop?.()) {
-      if (code[cpu.pc] === WAIT_LOOP[0] && code[cpu.pc + 1] === WAIT_LOOP[1] && code[cpu.pc + 2] === WAIT_LOOP[2] && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
+      const word = code[cpu.pc];
+      if ((word === 0x9180 || word === 0x9120) && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
+        this.skipPoll(word === 0x9180 ? POLL_LOOPS[0] : POLL_LOOPS[1], Math.min(target, queue.nextClockEvent?.cycles ?? target));
+      } else if (word === WAIT_LOOP[0] && code[cpu.pc + 1] === WAIT_LOOP[1] && code[cpu.pc + 2] === WAIT_LOOP[2] && queue.nextInterrupt < 0 && this.serialQueue.length === 0) {
         this.skipWait(Math.min(target, queue.nextClockEvent?.cycles ?? target));
       }
       execute(cpu);
@@ -468,6 +651,14 @@ export class AvrSimulationRunner {
     cpu.data[26] = (left - turns) & 0xff;
     cpu.data[27] = (left - turns) >> 8;
     cpu.cycles += turns * WAIT_CYCLES;
+  }
+
+  /** Dá de uma vez as voltas em que o aviso ainda não pode mudar. */
+  private skipPoll({ words, address, mask, waitsWhile, cycles }: (typeof POLL_LOOPS)[number], limit: number): void {
+    const { cpu, flashWords: code } = this;
+    if (limit - cpu.cycles < 2 * cycles || (cpu.data[address] & mask) !== waitsWhile) return;
+    for (let i = 1; i < words.length; i++) if (code[cpu.pc + i] !== words[i]) return;
+    cpu.cycles += (Math.floor((limit - cpu.cycles) / cycles) - 1) * cycles;
   }
 
   private readServos(): Record<string, number> {
