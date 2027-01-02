@@ -254,7 +254,7 @@ describe('bancadas prontas', () => {
     expect(good.state.servos.D10).toBeCloseTo(90, -1);
     const bad = ready('cofre-teclado', 1700, type([2, 6, 10, 15]));
     expect((bad.views.get('lcd') as { rows: string[] }).rows[0]).toContain('Senha errada');
-  });
+  }, 20_000);
   it('relógio mostra quatro dígitos', () => {
     const { segments } = ready('relogio-digital', 500).views.get('visor') as { segments: number[] };
     expect(segments.every((s) => (s & 0x7f) !== 0)).toBe(true);

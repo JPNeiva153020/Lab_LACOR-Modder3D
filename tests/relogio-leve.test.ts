@@ -1,3 +1,4 @@
+import { AvrSimulationRunner, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import { describe, expect, it } from 'vitest';
 import { AVRIOPort, AVRTimer, CPU, portBConfig, portDConfig, timer0Config, timer1Config, timer2Config, type AVRTimerConfig } from 'avr8js';
 import { sparseTimer } from '../packages/sim-kernel/src/sparseTimer.js';
@@ -59,4 +60,28 @@ describe('temporizador que só acorda quando algo muda', () => {
       }
     });
   }
+});
+
+describe('sensor de cor ao trocar o filtro', () => {
+  it('no cinza-escuro, vermelho e verde dão pulsos do mesmo tamanho em toda leitura', () => {
+    const built = compileArduinoSubsetToAvr(`
+void setup() { pinMode(4, OUTPUT); pinMode(7, OUTPUT); Serial.begin(115200); }
+void loop() {
+  digitalWrite(4, LOW); digitalWrite(7, LOW);
+  long r = pulseIn(12, LOW, 2500);
+  digitalWrite(4, HIGH); digitalWrite(7, HIGH);
+  long g = pulseIn(12, LOW, 2500);
+  Serial.print(r); Serial.print(" "); Serial.println(g);
+}`);
+    if (!built.ok) throw new Error(built.error);
+    const runner = new AvrSimulationRunner();
+    runner.loadWords(built.flashWords, built.debug.servos);
+    let text = '';
+    runner.onSerialByte((byte) => (text += String.fromCharCode(byte)));
+    runner.setSensorInputs({ colors: [{ s0: true, s1: false, s2: 4, s3: 7, out: 12, rgb: [0.1, 0.1, 0.1] }] });
+    runner.stepCycles(32_000_000);
+    const reads = text.trim().split(/[\r\n]+/).slice(1, -1).map((line) => line.split(' ').map(Number));
+    expect(reads.length).toBeGreaterThan(800);
+    for (const pair of reads) for (const width of pair) expect(Math.abs(width - 250)).toBeLessThan(40);
+  });
 });

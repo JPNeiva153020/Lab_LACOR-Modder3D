@@ -55,6 +55,14 @@ export interface ColorInput {
   rgb: readonly [number, number, number];
 }
 
+/** O sensor de cor em funcionamento: o ritmo de agora e quando o OUT vira. */
+interface ColorPulse extends ColorInput {
+  high: boolean;
+  hz: number;
+  due: number;
+  flip: (() => void) | null;
+}
+
 /** O que o código do aluno enxerga do lado de fora da placa. */
 export interface SensorInputs {
   /** Vale para todos os sensores ultrassônicos. */
@@ -188,7 +196,7 @@ export class AvrSimulationRunner {
   private servoSlots: ServoSlot[] = [];
   private distanceCm = 50;
   private sonars: Array<SonarInput & { highSince: number | null; busy: boolean }> = [];
-  private colors: Array<ColorInput & { high: boolean }> = [];
+  private colors: ColorPulse[] = [];
   private readonly analogVolts: number[] = [0, 0, 0, 0, 0, 0];
   private readonly highSince: Record<string, number> = {};
   private readonly highCycles: Record<string, number> = {};
@@ -252,6 +260,7 @@ export class AvrSimulationRunner {
         this.trackPin(`D${8 + bit}`, this.portB.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      this.retuneColors();
       if (this.devices.active) this.devices.onPins();
     });
 
@@ -260,11 +269,13 @@ export class AvrSimulationRunner {
         this.trackPin(`D${bit}`, this.portD.pinState(bit) === PinState.High);
       }
       this.watchSonars();
+      this.retuneColors();
       if (this.devices.active) this.devices.onPins();
     });
     this.portC.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) this.trackPin(`A${bit}`, this.portC.pinState(bit) === PinState.High);
       this.watchSonars();
+      this.retuneColors();
       if (this.devices.active) this.devices.onPins();
     });
     for (const sonar of this.sonars) Object.assign(sonar, { highSince: null, busy: false });
@@ -410,20 +421,42 @@ export class AvrSimulationRunner {
     }
   }
 
-  /** Inverte o OUT e marca a próxima inversão, no ritmo da cor escolhida por S2 e S3. */
-  private pulseColor(color: ColorInput & { high: boolean }): void {
-    if (!this.colors.includes(color)) return;
+  /** Quantas vezes por segundo o OUT pisca com o filtro que S2 e S3 pedem agora. Zero é desligado. */
+  private colorHz(color: ColorInput): number {
     const on = (wire: WireLevel) => (typeof wire === 'number' ? this.readPin(wire) : wire);
     const scale = on(color.s0) ? (on(color.s1) ? 1 : 0.2) : on(color.s1) ? 0.02 : 0;
     const [r, g, b] = color.rgb;
     const light = on(color.s2) ? (on(color.s3) ? g : r + g + b) : on(color.s3) ? b : r;
-    const hz = COLOR_FULL_HZ * scale * Math.max(0.01, light);
-    if (scale > 0) {
+    return COLOR_FULL_HZ * scale * Math.max(0.01, light);
+  }
+
+  /** Inverte o OUT e marca a próxima inversão, no ritmo da cor escolhida por S2 e S3. */
+  private pulseColor(color: ColorPulse): void {
+    if (!this.colors.includes(color)) return;
+    color.hz = this.colorHz(color);
+    if (color.hz > 0) {
       color.high = !color.high;
       this.setExternalPinInput(color.out, color.high);
     }
-    const halfPeriod = scale > 0 ? ATMEGA328P_FREQ_HZ / hz / 2 : CYCLES_PER_US * 500;
-    this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(halfPeriod));
+    this.scheduleColor(color, color.hz > 0 ? ATMEGA328P_FREQ_HZ / color.hz / 2 : CYCLES_PER_US * 500);
+  }
+
+  private scheduleColor(color: ColorPulse, wait: number): void {
+    color.due = this.cpu.cycles + wait;
+    color.flip = this.cpu.addClockEvent(() => this.pulseColor(color), Math.round(wait));
+  }
+
+  /** Trocou o filtro no meio de um pulso: o que falta dele passa a correr no ritmo da cor nova. */
+  private retuneColors(): void {
+    for (const color of this.colors) {
+      if (!color.flip || color.hz <= 0) continue;
+      const hz = this.colorHz(color);
+      if (hz <= 0 || hz === color.hz) continue;
+      const left = Math.max(0, color.due - this.cpu.cycles) * (color.hz / hz);
+      this.cpu.clearClockEvent(color.flip);
+      color.hz = hz;
+      this.scheduleColor(color, left);
+    }
   }
 
   /** Escolhe os pinos digitais do osciloscópio. Os demais não gastam nada. */
@@ -508,7 +541,7 @@ export class AvrSimulationRunner {
       this.sonars = inputs.sonars.map((s) => ({ ...s, highSince: null, busy: false }));
     }
     if (inputs.colors) {
-      this.colors = inputs.colors.map((c) => ({ ...c, high: false }));
+      this.colors = inputs.colors.map((c) => ({ ...c, high: false, hz: 0, due: 0, flip: null }));
       for (const color of this.colors) this.pulseColor(color);
     }
     inputs.colorValues?.forEach((rgb, i) => {

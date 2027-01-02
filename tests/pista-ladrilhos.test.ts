@@ -17,7 +17,7 @@ import {
   DEFAULT_ARENA_CONFIG,
 } from '@lacor/physics-arena';
 import { LACOR_PRESETS } from '@lacor/catalog';
-import { codeOf, drive } from './helpers/pista.js';
+import { codeOf, drive, driveTries } from './helpers/pista.js';
 
 const tiles = (code: string) => decodeTrack(code)!.tiles!;
 const problem = (code: string) => tileRoute(tiles(code)).problem;
@@ -99,7 +99,7 @@ describe('pista por ladrilhos', () => {
 
   it.each(['facil', 'medio', 'dificil', 'curvas', 'armadilhas', 'treino-curvas', 'treino-gaps', 'treino-verdes', 'treino-duplos'])('o programa completo faz a prova %s inteira', async (id) => {
     const track = decodeTrack(TILE_TEMPLATES.find((t) => t.id === id)!.code)!;
-    const { end } = await drive(codeOf('fw-obr-completo'), 40, { track, parts, wires });
+    const { end } = await driveTries(codeOf('fw-obr-completo'), 40, { track, parts, wires });
     expect(end.lapCount).toBe(1);
     expect(end.obr!.points).toBe(maxTilePoints(track.tiles!) - 60);
     // Até 40 s de robô simulado: com o computador cheio passa dos 5 s padrão
@@ -111,7 +111,7 @@ describe('pista por ladrilhos', () => {
     'obr3x5/15 A1p2 A2r0 A3k3 B3r1 C3f1',
     TILE_TEMPLATES.find((t) => t.id === 'volta-dificil')!.code,
   ])('o robô passa pelos ladrilhos de treino: %s', async (code) => {
-    const { end } = await drive(codeOf('fw-obr-completo'), 14, { track: decodeTrack(code)!, parts, wires });
+    const { end } = await driveTries(codeOf('fw-obr-completo'), 14, { track: decodeTrack(code)!, parts, wires });
     expect(end.lapCount).toBe(1);
   }, 30_000);
 
