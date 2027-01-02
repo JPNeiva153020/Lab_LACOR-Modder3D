@@ -287,7 +287,7 @@ export function App() {
       {ready && (homeOpen || !currentId) && <HomeHub />}
       {paletteOpen && <CommandPalette />}
       {partsOpen && currentId && <PartsDialog />}
-      {inventory && currentId && (
+      {inventory && (
         <Suspense fallback={<div className="fixed inset-0 z-50 bg-black/60 grid place-items-center text-[13px] text-white">Abrindo o inventário…</div>}>
           <InventoryDialog start={inventory} />
         </Suspense>

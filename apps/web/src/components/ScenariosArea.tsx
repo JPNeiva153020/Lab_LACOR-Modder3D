@@ -1,6 +1,6 @@
 import { AreaBanner } from './AreaBanner.js';
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ListChecks } from 'lucide-react';
 import { useOf } from '../challenges/parts.js';
 import { lastLevel, lastScene, rememberLevel, rememberScene } from '../challenges/lastScene.js';
 import type { SceneId } from '../challenges/places.js';
@@ -87,7 +87,12 @@ export function ScenariosArea() {
         })}
       </ul>
 
-      <h2 className="mt-9 text-[18px] font-semibold">{info.name}</h2>
+      <div className="mt-9 flex items-center gap-3">
+        <h2 className="text-[18px] font-semibold mr-auto">{info.name}</h2>
+        <button type="button" data-testid="scenario-kit" onClick={() => useUiStore.getState().setInventory({ kit: scene })} className="h-9 px-3.5 rounded-md bg-panel hover:bg-raised text-[13px] inline-flex items-center gap-2">
+          <ListChecks className="w-4 h-4" /> Kit de peças
+        </button>
+      </div>
       <p className="mt-0.5 max-w-[62ch] text-[14px] text-ink-2">{info.intro}</p>
 
       {next && (

@@ -1,12 +1,15 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, ChevronDown, Download, Minus, Plus, Search, TriangleAlert, X } from 'lucide-react';
 import { CATALOG_BY_ID } from '@lacor/catalog';
 import { LEVELS, MASTER_LIST, PRIORITIES, SECTIONS, WORKS, compatibility, howItWorks, inventoryCsv, searchModels, type MasterItem, type Priority, type Works } from '../parts/masterList.js';
 import { usePartsStore } from '../parts/usePartsStore.js';
+import { useProjectStore } from '../project/useProjectStore.js';
 import { useLabStore } from '../store/useLabStore.js';
 import { useUiStore } from '../store/useUiStore.js';
 import { partCircuit } from './CatalogSidebar.js';
 import { Thumb } from './Thumb.js';
+
+const KitPanel = lazy(() => import('./KitPanel.js').then((m) => ({ default: m.KitPanel })));
 
 const PAGE = 40;
 const select = 'h-9 min-w-0 bg-input border border-line rounded px-2 text-[13px] text-ink';
@@ -27,6 +30,8 @@ async function place(item: MasterItem): Promise<void> {
 
 function Row({ item, count, open, onOpen, onPlaced }: { item: MasterItem; count: number | undefined; open: boolean; onOpen: () => void; onPlaced: (text: string) => void }) {
   const setStock = usePartsStore((s) => s.setStock);
+  /** Na tela inicial não há bancada para receber a peça. */
+  const away = useProjectStore((s) => s.homeOpen || !s.currentId);
   const part = item.componentId ? CATALOG_BY_ID[item.componentId] : undefined;
   return (
     <li className="border-b border-line" style={{ contentVisibility: 'auto', containIntrinsicSize: '64px' }}>
@@ -66,7 +71,7 @@ function Row({ item, count, open, onOpen, onPlaced }: { item: MasterItem; count:
           </button>
         </div>
         <span className="w-[104px] shrink-0 flex justify-end">
-          {part && (
+          {part && !away && (
             <button
               type="button"
               onClick={() => void place(item).then(() => onPlaced(`${item.name} ${item.works === 'assembly' ? 'foi para a Montagem 3D.' : 'está na bancada.'}`))}
@@ -107,10 +112,11 @@ function Row({ item, count, open, onOpen, onPlaced }: { item: MasterItem; count:
 }
 
 /** Inventário mestre: todos os modelos, com aplicação, dificuldade, prioridade e quantidade. */
-export function InventoryDialog({ start }: { start: { query?: string; works?: Works } }) {
+export function InventoryDialog({ start }: { start: { query?: string; works?: Works; kit?: string } }) {
   const close = () => useUiStore.getState().setInventory(null);
   const stock = usePartsStore((s) => s.stock);
   const saved = usePartsStore((s) => s.saved);
+  const [kit, setKit] = useState(start.kit !== undefined);
   const [query, setQuery] = useState(start.query ?? '');
   const [section, setSection] = useState(-1);
   const [works, setWorks] = useState<Works | ''>(start.works ?? '');
@@ -177,15 +183,38 @@ export function InventoryDialog({ start }: { start: { query?: string; works?: Wo
         className="w-full max-w-[1040px] h-full sm:h-[min(820px,100%)] min-h-0 bg-panel sm:border border-line sm:rounded-lg flex flex-col text-ink"
       >
         <div className="flex items-center gap-3 px-4 pt-3">
-          <h2 className="text-[17px] font-semibold mr-auto">Inventário de componentes</h2>
-          <button type="button" onClick={download} className="h-9 px-3 rounded text-[13px] bg-raised hover:bg-raised/70 inline-flex items-center gap-1.5">
+          <h2 className="text-[17px] font-semibold mr-auto max-sm:sr-only">Inventário de componentes</h2>
+          <div role="group" aria-label="O que ver" className="flex p-0.5 rounded bg-input border border-line max-sm:mr-auto">
+            {([['Peças', false], ['Kits por projeto', true]] as const).map(([label, on]) => (
+              <button key={label} type="button" aria-pressed={kit === on} data-testid={on ? 'inventory-kits' : 'inventory-parts'} onClick={() => setKit(on)} className={`h-8 px-3 rounded text-[13px] ${kit === on ? 'bg-raised text-ink font-medium' : 'text-ink-2 hover:text-ink'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" hidden={kit} aria-label="Baixar planilha" onClick={download} className="h-9 px-3 rounded text-[13px] bg-raised hover:bg-raised/70 inline-flex items-center gap-1.5">
             <Download className="w-4 h-4" /> <span className="max-sm:hidden">Baixar planilha</span>
           </button>
           <button type="button" aria-label="Fechar" onClick={close} className="w-9 h-9 grid place-items-center rounded hover:bg-raised">
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="px-4 py-3 border-b border-line space-y-2">
+        {kit && (
+          <Suspense fallback={<p className="px-4 py-10 text-center text-[14px] text-ink-2">Abrindo os kits…</p>}>
+            <KitPanel
+              start={start.kit}
+              onFind={(name) => {
+                setQuery(name);
+                setSection(-1);
+                setWorks('');
+                setLevel(0);
+                setPriority('');
+                setOwned(false);
+                setKit(false);
+              }}
+            />
+          </Suspense>
+        )}
+        <div hidden={kit} className="px-4 py-3 border-b border-line space-y-2">
           <div className="flex gap-2 max-sm:flex-col">
             <label className="relative flex-1">
               <Search className="w-4 h-4 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -242,7 +271,7 @@ export function InventoryDialog({ start }: { start: { query?: string; works?: Wo
           </div>
           {!saved && <p role="alert" className="text-[13px] text-danger-ink">O navegador não deixou guardar as quantidades. Baixe a planilha para não perder a contagem.</p>}
         </div>
-        <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto">
+        <div ref={listRef} hidden={kit} className="flex-1 min-h-0 overflow-y-auto">
           {list.length ? (
             <ul>
               {list.slice(0, shown).map((item) => (
