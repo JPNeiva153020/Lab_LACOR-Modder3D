@@ -130,6 +130,8 @@ export const PART_SWITCHES: Record<string, PartSwitch[]> = {
   'passive.mosfet.small': mosfet(),
   'passive.mosfet.p': mosfet(true),
   'passive.igbt': [{ pair: ['C', 'E'], on: 'G' }],
+  // Em corrente alternada ele solta a cada meia onda: acompanha o comando
+  'passive.triac': [{ pair: ['T1', 'T2'], on: 'G' }],
   'passive.scr': [{ pair: ['A', 'K'], on: 'G', latch: true }],
   'module.relay.bare': relay(['A1', 'A2']),
   'module.relay.1ch': relay('IN', '', true),
@@ -160,4 +162,4 @@ export const PART_GATES: Record<string, Record<string, [GateOp, ...string[]]>> =
   'ic.cd4093': quad('nand'),
 };
 /** Chips com memória ou relógio, calculados em `sim/benchNets.ts`. */
-export const TIMED_CHIPS = new Set(['ic.ne555', 'ic.ne556', 'ic.cd4017', 'ic.cd4026', 'ic.cd4040', 'ic.74hc74', 'ic.74hc125', 'ic.74hc138', 'ic.74hc245']);
+export const TIMED_CHIPS = new Set(['ic.ne555', 'ic.ne556', 'ic.cd4017', 'ic.cd4026', 'ic.cd4040', 'ic.74hc74', 'ic.74hc125', 'ic.74hc138', 'ic.74hc245', 'ic.cd4060', 'ic.opamp1', 'ic.opamp2', 'ic.opamp4', 'ic.comparator2', 'ic.comparator4', 'ic.lm386', 'ic.inamp', 'module.audio.amp', 'passive.bridge']);

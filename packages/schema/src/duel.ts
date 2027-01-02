@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const pin = z.string().regex(/^[AD]\d{1,2}$/).nullable();
-const channel = z.object({ forward: pin, reverse: pin });
+const channel = z.object({ forward: pin, reverse: pin, enable: pin.optional(), mode: z.enum(['dir', 'back']).optional() });
 const pinNumber = z.number().int().min(0).max(19);
 const between = (min: number, max: number) => z.number().min(min).max(max);
 

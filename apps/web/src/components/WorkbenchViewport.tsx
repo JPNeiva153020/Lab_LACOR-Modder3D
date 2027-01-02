@@ -19,7 +19,8 @@ import { buildWireMesh, getWireEditableHandles } from '../scene/wireBuilder.js';
 import { createFrameLoop } from '../scene/frameLoop.js';
 import { mergePart, pickRaycaster } from '../scene/mergeStatic.js';
 import { disposeObjectTree } from '../scene/disposeUtils.js';
-import { simLiveState } from '../sim/simController.js';
+import { showDeviceView } from '../scene/deviceScreens.js';
+import { simController, simLiveState } from '../sim/simController.js';
 import { gripAngle } from '../scene/morePartsBuilder.js';
 import { lampLevel, levelOf, spinSpeed, wiredOutputs, type PartOutputs } from '../sim/benchOutputs.js';
 import { audioEngine } from '../sim/audioEngine.js';
@@ -138,7 +139,7 @@ const DIDACTIC_COMPONENT_TIPS: Record<string, { summary: string; tip: string }> 
   },
   'display.oled.ssd1306': {
     summary: 'I²C 0x3C · 128×64 · 4 g',
-    tip: 'Conecte SDA/SCL no barramento I²C; edite as linhas do display no Inspetor.',
+    tip: 'Conecte SDA/SCL no barramento I²C; escreva nela com a biblioteca Adafruit_SSD1306.',
   },
   'sensor.hcsr04': {
     summary: '2–400 cm · 5V · 9 g',
@@ -1130,6 +1131,11 @@ export function WorkbenchViewport() {
             if (!burning) {
               mat.emissiveIntensity = 0.02 + light * (0.12 + baseB * 0.65);
             }
+          } else if ((role === 'screen' || role === 'pixel') && obj instanceof THREE.Mesh) {
+            showDeviceView(obj, simController.deviceViews.get(obj.userData.partId as string));
+          } else if (role === 'step') {
+            const view = simController.deviceViews.get(out?.view ?? (obj.userData.partId as string));
+            if (view?.kind === 'angle') obj.rotation.y = -THREE.MathUtils.degToRad(view.deg);
           } else if (role === 'lamp' && obj instanceof THREE.Mesh) {
             const mat = obj.material as THREE.MeshStandardMaterial;
             const of = (name: string) => {

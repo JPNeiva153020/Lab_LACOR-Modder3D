@@ -60,6 +60,7 @@ const tcs = onBus(['sensor.color.tcs34725'], 'o sensor de cor');
 const light = onBus(['sensor.light.i2c'], 'o BH1750');
 const ina = onBus(['sensor.power.i2c'], 'o INA219');
 const mlx = onBus(['sensor.temp.ir'], 'o MLX90614');
+const compass = onBus(['sensor.compass'], 'a bússola');
 const rtc = onBus(['module.rtc'], 'o relógio');
 const adc = onBus(['module.adc'], 'o ADS1115');
 const dac = onBus(['module.dac'], 'o MCP4725');
@@ -202,7 +203,17 @@ export const flushText = (c: Ctx, self: Self) => {
     HOST_CLASSES.find((k) => k.names.includes(self.cls))?.methods.display?.run(c, self, []);
   }
 };
-const byCs = (kind: string) => (c: Ctx, self: Self) => c.find(self, [kind], (d) => ['CS', 'CE', 'DC'].some((p) => d.pins[p] !== undefined && self.args.some((a) => a >= 0 && c.io.pin(a) === d.pins[p])), 'Não achei a tela alimentada e com CS e DC nos pinos que o código usa.');
+/** Fio de dados ou de relógio do SPI: no pino fixo da placa, ou em um dos que o código escolheu. */
+const spiWire = (d: BenchDevice, names: string[], fixed: number, chosen: number[]) => names.some((n) => d.pins[n] === fixed || (d.pins[n] !== undefined && chosen.includes(d.pins[n])));
+const byCs = (kind: string) => (c: Ctx, self: Self) => {
+  const used = self.args.filter((a) => a >= 0).map((a) => c.io.pin(a));
+  return c.find(
+    self,
+    [kind],
+    (d) => ['CS', 'CE'].some((p) => used.includes(d.pins[p])) && used.includes(d.pins.DC) && spiWire(d, ['DIN', 'SDI', 'SDA'], 11, used) && spiWire(d, ['CLK', 'SCK', 'SCL'], 13, used),
+    'Não achei a tela alimentada, com CS e DC nos pinos que o código usa, dados no D11 e relógio no D13.',
+  );
+};
 
 const SEVEN = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 const tm = (c: Ctx, self: Self) => c.find(self, ['display.tm1637'], (d) => d.pins.CLK === c.io.pin(self.args[0]) && d.pins.DIO === c.io.pin(self.args[1]), 'Não achei o display TM1637 com CLK e DIO nos pinos que o código usa.');
@@ -237,7 +248,7 @@ const irArrived = (c: Ctx, self: Self): boolean => {
   if (fresh) self.data.key = Math.max(0, Math.min(9, Math.round(attr(d, 'remoteKey'))));
   return fresh;
 };
-const rfid = (c: Ctx, self: Self) => c.find(self, ['module.rfid'], (d) => d.pins.SDA === c.io.pin(self.args[0]), `Não achei o leitor RFID alimentado e com SDA no pino ${self.args[0]}.`);
+const rfid = (c: Ctx, self: Self) => c.find(self, ['module.rfid'], (d) => d.pins.SDA === c.io.pin(self.args[0]) && d.pins.SCK === 13 && d.pins.MOSI === 11 && d.pins.MISO === 12, `Não achei o leitor RFID alimentado, com SDA no pino ${self.args[0]}, SCK no D13, MOSI no D11 e MISO no D12.`);
 const CARD = [0xde, 0xad, 0xbe, 0xef];
 const pad = (c: Ctx, self: Self): { d: BenchDevice; cols: number; rows: number } | null => {
   const [, rowsAt, colsAt, rows, cols] = self.args;
@@ -547,6 +558,11 @@ export const HOST_CLASSES: HostClass[] = [
     },
   },
   { names: ['Adafruit_MLX90614'], ctor: [0, 0], methods: { begin: i2cBegin(mlx), readObjectTempC: m(0, 'float', (c, self) => attr(mlx(c, self), 'objectC')), readAmbientTempC: m(0, 'float', (c, self) => attr(mlx(c, self), 'tempC', 25)) } },
+  {
+    names: ['QMC5883LCompass', 'HMC5883L'],
+    ctor: [0, 0],
+    methods: { init: i2cBegin(compass), ...nothing('read', 'setCalibration'), getAzimuth: m(0, 'int', (c, self) => or(attr(compass(c, self), 'headingDeg'), 0)) },
+  },
   { names: ['MAX6675'], ctor: [3, 3], methods: { ...nothing('begin'), readCelsius: m(0, 'float', (c, self) => attr(thermo(c, self), 'tempC')), readFahrenheit: m(0, 'float', (c, self) => fahrenheit(attr(thermo(c, self), 'tempC'))) } },
   {
     names: ['Adafruit_ADS1115', 'Adafruit_ADS1015'],

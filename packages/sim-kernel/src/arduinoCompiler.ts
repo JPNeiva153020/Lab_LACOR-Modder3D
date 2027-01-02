@@ -118,6 +118,9 @@ const CONSTANTS: Record<string, number> = {
   INPUT: 0,
   OUTPUT: 1,
   INPUT_PULLUP: 2,
+  CHANGE: 1,
+  FALLING: 2,
+  RISING: 3,
   LED_BUILTIN: 13,
   A0: 14,
   A1: 15,
@@ -172,6 +175,11 @@ const RANGE: Record<VarType, [number, number, string] | null> = {
 
 /** Rotina que conta o tempo pelo Timer0, como no Arduino. */
 const TIMER0_OVERFLOW_VECTOR = 0x20;
+/** Interrupções externas dos pinos D2 e D3. */
+const PIN_VECTORS = [0x02, 0x04];
+const EICRA = 0x69;
+const EIMSK = 0x3d;
+const EIFR = 0x3c;
 
 type Sym =
   | { kind: 'const'; value: number; as: Kind }
@@ -235,6 +243,8 @@ class Compiler {
   private readonly usesPwm: boolean;
   /** Endereços do relógio (millis, fração, estouros), quando o código usa o tempo. */
   private readonly clock: { ms: number; fraction: number; overflows: number } | null;
+  /** Funções do aluno chamadas por mudança nos pinos D2 e D3. */
+  private readonly pinInterrupts: Array<{ entry: Label; runs: Set<string> }> | null;
   private readonly debug: SketchDebugInfo = { lines: new Map(), variables: [], servos: [] };
   private readonly servoAddress = new Map<string, number>();
   private readonly debugBySymbol = new Map<Sym, DebugVariable>();
@@ -257,6 +267,7 @@ class Compiler {
     this.clock = /\b(millis|micros|pulseIn|readString\w*|parseInt|Stepper)\b/.test(source)
       ? { ms: this.allocate(4, 1), fraction: this.allocate(1, 1), overflows: this.allocate(4, 1) }
       : null;
+    this.pinInterrupts = /\battachInterrupt\b/.test(source) ? [{ entry: this.asm.label(), runs: new Set() }, { entry: this.asm.label(), runs: new Set() }] : null;
     this.sink = /\b(String|char)\b/.test(source) ? this.allocate(3, 1) : null;
   }
 
@@ -276,12 +287,16 @@ class Compiler {
     }
 
     const start = asm.label();
+    if (this.clock || this.pinInterrupts) asm.jmp(start);
+    this.pinInterrupts?.forEach(({ entry }, i) => {
+      asm.padTo(PIN_VECTORS[i]);
+      asm.jmp(entry);
+    });
     if (this.clock) {
-      asm.jmp(start);
       asm.padTo(TIMER0_OVERFLOW_VECTOR);
       this.emitClockInterrupt(this.clock);
-      asm.place(start);
     }
+    asm.place(start);
     // A pilha começa no fim da SRAM (0x08FF)
     asm.ldi(16, 0xff);
     asm.sts(SPL, 16);
@@ -304,6 +319,7 @@ class Compiler {
 
     for (const fn of this.functions.values()) this.emitFunction(fn);
     this.rejectRecursion();
+    this.emitPinInterrupts();
     asm.place(staticInit);
     this.staticInits.forEach((init) => init());
     asm.ret();
@@ -1206,6 +1222,42 @@ class Compiler {
         asm.call(this.routine('digitalWrite'));
         return false;
       }
+      case 'interrupts':
+      case 'noInterrupts':
+        this.arity(e, 0);
+        if (e.name === 'interrupts') asm.sei();
+        else asm.cli();
+        return false;
+      case 'attachInterrupt':
+      case 'detachInterrupt': {
+        this.arity(e, e.name === 'attachInterrupt' ? 3 : 1);
+        const index = this.interruptOf(e.args[0], e.line);
+        const bits = 0b11 << (2 * index);
+        const change = (address: number, clear: number, set: number) => {
+          asm.lds(18, address);
+          asm.andi(18, ~clear & 0xff);
+          asm.ori(18, set);
+          asm.sts(address, 18);
+        };
+        if (e.name === 'detachInterrupt') {
+          change(EIMSK, 1 << index, 0);
+          return false;
+        }
+        const [, target, modeArg] = e.args;
+        const fn = target.kind === 'var' ? this.functions.get(target.name) : undefined;
+        if (!fn || fn.decl.params.length > 0 || fn.decl.returns !== null) throw new SketchError('o segundo valor de attachInterrupt() é o nome de uma função void, sem parênteses e sem valores.', e.line);
+        const mode = this.constant(modeArg);
+        if (mode === null || mode < 0 || mode > 3) throw new SketchError('o terceiro valor de attachInterrupt() é RISING, FALLING, CHANGE ou LOW.', e.line);
+        const { runs } = this.pinInterrupts![index];
+        if (runs.size > 0 && !runs.has(fn.decl.name)) throw new SketchError(`o pino ${index + 2} já tem outra função de interrupção.`, e.line);
+        runs.add(fn.decl.name);
+        this.notePin(index + 2, 'Interrupção');
+        change(EICRA, bits, mode << (2 * index));
+        asm.ldi(18, 1 << index);
+        asm.sts(EIFR, 18);
+        change(EIMSK, 0, 1 << index);
+        return false;
+      }
       case 'random':
         this.arity(e, 1, 2);
         return this.call({ ...e, name: '__random', args: e.args.length === 1 ? [constant(0), ...e.args] : e.args });
@@ -2080,7 +2132,35 @@ class Compiler {
     if (this.clock) {
       write(TIMSK0, 0x01);
       asm.sei();
+    } else if (this.pinInterrupts) asm.sei();
+  }
+
+  /** Guarda tudo o que o programa estava usando, chama a função do aluno e volta. */
+  private emitPinInterrupts(): void {
+    const { asm } = this;
+    const saved = [0, 1, ...Array.from({ length: 16 }, (_, i) => 16 + i)];
+    for (const { entry, runs } of this.pinInterrupts ?? []) {
+      asm.place(entry);
+      if (runs.size > 0) {
+        saved.forEach((r) => asm.push(r));
+        asm.in(18, SREG_IO);
+        asm.push(18);
+        for (const name of runs) asm.call(this.functions.get(name)!.label);
+        asm.pop(18);
+        asm.out(SREG_IO, 18);
+        [...saved].reverse().forEach((r) => asm.pop(r));
+      }
+      asm.reti();
     }
+  }
+
+  /** O número da interrupção, que só existe nos pinos 2 e 3. */
+  private interruptOf(arg: Expr, line: number): number {
+    const viaPin = arg.kind === 'call' && arg.name === 'digitalPinToInterrupt' && arg.args.length === 1;
+    const value = this.constant(viaPin ? arg.args[0] : arg);
+    const index = value === null ? -1 : viaPin ? value - 2 : value;
+    if (index !== 0 && index !== 1) throw new SketchError('a interrupção só funciona nos pinos 2 e 3. Use digitalPinToInterrupt(2) ou (3).', line);
+    return index;
   }
 
   /** A cada 1.024 µs: soma 1 ms e guarda os 24 µs que sobram até juntar mais 1 ms. */

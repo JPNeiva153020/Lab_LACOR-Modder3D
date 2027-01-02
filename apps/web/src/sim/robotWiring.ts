@@ -10,6 +10,18 @@ const TT_MOTOR = 'actuator.motor.tt';
 interface MotorChannel {
   forward: string | null;
   reverse: string | null;
+  /** Pino que dá a força do canal, quando ela não vem das duas entradas. */
+  enable?: string | null;
+  /** Um pino dá a força e o outro o sentido; 'back' quando o motor está com os fios trocados. */
+  mode?: 'dir' | 'back';
+}
+
+/** Força da roda, de −1 a 1. */
+export function wheelPower({ forward, reverse, enable, mode }: MotorChannel, duty: Record<string, number>): number {
+  const of = (pin: string | null) => (pin ? (duty[pin] ?? 0) : 0);
+  const force = enable ? of(enable) : 1;
+  if (mode) return of(forward) * (of(reverse) > 0.5 === (mode === 'dir') ? 1 : -1) * force;
+  return (of(forward) - of(reverse)) * force;
 }
 
 /** Como a bancada ligou o Arduino ao robô. É isto que o código controla na Arena. */
@@ -30,7 +42,9 @@ export function resolveRobotWiring(
   netlist: NetlistResult,
 ): RobotWiring {
   const uno = parts.find((p) => isSimulatedBoard(p.componentId));
-  const driver = parts.find((p) => p.componentId in MOTOR_DRIVERS);
+  /** Ponte de um motor só vale por um lado: a segunda da bancada move o outro. */
+  const sides = parts.flatMap((driver) => (MOTOR_DRIVERS[driver.componentId]?.channels ?? []).map((channel) => ({ driver, channel }))).slice(0, 2);
+  const drivers = [...new Set(sides.map((s) => s.driver))];
   const bar = parts.find((p) => p.componentId === LINE_BAR);
   const missing: string[] = [];
 
@@ -44,14 +58,17 @@ export function resolveRobotWiring(
   if (!uno) missing.push('Coloque um Arduino Uno na bancada');
 
   let motors: RobotWiring['motors'] = null;
-  if (!driver) missing.push('Coloque uma ponte H L298N para mover as rodas');
+  if (sides.length === 0) missing.push('Coloque uma ponte H L298N para mover as rodas');
   else {
-    const spec = MOTOR_DRIVERS[driver.componentId];
-    const powered = net(driver, spec.supply)?.pins.some((p) => p.part.componentId.startsWith('power.')) ?? false;
-    if (!powered) missing.push(`Ligue a bateria (+) no ${spec.supply === 'V12' ? '12V' : spec.supply} da ponte H`);
-    if (!grounded(driver)) missing.push('Una o GND da ponte H ao GND do Arduino');
+    const supplyOf = (driver: CircuitPartInstance) => MOTOR_DRIVERS[driver.componentId].supply;
+    const powered = (driver: CircuitPartInstance) => net(driver, supplyOf(driver))?.pins.some((p) => p.part.componentId.startsWith('power.')) ?? false;
+    for (const driver of drivers) {
+      if (!powered(driver)) missing.push(`Ligue a bateria (+) no ${supplyOf(driver) === 'V12' ? '12V' : supplyOf(driver)} da ponte H`);
+      if (!grounded(driver)) missing.push('Una o GND da ponte H ao GND do Arduino');
+    }
 
-    const channel = (side: string, { inputs: [inA, inB], outputs: [a, b] }: (typeof spec.channels)[number]): MotorChannel => {
+    const channel = (side: string, { driver, channel: spec }: (typeof sides)[number]): MotorChannel => {
+      const { inputs: [inA, inB], outputs: [a, b], enable, pwmDir, awake = [] } = spec;
       const off = { forward: null, reverse: null };
       const reaches = (out: string, motorPin: string) =>
         net(driver, out)?.pins.some((p) => p.part.componentId === TT_MOTOR && p.pinId === motorPin) ?? false;
@@ -63,13 +80,22 @@ export function resolveRobotWiring(
       }
       const pins = [unoPin(driver, inA), unoPin(driver, inB)];
       if (pins.includes(null)) missing.push(`Ligue ${inA} e ${inB} a pinos do Arduino`);
-      if (!powered || !grounded(driver)) return off;
+      if (!powered(driver) || !grounded(driver)) return off;
+      const sleeping = [...awake, ...(enable ? [enable] : [])].filter((pin) => unoPin(driver, pin) === null && !net(driver, pin)?.hasPower);
+      if (sleeping.length > 0) {
+        missing.push(`Ligue ${sleeping.join(' e ')} da ponte H ao 5V ou a pinos do Arduino`);
+        return off;
+      }
+      const extra = enable && unoPin(driver, enable) ? { enable: unoPin(driver, enable) } : {};
+      if (pwmDir) return { forward: pins[0], reverse: pins[1], mode: direct ? 'dir' : 'back', ...extra };
       // Fios do motor invertidos fazem a roda girar ao contrário, como no robô real.
-      return direct ? { forward: pins[0], reverse: pins[1] } : { forward: pins[1], reverse: pins[0] };
+      return direct ? { forward: pins[0], reverse: pins[1], ...extra } : { forward: pins[1], reverse: pins[0], ...extra };
     };
+    const off = { forward: null, reverse: null };
+    if (sides.length < 2) missing.push('Esta ponte move um motor só: coloque outra para a segunda roda');
     motors = {
-      left: channel('esquerdo', spec.channels[0]),
-      right: channel('direito', spec.channels[1]),
+      left: channel('esquerdo', sides[0]),
+      right: sides[1] ? channel('direito', sides[1]) : off,
     };
   }
 

@@ -592,7 +592,7 @@ def loop():
         title: 'Bibliotecas',
         text: [
           'Ninguém escreve tudo do zero. Uma biblioteca é código pronto que sabe falar com a peça. No Arduino IDE, procure o nome da peça em Ferramentas, Gerenciar bibliotecas.',
-          'Aqui na simulação funcionam os comandos do Arduino e a Servo. Tela, DHT e os módulos deste assunto servem para montar e conferir os fios; o código deles você testa na placa real.',
+          'Aqui na simulação funcionam os comandos do Arduino e as bibliotecas mais usadas: Servo, telas LCD e OLED, DHT, fita de LED, teclado, relógio, balança e várias outras. Use a mesma linha #include da placa real. Se a peça não responder, o monitor serial diz qual fio conferir.',
         ],
       },
       {

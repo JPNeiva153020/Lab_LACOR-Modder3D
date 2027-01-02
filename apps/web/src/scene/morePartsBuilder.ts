@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { CircuitPartInstance, ComponentManifest } from '@lacor/schema';
 import { LEADED_PARTS } from '@lacor/catalog';
+import { addDeviceScreen } from './deviceScreens.js';
 import { FAMILY_LOOKS } from './familyLooks.js';
-import { CHIP, STEEL, TAU, TOP, box, chip, dome, gasCan, led, lying, relays, rod, terminal, to92, trimmer, usb, type Finish, type Look, type Shape, type Vec } from './lookKit.js';
+import { CHIP, STEEL, TAU, TOP, box, chip, dome, gasCan, led, lying, relays, rod, stepPointer, terminal, to92, trimmer, usb, type Finish, type Look, type Shape, type Vec } from './lookKit.js';
 import { cyl, pcbPlate, propellerBlade, rbox } from './partShapes.js';
 
 const DIGIT: Array<[name: string, w: number, d: number, x: number, z: number]> = [
@@ -41,8 +42,8 @@ const LOOKS: Record<string, Look> = {
   'module.relay.1ch': { board: '#1e3a8a', shapes: [...relays(1, 0).map((s) => ({ ...s, at: [s.at[0] - 2, s.at[1], s.at[2] - (s.lamp ? 8 : 0)] as Vec, ...(s.lamp ? { at: [16, s.at[1], 4] as Vec } : {}) })), ...terminal(3, 0, -9.4, '#2563eb').slice(0, 1).map((s) => ({ ...s, at: [0, s.at[1], -10] as Vec })), chip(6.5, 4.6, 17, -3, 3.4)] },
   'module.relay.2ch': { board: '#1e3a8a', shapes: [...relays(2, 0), ...terminal(6, 0, -15, '#2563eb')] },
   'module.relay.4ch': { board: '#1e3a8a', shapes: [...relays(4, -4), ...terminal(12, 0, -23, '#2563eb')] },
-  'actuator.stepper.28byj': { header: 'pins', shapes: [box(33, TOP, 32, '#15803d', 17, 0, 0), rod(14, 19, STEEL, -20, 0, 0, { finish: 'metal' }), box(42, 0.9, 7, STEEL, -20, 18, 0, { finish: 'metal' }), rod(4.4, 1.6, '#aeb7c3', -20, 19, 8, { finish: 'metal' }), rod(2.5, 8, '#d6b24a', -20, 20, 8, { finish: 'metal' }), chip(19, 6.6, 17, -6, 3.6), box(12, 7, 6, '#f1f5f9', 17, TOP, -12.6), ...[0, 1, 2, 3].flatMap((i) => led(10 + i * 4.6, 6, 1.5, '#ef4444', String(i + 1), '#ff2020', 2))] },
-  'actuator.motor.nema17': { header: 'none', shapes: [box(42.3, 9, 42.3, STEEL, 0, 0, 0, { finish: 'metal' }), box(42.3, 22, 42.3, '#24282f', 0, 9, 0), box(42.3, 9, 42.3, STEEL, 0, 31, 0, { finish: 'metal' }), rod(11, 2, '#aeb7c3', 0, 40, 0, { finish: 'metal' }), rod(2.5, 22, STEEL, 0, 42, 0, { finish: 'metal' }), ...[-15.5, 15.5].flatMap((x) => [-15.5, 15.5].map((z) => rod(1.6, 0.2, CHIP, x, 40, z))), box(17, 8, 4, '#f1f5f9', 0, 1, 22)] },
+  'actuator.stepper.28byj': { header: 'pins', shapes: [box(33, TOP, 32, '#15803d', 17, 0, 0), rod(14, 19, STEEL, -20, 0, 0, { finish: 'metal' }), box(42, 0.9, 7, STEEL, -20, 18, 0, { finish: 'metal' }), rod(4.4, 1.6, '#aeb7c3', -20, 19, 8, { finish: 'metal' }), rod(2.5, 8, '#d6b24a', -20, 20, 8, { finish: 'metal' }), chip(19, 6.6, 17, -6, 3.6), box(12, 7, 6, '#f1f5f9', 17, TOP, -12.6), ...[0, 1, 2, 3].flatMap((i) => led(10 + i * 4.6, 6, 1.5, '#ef4444', String(i + 1), '#ff2020', 2))], moves: [stepPointer(-20, 25, 8, 9)] },
+  'actuator.motor.nema17': { header: 'none', shapes: [box(42.3, 9, 42.3, STEEL, 0, 0, 0, { finish: 'metal' }), box(42.3, 22, 42.3, '#24282f', 0, 9, 0), box(42.3, 9, 42.3, STEEL, 0, 31, 0, { finish: 'metal' }), rod(11, 2, '#aeb7c3', 0, 40, 0, { finish: 'metal' }), rod(2.5, 22, STEEL, 0, 42, 0, { finish: 'metal' }), ...[-15.5, 15.5].flatMap((x) => [-15.5, 15.5].map((z) => rod(1.6, 0.2, CHIP, x, 40, z))), box(17, 8, 4, '#f1f5f9', 0, 1, 22)], moves: [stepPointer(0, 52, 0, 16)] },
   'actuator.motor.vibration': { board: '#15181d', shapes: [chip(3, 1.6, -7, 0, 1.1)] },
   'actuator.fan.l9110': { board: '#1e3a8a', shapes: [chip(5, 4, 8, -5), lying(6, 14, STEEL, -17, 19, 0, 'x', { finish: 'metal' }), box(8, 13, 8, '#111318', -17, TOP, 0)] },
   'actuator.pump.mini': { header: 'none', shapes: [rod(12, 27, '#f1f5f9', -6, 0, 0), rod(9, 4, '#e2e8f0', -6, 27, 0), lying(4, 14, '#f1f5f9', 13, 7, 0, 'x'), lying(2.6, 14.4, '#475569', 13, 7, 0, 'x')] },
@@ -225,6 +226,7 @@ export function buildMorePart(group: THREE.Group, part: CircuitPartInstance, man
     for (const s of shapes) draw(pivot, s);
     group.add(pivot);
   }
+  addDeviceScreen(group, manifest.id, part.instanceId);
   if (look.label) {
     const { at, w, d, ink = '#dbe2ea', text = String(part.attrs.model ?? manifest.shortName) } = look.label;
     const perMm = Math.min(16, 900 / w);

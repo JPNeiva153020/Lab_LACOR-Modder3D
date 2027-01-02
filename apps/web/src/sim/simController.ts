@@ -2,6 +2,8 @@ import {
   AvrSimulationRunner,
   compileArduinoSubsetToAvr,
   type AvrRuntimeSnapshot,
+  type BenchDevice,
+  type DeviceView,
   type PinTrace,
   type SketchDebugInfo,
   type SensorInputs,
@@ -19,6 +21,8 @@ export interface SimLiveRef {
   /** Fração do tempo em nível alto, por pino: é o brilho do LED e a força do motor. */
   duty: Record<string, number>;
   servos: Record<string, number>;
+  /** Saídas das peças que o código comanda por protocolo. */
+  devices: Readonly<Record<string, number>>;
 }
 
 /**
@@ -33,6 +37,7 @@ export const simLiveState: SimLiveRef = {
   servoAngleD9: null,
   duty: {},
   servos: {},
+  devices: {},
 };
 
 /** Amostras analógicas guardadas por canal. */
@@ -110,6 +115,20 @@ class SimController {
         this.serialBuffer += ch;
       }
     });
+    this.runner.onNote((line) => this.pendingLines.push({ tsMs: Math.round(this.runner.getState().simTimeMs), line: `[bancada] ${line}` }));
+  }
+
+  /** O que as telas, fitas e motores de passo mostram agora. */
+  get deviceViews(): ReadonlyMap<string, DeviceView> {
+    return this.runner.deviceState.views;
+  }
+
+  setDevices(list: BenchDevice[]): void {
+    this.runner.setDevices(list);
+  }
+
+  setDeviceVolts(volts: Record<string, number>): void {
+    this.runner.setDeviceVolts(volts);
   }
 
   setFeeder(feeder: () => void): void {
@@ -259,12 +278,18 @@ class SimController {
     this.feeder?.();
     const snap = this.runner.stepCycles(cycles);
     this.sampleAnalog(snap.simTimeMs);
+    return this.show(snap);
+  }
+
+  private show(snap: AvrRuntimeSnapshot): AvrRuntimeSnapshot {
+    const { outputs, servos } = this.runner.deviceState;
     simLiveState.cycles = snap.cycles;
     simLiveState.simTimeMs = snap.simTimeMs;
     simLiveState.pins = snap.pins;
     simLiveState.servoAngleD9 = snap.servoAngleD9;
     simLiveState.duty = snap.duty;
-    simLiveState.servos = snap.servos;
+    simLiveState.servos = { ...snap.servos, ...servos };
+    simLiveState.devices = outputs;
     return snap;
   }
 
@@ -277,14 +302,7 @@ class SimController {
   }
 
   private syncLiveFromRunner(): AvrRuntimeSnapshot {
-    const snap = this.runner.getState();
-    simLiveState.cycles = snap.cycles;
-    simLiveState.simTimeMs = snap.simTimeMs;
-    simLiveState.pins = snap.pins;
-    simLiveState.servoAngleD9 = snap.servoAngleD9;
-    simLiveState.duty = snap.duty;
-    simLiveState.servos = snap.servos;
-    return snap;
+    return this.show(this.runner.getState());
   }
 }
 

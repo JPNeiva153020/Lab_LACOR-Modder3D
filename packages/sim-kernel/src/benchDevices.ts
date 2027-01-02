@@ -82,9 +82,12 @@ interface I2cChip {
 }
 
 const STEP_DRIVERS = new Set(['driver.a4988', 'driver.tb6600']);
-const MUXES: Record<string, { common: string; selects: string[]; channel: (i: number) => string; inhibit: string }> = {
-  'ic.cd4051': { common: 'COM', selects: ['A', 'B', 'C'], channel: (i) => `Y${i}`, inhibit: 'INH' },
-  'module.mux16': { common: 'SIG', selects: ['S0', 'S1', 'S2', 'S3'], channel: (i) => `C${i}`, inhibit: 'EN' },
+/** Chaves que escolhem um canal: cada parte liga o pino comum a um dos canais. */
+export const MUXES: Record<string, { inhibit: string; sections: Array<{ common: string; selects: string[]; channels: string[] }> }> = {
+  'ic.cd4051': { inhibit: 'INH', sections: [{ common: 'COM', selects: ['A', 'B', 'C'], channels: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `Y${i}`) }] },
+  'ic.cd4052': { inhibit: 'INH', sections: ['X', 'Y'].map((s) => ({ common: `${s}COM`, selects: ['A', 'B'], channels: [0, 1, 2, 3].map((i) => `${s}${i}`) })) },
+  'ic.cd4053': { inhibit: 'INH', sections: ['A', 'B', 'C'].map((s) => ({ common: `${s}COM`, selects: [s], channels: [`${s}X`, `${s}Y`] })) },
+  'module.mux16': { inhibit: 'EN', sections: [{ common: 'SIG', selects: ['S0', 'S1', 'S2', 'S3'], channels: Array.from({ length: 16 }, (_, i) => `C${i}`) }] },
 };
 /** Peças que reagem a cada troca de pino. */
 const PIN_LEVEL = (kind: string) => kind in KEYPADS || kind in MUXES || STEP_DRIVERS.has(kind) || ['ic.74hc595', 'ic.74hc165', 'actuator.stepper.28byj'].includes(kind);
@@ -120,6 +123,7 @@ export class BenchDevices {
     this.list = list;
     this.watched = list.filter((d) => PIN_LEVEL(d.kind)).sort((a, b) => Number(Boolean(a.from)) - Number(Boolean(b.from)));
     for (const id of this.views.keys()) if (!list.some((d) => d.id === id)) this.views.delete(id);
+    for (const key of Object.keys(this.outputs)) if (!list.some((d) => key.startsWith(`${d.id}/`))) delete this.outputs[key];
     this.onPins();
   }
 
@@ -195,13 +199,15 @@ export class BenchDevices {
       return;
     }
     if (d.kind in MUXES) {
-      const { common, selects, channel, inhibit } = MUXES[d.kind];
-      const target = d.pins[common];
-      if (target === undefined) return;
-      const index = selects.reduce((sum, pin, i) => sum + (level(pin, false) ? 1 << i : 0), 0);
-      const volts = level(inhibit, false) ? 0 : this.volts(d, channel(index));
-      io.volts(target, volts);
-      if (io.drive(target) === null) io.set(target, volts > 2.5);
+      const { inhibit, sections } = MUXES[d.kind];
+      for (const { common, selects, channels } of sections) {
+        const target = d.pins[common];
+        if (target === undefined || io.drive(target) !== null) continue;
+        const index = selects.reduce((sum, pin, i) => sum + (level(pin, false) ? 1 << i : 0), 0);
+        const volts = level(inhibit, false) ? 0 : this.volts(d, channels[index]);
+        io.volts(target, volts);
+        io.set(target, volts > 2.5);
+      }
       return;
     }
     if (d.kind === 'ic.74hc595') {

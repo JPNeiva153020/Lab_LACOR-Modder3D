@@ -21,7 +21,7 @@ import {
 } from 'avr8js';
 import type { DebugVariable, ServoSlot } from './arduinoCompiler.js';
 import { BenchDevices, type BenchDevice, type DeviceView, type HostIo } from './benchDevices.js';
-import { HOST, HostBridge } from './hostLibraries.js';
+import { HOST, HostBridge, heartWave } from './hostLibraries.js';
 import { parseIntelHex } from './intelHex.js';
 
 export const ATMEGA328P_FREQ_HZ = 16_000_000;
@@ -132,6 +132,13 @@ export interface AvrRuntimeSnapshot {
   servos: Record<string, number>;
 }
 
+/** Sensores que entregam uma onda: pino, o que o aluno escolhe e a tensão em cada instante. */
+const WAVES: Record<string, { pin: string; attr: string; volts: (ms: number, value: number) => number }> = {
+  'sensor.heart': { pin: 'S', attr: 'bpm', volts: (ms, bpm) => 2 + 1.5 * heartWave(ms, bpm) },
+  // Rede de 60 Hz, com a onda em volta de 2,5 V
+  'sensor.voltage.ac': { pin: 'OUT', attr: 'mainsV', volts: (ms, mains) => 2.5 + (2 * mains * Math.sin((ms / 1000) * 60 * 2 * Math.PI)) / 240 },
+};
+
 /** Laço de espera do delay: subi r26,1 · sbci r27,0 · brne volta. Cada volta leva 4 ciclos. */
 const WAIT_LOOP = [0x50a1, 0x40b0, 0xf7e9] as const;
 const WAIT_CYCLES = 4;
@@ -206,6 +213,8 @@ export class AvrSimulationRunner {
     pin: (sketchPin) => sketchPin,
     note: (text) => this.noteCallback?.(text),
   };
+  private waves: Array<{ channel: number; volts: (ms: number) => number }> = [];
+  private flow: { pin: number; hz: number } | null = null;
   private readonly devices = new BenchDevices(this.io);
   private readonly host = new HostBridge(this.io, this.devices);
 
@@ -229,6 +238,8 @@ export class AvrSimulationRunner {
 
     this.host.reset();
     this.connectHost();
+    this.connectWaves();
+    if (this.flow) this.pulseFlow(false);
 
     this.portB.addListener(() => {
       for (let bit = 0; bit <= 5; bit++) {
@@ -315,6 +326,33 @@ export class AvrSimulationRunner {
   /** Troca as peças da bancada que conversam por protocolo. */
   setDevices(list: BenchDevice[]): void {
     this.devices.set(list);
+    this.waves = list.flatMap((d) => {
+      const wave = WAVES[d.kind];
+      const pin = wave && d.pins[wave.pin];
+      return wave && pin !== undefined && pin >= 14 ? [{ channel: pin - 14, volts: (ms: number) => wave.volts(ms, Number(d.attrs[wave.attr])) }] : [];
+    });
+    const flow = list.find((d) => d.kind === 'sensor.flow' && d.pins.SIG !== undefined);
+    const wasOff = this.flow === null;
+    // YF-S201: 7,5 pulsos por segundo a cada litro por minuto
+    this.flow = flow ? { pin: flow.pins.SIG, hz: 7.5 * Number(flow.attrs.litersMin ?? 0) } : null;
+    if (wasOff && this.flow) this.pulseFlow(false);
+  }
+
+  private pulseFlow(high: boolean): void {
+    const { flow } = this;
+    if (!flow) return;
+    if (flow.hz > 0) this.setExternalPinInput(flow.pin, high);
+    this.cpu.addClockEvent(() => this.pulseFlow(flow.hz > 0 && !high), Math.round(flow.hz > 0 ? ATMEGA328P_FREQ_HZ / flow.hz / 2 : CYCLES_PER_MS * 20));
+  }
+
+  /** A tensão dessas peças muda o tempo todo: vale a do momento da leitura. */
+  private connectWaves(): void {
+    const { adc } = this;
+    const read = adc.onADCRead;
+    adc.onADCRead = (input) => {
+      for (const { channel, volts } of this.waves) adc.channelValues[channel] = volts(this.cpu.cycles / CYCLES_PER_MS);
+      read.call(adc, input);
+    };
   }
 
   /** Tensão em cada entrada dessas peças: `id/PINO` → volts. */

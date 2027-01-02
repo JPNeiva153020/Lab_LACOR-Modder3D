@@ -1,12 +1,16 @@
 import type { CircuitPartInstance } from '@lacor/schema';
-import { CATALOG_BY_ID, MOTOR_DRIVERS, PART_BEHAVIOR, PART_GATES, PART_SWITCHES, isSimulatedBoard, type GateOp, type PartSwitch } from '@lacor/catalog';
+import { CATALOG_BY_ID, DEVICE_INPUTS, DEVICE_OUTPUTS, MOTOR_DRIVERS, PART_BEHAVIOR, PART_GATES, PART_SWITCHES, isSimulatedBoard, type GateOp, type PartSwitch } from '@lacor/catalog';
 import { makePinKey, type ElectricalNet, type NetlistResult } from '@lacor/circuit-core';
+import { MUXES } from '@lacor/sim-kernel';
+import { dividerVolts, sensorVolts } from './sensorVolts.js';
 
 /** O que o código está fazendo agora. */
 export interface BoardState {
   pins: Record<string, boolean>;
   duty: Record<string, number>;
   servos: Record<string, number>;
+  /** Saídas das peças que o código comanda por protocolo: `id/PINO` → 0 a 1. */
+  devices?: Readonly<Record<string, number>>;
   /** Zero enquanto o código não rodou: os pinos ainda estão soltos. */
   simTimeMs: number;
 }
@@ -16,6 +20,10 @@ export interface Signal {
   level: (board: BoardState) => number;
   /** Onda fixa do 555, em hertz, para os contadores não perderem pulsos entre dois quadros. */
   hz?: () => number;
+  /** Peça que manda neste fio. */
+  owner?: string;
+  /** Saída que pode mandar em um servo, como as do PCA9685. */
+  servo?: string;
 }
 /** De onde vem o nível de um fio: nível fixo, pino da placa ou outra peça. */
 export type Source = number | string | Signal | null;
@@ -23,6 +31,8 @@ export type Source = number | string | Signal | null;
 const isSignal = (s: Source | undefined): s is Signal => typeof s === 'object' && s !== null;
 const LOOSE = Number.NaN;
 const RESISTORS = 'passive.resistor.tht';
+/** Oito resistores com um lado em comum. */
+const NETWORK = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `R${n}`);
 
 export function rawLevel(source: Source, board: BoardState): number {
   if (source === null) return LOOSE;
@@ -52,11 +62,14 @@ interface ChipIo {
   high: (pin: string, loose?: boolean) => boolean;
   hz: (pin: string) => number;
   timeMs: number;
+  board: BoardState;
 }
 interface Chip {
   out: (pin: string, io: ChipIo) => number;
   step?: (io: ChipIo) => void;
   hz?: (pin: string) => number;
+  /** Saídas, quando os pinos do catálogo não são digitais. */
+  pins?: string[];
 }
 
 /** Conta os pulsos do relógio, um por um, e zera no meio da conta se o reset subir. */
@@ -129,6 +142,8 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
       join(net(part, '2A'), net(part, '2B'));
       if (part.attrs.pressed) join(net(part, '1A'), net(part, '2A'));
     }
+    // Corrente contínua passa direto pela bobina
+    if (part.componentId.startsWith('passive.inductor')) join(net(part, 'A'), net(part, 'B'));
     const contacts = PART_BEHAVIOR[part.componentId]?.contacts;
     contacts?.closed(part.attrs).forEach((on, i) => on && join(...(contacts.pairs[i].map((pin) => net(part, pin)) as [ElectricalNet, ElectricalNet])));
   }
@@ -137,6 +152,7 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
   const drivers = new Map<string, Signal[]>();
   const drive = (part: CircuitPartInstance, pin: string, signal: Signal) => {
     const n = net(part, pin);
+    signal.owner = part.instanceId;
     if (n) drivers.set(n.id, [...(drivers.get(n.id) ?? []), signal]);
   };
   /** Um fio que volta para a própria peça lê o último valor em vez de dar voltas sem fim. */
@@ -204,6 +220,38 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
       if ((x === a.id && y === b.id) || (x === b.id && y === a.id)) return Math.max(1, Number(r.attrs.resistanceOhms ?? 220));
     }
     return null;
+  };
+  /** Resistores de um fio para os outros, menos para `except`. */
+  const resistorsAt = (n: ElectricalNet | undefined, except: ElectricalNet | undefined) =>
+    parts.flatMap((r) => {
+      if (r.componentId !== RESISTORS || !n) return [];
+      const [a, b] = [net(r, 'A'), net(r, 'B')];
+      const other = a === n ? b : b === n ? a : undefined;
+      return other && other !== n && other !== except ? [{ other, ohms: Math.max(1, Number(r.attrs.resistanceOhms ?? 220)) }] : [];
+    });
+  const faradsBetween = (a: ElectricalNet | undefined, b: ElectricalNet | undefined): number =>
+    parts.reduce((sum, c) => {
+      if (!a || !b || !c.componentId.startsWith('passive.capacitor.')) return sum;
+      const ids = (CATALOG_BY_ID[c.componentId]?.pins ?? []).map((p) => net(c, p.id));
+      return ids.includes(a) && ids.includes(b) ? sum + Number(c.attrs.capacitanceUf ?? 0) * 1e-6 + Number(c.attrs.capacitanceNf ?? 0) * 1e-9 : sum;
+    }, 0);
+  /**
+   * Amplificador operacional: a realimentação faz as duas entradas ficarem iguais, e daí sai a
+   * conta do ganho. Sem realimentação, compara.
+   */
+  const opamp = (part: CircuitPartInstance, n: string) => {
+    const [out, minus] = [net(part, `OUT${n}`), net(part, `IN${n}-`)];
+    const back = ohmsBetween(out, minus);
+    const branches = resistorsAt(minus, out);
+    return (io: ChipIo): number => {
+      const plus = io.raw(`IN${n}+`) || 0;
+      // O LM741 tem a alimentação em pinos próprios
+      if (part.componentId === 'ic.opamp1' && !(io.raw('V+') > 0.5)) return LOOSE;
+      if (out && out === minus) return plus;
+      if (!back) return bit(plus > (io.raw(`IN${n}-`) || 0));
+      const gain = branches.reduce((sum, { other, ohms }) => sum + (plus - levelOf(source(other), io.board)) / ohms, 0);
+      return Math.max(0, Math.min(1, plus + back * gain));
+    };
   };
   const faradsOn = (n: ElectricalNet | undefined): number =>
     parts.reduce((sum, c) => {
@@ -285,6 +333,49 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
             return bit(!(on && Number(pin.slice(1)) === Number(io.high('A')) + 2 * Number(io.high('B')) + 4 * Number(io.high('C'))));
           },
         };
+      case 'ic.opamp1':
+      case 'ic.opamp2':
+      case 'ic.opamp4': {
+        const units = (part.componentId === 'ic.opamp1' ? [''] : part.componentId === 'ic.opamp2' ? ['1', '2'] : ['1', '2', '3', '4']).map((n) => [`OUT${n}`, opamp(part, n)] as const);
+        const byPin = new Map<string, (io: ChipIo) => number>(units);
+        return { pins: [...byPin.keys()], out: (pin, io) => byPin.get(pin)!(io) };
+      }
+      case 'ic.comparator2':
+      case 'ic.comparator4': {
+        // Coletor aberto: só puxa para baixo, e o resistor leva para cima
+        const pins = (part.componentId === 'ic.comparator2' ? ['1', '2'] : ['1', '2', '3', '4']).map((n) => `OUT${n}`);
+        return { pins, out: (pin, io) => ((io.raw(`IN${pin.slice(3)}+`) || 0) > (io.raw(`IN${pin.slice(3)}-`) || 0) ? LOOSE : 0) };
+      }
+      case 'ic.lm386':
+        return { pins: ['OUT'], out: (_pin, io) => Math.max(0, Math.min(1, 20 * ((io.raw('IN+') || 0) - (io.raw('IN-') || 0)))) };
+      case 'ic.inamp': {
+        const rg = ohmsBetween(net(part, 'RG1'), net(part, 'RG2'));
+        const gain = rg ? 1 + 49_400 / rg : 1;
+        return { pins: ['OUT'], out: (_pin, io) => Math.max(0, Math.min(1, (io.raw('REF') || 0) + gain * ((io.raw('IN+') || 0) - (io.raw('IN-') || 0)))) };
+      }
+      case 'module.audio.amp':
+        return { pins: ['L+', 'L-', 'R+', 'R-'], out: (pin, io) => (pin.endsWith('-') ? 0 : Math.min(1, io.raw(pin[0]) || 0)) };
+      case 'passive.bridge':
+        return {
+          pins: ['+', '-'],
+          out: (pin, io) => {
+            const [a, b] = [io.raw('~1'), io.raw('~2')];
+            return Number.isNaN(a) || Number.isNaN(b) || Math.abs(a - b) < 0.1 ? LOOSE : pin === '+' ? Math.max(a, b) : Math.min(a, b);
+          },
+        };
+      case 'ic.cd4060': {
+        // Oscilador do próprio chip: f = 1 / (2,3 · R · C)
+        const [rtc, ctc] = [net(part, 'RTC'), net(part, 'CTC')];
+        const knot = resistorsAt(rtc, undefined).map((r) => ({ ...r, farads: faradsBetween(r.other, ctc) })).find((r) => r.farads > 0);
+        const hz = knot ? 1 / (2.3 * knot.ohms * knot.farads) : 0;
+        let since = 0;
+        return {
+          step: (io) => {
+            if (io.timeMs < since || io.high('RST')) since = io.timeMs;
+          },
+          out: (pin, io) => (pin[0] === 'Q' ? Math.floor((((io.timeMs - since) / 1000) * hz) / 2 ** (Number(pin.slice(1)) - 1)) % 2 : LOOSE),
+        };
+      }
       case 'ic.74hc245':
         return { out: (pin, io) => (io.high('DIR') && !io.high('OE', true) ? bit(io.high(`A${pin.slice(1)}`)) : LOOSE) };
     }
@@ -305,10 +396,11 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
         return isSignal(s) ? (s.hz?.() ?? 0) : 0;
       },
       timeMs: board.simTimeMs,
+      board,
     });
     for (const { id, type, logicVoltageV, logicMaxV } of CATALOG_BY_ID[part.componentId].pins) {
       // Saída tem nível próprio e não tem limite de entrada
-      if (type !== 'digital' || logicVoltageV === undefined || logicMaxV !== undefined) continue;
+      if (chip.pins ? !chip.pins.includes(id) : type !== 'digital' || logicVoltageV === undefined || logicMaxV !== undefined) continue;
       const wave = chip.hz;
       const signal: Signal = {
         ...guarded((board) => {
@@ -336,22 +428,31 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
       drive(part, 'A', guarded((board) => (at(part, 'K', board) === 0 ? 0 : LOOSE)));
     }
     const bridge = MOTOR_DRIVERS[part.componentId];
-    for (const { inputs, outputs, enable, pwmDir } of bridge?.channels ?? []) {
+    for (const { inputs, outputs, enable, pwmDir, awake = [] } of bridge?.channels ?? []) {
       outputs.forEach((pin, i) =>
         drive(part, pin, guarded((board) => {
-          if (!(at(part, bridge.supply, board) > 0.5) || (enable && !(at(part, enable, board) > 0))) return LOOSE;
+          const force = enable ? at(part, enable, board) || 0 : 1;
+          if (!(at(part, bridge.supply, board) > 0.5) || force <= 0 || awake.some((p) => !(at(part, p, board) > 0.5))) return LOOSE;
           const [a, b] = inputs.map((p) => at(part, p, board) || 0);
-          return pwmDir ? (b > 0.5 === (i === 0) ? a : 0) : [a, b][i];
+          return (pwmDir ? (b > 0.5 === (i === 0) ? a : 0) : [a, b][i]) * force;
         })),
       );
     }
-    const { volts } = PART_BEHAVIOR[part.componentId] ?? {};
-    if (volts) {
-      for (const pin of Object.keys(volts(part.attrs, 5))) {
-        drive(part, pin, guarded((board) => (powered(part, board) ? Math.min(1, volts(part.attrs, 5)[pin] / 5) : LOOSE)));
-      }
+    const volts = sensorVolts(part, 5);
+    for (const [pin, v] of Object.entries(volts ?? {})) drive(part, pin, guarded((board) => (powered(part, board) ? Math.max(0, Math.min(1, v / 5)) : LOOSE)));
+    for (const pin of DEVICE_OUTPUTS[part.componentId] ?? []) {
+      const key = `${part.instanceId}/${pin}`;
+      drive(part, pin, { level: (board) => board.devices?.[key] ?? LOOSE, servo: key });
+    }
+    const mux = MUXES[part.componentId];
+    for (const { common, selects, channels } of mux?.sections ?? []) {
+      const chosen = (board: BoardState) => (at(part, mux.inhibit, board) > 0.5 || !powered(part, board) ? -1 : selects.reduce((sum, pin, i) => sum + (at(part, pin, board) > 0.5 ? 1 << i : 0), 0));
+      drive(part, common, guarded((board) => (channels[chosen(board)] ? at(part, channels[chosen(board)], board) : LOOSE)));
+      channels.forEach((pin, i) => drive(part, pin, guarded((board) => (chosen(board) === i ? at(part, common, board) : LOOSE))));
     }
   }
+  // Por último: um divisor só vale onde nenhuma peça manda com mais força
+  for (const [n, v] of dividerVolts(parts, net)) drivers.set(n.id, [...(drivers.get(n.id) ?? []), { level: () => v / 5 }]);
 
   // ---------- quem manda em cada fio ----------
   const around = (n: ElectricalNet): ElectricalNet[] => {
@@ -376,9 +477,11 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
         ...new Set(
           level.flatMap((n) =>
             n.pins.flatMap((p) => {
-              if (p.part.componentId !== RESISTORS) return [];
-              const other = net(p.part, p.pinId === 'A' ? 'B' : 'A');
-              return other ? around(other).filter((x) => !seen.has(x.id)) : [];
+              const far = p.part.componentId === RESISTORS ? [p.pinId === 'A' ? 'B' : 'A'] : p.part.componentId !== 'passive.resistor.network' ? [] : p.pinId === 'COM' ? NETWORK : ['COM'];
+              return far.flatMap((pin) => {
+                const other = net(p.part, pin);
+                return other ? around(other).filter((x) => !seen.has(x.id)) : [];
+              });
             }),
           ),
         ),
@@ -392,6 +495,7 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
     if (!isSignal(first)) return first;
     return {
       hz: first.hz,
+      servo: first.servo,
       level: (board) => {
         for (const s of list) {
           const v = rawLevel(s, board);
@@ -415,5 +519,14 @@ export function benchNets(parts: CircuitPartInstance[], netlist: NetlistResult) 
     return isSignal(s) ? s : null;
   };
 
-  return { net, source, powered, incoming, boards };
+  /** Tensão, de 0 a 1, em cada entrada das peças que medem outros fios. O que a própria peça põe no fio não conta. */
+  const deviceInputs = parts.flatMap((part) =>
+    (DEVICE_INPUTS[part.componentId] ?? []).flatMap((pin) => {
+      const n = net(part, pin);
+      const from = n ? strongest(candidates(n).filter((s) => !isSignal(s) || s.owner !== part.instanceId)) : null;
+      return from === null ? [] : [{ key: `${part.instanceId}/${pin}`, from }];
+    }),
+  );
+
+  return { net, source, powered, incoming, boards, deviceInputs };
 }

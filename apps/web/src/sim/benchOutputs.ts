@@ -19,6 +19,8 @@ export interface PartOutputs {
   /** Pinos que puxam o eixo para frente e para trás. */
   spin: [Source, Source] | null;
   servo: string | null;
+  /** Peça cuja tela ou giro esta mostra: o motor de passo mostra o do driver. */
+  view?: string;
 }
 
 /** Peças de dois fios que giram, puxam ou esquentam. */
@@ -26,6 +28,8 @@ const isMotor = (componentId: string) => CATALOG_BY_ID[componentId]?.pins.some((
 /** LEDs soltos: lado positivo e lado negativo. */
 const LEDS: Record<string, [string, string]> = { 'indicator.led.5mm': ['ANODE', 'CATHODE'], 'indicator.led.power': ['A', 'K'] };
 const isSignal = (s: Source): s is Signal => typeof s === 'object' && s !== null;
+/** De onde vem o comando de um servo: pino da placa ou canal de um driver de servos. */
+const servoOf = (s: Source): string | null => (typeof s === 'string' ? s : isSignal(s) ? (s.servo ?? null) : null);
 /** Corrente de um lado para o outro: só existe com os dois lados ligados. */
 const across = (plus: Source, minus: Source): Signal => ({
   level: (board) => Math.max(0, rawLevel(plus, board) - rawLevel(minus, board)) || 0,
@@ -63,9 +67,9 @@ export function wiredOutputs(parts: CircuitPartInstance[], netlist: NetlistResul
     for (const driver of parts) {
       const spec = MOTOR_DRIVERS[driver.componentId];
       if (!spec || !net(driver, spec.supply)?.hasPower || !net(driver, 'GND')?.hasGround) continue;
-      for (const { inputs, outputs, enable, pwmDir } of spec.channels) {
+      for (const { inputs, outputs, enable, pwmDir, awake } of spec.channels) {
         // Com pino de força próprio, quem resolve é o caminho geral, mais abaixo
-        if (enable || pwmDir) continue;
+        if (enable || pwmDir || awake) continue;
         const [a, b] = outputs.map((pin) => net(driver, pin)?.id);
         const [forward, reverse] = inputs.map((pin) => source(net(driver, pin)));
         if (a === plus.id && b === minus.id) return [forward, reverse];
@@ -86,6 +90,15 @@ export function wiredOutputs(parts: CircuitPartInstance[], netlist: NetlistResul
   const escOf = (motor: CircuitPartInstance): CircuitPartInstance | undefined =>
     parts.find((p) => p.componentId === 'driver.esc' && powered(p) && ['A', 'B', 'C'].every((pin) => ['A', 'B', 'C'].some((x) => net(motor, pin) && net(motor, pin) === net(p, x))));
 
+  /** Driver com as duas bobinas do motor de passo ligadas. */
+  const stepDriverOf = (motor: CircuitPartInstance): CircuitPartInstance | undefined =>
+    parts.find((d) => {
+      const pairs = { 'driver.a4988': [['1A', '1B'], ['2A', '2B']], 'driver.tb6600': [['A+', 'A-'], ['B+', 'B-']] }[d.componentId];
+      const same = (coil: string[], pair: string[]) => coil.every((pin) => pair.some((x) => net(motor, pin) && net(motor, pin) === net(d, x)));
+      const coils = [['1A', '1B'], ['2A', '2B']];
+      return pairs !== undefined && ((same(coils[0], pairs[0]) && same(coils[1], pairs[1])) || (same(coils[0], pairs[1]) && same(coils[1], pairs[0])));
+    });
+
   for (const part of parts) {
     const behavior = PART_BEHAVIOR[part.componentId];
     if (LEDS[part.componentId]) {
@@ -103,8 +116,13 @@ export function wiredOutputs(parts: CircuitPartInstance[], netlist: NetlistResul
     }
     if (part.componentId === 'actuator.motor.brushless') {
       const esc = escOf(part);
-      const signal = esc && source(net(esc, 'SIG'));
-      if (typeof signal === 'string') out[part.instanceId] = { lamps: [], sound: null, spin: null, servo: signal };
+      const signal = esc ? servoOf(source(net(esc, 'SIG'))) : null;
+      if (signal) out[part.instanceId] = { lamps: [], sound: null, spin: null, servo: signal };
+      continue;
+    }
+    if (part.componentId.startsWith('actuator.motor.nema')) {
+      const driver = stepDriverOf(part);
+      if (driver) out[part.instanceId] = { lamps: [], sound: null, spin: null, servo: null, view: driver.instanceId };
       continue;
     }
     if (isMotor(part.componentId)) {
@@ -125,7 +143,7 @@ export function wiredOutputs(parts: CircuitPartInstance[], netlist: NetlistResul
       }),
       sound: behavior.sound ? live(part, source(net(part, behavior.sound))) : null,
       spin: behavior.spin ? [source(net(part, behavior.spin[0])), behavior.spin[1] ? source(net(part, behavior.spin[1])) : 0] : null,
-      servo: typeof servo === 'string' ? servo : null,
+      servo: servoOf(servo),
     };
   }
   return out;

@@ -1,3 +1,4 @@
+import { DEVICE_DEFAULTS } from './deviceBehavior.js';
 import type { ComponentManifest, PinSpec } from '@lacor/schema';
 import { MORE_PARTS, corners, part, row, type Extra, type Volts } from './moreParts.js';
 
@@ -401,4 +402,4 @@ const MECHANICS: ComponentManifest[] = [
 export const FAMILY_PARTS: ComponentManifest[] = [...BOARDS, ...PASSIVES, ...SENSORS, ...ACTUATORS, ...MODULES, ...INPUTS, ...POWER, ...CHIPS, ...MECHANICS];
 
 /** Tudo o que tem pinos descritos pelo texto curto: as peças avulsas e as famílias. */
-export const ALL_MORE_PARTS: ComponentManifest[] = [...MORE_PARTS, ...FAMILY_PARTS];
+export const ALL_MORE_PARTS: ComponentManifest[] = [...MORE_PARTS, ...FAMILY_PARTS].map((p) => (DEVICE_DEFAULTS[p.id] ? { ...p, defaultAttrs: { ...p.defaultAttrs, ...DEVICE_DEFAULTS[p.id] } } : p));

@@ -74,3 +74,6 @@ export const to92 = (): Shape[] => [
   },
 ];
 export const usb = (x: number, z: number, w = 7.6, d = 9): Shape => box(d, 3.8, w, STEEL, x, TOP, z, { finish: 'metal' });
+
+/** Ponteiro no eixo do motor de passo: mostra cada passo dado. */
+export const stepPointer = (x: number, y: number, z: number, reach: number) => ({ role: 'step', at: [x, y, z] as Vec, shapes: [rod(3.4, 2.4, '#f97316', 0, 0, 0), box(reach, 1.4, 2, '#f97316', reach / 2, 0.5, 0)] });

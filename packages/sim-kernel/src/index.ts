@@ -36,5 +36,5 @@ export {
 } from './python/runtime.js';
 export { MAX_SOURCE_CHARS, PyError, parsePython } from './python/syntax.js';
 export { pythonToArduino, type PythonToArduinoResult } from './python/toArduino.js';
-export { KEYPADS, SURFACE_RGB, type BenchDevice, type DeviceView, type ScreenOp } from './benchDevices.js';
+export { KEYPADS, MUXES, SURFACE_RGB, type BenchDevice, type DeviceView, type ScreenOp } from './benchDevices.js';
 export { HOST_CLASSES } from './hostLibraries.js';
