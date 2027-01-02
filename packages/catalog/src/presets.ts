@@ -1,3 +1,4 @@
+import { READY_BENCHES } from './readyBenches.js';
 import { ProjectDocumentSchema, type ProjectDocument } from '@lacor/schema';
 
 const rawPresets: ProjectDocument[] = [
@@ -1253,6 +1254,6 @@ const followerWithCamera = {
   },
 };
 
-export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar, followerWithColor, followerWithCamera].map((p) =>
+export const LACOR_PRESETS: ProjectDocument[] = [...rawPresets, followerWithSonar, followerWithColor, followerWithCamera, ...READY_BENCHES].map((p) =>
   ProjectDocumentSchema.parse(p),
 );

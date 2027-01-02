@@ -1,3 +1,5 @@
+import { LIBRARY_PRESETS } from './libraryPresets.js';
+
 export interface FirmwarePreset {
   id: string;
   name: string;
@@ -980,4 +982,5 @@ void loop() {
 }
 `,
   },
+  ...LIBRARY_PRESETS,
 ];

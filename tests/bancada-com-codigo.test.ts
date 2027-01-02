@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOG_BY_ID, CODE_DEVICES, DEVICE_DEFAULTS, DEVICE_INPUTS, DEVICE_OUTPUTS } from '@lacor/catalog';
+import { CATALOG_BY_ID, LACOR_PRESETS, CODE_DEVICES, DEVICE_DEFAULTS, DEVICE_INPUTS, DEVICE_OUTPUTS } from '@lacor/catalog';
 import { runErc } from '@lacor/circuit-core';
 import type { CircuitPartInstance, Wire } from '@lacor/schema';
-import { AvrSimulationRunner, MUXES, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
+import { AvrSimulationRunner, FIRMWARE_PRESETS, MUXES, compileArduinoSubsetToAvr } from '@lacor/sim-kernel';
 import { feedBenchInputs, feedChips, wiredDevices } from '../apps/web/src/sim/benchInputs.js';
 import { lampLevel, spinSpeed, wiredOutputs, type BoardState } from '../apps/web/src/sim/benchOutputs.js';
 import { resolveRobotWiring, wheelPower } from '../apps/web/src/sim/robotWiring.js';
@@ -24,8 +24,10 @@ const bench = (parts: CircuitPartInstance[], links: string[]) => {
 const still = (rest: Partial<BoardState> = {}): BoardState => ({ simTimeMs: 5, pins: {}, duty: {}, servos: {}, ...rest });
 
 /** Roda o código com a bancada como no aplicativo: 60 quadros por segundo. */
-function play(parts: CircuitPartInstance[], links: string[], code: string, ms = 300) {
-  const { netlist, out } = bench(parts, links);
+function play(parts: CircuitPartInstance[], links: string[] | Wire[], code: string, ms = 300, during?: (ms: number, parts: CircuitPartInstance[]) => void) {
+  const wires = typeof links[0] === 'string' ? wire(links as string[]) : (links as Wire[]);
+  const { netlist } = runErc(parts, wires, CATALOG_BY_ID);
+  const out = wiredOutputs(parts, netlist);
   const c = compileArduinoSubsetToAvr(code);
   if (!c.ok) throw new Error(`linha ${c.line}: ${c.error}`);
   const runner = new AvrSimulationRunner();
@@ -33,13 +35,17 @@ function play(parts: CircuitPartInstance[], links: string[], code: string, ms = 
   const notes: string[] = [];
   runner.onSerialByte((b) => (serial += String.fromCharCode(b)));
   runner.onNote((n) => notes.push(n));
-  runner.loadWords(c.flashWords);
+  runner.loadWords(c.flashWords, c.servos);
   feedBenchInputs(runner, parts, netlist);
   const state = (): BoardState => {
     const s = runner.getState();
     return { simTimeMs: s.simTimeMs, pins: s.pins, duty: s.duty, servos: { ...s.servos, ...runner.deviceState.servos }, devices: runner.deviceState.outputs };
   };
   for (let t = 0; t < ms; t += 16) {
+    if (during) {
+      during(t, parts);
+      feedBenchInputs(runner, parts, netlist);
+    }
     feedChips(runner, parts, netlist, state());
     runner.stepCycles(16 * 16_000);
   }
@@ -212,5 +218,49 @@ describe('pontes H com pino de força', () => {
     expect([both!.left, both!.right].map((c) => wheelPower(c, { D5: 0.6, D4: 1, D6: 0.6 }))).toEqual([0.6, -0.6]);
     const alone = [uno, parts[1], ...motors];
     expect(resolveRobotWiring(alone, bench(alone, [...ground, ...one('d', 'D5', 'D4', 'ml')]).netlist).missing.join()).toContain('outra para a segunda roda');
+  });
+});
+
+describe('bancadas prontas', () => {
+  const ready = (key: string, ms: number, during?: Parameters<typeof play>[4]) => {
+    const { parts, wires } = structuredClone(LACOR_PRESETS.find((p) => p.id === `preset-${key}`)!.circuit);
+    return play(parts, wires, FIRMWARE_PRESETS.find((f) => f.id === `fw-${key}`)!.code, ms, during);
+  };
+  const set = (parts: CircuitPartInstance[], id: string, attrs: object) => Object.assign(parts.find((p) => p.instanceId === id)!.attrs, attrs);
+
+  it('termômetro acompanha a temperatura escolhida', () => {
+    const { views } = ready('termometro-lcd', 1500, (t, parts) => t > 600 && set(parts, 'dht', { tempC: 38 }));
+    expect((views.get('lcd') as { rows: string[] }).rows).toEqual(['Temp: 38.0 C    ', 'Umid: 60 %      ']);
+  });
+  it('trena escreve na OLED', () => {
+    const { views, serial } = ready('trena-oled', 600);
+    const text = (views.get('oled') as { ops: Array<{ op: string; text?: string }> }).ops.map((o) => o.text ?? '').join('');
+    expect(Number(serial.trim().split('\n').at(-1))).toBeGreaterThan(2);
+    expect(text).toMatch(/^Distancia\d+ cm$/);
+  });
+  it('barra de luz tem um ponto branco entre LEDs coloridos', () => {
+    const { colors } = ready('fita-led', 500).views.get('fita') as { colors: number[] };
+    expect(new Set(colors).size).toBe(2);
+  });
+  it('cofre abre só com a senha certa', () => {
+    const type = (keys: number[]) => (t: number, parts: CircuitPartInstance[]) => {
+      const i = Math.floor((t - 200) / 300);
+      for (let k = 1; k <= 16; k++) set(parts, 'teclado', { [`key${k}`]: t >= 200 && (t - 200) % 300 < 150 && keys[i] === k });
+    };
+    // No 4×4, as teclas 2, 5, 8 e 0 são a 2ª, 6ª, 10ª e 14ª
+    const good = ready('cofre-teclado', 1700, type([2, 6, 10, 14]));
+    expect((good.views.get('lcd') as { rows: string[] }).rows[0]).toContain('Aberto!');
+    expect(good.state.servos.D10).toBeCloseTo(90, -1);
+    const bad = ready('cofre-teclado', 1700, type([2, 6, 10, 13]));
+    expect((bad.views.get('lcd') as { rows: string[] }).rows[0]).toContain('Senha errada');
+  });
+  it('relógio mostra quatro dígitos', () => {
+    const { segments } = ready('relogio-digital', 500).views.get('visor') as { segments: number[] };
+    expect(segments.every((s) => (s & 0x7f) !== 0)).toBe(true);
+  });
+  it('motor de passo para no ângulo do potenciômetro', () => {
+    const { views } = ready('motor-passo', 4000, (_t, parts) => set(parts, 'pot', { valuePct: 33.3 }));
+    expect(Math.abs((views.get('motor') as { deg: number }).deg)).toBeGreaterThan(80);
+    expect(Math.abs((views.get('motor') as { deg: number }).deg)).toBeLessThan(96);
   });
 });
